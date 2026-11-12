@@ -2199,9 +2199,9 @@ public:
 	void MultiFind( const TK& Key, TArray<TI>& Values ) 
 	{
 		guardSlow(TMap::MultiFind);
-		for( INT i=Hash[(GetTypeHash(Key) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==Key )
-				new(Values)TI(Pairs(i).Value);
+		for( INT i=this->Hash[(GetTypeHash(Key) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==Key )
+				new(Values)TI(this->Pairs(i).Value);
 		unguardSlow;
 	}
 #if __MWERKS__

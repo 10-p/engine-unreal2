@@ -365,7 +365,7 @@ void FExecDispatch::LoadPersistVars()
 void FExecDispatch::Printf(TCHAR* inFmt, ... )
 {
 	static TCHAR buf[2048];
-	appGetVarArgs(buf, 2047, inFmt);
+	GET_VARARGS(buf, 2047, inFmt, inFmt);
 	if (mPrintDevice)
 		mPrintDevice->Log(buf);
 }
@@ -373,7 +373,7 @@ void FExecDispatch::Printf(TCHAR* inFmt, ... )
 UBOOL FExecDispatch::Execf(FOutputDevice& inDev, TCHAR* inFmt, ... )
 {
 	static TCHAR buf[2048];
-	appGetVarArgs(buf, 2047, inFmt);
+	GET_VARARGS(buf, 2047, inFmt, inFmt);
 	return(Exec(buf, inDev));
 }
 
