@@ -800,8 +800,9 @@ IMPLEMENT_CLASS(UMinDecayForce);
 TArray<UDestroyOnDamage*> UDestroyOnDamage::Instances=TArray<UDestroyOnDamage*>();
 
 //------------------------------------------------------------------------------
+// No `: UForce()`: that is value-initialisation, which zero-fills UForce (it has no constructor of its own)
+// and with it the object header StaticAllocateObject has just written.
 UDestroyOnDamage::UDestroyOnDamage()
-: UForce()
 {
 	guard(UDestroyOnDamage::UDestroyOnDamage);
 	NOTE(debugf(TEXT("UDestroyOnDamage::UDestroyOnDamage")));
