@@ -572,7 +572,7 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 #endif
 			if( !Property )
 			{
-				debugf( NAME_Warning, TEXT("Property %s of %s not found (%s)"), *Tag.Name, GetFullName(), DefaultsClass ? DefaultsClass->GetFullName() : L"?" );
+				debugf( NAME_Warning, TEXT("Property %s of %s not found (%s)"), *Tag.Name, GetFullName(), DefaultsClass ? DefaultsClass->GetFullName() : TEXT("?") );
 #if 1 //NEW (mdf)				
 				check( !GIsStrict);
 #endif

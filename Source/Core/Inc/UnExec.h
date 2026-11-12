@@ -17,7 +17,7 @@
 */
 #define EXECVAR(xType, xName, xValue) \
 	static xType xName = xValue; \
-	static FExecVar xName##_execVar(TEXT(#xName), TEXT(#xType), &##xName)
+	static FExecVar xName##_execVar(TEXT(#xName), TEXT(#xType), &xName)
 
 #define EXECVAR_FLAGS(xName, xFlags) \
 	static UBOOL xName##_execVarFlagsDummy = xName##_execVar.SetFlags(xFlags)

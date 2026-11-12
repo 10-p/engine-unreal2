@@ -279,6 +279,9 @@ CORE_API FString appGetGMTRef();
 -----------------------------------------------------------------------------*/
 
 CORE_API const TCHAR* appCmdLine();
+// True when a command-line token is a global option of the form Key=Value rather than a map URL
+// (a URL's own options follow a '?', so "DM-Map?Name=x" is a URL and "Name=x" is an option).
+CORE_API UBOOL appIsGlobalOptionToken( const TCHAR* Token );
 CORE_API const TCHAR* appBaseDir();
 CORE_API const TCHAR* appPackage();
 CORE_API const TCHAR* appComputerName();
@@ -561,18 +564,39 @@ inline void* operator new( size_t Size, const TCHAR* Tag )
 	return appMalloc( Size, Tag );
 	unguardSlow;
 }
-inline void* operator new( size_t Size )
+// UT_REPLACEMENT_ALLOC: these replace the global allocation functions. GCC/clang emit an inline
+// replacement out of line (weak) wherever it is not inlined, and the linker then routes the whole
+// program's operator new through GMalloc. Forcing the inline keeps engine allocations on GMalloc and
+// system allocations on the C++ runtime at every -O level.
+#if defined(__GNUC__) || defined(__clang__)
+#define UT_REPLACEMENT_ALLOC __attribute__((always_inline))
+#else
+#define UT_REPLACEMENT_ALLOC
+#endif
+
+UT_REPLACEMENT_ALLOC inline void* operator new( size_t Size )
 {
 	guardSlow(new);
 	return appMalloc( Size, TEXT("new") );
 	unguardSlow;
 }
-inline void operator delete( void* Ptr )
+UT_REPLACEMENT_ALLOC inline void operator delete( void* Ptr )
 {
 	guardSlow(delete);
 	appFree( Ptr );
 	unguardSlow;
 }
+
+#if !defined(_MSC_VER)
+// C++14 sized deallocation: without these the compiler calls the C++ runtime's sized operator delete,
+// which hands memory that came from GMalloc to free(). (engine-ut2004 defines the same pair.)
+UT_REPLACEMENT_ALLOC inline void operator delete( void* Ptr, size_t )
+{
+	guardSlow(delete);
+	appFree( Ptr );
+	unguardSlow;
+}
+#endif
 
 #if PLATFORM_NEEDS_ARRAY_NEW
 inline void* operator new[]( size_t Size, const TCHAR* Tag )
@@ -581,18 +605,27 @@ inline void* operator new[]( size_t Size, const TCHAR* Tag )
 	return appMalloc( Size, Tag );
 	unguardSlow;
 }
-inline void* operator new[]( size_t Size )
+UT_REPLACEMENT_ALLOC inline void* operator new[]( size_t Size )
 {
 	guardSlow(new);
 	return appMalloc( Size, TEXT("new") );
 	unguardSlow;
 }
-inline void operator delete[]( void* Ptr )
+UT_REPLACEMENT_ALLOC inline void operator delete[]( void* Ptr )
 {
 	guardSlow(delete);
 	appFree( Ptr );
 	unguardSlow;
 }
+
+#if !defined(_MSC_VER)
+UT_REPLACEMENT_ALLOC inline void operator delete[]( void* Ptr, size_t )
+{
+	guardSlow(delete);
+	appFree( Ptr );
+	unguardSlow;
+}
+#endif
 #endif
 
 /*-----------------------------------------------------------------------------

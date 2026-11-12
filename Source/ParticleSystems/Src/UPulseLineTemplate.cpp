@@ -45,7 +45,7 @@ INT UPulseLineTemplate::Render( FDynamicActor* Owner, FLevelSceneNode* Frame, TL
 	INT      NumBeams     = appRandRange( (INT)Parent->NumBeams.A, (INT)Parent->NumBeams.B );
 
 	FColor BeamColor = Parent->GetBeamColor();
-	NOTE(debugf( L"Color  %d, %d, %d %d", BeamColor.R, BeamColor.G, BeamColor.B, BeamColor.A ););
+	NOTE(debugf( TEXT("Color  %d, %d, %d %d"), BeamColor.R, BeamColor.G, BeamColor.B, BeamColor.A ););
 	
 	// Update render bounds.
 	Extents = FBox(0);

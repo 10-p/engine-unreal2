@@ -1,0 +1,31 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "native",
+            "displayName": "Native Linux x86 (32-bit, the default)",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build-native",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+        },
+        {
+            "name": "windows",
+            "displayName": "Windows x86 (MinGW-w64 cross)",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build-windows",
+            "toolchainFile": "${sourceDir}/cmake/toolchain-mingw-w64.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_C_FLAGS": "-fno-omit-frame-pointer",
+                "CMAKE_CXX_FLAGS": "-fno-omit-frame-pointer",
+                "MINGW_TARGET_ARCH": "i686",
+                "MINGW_THREAD_MODEL": "posix"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "native", "configurePreset": "native" },
+        { "name": "windows", "configurePreset": "windows" }
+    ]
+}

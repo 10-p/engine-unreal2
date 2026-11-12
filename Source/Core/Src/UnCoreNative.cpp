@@ -263,7 +263,6 @@ UObjectNativeInfo GCoreUObjectNatives[] =
 	MAP_NATIVE( UObject, execResetConfig)
 	MAP_NATIVE( UObject, execGetEnum)
 	MAP_NATIVE( UObject, execDynamicLoadObject )
-	MAP_NATIVE( UObject, execResetLoaders )
 	MAP_NATIVE( UObject, execIsInState )
 	MAP_NATIVE( UObject, execGetStateName )
 	MAP_NATIVE( UObject, execAddTimer )

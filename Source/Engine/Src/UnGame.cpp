@@ -1063,7 +1063,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
         #endif
 
 #if 1 //NEW (mdf) until SetProgress works -- show reason for failure in log file        
-		debugf( L"LoadMap failed: %s", e );
+		debugf( TEXT("LoadMap failed: %s"), e );
 #endif		
 		SetProgress( LocalizeError(TEXT("UrlFailed"),TEXT("Core")), e, 6.f );
 		return NULL;

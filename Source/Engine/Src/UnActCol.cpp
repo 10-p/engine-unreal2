@@ -1531,10 +1531,10 @@ void FCollisionHash::Dump( ULevel *Level )
 {
 	guard(FCollisionHash::Dump);
 
-	debugf( L"FCollisionHash::Dump:" );
+	debugf( TEXT("FCollisionHash::Dump:") );
 	for( INT ii=0; ii<NUM_BUCKETS; ii++ )
 		for( FCollisionLink* Link=Hash[ii]; Link; Link=Link->Next )
-			debugf( L"  %s", Link->Actor->GetFullName() );
+			debugf( TEXT("  %s"), Link->Actor->GetFullName() );
 
 	unguard;
 }

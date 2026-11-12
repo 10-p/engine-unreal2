@@ -458,7 +458,7 @@ inline void FStats::DrawAccumulatedStat( FDefaultUIRenderer& Ren, UFont* StatFon
 		Multiplier*Avg, 
 		Multiplier*Val, 
 		Str,
-		AppendStr ? AppendStr : L"" );
+		AppendStr ? AppendStr : TEXT("") );
 
 	if( Budget < 0.0f )
 		Budget = GenericBudget;
@@ -569,7 +569,7 @@ void FStats::RenderStatQuick( class UViewport* Viewport, class UEngine* Engine )
 		Frame_UnknownCycles -= Frame_StatsCycles;
 
 	TCHAR TimerCountStr[256];
-	appSprintf( TimerCountStr, L"x(%d)", FTimerManager::NumTimers() );
+	appSprintf( TimerCountStr, TEXT("x(%d)"), FTimerManager::NumTimers() );
 
 	//debugf( L"FPS: ", FPS );
 	//debugf( L"T: %d  TA: %d  TL: %d  TT: %d", TraceCycles, TraceActorCycles, TraceLevelCycles, TraceTerrainCycles );
@@ -605,9 +605,9 @@ void FStats::RenderStatQuick( class UViewport* Viewport, class UEngine* Engine )
 
 	NEW_ROW
 	HEADER( "   Pct      Min     Max     Avg     Cur" );
-	PROCESS_STAT2( "FPS",				Frame_FPS,					999.9f,			true,	L"" );
-	PROCESS_STAT2( "frame",				Frame_Cycles,				FrameBudget,	false,	L"" );
-	PROCESS_STAT2( "  game",			Game_Cycles,				GameBudget,		false,	L"" );
+	PROCESS_STAT2( "FPS",				Frame_FPS,					999.9f,			true,	TEXT("") );
+	PROCESS_STAT2( "frame",				Frame_Cycles,				FrameBudget,	false,	TEXT("") );
+	PROCESS_STAT2( "  game",			Game_Cycles,				GameBudget,		false,	TEXT("") );
 	PROCESS_STAT1( "    actortick",		Game_ActorTickCycles		);
 	PROCESS_STAT1( "      animation",	Game_AnimationCycles		);
 //	PROCESS_STAT1( "      karma",		Game_KarmaCycles			);
@@ -625,7 +625,7 @@ void FStats::RenderStatQuick( class UViewport* Viewport, class UEngine* Engine )
 	PROCESS_STAT1( "      actor",		Game_TraceActorCycles		);
 	PROCESS_STAT2( "    ftimers",		Game_TimerCycles,			-1.0f,			false,	TimerCountStr );
 	PROCESS_STAT1( "    particletick",	Particle_Cycles,			);
-	PROCESS_STAT2( "  render",			Render_Cycles,				RenderBudget,	false,	L"" );
+	PROCESS_STAT2( "  render",			Render_Cycles,				RenderBudget,	false,	TEXT("") );
 	PROCESS_STAT1( "    mesh",			Render_MeshCycles			);
 	PROCESS_STAT1( "    lighting",		Render_LightingCycles		);
 	PROCESS_STAT1( "    visibility",	Render_VisibilityCycles		);
@@ -637,13 +637,13 @@ void FStats::RenderStatQuick( class UViewport* Viewport, class UEngine* Engine )
 	PROCESS_STAT1( "    projector",		Render_ProjectorCycles		);
 	PROCESS_STAT1( "    particle",		Particle_DrawCycles			);
 //	PROCESS_STAT1( "    other",			Render_Other_Cycles			);
-	PROCESS_STAT2( "    unknown",		Render_UnknownCycles,		999.9f /*Render_UnknownCycles >= 0.0f ? RenderUnknownBudget : 0.0f*/, false, L"" );
-	PROCESS_STAT2( "  ui",				UI_TotalCycles,				UIBudget,		false,	L"" );
-	PROCESS_STAT2( "  unknown",			Frame_UnknownCycles,		999.9f,	false,	L"" );
+	PROCESS_STAT2( "    unknown",		Render_UnknownCycles,		999.9f /*Render_UnknownCycles >= 0.0f ? RenderUnknownBudget : 0.0f*/, false, TEXT("") );
+	PROCESS_STAT2( "  ui",				UI_TotalCycles,				UIBudget,		false,	TEXT("") );
+	PROCESS_STAT2( "  unknown",			Frame_UnknownCycles,		999.9f,	false,	TEXT("") );
 	PROCESS_STAT1( "temp1",				Frame_Temp1Cycles 			);
 	PROCESS_STAT1( "temp2",				Frame_Temp2Cycles 			);
 	PROCESS_STAT1( "temp3",				Frame_Temp3Cycles 			);
-	PROCESS_STAT2( "stats",				Frame_StatsCycles, 			999.9f,			false,	L"" );
+	PROCESS_STAT2( "stats",				Frame_StatsCycles, 			999.9f,			false,	TEXT("") );
 
 	NEW_ROW
 	Canvas->CurY = RowHeight;

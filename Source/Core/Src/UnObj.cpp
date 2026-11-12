@@ -2296,15 +2296,15 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 			{
 				appQsort( &Objects(0), Objects.Num(), sizeof(Objects(0)), (QSORT_COMPARE)CompareSubItems );
 
-				Ar.Log( L" " );
-				Ar.Logf( L"%-78s %10s %10s %10s", L"Object", L"NumBytes", L"MaxBytes", bShowDeleted ? L"Deleted" : L"" );
+				Ar.Log( TEXT(" ") );
+				Ar.Logf( TEXT("%-78s %10s %10s %10s"), TEXT("Object"), TEXT("NumBytes"), TEXT("MaxBytes"), bShowDeleted ? TEXT("Deleted") : TEXT("") );
 
 				for( INT i=0; i<Objects.Num(); i++ )
 				{
 					if( bShowDeleted || !Objects(i).Object->IsPendingKill() )
-						Ar.Logf( L"%-78s %10i %10i %10s", Objects(i).Object->GetFullName(), Objects(i).Num, Objects(i).Max, Objects(i).Object->IsPendingKill() ? L"X" : L" " );
+						Ar.Logf( TEXT("%-78s %10i %10i %10s"), Objects(i).Object->GetFullName(), Objects(i).Num, Objects(i).Max, Objects(i).Object->IsPendingKill() ? TEXT("X") : TEXT(" ") );
 				}
-				Ar.Log( L" " );
+				Ar.Log( TEXT(" ") );
 			}
 			
 			if( List.Num() )
@@ -2312,24 +2312,24 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 				appQsort( &List(0), List.Num(), sizeof(List(0)), (QSORT_COMPARE)CompareItems );
 				if( bShowDeleted )
 				{
-					Ar.Logf( L"%-30s %6s %10s %10s %10s", L"Class", L"Count", L"NumKBytes", L"MaxKBytes", L"Deleted" );
+					Ar.Logf( TEXT("%-30s %6s %10s %10s %10s"), TEXT("Class"), TEXT("Count"), TEXT("NumKBytes"), TEXT("MaxKBytes"), TEXT("Deleted") );
 					for( INT i=0; i<List.Num(); i++ )
-						Ar.Logf( L"%-30s %6i %10i %10i %10i", List(i).Class->GetName(), List(i).Count, List(i).Num/1024, List(i).Max/1024, List(i).NumDeleted );
-					Ar.Log( L" " );
-					Ar.Logf( L"%i Deleted Objects", DeletedCount );
+						Ar.Logf( TEXT("%-30s %6i %10i %10i %10i"), List(i).Class->GetName(), List(i).Count, List(i).Num/1024, List(i).Max/1024, List(i).NumDeleted );
+					Ar.Log( TEXT(" ") );
+					Ar.Logf( TEXT("%i Deleted Objects"), DeletedCount );
 				}
 				else
 				{
-					Ar.Logf( L"%-30s %6s %10s %10s", L"Class", L"Count", L"NumKBytes", L"MaxKBytes" );
+					Ar.Logf( TEXT("%-30s %6s %10s %10s"), TEXT("Class"), TEXT("Count"), TEXT("NumKBytes"), TEXT("MaxKBytes") );
 					for( INT i=0; i<List.Num(); i++ )
-						Ar.Logf( L"%-30s %6i %10i %10i", List(i).Class->GetName(), List(i).Count, List(i).Num/1024, List(i).Max/1024 );
-					Ar.Log( L"" );
+						Ar.Logf( TEXT("%-30s %6i %10i %10i"), List(i).Class->GetName(), List(i).Count, List(i).Num/1024, List(i).Max/1024 );
+					Ar.Log( TEXT("") );
 				}			
 			}
-			Ar.Logf( L"%i Objects (%.3fM / %.3fM)", Total.Count, (FLOAT)Total.Num/1024.0/1024.0, (FLOAT)Total.Max/1024.0/1024.0 );
-			Ar.Log( L" " );
-			Ar.Log( L"NOTE: use -v(erbose) to list objects, -d(eleted) to show deleted objects" );
-			Ar.Log( L" " );
+			Ar.Logf( TEXT("%i Objects (%.3fM / %.3fM)"), Total.Count, (FLOAT)Total.Num/1024.0/1024.0, (FLOAT)Total.Max/1024.0/1024.0 );
+			Ar.Log( TEXT(" ") );
+			Ar.Log( TEXT("NOTE: use -v(erbose) to list objects, -d(eleted) to show deleted objects") );
+			Ar.Log( TEXT(" ") );
 
 			return 1;
 		}
@@ -3904,7 +3904,7 @@ void UObject::PurgeGarbage()
 	unguard;
 
 	if( !FTimerManager::GetInstance()->ValidateRefs() )
-		debugf( L"WARNING (UObject::PurgeGarbage): FTimerManager had references to destroyed actor(s)!" );
+		debugf( TEXT("WARNING (UObject::PurgeGarbage): FTimerManager had references to destroyed actor(s)!") );
 
 	// Purge all unreachable objects.
 	//warning: Can't use FObjectIterator here because classes may be destroyed before objects.

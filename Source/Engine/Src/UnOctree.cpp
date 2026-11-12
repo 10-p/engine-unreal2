@@ -2018,12 +2018,12 @@ void FCollisionOctree::Dump( ULevel *Level )
 {
 	guard(FCollisionOctree::Dump);
 
-	debugf( L"FCollisionOctree::Dump:" );
+	debugf( TEXT("FCollisionOctree::Dump:") );
 	for( INT ii=0; ii<Level->Actors.Num(); ii++)
 	{
 		AActor* A = Level->Actors(ii);
 		if( A && A->OctreeNodes.Num() )
-			debugf( L"  %s is in %d nodes", A->GetFullName(), A->OctreeNodes.Num() );
+			debugf( TEXT("  %s is in %d nodes"), A->GetFullName(), A->OctreeNodes.Num() );
 	}
 	unguard;
 }

@@ -1,5 +1,5 @@
 /* zconf.h -- configuration of the zlib compression library
- * Copyright (C) 1995-1998 Jean-loup Gailly.
+ * Copyright (C) 1995-2002 Jean-loup Gailly.
  * For conditions of distribution and use, see copyright notice in zlib.h 
  */
 
@@ -35,6 +35,39 @@
 #  define adler32	z_adler32
 #  define crc32		z_crc32
 #  define get_crc_table z_get_crc_table
+
+// Added to prevent clash with MacOS system zlib (which is 1.1.3 and thus
+//  has a security hole...we're using 1.1.4, which doesn't). --ryan.
+#  define inflate_blocks z_inflate_blocks
+#  define inflate_blocks_reset z_inflate_blocks_reset
+#  define inflate_blocks_new z_inflate_blocks_new
+#  define inflate_blocks_free z_inflate_blocks_free
+#  define inflate_blocks_sync_point z_inflate_blocks_sync_point
+#  define inflate_set_dictionary z_inflate_set_dictionary
+#  define inflate_sync_dictionary z_inflate_sync_dictionary
+#  define inflate_mask z_inflate_mask
+#  define inflate_flush z_inflate_flush
+#  define inflate_fast z_inflate_fast
+#  define inflate_codes z_inflate_codes
+#  define inflate_codes_new z_inflate_codes_new
+#  define inflate_codes_free z_inflate_codes_free
+#  define inflate_copyright z_inflate_copyright
+#  define deflate_copyright z_deflate_copyright
+#  define inflate_trees_fixed z_inflate_trees_fixed
+#  define inflate_trees_dynamic z_inflate_trees_dynamic
+#  define inflate_trees_bits z_inflate_trees_bits
+#  define _dist_code z__dist_code
+#  define _length_code z__length_code
+#  define _tr_stored_block z__tr_stored_block
+#  define _tr_align z__tr_align
+#  define _tr_flush_block z__tr_flush_block
+#  define _tr_init  z__tr_init
+#  define _tr_tally z__tr_tally
+#  define zcfree z_zcfree
+#  define z_errmsg z_z_errmsg
+#  define zlibVersion z_zlibVersion
+#  define zError z_zError
+#  define zcalloc z_zcalloc
 
 #  define Byte		z_Byte
 #  define uInt		z_uInt
@@ -277,3 +310,4 @@ typedef uLong FAR uLongf;
 #endif
 
 #endif /* _ZCONF_H */
+

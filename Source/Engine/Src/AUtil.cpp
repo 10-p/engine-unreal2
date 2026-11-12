@@ -876,7 +876,7 @@ void AUtil::execLineConvexPolygonIntersection( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 #ifdef DEBUGUTIL
-	debugf( L"execLineConvexPolygonIntersection #Points: %d", Points->Num() );
+	debugf( TEXT("execLineConvexPolygonIntersection #Points: %d"), Points->Num() );
 	ADDLINE( LineStart, LineEnd, COLOR_YELLOW );
 	for( INT ii=0; ii<Points->Num()-1; ii++ )
 		ADDLINE( (*Points)(ii), (*Points)(ii+1), COLOR_BLUE );
@@ -888,12 +888,12 @@ void AUtil::execLineConvexPolygonIntersection( FFrame& Stack, RESULT_DECL )
 #ifdef DEBUGUTIL
 	if( bHit )
 	{
-		debugf( L"  Hit!" );
+		debugf( TEXT("  Hit!") );
 		ADDCYLINDER( IntersectionPoint, 2, 2, COLOR_CYAN );
 	}
 	else
 	{
-		debugf( L"  Miss!" );
+		debugf( TEXT("  Miss!") );
 	}	
 #endif
 

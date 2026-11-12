@@ -154,7 +154,7 @@ void ObjTopicHandler::Get( ULevel* Level, const TCHAR* Item, FOutputDevice& Ar )
 			Ar.Logf( TEXT("Object not found") );
 		else
 #if 1 //NEW (mdf)	
-			if( appStrcmp( &(Item[ appStrlen( Item ) - 5]), L"FORCE" ) && UObject::IsReferenced( Object, RF_Native | RF_Public, 0 ) )
+			if( appStrcmp( &(Item[ appStrlen( Item ) - 5]), TEXT("FORCE") ) && UObject::IsReferenced( Object, RF_Native | RF_Public, 0 ) )
 #else
 			if( UObject::IsReferenced( Object, RF_Native | RF_Public, 0 ) )
 #endif

@@ -1861,31 +1861,31 @@ UBOOL AController::IgnoredByOthers() const
 {
 	guard(AController::IgnoredByOthers);
 
-	IBODEBUG( debugf( L"    IBO: checking whether %s ignored by others", GetNameSafe( Pawn ) ) );
+	IBODEBUG( debugf( TEXT("    IBO: checking whether %s ignored by others"), GetNameSafe( Pawn ) ) );
 
 	if( bStasis || !Pawn )
 	{
-		IBODEBUG( debugf( L"    IBO (true): bStasis or !Pawn" ) );
+		IBODEBUG( debugf( TEXT("    IBO (true): bStasis or !Pawn") ) );
 		return true;
 	}
 
 	if( Pawn->Visibility == 0 )
 	{
-		IBODEBUG( debugf( L"    IBO (true): Visibility == 0" ) );
+		IBODEBUG( debugf( TEXT("    IBO (true): Visibility == 0") ) );
 		return true;
 	}
 
 	// optimization for invisibility cheat
 	if( Pawn->bHidden )
 	{
-		IBODEBUG( debugf( L"    IBO (true): bHidden" ) );
+		IBODEBUG( debugf( TEXT("    IBO (true): bHidden") ) );
 		return true;
 	}
 
 	// ignore if ambient
 	if( Pawn->bAmbientCreature )
 	{
-		IBODEBUG( debugf( L"    IBO (true): ambient" ) );
+		IBODEBUG( debugf( TEXT("    IBO (true): ambient") ) );
 		return true;
 	}
 
@@ -1896,7 +1896,7 @@ UBOOL AController::IgnoredByOthers() const
 */
 
 	// others might react to me
-	IBODEBUG( debugf( L"    IBO (false)" ) );
+	IBODEBUG( debugf( TEXT("    IBO (false)") ) );
 	return false;
 	unguard;
 }
@@ -1951,26 +1951,26 @@ EAttitude AController::GetAttitudeTo( APawn* Other )
 {
 	guard(AController::GetAttitudeTo);
 
-	GATDEBUG( debugf( L"    GAT: checking attitude for %s to %s", GetNameSafe( Pawn ), GetNameSafe( Other ) ) );
+	GATDEBUG( debugf( TEXT("    GAT: checking attitude for %s to %s"), GetNameSafe( Pawn ), GetNameSafe( Other ) ) );
 
 	// pathological cases (can't/shouldn't compare)
 	if( !Pawn || !Other || bStasis || Other->bStasis || Other->Health <= 0 || !Other->Controller )
 	{
-		GATDEBUG( debugf( L"    GAT: pathological case: ATTITUDE_None" ) );
+		GATDEBUG( debugf( TEXT("    GAT: pathological case: ATTITUDE_None") ) );
     	return ATTITUDE_None;
 	}
 
 	// other is me (note: this can happen from falling or other self damage
 	if( Other == Pawn )
 	{
-		GATDEBUG( debugf( L"    GAT: other is me: ATTITUDE_None" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is me: ATTITUDE_None") ) );
 		return ATTITUDE_None;
 	}
 
 	// neutral to other if ambient
 	if( Other->bAmbientCreature )
 	{
-		GATDEBUG( debugf( L"    GAT: other is ambient: ATTITUDE_Neutral" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is ambient: ATTITUDE_Neutral") ) );
 	 	return ATTITUDE_Neutral;
 	}
 
@@ -1980,11 +1980,11 @@ EAttitude AController::GetAttitudeTo( APawn* Other )
 		// comparing 2 players -- could possibly be friends iff teamgame
 		if( Level->Game->bTeamGame && CompareTeams( Other->Controller ) == 1 )
 		{
-			GATDEBUG( debugf( L"    GAT: 2 players on same team: ATTITUDE_Friend" ) );
+			GATDEBUG( debugf( TEXT("    GAT: 2 players on same team: ATTITUDE_Friend") ) );
 			return ATTITUDE_Friend; // on same team in a team game
 		}
 
-		GATDEBUG( debugf( L"    GAT: 2 players on different team: ATTITUDE_Enemy" ) );
+		GATDEBUG( debugf( TEXT("    GAT: 2 players on different team: ATTITUDE_Enemy") ) );
 		return ATTITUDE_Enemy;
 	}
 
@@ -1993,22 +1993,22 @@ EAttitude AController::GetAttitudeTo( APawn* Other )
 	{
 		if( TeamRes == 1 )
 		{
-			GATDEBUG( debugf( L"    GAT: I'm an ambient and Other is my friend: ATTITUDE_Friend" ) );
+			GATDEBUG( debugf( TEXT("    GAT: I'm an ambient and Other is my friend: ATTITUDE_Friend") ) );
 			return ATTITUDE_Friend;
 		}
 
-		GATDEBUG( debugf( L"    GAT: I'm an ambient and other isn't my friend: ATTITUDE_Neutral" ) );
+		GATDEBUG( debugf( TEXT("    GAT: I'm an ambient and other isn't my friend: ATTITUDE_Neutral") ) );
 		return ATTITUDE_Neutral;
 	}
 
 	if( TeamRes == 1 )
 	{
-		GATDEBUG( debugf( L"    GAT: other is on same team: ATTITUDE_Friend" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is on same team: ATTITUDE_Friend") ) );
 		return ATTITUDE_Friend;
 	}
 	else if( TeamRes == 0 )
 	{
-		GATDEBUG( debugf( L"    GAT: other is ambient of different class: ATTITUDE_Neutral" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is ambient of different class: ATTITUDE_Neutral") ) );
 		return ATTITUDE_Neutral;
 	}
 
@@ -2017,17 +2017,17 @@ EAttitude AController::GetAttitudeTo( APawn* Other )
 //NEW
 	if( ((APawn*)Other->GetClass()->GetDefaultObject())->bAmbientCreature && Other->Controller && Other->Controller->Enemy && !CompareTeams( Other->Controller->Enemy->Controller ) )
 	{
-		GATDEBUG( debugf( L"    GAT: other is aggressive ambient which isn't aggresive towards me or my team: ATTITUDE_Neutral" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is aggressive ambient which isn't aggresive towards me or my team: ATTITUDE_Neutral") ) );
 /*OLD
 	if( ((APawn*)Other->GetClass()->GetDefaultObject())->bAmbientCreature && Other->Controller && Other->Controller->Enemy != Pawn )
 	{
 		GATDEBUG( debugf( L"    GAT: other is aggressive ambient which isn't aggresive towards me: ATTITUDE_Neutral" ) );
 */
-		GATDEBUG( debugf( L"    GAT: other is aggressive ambient which isn't aggresive towards me or my team: ATTITUDE_Neutral" ) );
+		GATDEBUG( debugf( TEXT("    GAT: other is aggressive ambient which isn't aggresive towards me or my team: ATTITUDE_Neutral") ) );
 		return ATTITUDE_Neutral; // other is an aggressive ambient that isn't attacking me
 	}
 
-	GATDEBUG( debugf( L"    GAT: other is an enemy: ATTITUDE_Enemy" ) );
+	GATDEBUG( debugf( TEXT("    GAT: other is an enemy: ATTITUDE_Enemy") ) );
 	return ATTITUDE_Enemy;
 
 	unguard;
@@ -2058,9 +2058,9 @@ void AController::ShowSelf()
 
 //debugf( L"ShowSelf (%s)", GetNameSafe( Pawn ) );
 
-	SSDEBUG( debugf( L"ShowSelf called for %s", Pawn->GetName() ) );
+	SSDEBUG( debugf( TEXT("ShowSelf called for %s"), Pawn->GetName() ) );
 
-	SSDEBUG( debugf( L"  ShowSelf looking at all controllers" ) );
+	SSDEBUG( debugf( TEXT("  ShowSelf looking at all controllers") ) );
 
 	if( !IgnoredByOthers() )
 	{
@@ -2068,7 +2068,7 @@ void AController::ShowSelf()
 	{
 		if( C != this && !C->bStasis && C->Pawn && C->SightCounter < 0.0f )
 		{
-			SSDEBUG( debugf( L"  ShowSelf checking whether %s (%s) should show self to %s (%s)", Pawn->GetName(), GetName(), C->Pawn ? C->Pawn->GetName() : L"NA", C->GetName() ) );
+			SSDEBUG( debugf( TEXT("  ShowSelf checking whether %s (%s) should show self to %s (%s)"), Pawn->GetName(), GetName(), C->Pawn ? C->Pawn->GetName() : TEXT("NA"), C->GetName() ) );
 
 			// make sure that we only call C->SeeActor if necessary
 			if( C->IsProbing(NAME_SeeEnemy) )
@@ -2077,10 +2077,10 @@ void AController::ShowSelf()
 
 				if( OtherAttitudeToMe == ATTITUDE_Enemy )
 				{
-					SSDEBUG( debugf( L"   ShowSelf calling SeeActor (expensive)" ) );
+					SSDEBUG( debugf( TEXT("   ShowSelf calling SeeActor (expensive)") ) );
 					if( C->SeePawn( Pawn ) )
 					{
-						SSDEBUG( debugf( L"    Sending SeeEnemy %s to %s", Pawn->GetName(), GetNameSafe( C->Pawn ) ) );
+						SSDEBUG( debugf( TEXT("    Sending SeeEnemy %s to %s"), Pawn->GetName(), GetNameSafe( C->Pawn ) ) );
 						C->eventSeeEnemy( Pawn );
 					}
 				}

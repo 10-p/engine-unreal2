@@ -74,7 +74,7 @@ opposed to in the editor.
 #ifdef DEBUGFACES
 static void DrawFace( FFace& F, FPlane Clr )
 {
-	debugf( L"  drawing face with %d points", F.Points.Num() );
+	debugf( TEXT("  drawing face with %d points"), F.Points.Num() );
 	for( int ii=0; ii<F.Points.Num()-1; ii++ )
 		ADDLINE( F.Points( ii ), F.Points( ii+1 ), Clr );
 
@@ -83,7 +83,7 @@ static void DrawFace( FFace& F, FPlane Clr )
 
 static void DrawFaces( TArray<FFace>* Faces, FPlane Clr )
 {
-	debugf( L"Drawing %d faces", Faces->Num() );
+	debugf( TEXT("Drawing %d faces"), Faces->Num() );
 	for( int ii=0; ii<Faces->Num(); ii++ )
 		DrawFace( (*Faces)( ii ), Clr );
 }
@@ -1170,12 +1170,12 @@ void ADynamicBlockingVolume::execSetFaces( FFrame &Stack, RESULT_DECL )
 	Brush->Polys->Element.Empty();
 	Brush->Polys->Element.Add( Faces->Num() );
 	
-	DBVDEBUG( debugf( L"Adding %d faces", Brush->Polys->Element.Num() ) );
+	DBVDEBUG( debugf( TEXT("Adding %d faces"), Brush->Polys->Element.Num() ) );
 	for( INT ii=0; ii<Brush->Polys->Element.Num(); ii++ )
 	{
 		FPoly NewPoly;
 		NewPoly.Init();
-		DBVDEBUG( debugf( L"  Adding %d vertices", (*Faces)(ii).Points.Num() ) );
+		DBVDEBUG( debugf( TEXT("  Adding %d vertices"), (*Faces)(ii).Points.Num() ) );
 		for( INT jj=0; jj<(*Faces)(ii).Points.Num(); ++jj )
 		{
 			NewPoly.Vertex[ NewPoly.NumVertices ] = WorldToLocal().TransformFVector( ((*Faces)(ii).Points)(jj) );

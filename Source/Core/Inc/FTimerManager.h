@@ -99,7 +99,7 @@ public:
 				if( !UObject::PurgingGarbage() )
 				{
 					// not purging garbage -- warn about a potentially nasty situation
-					debugf( L"WARNING: FTimerManager has a reference to destroyed actor '%s' for timer function '%s'!", It->NotifyInfo.IsValid() ? It->NotifyInfo.GetTarget()->GetName() : L"NA", It->NotifyInfo.GetFunction()->IsValid() ? It->NotifyInfo.GetFunction()->GetName() : L"NA" );
+					debugf( TEXT("WARNING: FTimerManager has a reference to destroyed actor '%s' for timer function '%s'!"), It->NotifyInfo.IsValid() ? It->NotifyInfo.GetTarget()->GetName() : TEXT("NA"), It->NotifyInfo.GetFunction()->IsValid() ? It->NotifyInfo.GetFunction()->GetName() : TEXT("NA") );
 					bResult = false;
 				}
 			}

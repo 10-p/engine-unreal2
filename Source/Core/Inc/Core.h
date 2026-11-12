@@ -43,10 +43,13 @@
 
 #define FTime DOUBLE
 
+// The build may set this (CMakeLists.txt does): __LINUX__ is not defined yet at this point.
+#ifndef SUPPORTS_PRAGMA_PACK
 #if _MSC_VER || __ICC || __LINUX__
 	#define SUPPORTS_PRAGMA_PACK 1
 #else
 	#define SUPPORTS_PRAGMA_PACK 0
+#endif
 #endif
 
 // Compiler specific include.
@@ -70,8 +73,9 @@
 #endif
 
 
-// OS specific include.
-#if __UNIX__
+// OS specific include. (engine-ut2004: UnUnix.cpp is the platform layer of every non-MSVC target,
+// MinGW included, so its prototypes must be visible there too.)
+#if __UNIX__ || defined(__MINGW32__)
 	#include "UnUnix.h"
 #ifndef __MWERKS__
 	#include <signal.h>

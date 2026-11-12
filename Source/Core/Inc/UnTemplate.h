@@ -917,7 +917,7 @@ public:
 	{
 		guardSlow(TTransArray::Empty);
 		if( GUndo )
-			GUndo->SaveArray( Owner, this, 0, ArrayNum, -1, sizeof(T), SerializeItem, DestructItem );
+			GUndo->SaveArray( Owner, this, 0, this->ArrayNum, -1, sizeof(T), SerializeItem, DestructItem );
 		TArray<T>::Empty( Slack );
 		unguardSlow;
 	}
@@ -954,7 +954,7 @@ public:
 	INT AddUniqueItem( const T& Item )
 	{
 		guardSlow(TTransArray::AddUniqueItem);
-		for( INT Index=0; Index<ArrayNum; Index++ )
+		for( INT Index=0; Index<this->ArrayNum; Index++ )
 			if( (*this)(Index)==Item )
 				return Index;
 		return AddItem( Item );
@@ -963,11 +963,11 @@ public:
 	INT RemoveItem( const T& Item )
 	{
 		guardSlow(TTransArray::RemoveItem);
-		INT OriginalNum=ArrayNum;
-		for( INT Index=0; Index<ArrayNum; Index++ )
+		INT OriginalNum=this->ArrayNum;
+		for( INT Index=0; Index<this->ArrayNum; Index++ )
 			if( (*this)(Index)==Item )
 				Remove( Index-- );
-		return OriginalNum - ArrayNum;
+		return OriginalNum - this->ArrayNum;
 		unguardSlow;
 	}
 
@@ -987,7 +987,7 @@ public:
 	{
 		guardSlow(TTransArray::ModifyAllItems);
 		if( GUndo )
-			GUndo->SaveArray( Owner, this, 0, Num(), 0, sizeof(T), SerializeItem, DestructItem );
+			GUndo->SaveArray( Owner, this, 0, this->Num(), 0, sizeof(T), SerializeItem, DestructItem );
 		unguardSlow;
 	}
 	friend FArchive& operator<<( FArchive& Ar, TTransArray& A )
@@ -1340,7 +1340,7 @@ public:
 		if( SavedPos<0 )
 		{
 			// Unload it now.
-			Empty();
+			this->Empty();
 			SavedPos *= -1;
 		}
 		unguard;
@@ -1614,7 +1614,9 @@ public:
 	}
 	FString Mid( INT Start, INT Count=MAXINT ) const
 	{
-		DWORD End = Start+Count;
+		// Unsigned (engine-ut2004): with the default Count (MAXINT) a signed Start+Count overflows -- undefined
+		// behaviour that clang -O2 turned into a 2 GB allocation. Same bits as the MSVC wrap-around.
+		DWORD End = (DWORD)Start + (DWORD)Count;
 		Start    = Clamp( (DWORD)Start, (DWORD)0,     (DWORD)Len() );
 		End      = Clamp( (DWORD)End,   (DWORD)Start, (DWORD)Len() );
 		return FString( End-Start, **this + Start );
@@ -2182,7 +2184,7 @@ public:
 	int Num()
 	{
 		guardSlow(TMap::Num);
-		return Pairs.Num();
+		return this->Pairs.Num();
 		unguardSlow;
 	}
 };
@@ -2229,11 +2231,11 @@ public:
 	{
 		guardSlow(TMap::Remove);
 		INT Count=0;
-		for( INT i=Pairs.Num()-1; i>=0; i-- )
-			if( Pairs(i).Key==InKey && Pairs(i).Value==InValue )
-				{Pairs.Remove(i); Count++;}
+		for( INT i=this->Pairs.Num()-1; i>=0; i-- )
+			if( this->Pairs(i).Key==InKey && this->Pairs(i).Value==InValue )
+				{this->Pairs.Remove(i); Count++;}
 		if( Count )
-			Relax();
+			this->Relax();
 		return Count;
 		unguardSlow;
 	}

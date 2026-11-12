@@ -61,7 +61,7 @@ AActor* ULevel::SpawnActor
 		return NULL;		
 	}
 
-	SPAWNDEBUG( debugf( L"%8.3f SpawnActor trying to spawn a %s", TimeSeconds, Class->GetName() ) );
+	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor trying to spawn a %s"), TimeSeconds, Class->GetName() ) );
 	
 	// don't spawn bHighDetail actors if not wanted
 	if( !GIsEditor && Class->GetDefaultActor()->bHighDetail )
@@ -87,7 +87,7 @@ AActor* ULevel::SpawnActor
 	INT iActor = Actors.Add();
     AActor* Actor = Actors(iActor) = (AActor*)StaticConstructObject( Class, GetOuter(), InName, 0, Template );
 
-	SPAWNDEBUG( debugf( L"%8.3f SpawnActor spawned %s", TimeSeconds, Actor->GetName() ) );
+	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor spawned %s"), TimeSeconds, Actor->GetName() ) );
 	
 	Actor->SetFlags( RF_Transactional );
 
@@ -182,7 +182,7 @@ AActor* ULevel::SpawnActor
 	if ( !bRemoteOwned )
 		Actor->eventPostNetBeginPlay();
 	
-	SPAWNDEBUG( debugf( L"%8.3f SpawnActor %s not deleted during initialization -- really spawned", TimeSeconds, Actor->GetName() ) );
+	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor %s not deleted during initialization -- really spawned"), TimeSeconds, Actor->GetName() ) );
 	
 	return Actor;
 	unguardf(( TEXT("(%s)"), Class->GetName() ));
@@ -239,7 +239,7 @@ void ULevel::ValidateRefs()
 {
 	guard(ULevel::ValidateRefs);
 	
-	debugf( L"ValidateRefs %s BEGIN", GetFullName() );
+	debugf( TEXT("ValidateRefs %s BEGIN"), GetFullName() );
 	DWORD StartCycles = appCycles();
 	INT Count=0;
 	
@@ -251,15 +251,15 @@ void ULevel::ValidateRefs()
 			//debugf( L"  checking object %s (%s)", It->GetName(), It->GetClass()->GetName() );
 			//Count++;
 			if( !It->GetClass()->ValidateRefs( (BYTE*)*It ) )
-				debugf( L"  WARNING (ASSERT): %s had references to destroyed actor(s)!", It->GetName() );
+				debugf( TEXT("  WARNING (ASSERT): %s had references to destroyed actor(s)!"), It->GetName() );
 		}
 	}
 	
 	if( !FTimerManager::GetInstance()->ValidateRefs() )
-		debugf( L"WARNING (ULevel::ValidateRefs): FTimerManager had references to destroyed actor(s)!" );
+		debugf( TEXT("WARNING (ULevel::ValidateRefs): FTimerManager had references to destroyed actor(s)!") );
 
 	DWORD EndCycles = appCycles() - CLOCK_OVERHEAD;
-	debugf( L"%0.3f ValidateRefs checked %d objects in %0.3f ms", TimeSeconds, Count, 1000*(EndCycles - StartCycles)*GSecondsPerCycle );
+	debugf( TEXT("%0.3f ValidateRefs checked %d objects in %0.3f ms"), TimeSeconds, Count, 1000*(EndCycles - StartCycles)*GSecondsPerCycle );
 	unguard;
 }		
 
@@ -285,7 +285,7 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	check(ThisActor->IsValid());
 	
 #if 1 //NEW (mdf)
-	SPAWNDEBUG( debugf( L"%8.3f DestroyActor %s (Role: %d)", TimeSeconds, ThisActor->GetFullName(), ThisActor->Role ) );
+	SPAWNDEBUG( debugf( TEXT("%8.3f DestroyActor %s (Role: %d)"), TimeSeconds, ThisActor->GetFullName(), ThisActor->Role ) );
 #else
 	//debugf( NAME_Log, "Destroy %s", ThisActor->GetClass()->GetName() );
 #endif
@@ -545,7 +545,7 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 	unguard;
 
 #if VALIDATEREFS //NEW (mdf)
-	debugf( L"ULevel::CleanupDestroyed() calling ValidateRefs" );
+	debugf( TEXT("ULevel::CleanupDestroyed() calling ValidateRefs") );
 	ValidateRefs();
 #endif	
 

@@ -655,7 +655,7 @@ UBOOL UDelegateProperty::ValidateRefs( BYTE* Data ) const
 		FScriptDelegate* Delegate = (FScriptDelegate*)(Data+i*ElementSize);
 		if( Delegate->Object && (!Delegate->Object->IsValid() || Delegate->Object->IsPendingKill()) )
 		{
-			debugf( L"WARNING (ASSERT): %s had a reference to destroyed actor %s!", GetName(),  Delegate->Object->IsValid() ?  Delegate->Object->GetName() : L"NA" );
+			debugf( TEXT("WARNING (ASSERT): %s had a reference to destroyed actor %s!"), GetName(),  Delegate->Object->IsValid() ?  Delegate->Object->GetName() : TEXT("NA") );
 			bResult = false;
 			Delegate->Object = NULL;
 		}
@@ -903,7 +903,7 @@ UBOOL UObjectProperty::ValidateRefs( BYTE* Data ) const
 		UObject*& Obj=*(UObject**)(Data+i*ElementSize);
 		if( Obj && (!Obj->IsValid() || Obj->IsPendingKill()) )
 		{
-			debugf( L"WARNING (ASSERT): %s had a reference to destroyed actor %s!", GetName(), Obj->IsValid() ? Obj->GetName() : L"NA" );
+			debugf( TEXT("WARNING (ASSERT): %s had a reference to destroyed actor %s!"), GetName(), Obj->IsValid() ? Obj->GetName() : TEXT("NA") );
 			bResult = false;
 			Obj = NULL;
 		}

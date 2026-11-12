@@ -5183,7 +5183,7 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 		clock(GScriptCycles);
 
 	// Create a new local execution stack.
-	FFrame NewStack( this, Function, 0, appAlloca(Function->PropertiesSize), Function->Func!=UObject::ProcessInternal );
+	FFrame NewStack( this, Function, 0, appAlloca(Function->PropertiesSize), Function->Func!=&UObject::ProcessInternal );
 	appMemcpy( NewStack.Locals, Parms, Function->ParmsSize );
 	appMemzero( NewStack.Locals+Function->ParmsSize, Function->PropertiesSize-Function->ParmsSize );
 

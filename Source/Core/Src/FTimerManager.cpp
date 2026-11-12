@@ -35,7 +35,7 @@ void FTimerManager::FreeInstance()
 {
 	guard(FTimerManager::FreeInstance);
 
-	FTDEBUG( debugf( L"FTimerManager::FreeInstance" ) );
+	FTDEBUG( debugf( TEXT("FTimerManager::FreeInstance") ) );
 
 	if(_Instance){ delete _Instance; _Instance=NULL; }
 	unguard;
@@ -109,7 +109,7 @@ void FTimerManager::Tick( FLOAT DeltaSeconds )
 {
 	guard(FTimerManager::Tick);
 
-	FTDEBUG( debugf( L"FTimerManager::Tick -- GTimerAcc: %0.3f IN  Timers: %d", GTimerAcc, Timers.Num() ) );
+	FTDEBUG( debugf( TEXT("FTimerManager::Tick -- GTimerAcc: %0.3f IN  Timers: %d"), GTimerAcc, Timers.Num() ) );
 	//for( INT ii=0; ii<Timers.Num(); ii++ )
 	//	debugf( L"   %d: %s.%s", ii, Timers(ii).NotifyInfo.GetTarget() ? Timers(ii).NotifyInfo.GetTarget()->GetFullName() : L"NA", Timers(ii).NotifyInfo.GetFunction() ? Timers(ii).NotifyInfo.GetFunction()->GetName() : L"NA" );
 		
@@ -123,7 +123,7 @@ void FTimerManager::Tick( FLOAT DeltaSeconds )
 
 		while( Timer.RingTime < GTimerAcc )
 		{
-			FTDEBUG( debugf( L"FTimerManager::Tick -- checking %s.%s GTimerAcc=%0.3f RingTime=%0.3f RepeatFrequency=%0.3f RemainingTime=%0.3f", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), GTimerAcc, Timer.RingTime, Timer.Frequency, (Timer.RingTime - GTimerAcc) ) );
+			FTDEBUG( debugf( TEXT("FTimerManager::Tick -- checking %s.%s GTimerAcc=%0.3f RingTime=%0.3f RepeatFrequency=%0.3f RemainingTime=%0.3f"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), GTimerAcc, Timer.RingTime, Timer.Frequency, (Timer.RingTime - GTimerAcc) ) );
 
 			// update timer and move it to the top of the heap if it has a repeat interval, otherwise remove it
 			if( Timer.Frequency > 0.0 )
@@ -147,18 +147,18 @@ void FTimerManager::Tick( FLOAT DeltaSeconds )
 			}
 
 			// Send notification.
-			FTDEBUG( debugf( L"FTimerManager::Tick -- time up for %s.%s GTimerAcc=%0.3f RingTime=%0.3f RepeatFrequency=%0.3f RemainingTime=%0.3f", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), GTimerAcc, Timer.RingTime, Timer.Frequency, (Timer.RingTime - GTimerAcc) ) );
-			FTDEBUG( debugf( L"Timeup %s.%s (DS=%0.3f)", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), DeltaSeconds ) );
+			FTDEBUG( debugf( TEXT("FTimerManager::Tick -- time up for %s.%s GTimerAcc=%0.3f RingTime=%0.3f RepeatFrequency=%0.3f RemainingTime=%0.3f"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), GTimerAcc, Timer.RingTime, Timer.Frequency, (Timer.RingTime - GTimerAcc) ) );
+			FTDEBUG( debugf( TEXT("Timeup %s.%s (DS=%0.3f)"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), DeltaSeconds ) );
 
 			//ValidateTimer( Timer ); //!!mdf-tbr:
 			
 #ifdef ENABLETRACKSPIKES
 			INT OldFTimerScriptCycles = FTimerManager::FTimerScriptCycles;
-			FTDEBUG( debugf( L"FTM -- calling %s.%s", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName() ) );
+			FTDEBUG( debugf( TEXT("FTM -- calling %s.%s"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName() ) );
 #endif
 			clock(FTimerManager::FTimerScriptCycles);
 			//guard(FTimerManager::Tick - SendNotification);
-			FTDEBUG( debugf( L"==> sending notification to %s.%s", Timer.NotifyInfo.GetTarget()->GetFullName(), Timer.NotifyInfo.GetFunction()->GetName() ) );
+			FTDEBUG( debugf( TEXT("==> sending notification to %s.%s"), Timer.NotifyInfo.GetTarget()->GetFullName(), Timer.NotifyInfo.GetFunction()->GetName() ) );
 			Timer.NotifyInfo.SendNotification();
 			//unguard;
 			unclock(FTimerManager::FTimerScriptCycles);
@@ -173,11 +173,11 @@ void FTimerManager::Tick( FLOAT DeltaSeconds )
 			}
 			else if( ThisFTimerScriptTime > 0.50f )
 			{
-				FTDEBUG( debugf( L"FTM! (%s.%s): %04.3f (spike)", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), ThisFTimerScriptTime ) );
+				FTDEBUG( debugf( TEXT("FTM! (%s.%s): %04.3f (spike)"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), ThisFTimerScriptTime ) );
 			}
 			else
 			{
-				FTDEBUG( debugf( L"FTM (%s.%s): %04.3f", Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), ThisFTimerScriptTime ) );
+				FTDEBUG( debugf( TEXT("FTM (%s.%s): %04.3f"), Timer.NotifyInfo.GetTarget()->GetName(), Timer.NotifyInfo.GetFunction()->GetName(), ThisFTimerScriptTime ) );
 			}
 #endif
 
@@ -196,7 +196,7 @@ void FTimerManager::AddTimer( FNotifyInfo NotifyInfo, FLOAT Frequency, UBOOL bRe
 {
 	guard(FTimerManager::AddTimer);
 
-	FTDEBUG( debugf( L"AddTimer %s.%s", NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName() ) );
+	FTDEBUG( debugf( TEXT("AddTimer %s.%s"), NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName() ) );
 	
 	// see if we already have a timer for this NotifyInfo (matching object, function names)
 	UBOOL bAddTimer = true;
@@ -207,13 +207,13 @@ void FTimerManager::AddTimer( FNotifyInfo NotifyInfo, FLOAT Frequency, UBOOL bRe
 			// unless bForceUpdate given, keep existing looping timers if new settings match
 			if( bForceUpdate || It->Frequency <= 0.0 || !bRepeat || Frequency != It->Frequency )
 			{
-				FTDEBUG( debugf( L"  FTimerManager::AddTimer -- removing %s.%s (%0.1f %d)", It->NotifyInfo.GetTarget()->GetName(), It->NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat ) );
+				FTDEBUG( debugf( TEXT("  FTimerManager::AddTimer -- removing %s.%s (%0.1f %d)"), It->NotifyInfo.GetTarget()->GetName(), It->NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat ) );
 				// note (mdf): probably about as effecient to remove/add as it is to update
 				It.RemoveCurrent();
 			}
 			else
 			{
-				FTDEBUG( debugf( L"  FTimerManager::AddTimer -- keeping %s.%s (%0.1f %d)", It->NotifyInfo.GetTarget()->GetName(), It->NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat ) );
+				FTDEBUG( debugf( TEXT("  FTimerManager::AddTimer -- keeping %s.%s (%0.1f %d)"), It->NotifyInfo.GetTarget()->GetName(), It->NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat ) );
 				bAddTimer = false;
 			}
 			break;
@@ -222,7 +222,7 @@ void FTimerManager::AddTimer( FNotifyInfo NotifyInfo, FLOAT Frequency, UBOOL bRe
 	
 	if( bAddTimer )
 	{
-		FTDEBUG( debugf( L"  AddTimer adding timer for %s.%s", NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName() ) );
+		FTDEBUG( debugf( TEXT("  AddTimer adding timer for %s.%s"), NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName() ) );
 	
 		// add it
 		FLOAT InitialOffset;
@@ -231,7 +231,7 @@ void FTimerManager::AddTimer( FNotifyInfo NotifyInfo, FLOAT Frequency, UBOOL bRe
 		else
 			InitialOffset = 0.0f;
 
-		FTDEBUG( debugf( L"FTimerManager::AddTimer -- adding %s.%s (%0.1f %d Offset=%0.3f)", NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat, InitialOffset ) );
+		FTDEBUG( debugf( TEXT("FTimerManager::AddTimer -- adding %s.%s (%0.1f %d Offset=%0.3f)"), NotifyInfo.GetTarget()->GetName(), NotifyInfo.GetFunction()->GetName(), Frequency, bRepeat, InitialOffset ) );
 		Timers.Add( FTimerInfo( NotifyInfo, Frequency, bRepeat, InitialOffset ) );
 	}
 
@@ -255,7 +255,7 @@ INT FTimerManager::RemoveTimer( UObject* Target, FName FunctionName )
 	guard(FTimerManager::RemoveTimer);
 
 	//FTDEBUG( debugf( L"RemoveTimer %s.%s", NotifyInfo.GetTarget() ? NotifyInfo.GetTarget()->GetName() : L"NA", NotifyInfo.GetFunction() ? NotifyInfo.GetFunction()->GetName() : L"NA") );
-	FTDEBUG( debugf( L"RemoveTimer %s.%s", Target ? Target->GetName() : L"NA", *FunctionName ) );
+	FTDEBUG( debugf( TEXT("RemoveTimer %s.%s"), Target ? Target->GetName() : TEXT("NA"), *FunctionName ) );
 	
 	INT NumRemoved=0;
 	for( THeap<FTimerInfo>::TUnsortedIterator It(Timers); It; ++It )
@@ -268,7 +268,7 @@ INT FTimerManager::RemoveTimer( UObject* Target, FName FunctionName )
 		}
 	}
 		
-	FTDEBUG( debugf( L"    FTimerManager::RemoveTimer removed %d timer(s)", NumRemoved ) );
+	FTDEBUG( debugf( TEXT("    FTimerManager::RemoveTimer removed %d timer(s)"), NumRemoved ) );
 
 	//FTDEBUG( debugf( L"    Timers:" ) );
 	//for( THeap<FTimerInfo>::TUnsortedIterator It(Timers); It; ++It )
@@ -282,7 +282,7 @@ INT FTimerManager::RemoveAllTimers( UObject* Target )
 {
 	guard(FTimerManager::RemoveAllTimers);
 
-	FTDEBUG( debugf( L"RemoveAllTimer %s", Target->GetName() ) );
+	FTDEBUG( debugf( TEXT("RemoveAllTimer %s"), Target->GetName() ) );
 	
 	INT NumRemoved=0;
 	for( THeap<FTimerInfo>::TUnsortedIterator It(Timers); It; ++It )
@@ -314,13 +314,13 @@ INT FTimerManager::RemoveAllTimers( UObject* Target )
 		{
 			if( Target == It->NotifyInfo.GetTarget() )
 			{
-				debugf( NAME_Warning, L"(ASSERT) entry still in heap for Target %s in RemoveAllTimers!", Target->GetName() );
+				debugf( NAME_Warning, TEXT("(ASSERT) entry still in heap for Target %s in RemoveAllTimers!"), Target->GetName() );
 				check( 0 );
 			}
 		}
 	}
 
-	FTDEBUG( debugf( L"    FTimerManager::RemoveAllTimers removed %d timer(s) for target %s", NumRemoved, Target->GetName() ) );
+	FTDEBUG( debugf( TEXT("    FTimerManager::RemoveAllTimers removed %d timer(s) for target %s"), NumRemoved, Target->GetName() ) );
 
 	return NumRemoved;
 	unguard;
@@ -353,10 +353,10 @@ void UObject::execAddTimer( FFrame& Stack, RESULT_DECL )
 
 	if( !IsValid() || IsPendingKill() || !GetOuter() || GetOuter()->IsPendingKill() || !GetOuter()->IsValid() )
 	{
-		debugf( L"Warning (assert): called AddTimer (%s) for invalid object", *NotifyFunc );
+		debugf( TEXT("Warning (assert): called AddTimer (%s) for invalid object"), *NotifyFunc );
 		check( 0 );
 	}
-	FTDEBUG( debugf( L"execAddTimer: %s %s", GetName(), *NotifyFunc ) );	
+	FTDEBUG( debugf( TEXT("execAddTimer: %s %s"), GetName(), *NotifyFunc ) );	
 
 	FTimerManager::GetInstance()->AddTimer( FNotifyInfo(this,NotifyFunc), Frequency, bRepeat, RandomSpread, bForceUpdate );
 
@@ -379,10 +379,10 @@ void UObject::execAddTimerS( FFrame& Stack, RESULT_DECL )
 
 	if( !IsValid() || IsPendingKill() || !GetOuter() || GetOuter()->IsPendingKill() || !GetOuter()->IsValid() )
 	{
-		debugf( L"Warning (assert): called AddTimerS (%s) for invalid object", *NotifyFunc );
+		debugf( TEXT("Warning (assert): called AddTimerS (%s) for invalid object"), *NotifyFunc );
 		check( 0 );
 	}
-	FTDEBUG( debugf( L"execAddTimerS: %s %s", GetName(), *NotifyFunc ) );	
+	FTDEBUG( debugf( TEXT("execAddTimerS: %s %s"), GetName(), *NotifyFunc ) );	
 
 	FTimerManager::GetInstance()->AddTimer( FNotifyInfo(this,NotifyFunc), Frequency, bRepeat, RandomSpread, bForceUpdate );
 
@@ -401,11 +401,11 @@ void UObject::execRemoveTimer( FFrame& Stack, RESULT_DECL )
 
 	if( !IsValid() || IsPendingKill() || !GetOuter() || GetOuter()->IsPendingKill() || !GetOuter()->IsValid() )
 	{
-		debugf( L"Warning (assert): called RemoveTimer (%s) for invalid object", *NotifyFunc );
+		debugf( TEXT("Warning (assert): called RemoveTimer (%s) for invalid object"), *NotifyFunc );
 		check( 0 );
 	}
 	
-	FTDEBUG( debugf( L"execRemoveTimer: %s %s", GetName(), *NotifyFunc ) );	
+	FTDEBUG( debugf( TEXT("execRemoveTimer: %s %s"), GetName(), *NotifyFunc ) );	
 
 	//FTimerManager::GetInstance()->RemoveTimer( FNotifyInfo(this,NotifyFunc) );
 	FTimerManager::GetInstance()->RemoveTimer( this, NotifyFunc );
@@ -425,10 +425,10 @@ void UObject::execRemoveTimerS( FFrame& Stack, RESULT_DECL )
 
 	if( !IsValid() || IsPendingKill() || !GetOuter() || GetOuter()->IsPendingKill() || !GetOuter()->IsValid() )
 	{
-		debugf( L"Warning (assert): called RemoveTimerS (%s) for invalid object", *NotifyFunc );
+		debugf( TEXT("Warning (assert): called RemoveTimerS (%s) for invalid object"), *NotifyFunc );
 		check( 0 );
 	}
-	FTDEBUG( debugf( L"execRemoveTimerS: %s %s", GetName(), *NotifyFunc ) );	
+	FTDEBUG( debugf( TEXT("execRemoveTimerS: %s %s"), GetName(), *NotifyFunc ) );	
 
 	//FTimerManager::GetInstance()->RemoveTimer( FNotifyInfo(this,NotifyFunc) );
 	FTimerManager::GetInstance()->RemoveTimer( this, StringToName( NotifyFunc, true ) );

@@ -331,8 +331,10 @@ CORE_API TCHAR* appItoa( const INT Num )
 	return _itoa( Num, Buffer, 10 );
 #endif
 #else
-	appErrorf(TEXT("Not implemented"));
-	return TEXT("Not implemented");
+	// TCHAR is ANSI off MSVC (as engine-ut2004's UnAnsi.cpp does on Unix).
+	static TCHAR Buffer[20];
+	snprintf( Buffer, sizeof(Buffer), "%d", Num );
+	return Buffer;
 #endif
 }
 
@@ -1927,6 +1929,23 @@ TCHAR GCmdLine[4096]=TEXT("");
 CORE_API const TCHAR* appCmdLine()
 {
 	return GCmdLine;
+}
+
+//
+// Is this command-line token a global option (Key=Value) rather than a map URL? See UnFile.h.
+//
+CORE_API UBOOL appIsGlobalOptionToken( const TCHAR* Token )
+{
+	if( !Token || !*Token )
+		return 0;
+	for( const TCHAR* P=Token; *P; P++ )
+	{
+		if( *P=='?' )
+			return 0;			// the URL's own options start here: the token is a URL
+		if( *P=='=' )
+			return P!=Token;	// Key=Value with a non-empty key
+	}
+	return 0;
 }
 
 CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* InMalloc, FOutputDevice* InLog, FOutputDeviceError* InError, FFeedbackContext* InWarn, FFileManager* InFileManager, FConfigCache*(*ConfigFactory)(), UBOOL RequireConfig )
