@@ -67,13 +67,6 @@ class NativeFunctionCaller;
 #define UI_NATIVE_CALLBACK(type,target,clas,func) \
 	NativeCallbackCreator<clas>::Create(ACCESSOR_##type,target,&clas::func)
 
-template< class T > struct NativeCallbackCreator
-{
-	typedef void(UI_CALLBACK T::*FuncPtr)(void*);
-	static NativeFunctionCaller* Create( DWORD Type, UComponent* Target, FuncPtr Func )
-		{ return new NativeFunctionCaller(Type,Target,*(void**)&Func); }
-};
-
 class NativeFunctionCaller : public ActionEvent
 {
 	typedef void(UI_CALLBACK *FuncPtr)(UComponent*,void*);
@@ -92,6 +85,13 @@ public:
 public:	// should be private, but exposed for serialization.
 	UComponent* Target;	// was void* but this is more convienient (at least for serialization).
 	FuncPtr Function;
+};
+
+template< class T > struct NativeCallbackCreator
+{
+	typedef void(UI_CALLBACK T::*FuncPtr)(void*);
+	static NativeFunctionCaller* Create( DWORD Type, UComponent* Target, FuncPtr Func )
+		{ return new NativeFunctionCaller(Type,Target,*(void**)&Func); }
 };
 
 class UI_API ConsoleCommandEvent : public ActionEvent

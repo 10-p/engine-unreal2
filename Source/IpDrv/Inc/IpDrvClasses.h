@@ -194,7 +194,7 @@ struct ATcpLink_eventAccepted_Parms
 class IPDRV_API ATcpLink : public AInternetLink
 {
 public:
-    BYTE LinkState;
+    BYTE LinkState GCC_PACK(4);
     FIpAddr RemoteAddr GCC_PACK(4);
     class UClass* AcceptClass;
     TArrayNoInit<BYTE> SendFIFO;
@@ -269,7 +269,7 @@ struct AMasterServerLink_eventGetMasterServer_Parms
 class IPDRV_API AMasterServerLink : public AInfo
 {
 public:
-    INT LinkPtr;
+    INT LinkPtr GCC_PACK(4);
     INT LANPort;
     INT LANServerPort;
     INT CurrentMasterServer;
@@ -507,7 +507,7 @@ struct AMasterServerClient_eventOnQueryFinished_Parms
 class IPDRV_API AMasterServerClient : public AServerQueryClient
 {
 public:
-    INT MSLinkPtr;
+    INT MSLinkPtr GCC_PACK(4);
     TArrayNoInit<FQueryData> Query;
     INT ResultCount;
     FScriptDelegate __OnQueryFinished__Delegate;

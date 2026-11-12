@@ -223,8 +223,11 @@ TCHAR* SocketError( INT Code )
 		case ESTALE:				return TEXT("ESTALE");
 		case EREMOTE:				return TEXT("EREMOTE");
 		case HOST_NOT_FOUND:		return TEXT("HOST_NOT_FOUND");
+#if !defined(__EMSCRIPTEN__)
+		// On Emscripten these resolver codes (2, 3) have the same values as errno constants listed above.
 		case TRY_AGAIN:				return TEXT("TRY_AGAIN");
 		case NO_RECOVERY:			return TEXT("NO_RECOVERY");
+#endif
 		case 0:						return TEXT("NO_ERROR");
 		default:					return TEXT("Unknown");
 	}
@@ -319,7 +322,7 @@ UBOOL SetNonBlocking( INT Socket )
 UBOOL SetSocketReuseAddr( INT Socket, UBOOL ReUse )
 {
 	INT optval = ReUse?1:0;
-#if _MSC_VER
+#ifdef _WIN32	// engine-uc2: WinSock's optval is const char*, whichever compiler (was _MSC_VER)
 	return setsockopt( Socket, SOL_SOCKET, SO_REUSEADDR, (char *)&optval, sizeof(INT) );
 #else
 	return setsockopt( Socket, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(INT) );

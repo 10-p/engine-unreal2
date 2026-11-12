@@ -315,7 +315,13 @@ UBOOL UClassExporterH::ExportText( UObject* Object, const TCHAR* Type, FOutputDe
 				}
 				else
 				{
-					if ( LastIt != NULL )
+					// The first property of a class is tagged too (as engine-ut2004's exporter does): without it GCC
+					// places a small first member in the unused tail bytes of the parent class, which MSVC and the
+					// script linker never do.
+					if ( LastIt == NULL ||
+					     (LastIt->IsA(UBoolProperty::StaticClass())) ||
+					     (LastIt->IsA(UByteProperty::StaticClass()) && !It->IsA(UByteProperty::StaticClass()))
+					   )
 					{
 						if ( (LastIt->IsA(UBoolProperty::StaticClass())) ||
 						     (LastIt->IsA(UByteProperty::StaticClass()) && !It->IsA(UByteProperty::StaticClass()))

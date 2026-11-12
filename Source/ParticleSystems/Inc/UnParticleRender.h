@@ -527,16 +527,16 @@ public:
 	:	FSpriteRenderer<TPointList>( InFrame, InLights, InRI, InOwner, InTemplate, InTexture, InDrawStyle, InZTest )
 	,	VertexCount(0),IndexCount(0)
 	{
-		VBIndex = ((SpriteVB*)SpriteVertices)->VB;
-		IBIndex = ((SpriteIB*)SpriteIndices)->IB;
+		VBIndex = ((SpriteVB*)this->SpriteVertices)->VB;
+		IBIndex = ((SpriteIB*)this->SpriteIndices)->IB;
 	}
 
 protected:
 	virtual void Reset()
 	{
 		FSpriteRenderer<TPointList>::Reset();
-		VBIndex = ((SpriteVB*)SpriteVertices)->VB;
-		IBIndex = ((SpriteIB*)SpriteIndices)->IB;
+		VBIndex = ((SpriteVB*)this->SpriteVertices)->VB;
+		IBIndex = ((SpriteIB*)this->SpriteIndices)->IB;
 		VertexCount = 0;
 		IndexCount = 0;
 	}
@@ -544,7 +544,7 @@ protected:
 protected:
 	virtual void AddVertex()
 	{
-		CurrentVertex = VBIndex++;
+		this->CurrentVertex = VBIndex++;
 		VertexCount++;
 	}
 	virtual void AddIndex(INT Index)

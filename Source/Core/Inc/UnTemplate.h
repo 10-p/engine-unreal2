@@ -776,7 +776,7 @@ public:
 	{
 		guardSlow(TOrderedArray::Sort);
 		// Not exactly a perc-sort, but close enough.
-		for( INT i=0; i<ArrayNum; i++ )
+		for( INT i=0; i<this->ArrayNum; i++ )
 			Percolate( i );
 		unguardSlow;
 	}
@@ -789,7 +789,7 @@ private:
 		guardSlow(TOrderedArray::Percolate);
 		for( ; i>0; i-- )
 		{
-			if( ((T*)Data)[i-1]->IsLessThan( ((T*)Data)[i] ) )
+			if( ((T*)this->Data)[i-1]->IsLessThan( ((T*)this->Data)[i] ) )
 				ExchangeItem( i-1, i );
 			else
 				return i;
@@ -801,15 +801,15 @@ private:
 	{
 		guardSlow(TOrderedArray::ExchangeItem);
 		checkSlow(A>=0);
-		checkSlow(A<=ArrayNum);
+		checkSlow(A<=this->ArrayNum);
 		checkSlow(B>=0);
-		checkSlow(B<=ArrayNum);
-		checkSlow(ArrayMax>=ArrayNum);
+		checkSlow(B<=this->ArrayNum);
+		checkSlow(this->ArrayMax>=this->ArrayNum);
 		if( A!=B )
 		{
-			T Temp=((T*)Data)[A];
-			((T*)Data)[A]=((T*)Data)[B];
-			((T*)Data)[B]=Temp;
+			T Temp=((T*)this->Data)[A];
+			((T*)this->Data)[A]=((T*)this->Data)[B];
+			((T*)this->Data)[B]=Temp;
 		}
 		unguardSlow;
 	}
@@ -2218,10 +2218,10 @@ public:
 	TI& AddUnique( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
-		for( INT i=Hash[(GetTypeHash(InKey) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==InKey && Pairs(i).Value==InValue )
-				return Pairs(i).Value;
-		return Add( InKey, InValue );
+		for( INT i=this->Hash[(GetTypeHash(InKey) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==InKey && this->Pairs(i).Value==InValue )
+				return this->Pairs(i).Value;
+		return this->Add( InKey, InValue );
 	}
 #if __MWERKS__
 	INT RemovePair( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
@@ -2242,9 +2242,9 @@ public:
 	TI* FindPair( const TK& Key, const TK& Value )
 	{
 		guardSlow(TMap::Find);
-		for( INT i=Hash[(GetTypeHash(Key) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==Key && Pairs(i).Value==Value )
-				return &Pairs(i).Value;
+		for( INT i=this->Hash[(GetTypeHash(Key) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==Key && this->Pairs(i).Value==Value )
+				return &this->Pairs(i).Value;
 		return NULL;
 		unguardSlow;
 	}

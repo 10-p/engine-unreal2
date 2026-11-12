@@ -344,7 +344,7 @@ public:
 		TMatrix R(Height(),Width());
 		for( INT y=0; y<Height(); y++ )
 			for( INT x=0; x<Width(); x++ )
-				R.Data(y)(x) = Submatrix(y,x).Determinant() / D * ((i+j)%2 ? -1.f : 1.f);
+				R.Data(y)(x) = Submatrix(y,x).Determinant() / D * ((x+y)%2 ? -1.f : 1.f);
 		return R.Transpose();
 		unguard;
 	}
@@ -387,7 +387,7 @@ public:
 
 		struct InitA { FLOAT Func(){ return 2.f; } };
 		struct InitB { FLOAT Func(){ return 3.f; } };
-		struct Print { FString Func( FLOAT f ){ return FString::Printf(TEXT("%f"),f); } }
+		struct Print { FString Func( FLOAT f ){ return FString::Printf(TEXT("%f"),f); } };
 
 		TMatrix<FLOAT> A=TMatrix<FLOAT>(4,4,&InitA::Func);
 		TMatrix<FLOAT> B=TMatrix<FLOAT>(4,4,&InitB::Func);

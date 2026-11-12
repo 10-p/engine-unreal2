@@ -25,7 +25,7 @@
 #include "Engine.h"
 #include "UnCon.h"
 
-#include "../../Feast/Inc/feast.h"
+#include "feast.h"
 
 #include "THashTable.h"
 #include "TDoubleLinkList.h"
@@ -43,7 +43,7 @@ class UMouseCursor;
 class ActionEvent;
 class ComponentNotifyInfo;
 
-enum EFontSize;
+enum EFontSize : int;
 
 typedef UComponent* FComponentHandle;	// for script access.
 
@@ -385,16 +385,16 @@ template< class T > T* CreateComponent( const TCHAR* Name, UBOOL bTransient=0 )
 uiClass* StringFindClass( const TCHAR* ClassName, UBOOL bCritical=0 );
 UComponent* StringCreateComponent( const TCHAR* Class, const TCHAR* Name=TEXT("") );
 
+template< class T > T* DynamicCast( UComponent* A )
+{
+	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
+}
+
 template< class T > T* DynamicCastChecked( UComponent* A )
 {
 	T* C = DynamicCast<T>(A);
 	if(!C) appErrorf(TEXT("DynamicCastChecked of %s to %s failed!"),A?*A->GetName():TEXT("NULL"),T::StaticClass()->GetName());
 	return C;
-}
-
-template< class T > T* DynamicCast( UComponent* A )
-{
-	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
 }
 
 
@@ -414,7 +414,9 @@ FString LookupEventName( uiEvent Event );
 TEventTable UI_API &GetuiEventTable();
 
 // Not sure why this doesn't "just work" in THashTable itself.
+#if _MSC_VER
 FArchive UI_API &operator<<( FArchive &Ar, TEventTable &H );
+#endif
 
 
 /*-----------------------------------------------------------------------------

@@ -50,16 +50,16 @@ template< class T > T* CreateParticle()
 
 class particleClass* StringFindParticleClass( const TCHAR* Class );
 
+template< class T > T* ParticleCast( UParticle* A )
+{
+	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
+}
+
 template< class T > T* ParticleCastChecked( UParticle* A )
 {
 	T* P = ParticleCast<T>(A);
 	if(!P) appErrorf(TEXT("ParticleCastChecked of %s to %s failed!"),A?*A->GetClassName():TEXT("NULL"),T::StaticClass()->GetName());
 	return P;
-}
-
-template< class T > T* ParticleCast( UParticle* A )
-{
-	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
 }
 
 /*-----------------------------------------------------------------------------
@@ -75,16 +75,16 @@ template< class T > T* CreateForceVars()
 
 class forcevarsClass* StringFindForceVarsClass( const TCHAR* Class );
 
+template< class T > T* ForceVarsCast( UForceVars* A )
+{
+	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
+}
+
 template< class T > T* ForceVarsCastChecked( UForceVars* A )
 {
 	T* V = ForceVarsCast<T>(A);
 	if(!V) appErrorf(TEXT("ForceVarsCastChecked of %s to %s failed!"),A?*A->GetClassName():TEXT("NULL"),T::StaticClass()->GetName());
 	return V;
-}
-
-template< class T > T* ForceVarsCast( UForceVars* A )
-{
-	return (A && A->IsA(T::StaticClass())) ? (T*)A : NULL;
 }
 
 /*-----------------------------------------------------------------------------

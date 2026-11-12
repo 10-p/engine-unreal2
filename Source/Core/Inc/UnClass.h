@@ -764,7 +764,7 @@ public:
 		// Fix ARL: I'm quite certain this won't work.
 		DWORD Offset = (DWORD)N.Function - (DWORD)N.Target;
 		Ar << Offset;
-		(DWORD)N.Function = (DWORD)N.Target + Offset;
+		*(DWORD*)&N.Function = (DWORD)N.Target + Offset;
 
 		return Ar;
 	}

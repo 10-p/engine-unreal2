@@ -14,7 +14,7 @@
 #pragma pack (push,4)
 #endif
 
-enum EFontSize
+enum EFontSize : int
 {
 	FS_Huge 				=0,
 	FS_Big					=1,

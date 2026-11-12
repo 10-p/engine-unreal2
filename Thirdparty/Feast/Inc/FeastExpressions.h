@@ -13,8 +13,8 @@
 	Includes.
 ----------------------------------------------------------------------------*/
 
-#include "..\..\feast\inc\DataType.h"
-#include "..\..\feast\inc\feast.h"
+#include "../../Feast/Inc/DataType.h"
+#include "../../Feast/Inc/feast.h"
 
 using namespace FEAST;
 

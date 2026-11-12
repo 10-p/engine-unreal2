@@ -121,7 +121,16 @@ add_subdirectory(Thirdparty/zlib)
 # Packages
 #-----------------------------------------------------------------------------
 
-set(U2_PACKAGES Core Engine)
-foreach(pkg IN LISTS U2_PACKAGES)
-  add_subdirectory(Source/${pkg})
-endforeach()
+include(U2Package)
+
+add_subdirectory(Source/Core)
+add_subdirectory(Source/Engine)
+
+u2_package(Fire DEPS Engine)
+u2_package(IpDrv DEPS Engine)
+u2_package(UWeb DEPS Engine)
+u2_package(Legend DEPS Engine)
+u2_package(ParticleSystems DEPS Engine)
+u2_package(UI DEPS Engine PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/Feast/Inc)
+u2_package(U2 DEPS UI Legend ParticleSystems)
+u2_package(Editor DEPS Engine EXCLUDE UnMatineeTools.cpp)

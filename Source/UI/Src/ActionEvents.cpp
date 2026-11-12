@@ -237,9 +237,29 @@ void KeyframeEvent::OnEvent( void* Parms )
 }
 
 // ExpressionEvent implementation.
-#include "../../Feast/Inc/FeastExpressions.h"
-#include "../../Feast/Inc/StandardFeastNodes.h"
+// FEAST (Chris Hargrove's lexer/parser library) exists only as MSVC static libraries (feast*.lib), so
+// only an MSVC build has it. Elsewhere an expression parses to nothing and leaves its value unchanged.
+#if _MSC_VER
+#define WITH_FEAST 1
+#else
+#define WITH_FEAST 0
+#endif
+#if WITH_FEAST
+#include "FeastExpressions.h"
+#include "StandardFeastNodes.h"
 #include "UIFeastNodes.h"
+#else
+static FEAST::IPrsNode* ParseExpression( const char* Expression )
+{
+	static UBOOL Told = 0;
+	if( !Told )
+	{
+		Told = 1;
+		debugf( NAME_Warning, TEXT("UI: Exp() expressions are not evaluated in this build (no FEAST parser); first one: %s"), appFromAnsi(Expression) );
+	}
+	return NULL;
+}
+#endif
 ExpressionEvent::ExpressionEvent( DWORD Type, FString InExpression, UComponent* InOwner )
 : CachedEvent(Type), Owner(InOwner)
 {
@@ -248,9 +268,11 @@ ExpressionEvent::ExpressionEvent( DWORD Type, FString InExpression, UComponent* 
 }
 void ExpressionEvent::OnEvent( void* Parms )
 {
+#if WITH_FEAST
 	DataType Result = *(FLOAT*)Parms;
 	if(Parms) EvaluateExpression( root, Result, Owner );
 	Result.AsFloat( *(FLOAT*)Parms );
+#endif
 }
 void ExpressionEvent::Serialize( FArchive &Ar )
 {
