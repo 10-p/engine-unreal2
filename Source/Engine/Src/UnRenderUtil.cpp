@@ -8,7 +8,9 @@
 
 #include "EnginePrivate.h"
 
-#if !__LINUX__
+// NvTriStrip is linked from nvtristrip.lib, which only the MSVC build has; elsewhere index buffers keep
+// their order (Epic's Linux build did the same).
+#if _MSC_VER
 #include "NvTriStrip.h"
 #endif
 
@@ -1076,7 +1078,7 @@ INT FRawIndexBuffer::Stripify()
 {
 	guard(FRawIndexBuffer::Stripify);
 
-#if !__LINUX__
+#if _MSC_VER
 
 	PrimitiveGroup*	PrimitiveGroups = NULL;
 	_WORD			NumPrimitiveGroups = 0;
@@ -1110,7 +1112,7 @@ void FRawIndexBuffer::CacheOptimize()
 {
 	guard(FRawIndexBuffer::CacheOptimize);
 
-#if !__LINUX__
+#if _MSC_VER
 
 	PrimitiveGroup*	PrimitiveGroups = NULL;
 	_WORD			NumPrimitiveGroups = 0;

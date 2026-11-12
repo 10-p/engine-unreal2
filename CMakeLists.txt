@@ -122,7 +122,12 @@ add_subdirectory(Thirdparty/zlib)
 add_library(roq STATIC Thirdparty/RoQ/Src/roq_none.c)
 target_include_directories(roq PUBLIC Thirdparty/RoQ/Inc)
 
-# expat (the Editor's shader XML import): the system library where there is one.
+# expat (the Editor's shader XML import): the system library where there is one, else entry points that
+# create no parser.
+if(WIN32)
+  add_library(expat_none STATIC Thirdparty/expat/expat_none.c)
+  set(U2_EXPAT_LIBRARY expat_none)
+endif()
 if(NOT WIN32)
   if(UE_PTR_BYTES EQUAL 4)
     find_library(U2_EXPAT_LIBRARY NAMES expat libexpat.so.1 PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)

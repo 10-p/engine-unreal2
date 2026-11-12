@@ -63,7 +63,9 @@ ENGINE_API extern FLOAT				GGameDeltaTime;				/* Game-level DeltaTime between la
 #define MAX_ORTHOZOOM	16000000.0	/* Limit of 2D viewport zoom out */
 
 // Karma Includes
-#if !defined(__LINUX__)
+// MathEngine's Karma comes as prebuilt MSVC libraries (metoolkit/lib.*/win32_single_msvcrt), so only an MSVC
+// build has it; the other builds compile the engine's no-Karma path, as Epic's Linux build did.
+#if defined(_MSC_VER)
 #ifndef WITH_KARMA
 #  define WITH_KARMA
 #endif

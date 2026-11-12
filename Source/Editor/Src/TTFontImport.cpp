@@ -11,6 +11,10 @@
 #undef HANDLE
 #undef HINSTANCE
 #include <windows.h>
+// MinGW: windows.h is already in (its include guard skips it), so nothing redefines TEXT.
+#ifndef TEXT
+#define TEXT(s) s
+#endif
 
 /*------------------------------------------------------------------------------
 	UTrueTypeFontFactory.

@@ -1,7 +1,8 @@
 
 #include "xForceFeedback.h"
 
-#ifdef WIN32
+// Immersion's IFC is an MSVC C++ import library (IFC23.lib): MSVC builds only.
+#if defined(WIN32) && defined(_MSC_VER)
 #define __IFC__
 #endif
 

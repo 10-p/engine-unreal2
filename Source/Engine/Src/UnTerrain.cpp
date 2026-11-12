@@ -1409,7 +1409,7 @@ inline BYTE ATerrainInfo::GetLayerAlpha( INT x, INT y, INT Layer, UTexture* InAl
 	unguard;
 }
 
-#if CONSOLE || __LINUX__
+#if CONSOLE || __LINUX__ || __GNUC__
 FColor ATerrainInfo::GetTextureColor( INT x, INT y, UTexture* Texture )
 #else
 inline FColor ATerrainInfo::GetTextureColor( INT x, INT y, UTexture* Texture )
@@ -1435,7 +1435,7 @@ inline FColor ATerrainInfo::GetTextureColor( INT x, INT y, UTexture* Texture )
 	return Color;
 }
 
-#if CONSOLE || __LINUX__
+#if CONSOLE || __LINUX__ || __GNUC__
 void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FColor& Color )
 #else
 inline void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FColor& Color )
@@ -1463,7 +1463,7 @@ inline void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FCol
 	}
 }
 
-#if CONSOLE || __LINUX__
+#if CONSOLE || __LINUX__ || __GNUC__
 void ATerrainInfo::SetLayerAlpha( FLOAT x, FLOAT y, INT Layer, BYTE Alpha, UTexture* InAlphaMap )
 #else
 inline void ATerrainInfo::SetLayerAlpha( FLOAT x, FLOAT y, INT Layer, BYTE Alpha, UTexture* InAlphaMap )

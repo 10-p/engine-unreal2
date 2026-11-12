@@ -69,7 +69,7 @@ FFeedbackContextAnsi Warn;
 	FFileManagerWindows FileManager;
 	#include "FMallocAnsi.h"
 	FMallocAnsi Malloc;
-#elif __LINUX_X86__
+#elif __LINUX_X86__ || defined(__MINGW32__)
 	#include "FFileManagerLinux.h"
 	FFileManagerLinux FileManager;
 	#include "FMallocAnsi.h"

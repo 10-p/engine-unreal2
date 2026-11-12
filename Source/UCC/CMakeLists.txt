@@ -19,7 +19,7 @@ if(MINGW)
   set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ucc)
   target_link_libraries(${PROJECT_NAME} PRIVATE
     -Wl,--whole-archive ${U2_LINK_PACKAGES} -Wl,--no-whole-archive
-    roq zlib ws2_32 winmm)
+    roq zlib ${U2_EXPAT_LIBRARY} ws2_32 winmm)
 else()
   target_link_libraries(${PROJECT_NAME} PRIVATE
     -Wl,--whole-archive ${U2_LINK_PACKAGES} -Wl,--no-whole-archive

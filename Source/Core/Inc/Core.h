@@ -113,8 +113,8 @@ enum ERunningOS
 #ifdef _UNICODE
 	#ifndef _TCHAR_DEFINED
 		typedef UNICHAR  TCHAR;
-		typedef UNICHARU TCHARU;
 	#endif
+	typedef UNICHARU TCHARU;	// outside the guard: MinGW's headers define TCHAR themselves
 
     #ifndef _TEXT_DEFINED
 	#undef TEXT
@@ -133,8 +133,8 @@ enum ERunningOS
 #else
 	#ifndef _TCHAR_DEFINED
 		typedef ANSICHAR  TCHAR;
-		typedef ANSICHARU TCHARU;
 	#endif
+	typedef ANSICHARU TCHARU;	// outside the guard: MinGW's headers define TCHAR themselves
 	#undef TEXT
 	#define TEXT(s) s
 	#undef US
