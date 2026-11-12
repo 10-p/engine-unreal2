@@ -17,9 +17,12 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 if(MINGW)
   # A console program; ws2_32 is IpDrv's WinSock.
   set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ucc)
+  # WinDrv and Window too: commandlets that load content ask the ini's viewport manager
+  # (WinDrv.WindowsClient) for its settings, and the original ucc.exe loaded WinDrv.dll for that.
   target_link_libraries(${PROJECT_NAME} PRIVATE
-    -Wl,--whole-archive ${U2_LINK_PACKAGES} -Wl,--no-whole-archive
-    roq zlib ${U2_EXPAT_LIBRARY} ws2_32 winmm)
+    -Wl,--whole-archive WinDrv Window ${U2_LINK_PACKAGES} -Wl,--no-whole-archive
+    roq zlib ${U2_EXPAT_LIBRARY}
+    dinput8 dxguid dxerr8 imm32 winmm ws2_32 comctl32 comdlg32 shell32 ole32 gdi32 user32)
 else()
   target_link_libraries(${PROJECT_NAME} PRIVATE
     -Wl,--whole-archive ${U2_LINK_PACKAGES} -Wl,--no-whole-archive

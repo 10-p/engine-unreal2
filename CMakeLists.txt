@@ -165,15 +165,6 @@ else()
 endif()
 
 #-----------------------------------------------------------------------------
-# Programs
-#-----------------------------------------------------------------------------
-
-# Static link: every package whole, so the class and native registrants survive.
-set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
-
-add_subdirectory(Source/UCC)
-
-#-----------------------------------------------------------------------------
 # The Windows client (MinGW): Epic's and Legend's own Win32 packages.
 #-----------------------------------------------------------------------------
 
@@ -181,13 +172,21 @@ if(MINGW)
   include(U2Win32Resources)
   add_subdirectory(Source/Window)
   add_subdirectory(Source/WinDrv)
-endif()
-if(MINGW)
+  # The original audio device (OpenAL, loaded from OpenAL32.dll / DefOpenAL32.dll) and Direct3D 8 renderer.
   u2_package(ALAudio DEPS Engine vorbis ogg INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc)
   target_compile_definitions(ALAudio PRIVATE ALAUDIO_API=)
   u2_package(D3DDrv DEPS Engine INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/DirectX8/Inc)
   target_compile_definitions(D3DDrv PRIVATE D3DDRV_API=)
 endif()
+
+#-----------------------------------------------------------------------------
+# Programs
+#-----------------------------------------------------------------------------
+
+# Static link: every package whole, so the class and native registrants survive.
+set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
+add_subdirectory(Source/UCC)
+
 if(MINGW)
   set(U2_CLIENT_PACKAGES D3DDrv ALAudio WinDrv Window U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
   add_subdirectory(Source/Launch)
