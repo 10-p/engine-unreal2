@@ -86,6 +86,9 @@ CORE_API UBOOL appIsDebuggerPresent();
 -----------------------------------------------------------------------------*/
 
 CORE_API void* appGetDllHandle( const TCHAR* DllName );
+// A genuine external library (OpenAL), as opposed to an engine package: in a static link every package
+// is the program itself and appGetDllHandle answers for those without loading anything.
+CORE_API void* appGetSystemDllHandle( const TCHAR* Filename );
 CORE_API void appFreeDllHandle( void* DllHandle );
 CORE_API void* appGetDllExport( void* DllHandle, const TCHAR* ExportName );
 CORE_API void appLaunchURL( const TCHAR* URL, const TCHAR* Parms=NULL, FString* Error=NULL );

@@ -13,8 +13,15 @@
 	#define UI_API DLL_IMPORT
 #endif
 
+// UI callbacks are member functions that NativeFunctionCaller calls as plain functions taking the object as
+// their first argument, so they must not use thiscall. UnGnuG.h defines __cdecl away, hence the attribute:
+// it matters on 32-bit Windows, where GCC's member functions are thiscall as MSVC's are.
 #ifndef UI_CALLBACK
+#if defined(__GNUC__) && defined(_WIN32) && defined(__i386__)
+	#define UI_CALLBACK __attribute__((__cdecl__))
+#else
 	#define UI_CALLBACK __cdecl
+#endif
 #endif
 
 /*-----------------------------------------------------------------------------

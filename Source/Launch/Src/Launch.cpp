@@ -137,6 +137,22 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 	GIsStarted     = 1;
 	hInstance      = hInInstance;
 	const TCHAR* CmdLine = GetCommandLine();
+#if !_MSC_VER
+	{
+		// The portable platform layer (UnUnix.cpp) takes the program's name from GModule, which its launcher
+		// sets: the executable's base name, as GetModuleFileName gave UnVcWin32.cpp's appPackage().
+		ANSICHAR ModuleFile[MAX_PATH];
+		GetModuleFileNameA( NULL, ModuleFile, MAX_PATH );
+		ANSICHAR* Base = ModuleFile;
+		for( ANSICHAR* P=ModuleFile; *P; P++ )
+			if( *P=='\\' || *P=='/' )
+				Base = P+1;
+		ANSICHAR* Dot = strrchr( Base, '.' );
+		if( Dot )
+			*Dot = 0;
+		strncpy( GModule, Base, sizeof(GModule)-1 );
+	}
+#endif
 	appStrcpy( GPackage, appPackage() );
 
     //_controlfp( 0, _EM_INVALID |_EM_DENORMAL |_EM_ZERODIVIDE |_EM_OVERFLOW |_EM_UNDERFLOW |_EM_INEXACT ); //!!mdf-tbr:
@@ -179,6 +195,22 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 #endif
 		// Init core.
 		GIsClient = GIsGuarded = 1;
+#if !_MSC_VER
+		// GetCommandLine() starts with the program's name. appInit skips it in the MSVC build only: the
+		// portable launchers hand it the arguments alone.
+		if( *CmdLine=='\"' )
+		{
+			CmdLine++;
+			while( *CmdLine && *CmdLine!='\"' )
+				CmdLine++;
+			if( *CmdLine )
+				CmdLine++;
+		}
+		while( *CmdLine && *CmdLine!=' ' )
+			CmdLine++;
+		while( *CmdLine==' ' )
+			CmdLine++;
+#endif
 		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 
 		// Init mode.

@@ -372,6 +372,8 @@ public: \
 	typedef TClass ThisClass;\
 	static UClass* GetPrivateStaticClass##TClass( TCHAR* Package ); \
 	static void InitializePrivateStaticClass##TClass(); \
+	static const TCHAR* StaticPackageName() \
+		{ return TEXT(#TPackage); } \
 	static UClass* StaticClass() \
 	{ \
 		if (!PrivateStaticClass) \
@@ -416,22 +418,30 @@ public: \
 // Register a class at startup time.
 
 // Static link: a class exists once its StaticClass() has run, and nothing calls that for a class only its
-// own .cpp names. Every IMPLEMENT_CLASS therefore records its StaticClass in a list, and UObject::StaticInit
-// calls them all (GInitStaticClasses), which is what the DLL builds' static UClass objects did.
+// own .cpp names. Every IMPLEMENT_CLASS therefore records its StaticClass in a list, and a package's classes
+// are created when the package is bound (UObject::BindPackage, GInitStaticClasses), which is when loading the
+// package's DLL constructed them in the DLL builds. Not earlier: a class reads its config when it registers,
+// and a C++-only class (WinDrv.WindowsClient) must find the properties its script-declared parent gets from
+// a package file (Engine.Client's, in Engine.u).
 #if __STATIC_LINK && !_MSC_VER
 	struct FStaticClassRegistrant
 	{
 		UClass*					(*StaticClassFunc)();
+		const TCHAR*			(*PackageNameFunc)();
+		UBOOL					Done;
 		FStaticClassRegistrant*	Next;
 	};
 	CORE_API BYTE GRegisterStaticClass( FStaticClassRegistrant* Registrant );
-	CORE_API void GInitStaticClasses();
 	#define IMPLEMENT_STATIC_CLASS_REGISTRANT(TClass) \
-		static FStaticClassRegistrant TClass##StaticRegistrant = { &TClass::StaticClass, NULL }; \
+		static FStaticClassRegistrant TClass##StaticRegistrant = { &TClass::StaticClass, &TClass::StaticPackageName, 0, NULL }; \
 		static BYTE TClass##StaticRegistrantTemp = GRegisterStaticClass( &TClass##StaticRegistrant );
 #else
 	#define IMPLEMENT_STATIC_CLASS_REGISTRANT(TClass)
 #endif
+
+// The DLL builds keep each native UClass in static storage, which starts out zeroed, and UClass's native
+// constructors rely on it for the members they do not set. The static link allocates them, from this.
+CORE_API void* GAllocZeroedClass( INT Size );
 
 #if __STATIC_LINK
 	#define IMPLEMENT_CLASS(TClass) \
@@ -439,7 +449,7 @@ public: \
 		UClass* TClass::GetPrivateStaticClass##TClass( TCHAR* Package ) \
 		{ \
 			UClass* ReturnClass; \
-			ReturnClass = ::new UClass \
+			ReturnClass = new( (EInternal*)GAllocZeroedClass( sizeof(UClass) ) ) UClass \
 			( \
 				EC_StaticConstructor, \
 				sizeof(TClass), \
@@ -733,6 +743,9 @@ public:
 	static void GetRegistryObjects( TArray<FRegistryObjectInfo>& Results, UClass* Class, UClass* MetaClass, UBOOL ForceRefresh );
 	static void GetPreferences( TArray<FPreferencesInfo>& Results, const TCHAR* Category, UBOOL ForceRefresh );
 	static UBOOL GetInitialized();
+	// Static link: creates the native classes of a package the way loading its DLL did, as registrants that
+	// the next ProcessRegistrants() registers together (their StaticClass functions refer to each other).
+	static void InitStaticClasses( const TCHAR* Package );
 	static UBOOL PurgingGarbage(){ return GObjPurgingGarbage; }
 #ifndef __MWERKS__
 	static UPackage* GetTransientPackage();

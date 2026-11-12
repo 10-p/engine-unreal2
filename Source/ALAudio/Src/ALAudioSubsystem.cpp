@@ -222,13 +222,13 @@ UBOOL UALAudioSubsystem::Init()
 	DLLHandle = NULL;
 	if( !UseDefaultDriver )
 	{
-		DLLHandle = appGetDllHandle( AL_DLL );
+		DLLHandle = appGetSystemDllHandle( AL_DLL );
 		if( !DLLHandle )
 			debugf( NAME_Init, TEXT("Couldn't locate %s - trying default next."), AL_DLL );
 	}
 	if( !DLLHandle )
 	{
-		DLLHandle = appGetDllHandle( AL_DEFAULT_DLL );
+		DLLHandle = appGetSystemDllHandle( AL_DEFAULT_DLL );
 		if( !DLLHandle )
 		{
 			debugf( NAME_Init, TEXT("Couldn't locate %s - giving up."), AL_DEFAULT_DLL );

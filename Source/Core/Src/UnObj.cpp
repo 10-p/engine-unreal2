@@ -1428,12 +1428,30 @@ CORE_API FStaticPackageInit* GFindStaticPackageInit( const TCHAR* Package )
 			return Init;
 	return NULL;
 }
-CORE_API void GInitStaticClasses()
+void UObject::InitStaticClasses( const TCHAR* Package )
 {
+	// With GObjInitialized clear a new native class queues itself on GAutoRegister instead of registering on
+	// the spot, exactly as the static UClass objects of a DLL being loaded did.
+	UBOOL SavedInitialized = GObjInitialized;
+	GObjInitialized = 0;
 	for( FStaticClassRegistrant* Registrant=GStaticClassList(); Registrant; Registrant=Registrant->Next )
-		Registrant->StaticClassFunc();
+	{
+		if( !Registrant->Done && appStricmp( Registrant->PackageNameFunc(), Package )==0 )
+		{
+			Registrant->Done = 1;
+			Registrant->StaticClassFunc();
+		}
+	}
+	GObjInitialized = SavedInitialized;
 }
 #endif
+
+CORE_API void* GAllocZeroedClass( INT Size )
+{
+	void* Result = appMalloc( Size, TEXT("StaticClass") );
+	appMemzero( Result, Size );
+	return Result;
+}
 
 void UObject::StaticInit()
 {
@@ -1469,7 +1487,10 @@ void UObject::StaticInit()
 		AUTO_INITIALIZE_REGISTRANTS;
 	#endif
 	#if __STATIC_LINK && !_MSC_VER
-		GInitStaticClasses();
+		// Core and Engine: the two packages every program of the DLL builds linked against directly, so
+		// their classes existed from process start. The others are created when their package is bound.
+		InitStaticClasses( TEXT("Core") );
+		InitStaticClasses( TEXT("Engine") );
 	#endif
 	
 	// Note initialized.
@@ -1494,11 +1515,17 @@ void UObject::ProcessRegistrants()
 	guard(UObject::ProcessRegistrants);
 	if( ++GObjRegisterCount==1 )
 	{
-		// Make list of all objects to be registered.
-		for( ; GAutoRegister; GAutoRegister=*(UObject **)&GAutoRegister->_LinkerIndex )
-			GObjRegistrants.AddItem( GAutoRegister );
-		for( INT i=0; i<GObjRegistrants.Num(); i++ )
-			GObjRegistrants(i)->ConditionalRegister();
+		// Make list of all objects to be registered. Registering one can bind another package (a parent
+		// class's), and in a static link that queues the package's classes from inside this loop, where the
+		// DLL builds had them all by now: keep going until the queue stays empty.
+		INT i=0;
+		do
+		{
+			for( ; GAutoRegister; GAutoRegister=*(UObject **)&GAutoRegister->_LinkerIndex )
+				GObjRegistrants.AddItem( GAutoRegister );
+			for( ; i<GObjRegistrants.Num(); i++ )
+				GObjRegistrants(i)->ConditionalRegister();
+		} while( GAutoRegister );
 		GObjRegistrants.Empty();
 		check(!GAutoRegister);
 	}
@@ -1707,6 +1734,10 @@ void UObject::BindPackage( UPackage* Pkg )
 		Pkg->AttemptedBind  = 1;
 		GObjNoRegister      = 0;
 		Pkg->DllHandle      = appGetDllHandle( PathName );
+#if __STATIC_LINK && !_MSC_VER
+		if( Pkg->DllHandle )
+			InitStaticClasses( Pkg->GetName() );
+#endif
 		GObjNoRegister      = 1;
 		if( Pkg->DllHandle )
 		{
@@ -1714,7 +1745,6 @@ void UObject::BindPackage( UPackage* Pkg )
 			debugf( NAME_Progress, TEXT("Bound to %s%s"), Pkg->GetName(), DLLEXT );
 			#endif
 			ProcessRegistrants();
-			debugf( NAME_Progress, TEXT("Calling PackageInit") );
 			void (*PackageInit)();
 #if __STATIC_LINK && !_MSC_VER
 			FStaticPackageInit* StaticInit = GFindStaticPackageInit( Pkg->GetName() );
@@ -1724,7 +1754,7 @@ void UObject::BindPackage( UPackage* Pkg )
 #endif
 			if (PackageInit)
 			{
-				debugf( NAME_Progress, TEXT("Found packageinit") );
+				debugf( NAME_Progress, TEXT("Calling PackageInit of %s"), Pkg->GetName() );
 				PackageInit();
 			}
 		}
