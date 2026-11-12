@@ -13,6 +13,12 @@
 // for compression
 #if _MSC_VER
 #include "../../zlib/zlib.h"
+#else
+// The vendored zlib, by path: consumers include this header without linking zlib.
+#include "../../../Thirdparty/zlib/zlib.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#endif
 
 /*-----------------------------------------------------------------------------
 	File Manager.

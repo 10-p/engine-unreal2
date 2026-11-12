@@ -19,6 +19,8 @@
 	fetched, or 0 if not.
 -----------------------------------------------------------------------------*/
 
+// Engine's UnParams.cpp defines the same five functions; in a static link Editor uses those.
+#if !__STATIC_LINK
 //
 // Get a floating-point vector (X=, Y=, Z=).
 //
@@ -159,6 +161,7 @@ UBOOL EDITOR_API GetFROTATOR
 	unguard;
 }
 
+#endif
 //
 // Gets a "BEGIN" string.  Returns 1 if gotten, 0 if not.
 // If not gotten, doesn't affect anything.

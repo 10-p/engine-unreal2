@@ -4987,6 +4987,29 @@ IMPLEMENT_FUNCTION( UObject, EX_Iterator, execIterator );
 // Register a native function.
 // Warning: Called at startup time, before engine initialization.
 //
+#if __STATIC_LINK && !_MSC_VER
+// The export names of every native linked into the program (IMPLEMENT_FUNCTION, UnScript.h). Filled by static
+// initialisers, so the list head lives in a function.
+static FStaticNative*& GStaticNativeList()
+{
+	static FStaticNative* Head = NULL;
+	return Head;
+}
+CORE_API BYTE GRegisterStaticNative( FStaticNative* Entry )
+{
+	Entry->Next = GStaticNativeList();
+	GStaticNativeList() = Entry;
+	return 0;
+}
+CORE_API Native* GFindStaticNative( const TCHAR* Name )
+{
+	for( FStaticNative* Entry=GStaticNativeList(); Entry; Entry=Entry->Next )
+		if( appStricmp( Entry->Name, Name )==0 )
+			return Entry->Pointer;
+	return NULL;
+}
+#endif
+
 BYTE CORE_API GRegisterNative( INT iNative, const Native& Func )
 {
 	static int Initialized = 0;

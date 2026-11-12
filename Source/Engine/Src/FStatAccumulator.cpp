@@ -20,7 +20,7 @@ FStatAccumulator::~FStatAccumulator()
 	//nothing?
 }
 
-inline FLOAT FStatAccumulator::AddStat( FLOAT Val )
+FLOAT FStatAccumulator::AddStat( FLOAT Val )
 { 
 	Total += Val; 
 	NumStats++;
@@ -33,7 +33,7 @@ inline FLOAT FStatAccumulator::AddStat( FLOAT Val )
 	return (FLOAT)(Total/NumStats);
 }
 
-inline FLOAT FStatAccumulator::GetStatsAvg() const
+FLOAT FStatAccumulator::GetStatsAvg() const
 { 
 	if( NumStats == 0 )
 		return 0.0f;
@@ -41,7 +41,7 @@ inline FLOAT FStatAccumulator::GetStatsAvg() const
 		return Total/NumStats; 
 }
 
-inline FLOAT FStatAccumulator::GetStatsMin() const 		
+FLOAT FStatAccumulator::GetStatsMin() const 		
 {
 	if( NumStats == 0 ) 
 		return 0.0f;
@@ -49,7 +49,7 @@ inline FLOAT FStatAccumulator::GetStatsMin() const
 		return MinStat;
 }
 
-inline FLOAT FStatAccumulator::GetStatsMax() const 		
+FLOAT FStatAccumulator::GetStatsMax() const 		
 {
 	if( NumStats == 0 ) 
 		return 0.0f;
@@ -57,7 +57,7 @@ inline FLOAT FStatAccumulator::GetStatsMax() const
 		return MaxStat;
 }
 
-inline void FStatAccumulator::ClearStats()
+void FStatAccumulator::ClearStats()
 { 
 	MinStat = FLT_MAX; 
 	MaxStat = FLT_MIN; 

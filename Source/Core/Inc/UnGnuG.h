@@ -18,6 +18,9 @@
 
 #include <stdio.h>
 #include <stdarg.h>
+// Before UnFile.h defines its clock(Timer) macro, which the declaration of clock() would expand.
+#include <time.h>
+#include <ctime>
 
 #if ((defined __LINUX_X86__) || (defined __FreeBSD__))
 	#define __UNIX__  1

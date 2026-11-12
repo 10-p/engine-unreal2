@@ -11,13 +11,6 @@
 ------------------------------------------------------------------------------*/
 
 IMPLEMENT_CLASS(UConsole);
-NATIVE_INFO(UConsole) GEngineUConsoleNatives[] =
-{
-	MAP_NATIVE(UConsole, execConsoleCommand)
-	MAP_NATIVE(UConsole, execConsoleCommandEx)
-	{NULL, NULL}
-};
-IMPLEMENT_NATIVE_HANDLER(Engine,UConsole);
 
 /*------------------------------------------------------------------------------
 	Console.

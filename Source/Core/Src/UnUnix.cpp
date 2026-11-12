@@ -3697,6 +3697,58 @@ void appSystemCmd( const TCHAR* Cmd, const TCHAR* Parms, FString* Error )
 	unguard;
 }
 
+CORE_API FLOAT appSqrt( FLOAT F )
+{
+	return sqrtf( F );
+}
+
+// The make commandlet's "finished" beep.
+CORE_API const void appSound()
+{
+}
+
+/*-----------------------------------------------------------------------------
+	Critical sections (UnVcWin32.cpp's CRITICAL_SECTION versions on pthreads; recursive, as on Windows).
+-----------------------------------------------------------------------------*/
+
+FCriticalSection::FCriticalSection()
+{
+	pthread_mutex_t* Mutex = (pthread_mutex_t*)malloc( sizeof(pthread_mutex_t) );
+	pthread_mutexattr_t Attr;
+	pthread_mutexattr_init( &Attr );
+	pthread_mutexattr_settype( &Attr, PTHREAD_MUTEX_RECURSIVE );
+	pthread_mutex_init( Mutex, &Attr );
+	pthread_mutexattr_destroy( &Attr );
+	Handle = Mutex;
+}
+
+FCriticalSection::~FCriticalSection()
+{
+	pthread_mutex_destroy( (pthread_mutex_t*)Handle );
+	free( Handle );
+}
+
+void FCriticalSection::Lock()
+{
+	pthread_mutex_lock( (pthread_mutex_t*)Handle );
+}
+
+void FCriticalSection::Unlock()
+{
+	pthread_mutex_unlock( (pthread_mutex_t*)Handle );
+}
+
+FScopeCriticalSection::FScopeCriticalSection( FCriticalSection* InCriticalSection )
+{
+	CriticalSection = InCriticalSection;
+	CriticalSection->Lock();
+}
+
+FScopeCriticalSection::~FScopeCriticalSection()
+{
+	CriticalSection->Unlock();
+}
+
 /*-----------------------------------------------------------------------------
 	File Streaming (UnVcWin32.cpp's PC version on stdio; the Ogg cases are #if 0 there too).
 -----------------------------------------------------------------------------*/

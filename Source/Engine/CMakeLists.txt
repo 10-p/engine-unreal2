@@ -23,4 +23,4 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   ThisPackage=Engine
 )
 
-target_link_libraries(${PROJECT_NAME} PUBLIC Core)
+target_link_libraries(${PROJECT_NAME} PUBLIC Core roq)

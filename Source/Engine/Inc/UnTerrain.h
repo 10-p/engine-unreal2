@@ -332,7 +332,7 @@ class ENGINE_API UTerrainSector : public UObject
 #ifdef _XBOX
 	INT GetGlobalVertex( INT x, INT y );
 #else
-	inline INT GetGlobalVertex( INT x, INT y );
+	INT GetGlobalVertex( INT x, INT y );
 #endif
 	INT GetLocalVertex( INT x, INT y ) { return x + y*(QuadsX+1); }
 	inline UBOOL IsTriangleAll( INT Layer, INT X, INT Y, INT Tri, UBOOL Turned, BYTE AlphaValue );
@@ -448,7 +448,7 @@ class ENGINE_API ATerrainInfo : public AInfo
 #ifdef _XBOX
 	INT GetGlobalVertex( INT x, INT y );
 #else
-	inline INT GetGlobalVertex( INT x, INT y );
+	INT GetGlobalVertex( INT x, INT y );
 #endif
 	void Render(
 		FLevelSceneNode* SceneNode,

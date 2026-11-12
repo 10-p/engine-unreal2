@@ -202,8 +202,8 @@ See http://cedar.intel.com/software/idap/media/pdf/rdtscpm1.pdf for details.
 #define CLOCK_OVERHEAD 11
 #define clock(Timer)	{ Timer -= appCycles(); }
 #define unclock(Timer)	{ Timer += appCycles()-CLOCK_OVERHEAD; }
-#define dclock(Timer)   { debugf( L"clock   %-16s", TEXT(#Timer) ); clock(Timer); }
-#define dunclock(Timer) { debugf( L"unclock %-16s", TEXT(#Timer) ); unclock(Timer); }
+#define dclock(Timer)   { debugf( TEXT("clock   %-16s"), TEXT(#Timer) ); clock(Timer); }
+#define dunclock(Timer) { debugf( TEXT("unclock %-16s"), TEXT(#Timer) ); unclock(Timer); }
 #else
 #define clock(Timer)   {Timer -= appCycles();}
 #define unclock(Timer) {Timer += appCycles()-12;}

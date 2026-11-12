@@ -415,6 +415,24 @@ public: \
 
 // Register a class at startup time.
 
+// Static link: a class exists once its StaticClass() has run, and nothing calls that for a class only its
+// own .cpp names. Every IMPLEMENT_CLASS therefore records its StaticClass in a list, and UObject::StaticInit
+// calls them all (GInitStaticClasses), which is what the DLL builds' static UClass objects did.
+#if __STATIC_LINK && !_MSC_VER
+	struct FStaticClassRegistrant
+	{
+		UClass*					(*StaticClassFunc)();
+		FStaticClassRegistrant*	Next;
+	};
+	CORE_API BYTE GRegisterStaticClass( FStaticClassRegistrant* Registrant );
+	CORE_API void GInitStaticClasses();
+	#define IMPLEMENT_STATIC_CLASS_REGISTRANT(TClass) \
+		static FStaticClassRegistrant TClass##StaticRegistrant = { &TClass::StaticClass, NULL }; \
+		static BYTE TClass##StaticRegistrantTemp = GRegisterStaticClass( &TClass##StaticRegistrant );
+#else
+	#define IMPLEMENT_STATIC_CLASS_REGISTRANT(TClass)
+#endif
+
 #if __STATIC_LINK
 	#define IMPLEMENT_CLASS(TClass) \
 		UClass* TClass::PrivateStaticClass = NULL; \
@@ -450,7 +468,8 @@ public: \
 			/* Perform UObject native registration. */ \
 			if( TClass::PrivateStaticClass->GetInitialized() && TClass::PrivateStaticClass->GetClass()==TClass::PrivateStaticClass->StaticClass() ) \
 				TClass::PrivateStaticClass->Register(); \
-		}
+		} \
+		IMPLEMENT_STATIC_CLASS_REGISTRANT(TClass)
 #elif _MSC_VER
 	#define IMPLEMENT_CLASS(TClass) \
 		UClass TClass::PrivateStaticClass \
@@ -506,9 +525,28 @@ public: \
 		IMPLEMENT_PACKAGE_PLATFORM(pkg)
 #endif
 
+// A package with an init function, called when the package is bound (UObject::ProcessRegistrants' caller).
+// The DLL builds export it as PackageInit; a static link has one per package, found through a list.
+#if __STATIC_LINK && !_MSC_VER
+	struct FStaticPackageInit
+	{
+		const TCHAR*		Package;
+		void				(*Func)();
+		FStaticPackageInit*	Next;
+	};
+	CORE_API BYTE GRegisterStaticPackageInit( FStaticPackageInit* Init );
+	CORE_API FStaticPackageInit* GFindStaticPackageInit( const TCHAR* Package );
+	#define IMPLEMENT_PACKAGE_EX(pkg) \
+		IMPLEMENT_PACKAGE(pkg) \
+		void PackageInit##pkg(); \
+		static FStaticPackageInit pkg##StaticPackageInit = { TEXT(#pkg), &PackageInit##pkg, NULL }; \
+		static BYTE pkg##StaticPackageInitTemp = GRegisterStaticPackageInit( &pkg##StaticPackageInit ); \
+		void PackageInit##pkg()
+#else
 #define IMPLEMENT_PACKAGE_EX(pkg) \
 	IMPLEMENT_PACKAGE(pkg) \
 	extern "C" DLL_EXPORT void CDECL PackageInit()
+#endif
 
 /*-----------------------------------------------------------------------------
 	FScriptDelegate.

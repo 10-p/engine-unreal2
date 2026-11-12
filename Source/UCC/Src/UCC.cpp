@@ -6,7 +6,7 @@ Revision history:
 	* Created by Tim Sweeney.
 =============================================================================*/
 
-#if _MSC_VER	// engine-uc2: MinGW takes the portable path (FFileManagerUnix, POSIX threading, argv)
+#if _MSC_VER	// MinGW takes the portable path (FFileManagerUnix, argv)
 	#include <windows.h>
 #else
 	#include <errno.h>
@@ -29,22 +29,12 @@ Revision history:
 //#include "NullNetDriver.h"
 
 #if !defined(_MSC_VER)
-// Every package linked into the portable ucc, as XboxLaunch/Src/Launch.cpp does for the static XBE.
-#include "ULoadSaveManager.h"
-#include "UnNullRenderDevice.h"
+// The packages whose native class layouts `ucc verifyclasses` checks.
 #include "UnIpDrv.h"
-#include "UnTcpNetDriver.h"
-#include "UnTcpNetDriverXbox.h"
-#include "UnIpDrvCommandlets.h"
-#include "UWeb.h"
-#include "UWebNative.h"
-#include "UnrealGame.h"
-#include "UCElements.h"
-#include "UCGameplay.h"
-#include "GUI.h"
-#if UC2_WITH_UC2ALAUDIO	// M8: the cooked-audio check commandlet (UC2ALAudio.UC2AudioCheck)
-#include "UC2ALAudio.h"
-#endif
+#include "Legend.h"
+#include "ParticleSystems.h"
+#include "UI.h"
+#include "U2.h"
 #endif
 
 #endif
@@ -132,7 +122,7 @@ extern "C"
 // as seen in the log ("VERIFY: ..." lines).
 static UBOOL VerifyNativeClasses()
 {
-	static const TCHAR* Packages[] = { TEXT("Engine"), TEXT("IpDrv"), TEXT("UnrealGame"), TEXT("UCElements"), TEXT("UCGameplay"), TEXT("GUI") };
+	static const TCHAR* Packages[] = { TEXT("Engine"), TEXT("IpDrv"), TEXT("Legend"), TEXT("ParticleSystems"), TEXT("UI"), TEXT("U2") };
 	for( INT i=0; i<ARRAY_COUNT(Packages); i++ )
 	{
 		debugf( TEXT("VERIFY: loading package %s"), Packages[i] );
@@ -145,10 +135,10 @@ static UBOOL VerifyNativeClasses()
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
 	#include "EngineClasses.h"
 	#include "IpDrvClasses.h"
-	#include "UnrealGameClasses.h"
-	#include "UCElementsClasses.h"
-	#include "UCGameplayClasses.h"
-	#include "GUIClasses.h"
+	#include "LegendClasses.h"
+	#include "ParticleSystemsClasses.h"
+	#include "UIClasses.h"
+	#include "U2Classes.h"
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY
@@ -208,35 +198,6 @@ int main( int argc, char* argv[] )
 
 		// Init engine core.
 		appInit( TEXT("U2XMP"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 ); //!!
-
-		// Init static classes: the native lookup tables and class registrants of every linked package,
-		// in the order XboxLaunch/Src/Launch.cpp uses for the static XBE.
-		#if __STATIC_LINK
-			for( INT k=0; k<ARRAY_COUNT(GNativeLookupFuncs); k++ )
-				GNativeLookupFuncs[k] = NULL;
-			INT Lookup = 0;
-			GNativeLookupFuncs[Lookup++] = &FindCoreUObjectNative;
-			GNativeLookupFuncs[Lookup++] = &FindCoreUCommandletNative;
-			AUTO_INITIALIZE_REGISTRANTS_ENGINE;
-		#if !defined(_MSC_VER)
-			AUTO_INITIALIZE_REGISTRANTS_IPDRV;
-			AUTO_INITIALIZE_REGISTRANTS_UWEB;
-			// UWeb's hand-written static header registers its classes but not its native lookups.
-			GNativeLookupFuncs[Lookup++] = &FindUWebUWebResponseNative;
-			GNativeLookupFuncs[Lookup++] = &FindUWebUWebRequestNative;
-			AUTO_INITIALIZE_REGISTRANTS_UNREALGAME;
-			AUTO_INITIALIZE_REGISTRANTS_UCELEMENTS;
-			AUTO_INITIALIZE_REGISTRANTS_UCGAMEPLAY;
-			AUTO_INITIALIZE_REGISTRANTS_GUI;
-#if UC2_WITH_UC2ALAUDIO	// M8
-			AUTO_INITIALIZE_REGISTRANTS_UC2ALAUDIO;
-#endif
-			check( Lookup < ARRAY_COUNT(GNativeLookupFuncs) );
-			RegisterNamesGUI();
-			RegisterNamesUCElements();
-			RegisterNamesUCGameplay();
-		#endif
-		#endif
 
 		// Get the ucc stuff going.	
 		UObject::SetLanguage(TEXT("int"));

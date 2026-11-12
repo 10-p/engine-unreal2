@@ -28,6 +28,8 @@ set(SRC_FILES
   "Src/UnProp.cpp"
   # Platform layer for every non-MSVC target (replaces UnVcWin32.cpp).
   "Src/UnUnix.cpp"
+  # Loki's small-object allocator (UnRenderUtil.h, the UI and particle code).
+  "Loki/SmallObj.cpp"
 )
 
 # GCC miscompiles FFrame::Step()'s reference juggling at -O2 (seen in the other UE1/UE2 ports, same VM code).

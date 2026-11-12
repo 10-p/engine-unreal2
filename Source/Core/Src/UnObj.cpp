@@ -1396,6 +1396,45 @@ void SerTest( FArchive& Ar, DWORD& Value, DWORD Max )
 //
 // Init the object manager and allocate tables.
 //
+#if __STATIC_LINK && !_MSC_VER
+// Every class linked into the program (IMPLEMENT_CLASS, UnObjBas.h). Filled by static initialisers, so the
+// list head lives in a function.
+static FStaticClassRegistrant*& GStaticClassList()
+{
+	static FStaticClassRegistrant* Head = NULL;
+	return Head;
+}
+CORE_API BYTE GRegisterStaticClass( FStaticClassRegistrant* Registrant )
+{
+	Registrant->Next = GStaticClassList();
+	GStaticClassList() = Registrant;
+	return 0;
+}
+static FStaticPackageInit*& GStaticPackageInitList()
+{
+	static FStaticPackageInit* Head = NULL;
+	return Head;
+}
+CORE_API BYTE GRegisterStaticPackageInit( FStaticPackageInit* Init )
+{
+	Init->Next = GStaticPackageInitList();
+	GStaticPackageInitList() = Init;
+	return 0;
+}
+CORE_API FStaticPackageInit* GFindStaticPackageInit( const TCHAR* Package )
+{
+	for( FStaticPackageInit* Init=GStaticPackageInitList(); Init; Init=Init->Next )
+		if( appStricmp( Init->Package, Package )==0 )
+			return Init;
+	return NULL;
+}
+CORE_API void GInitStaticClasses()
+{
+	for( FStaticClassRegistrant* Registrant=GStaticClassList(); Registrant; Registrant=Registrant->Next )
+		Registrant->StaticClassFunc();
+}
+#endif
+
 void UObject::StaticInit()
 {
 	guard(UObject::StaticInit);
@@ -1428,6 +1467,9 @@ void UObject::StaticInit()
 	// If statically linked, initialize registrants.
 	#if __STATIC_LINK
 		AUTO_INITIALIZE_REGISTRANTS;
+	#endif
+	#if __STATIC_LINK && !_MSC_VER
+		GInitStaticClasses();
 	#endif
 	
 	// Note initialized.
@@ -1674,7 +1716,12 @@ void UObject::BindPackage( UPackage* Pkg )
 			ProcessRegistrants();
 			debugf( NAME_Progress, TEXT("Calling PackageInit") );
 			void (*PackageInit)();
+#if __STATIC_LINK && !_MSC_VER
+			FStaticPackageInit* StaticInit = GFindStaticPackageInit( Pkg->GetName() );
+			PackageInit = StaticInit ? StaticInit->Func : NULL;
+#else
 			PackageInit = (void(*)())appGetDllExport(Pkg->DllHandle, TEXT("PackageInit"));
+#endif
 			if (PackageInit)
 			{
 				debugf( NAME_Progress, TEXT("Found packageinit") );
@@ -4352,7 +4399,9 @@ void* UPackage::GetDllExport( const TCHAR* ExportName, UBOOL Checked )
 	else
 	#endif
 	{
-		#if __STATIC_LINK
+		#if __STATIC_LINK && !_MSC_VER
+		Result = GFindStaticNative( ExportName );
+		#elif __STATIC_LINK
 		Result = FindNative( (TCHAR*) ExportName );
 		#else
 		Result = appGetDllExport( DllHandle, ExportName );

@@ -28,6 +28,22 @@ BYTE CORE_API GRegisterCast( INT CastCode, const Native& Func );
 	#define IMPLEMENT_FUNCTION(cls,num,func) \
 		extern "C" DLL_EXPORT Native int##cls##func = (Native)&cls::func; \
 		static BYTE cls##func##Temp = GRegisterNative( num, int##cls##func );
+#elif __STATIC_LINK
+	// Static link: there is no DLL export table to find `int<Class><exec>` in, so every native also records
+	// its export name in a list that UPackage::GetDllExport searches (UFunction::Bind).
+	struct FStaticNative
+	{
+		const TCHAR*	Name;
+		Native*			Pointer;
+		FStaticNative*	Next;
+	};
+	CORE_API BYTE GRegisterStaticNative( FStaticNative* Entry );
+	CORE_API Native* GFindStaticNative( const TCHAR* Name );
+	#define IMPLEMENT_FUNCTION(cls,num,func) \
+		extern "C" DLL_EXPORT { Native int##cls##func = (Native)&cls::func; } \
+		static BYTE cls##func##Temp = GRegisterNative( num, int##cls##func ); \
+		static FStaticNative cls##func##Static = { TEXT("int") TEXT(#cls) TEXT(#func), &int##cls##func, NULL }; \
+		static BYTE cls##func##StaticTemp = GRegisterStaticNative( &cls##func##Static );
 #else
 	#define IMPLEMENT_FUNCTION(cls,num,func) \
 		extern "C" DLL_EXPORT { Native int##cls##func = (Native)&cls::func; } \

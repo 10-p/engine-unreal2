@@ -117,6 +117,21 @@ endif()
 add_definitions(-DZ_PREFIX)
 add_subdirectory(Thirdparty/zlib)
 
+# RoQ (the engine's movie decoder): the drop has only roq.lib for MSVC, so the movie code links against
+# entry points that open nothing.
+add_library(roq STATIC Thirdparty/RoQ/Src/roq_none.c)
+target_include_directories(roq PUBLIC Thirdparty/RoQ/Inc)
+
+# expat (the Editor's shader XML import): the system library where there is one.
+if(NOT WIN32)
+  if(UE_PTR_BYTES EQUAL 4)
+    find_library(U2_EXPAT_LIBRARY NAMES expat libexpat.so.1 PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)
+  else()
+    find_library(U2_EXPAT_LIBRARY NAMES expat libexpat.so.1 REQUIRED)
+  endif()
+  message(STATUS "expat: ${U2_EXPAT_LIBRARY}")
+endif()
+
 #-----------------------------------------------------------------------------
 # Packages
 #-----------------------------------------------------------------------------
@@ -133,9 +148,18 @@ u2_package(Legend DEPS Engine)
 u2_package(ParticleSystems DEPS Engine)
 u2_package(UI DEPS Engine PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/Feast/Inc)
 u2_package(U2 DEPS UI Legend ParticleSystems)
-# TTFontImport.cpp renders fonts through GDI.
+# UnMatineeTools.cpp is in no Visual Studio project. TTFontImport.cpp renders fonts through GDI.
 if(WIN32)
   u2_package(Editor DEPS Engine EXCLUDE UnMatineeTools.cpp)
 else()
   u2_package(Editor DEPS Engine EXCLUDE UnMatineeTools.cpp TTFontImport.cpp)
 endif()
+
+#-----------------------------------------------------------------------------
+# Programs
+#-----------------------------------------------------------------------------
+
+# Static link: every package whole, so the class and native registrants survive.
+set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
+
+add_subdirectory(Source/UCC)
