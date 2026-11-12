@@ -60,7 +60,7 @@ struct UNREALED_API FAttachSocket
 class UNREALED_API UMeshEditProps : public UMeshObject
 {
 public:
-    INT WBrowserAnimationPtr;
+    INT WBrowserAnimationPtr GCC_PACK(4);
     FVector Scale;
     FVector Translation;
     FRotator Rotation;
@@ -96,7 +96,7 @@ public:
 class UNREALED_API UAnimEditProps : public UObject
 {
 public:
-    INT WBrowserAnimationPtr;
+    INT WBrowserAnimationPtr GCC_PACK(4);
     FLOAT GlobalCompression;
     DECLARE_CLASS(UAnimEditProps,UObject,0,UnrealEd)
 	void PostEditChange();
@@ -113,7 +113,7 @@ struct UNREALED_API FMyNotifyInfo
 class UNREALED_API UNotifyProperties : public UObject
 {
 public:
-    INT OldArrayCount;
+    INT OldArrayCount GCC_PACK(4);
     INT WBrowserAnimationPtr;
     TArrayNoInit<FMyNotifyInfo> Notifys;
     DECLARE_CLASS(UNotifyProperties,UObject,0,UnrealEd)
@@ -124,7 +124,7 @@ public:
 class UNREALED_API USequEditProps : public UObject
 {
 public:
-    INT WBrowserAnimationPtr;
+    INT WBrowserAnimationPtr GCC_PACK(4);
     FLOAT Rate;
     FLOAT Compression;
     FName SequenceName;
@@ -137,7 +137,7 @@ public:
 class UNREALED_API USkelPrefsEditProps : public UObject
 {
 public:
-    INT WBrowserAnimationPtr;
+    INT WBrowserAnimationPtr GCC_PACK(4);
     INT LODStyle;
     INT RootZero;
     DECLARE_CLASS(USkelPrefsEditProps,UObject,0,UnrealEd)

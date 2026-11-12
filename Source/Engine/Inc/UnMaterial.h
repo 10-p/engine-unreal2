@@ -83,7 +83,7 @@ class ENGINE_API UBitmapMaterial : public URenderedMaterial
 {
 	DECLARE_ABSTRACT_CLASS(UBitmapMaterial,URenderedMaterial,0,Engine)
 
-	BYTE		Format;				// ETextureFormat.
+	BYTE		Format GCC_PACK(4);	// ETextureFormat. Packed: GCC would put it in UMaterial's unused tail bytes.
 	BYTE		UClampMode;			// Texture U clamp mode
 	BYTE		VClampMode;			// Texture V clamp mode
 

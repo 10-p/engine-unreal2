@@ -23,7 +23,7 @@
 class UI_API UTexUIhook : public UTexModifier
 {
 public:
-    FStringNoInit ComponentName;
+    FStringNoInit ComponentName GCC_PACK(4);
     BITFIELD bRelative:1 GCC_PACK(4);
     BITFIELD bPan:1;
     BITFIELD bScale:1;
@@ -40,7 +40,7 @@ public:
 class UI_API UUIConsole : public UConsole
 {
 public:
-    FStringNoInit Filename;
+    FStringNoInit Filename GCC_PACK(4);
     FLOAT ScaleX;
     FLOAT ScaleY;
     FLOAT OffsetX;

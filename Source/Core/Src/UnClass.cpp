@@ -354,6 +354,9 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 	guard(LinkProperties);
 	if( Props )
 	{
+		// A native class arrives here holding sizeof() of its C++ class (the UClass constructor); the script
+		// layout computed below must come out the same, or script and C++ disagree about where members are.
+		INT NativeSize = ((GetFlags() & RF_Native) && GetClass()==UClass::StaticClass()) ? PropertiesSize : 0;
 		PropertiesSize = 0;
 		if( GetInheritanceSuper() )
 		{
@@ -377,6 +380,8 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 			}
 		}
 		PropertiesSize = Align(PropertiesSize,4);
+		if( NativeSize && NativeSize!=PropertiesSize )
+			debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), GetFullName(), PropertiesSize, NativeSize );
 	}
 	else
 	{

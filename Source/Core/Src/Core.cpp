@@ -14,12 +14,33 @@ class FMallocError : public FMalloc
 {
 	void Called( const TCHAR* Str )
 		{appErrorf( TEXT("Called %s before memory init"), Str );}
+#if __STATIC_LINK && !_MSC_VER
+	// A static link runs every package's static initialisers before appInit, where the DLL builds ran them
+	// when a package was loaded, and some of them allocate (the UI's component classes). Until appInit
+	// installs the launcher's allocator they get the C heap, which is also what FMallocAnsi hands out, so a
+	// block made here can be freed there.
+	void* Malloc( DWORD Count, const TCHAR* Tag )
+		{return malloc( Count );}
+	void* Realloc( void* Original, DWORD Count, const TCHAR* Tag )
+	{
+		if( Original && Count )
+			return realloc( Original, Count );
+		if( Count )
+			return malloc( Count );
+		if( Original )
+			free( Original );
+		return NULL;
+	}
+	void Free( void* Original )
+		{free( Original );}
+#else
 	void* Malloc( DWORD Count, const TCHAR* Tag )
 		{Called(TEXT("appMalloc"));return NULL;}
 	void* Realloc( void* Original, DWORD Count, const TCHAR* Tag )
 		{Called(TEXT("appRealloc"));return NULL;}
 	void Free( void* Original )
 		{Called(TEXT("appFree"));}
+#endif
 	void DumpAllocs()
 		{Called(TEXT("appDumpAllocs"));}
 	void HeapCheck()

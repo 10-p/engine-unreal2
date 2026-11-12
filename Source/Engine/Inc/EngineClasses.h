@@ -568,7 +568,7 @@ struct AActor_eventAnimEnd_Parms
 class ENGINE_API AActor : public UObject
 {
 public:
-    BYTE LightType;
+    BYTE LightType GCC_PACK(4);
     BYTE LightEffect;
     FLOAT LightBrightness GCC_PACK(4);
     FLOAT LightRadius;
@@ -1320,7 +1320,7 @@ public:
 class ENGINE_API ADecorationList : public AKeypoint
 {
 public:
-    TArrayNoInit<FDecorationType> Decorations;
+    TArrayNoInit<FDecorationType> Decorations GCC_PACK(4);
     DECLARE_CLASS(ADecorationList,AKeypoint,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(ADecorationList)
 };
@@ -1337,7 +1337,7 @@ public:
 class ENGINE_API AAIScript : public AKeypoint
 {
 public:
-    class UClass* ControllerClass;
+    class UClass* ControllerClass GCC_PACK(4);
     BITFIELD bNavigate:1 GCC_PACK(4);
     BITFIELD bLoggingEnabled:1;
     class AAIMarker* myMarker GCC_PACK(4);
@@ -1432,7 +1432,7 @@ struct ASecurity_eventServerCallback_Parms
 class ENGINE_API ASecurity : public AInfo
 {
 public:
-    INT LastType;
+    INT LastType GCC_PACK(4);
     FStringNoInit LastParams[2];
     DECLARE_FUNCTION(execNativePerform);
     void eventServerCallback(INT SecType, const FString& Data)
@@ -1462,7 +1462,7 @@ struct ASceneManager_eventSceneStarted_Parms
 class ENGINE_API ASceneManager : public AInfo
 {
 public:
-    TArrayNoInit<class UMatAction*> Actions;
+    TArrayNoInit<class UMatAction*> Actions GCC_PACK(4);
     BYTE Affect;
     class AActor* AffectedActor GCC_PACK(4);
     BITFIELD bLooping:1 GCC_PACK(4);
@@ -1511,7 +1511,7 @@ public:
 class ENGINE_API ATeamInfo : public AReplicationInfo
 {
 public:
-    FStringNoInit TeamName;
+    FStringNoInit TeamName GCC_PACK(4);
     INT Size;
     FLOAT Score;
     INT TeamIndex;
@@ -1538,7 +1538,7 @@ enum ECarriedObjectState
 class ENGINE_API AGameReplicationInfo : public AReplicationInfo
 {
 public:
-    FStringNoInit GameName;
+    FStringNoInit GameName GCC_PACK(4);
     FStringNoInit GameClass;
     BITFIELD bTeamGame:1 GCC_PACK(4);
     BITFIELD bStopCountDown:1;
@@ -1708,7 +1708,7 @@ struct APlayerReplicationInfo_eventUpdateCharacter_Parms
 class ENGINE_API APlayerReplicationInfo : public AReplicationInfo
 {
 public:
-    FLOAT Score;
+    FLOAT Score GCC_PACK(4);
     FLOAT Deaths;
     class AInventory* HasArtifact;
     INT Ping;
@@ -1780,7 +1780,7 @@ public:
 class ENGINE_API AMutator : public AInfo
 {
 public:
-    class AMutator* NextMutator;
+    class AMutator* NextMutator GCC_PACK(4);
     class UClass* DefaultWeapon;
     FStringNoInit DefaultWeaponName;
     FStringNoInit GroupName;
@@ -1803,7 +1803,7 @@ public:
 class ENGINE_API ASavedMove : public AInfo
 {
 public:
-    class ASavedMove* NextMove;
+    class ASavedMove* NextMove GCC_PACK(4);
     FLOAT TimeStamp;
     FLOAT Delta;
     BITFIELD bRun:1 GCC_PACK(4);
@@ -1832,7 +1832,7 @@ struct AZoneInfo_eventActorEntered_Parms
 class ENGINE_API AZoneInfo : public AInfo
 {
 public:
-    class ASkyZoneInfo* SkyZone;
+    class ASkyZoneInfo* SkyZone GCC_PACK(4);
     FName ZoneTag;
     FStringNoInit LocationName;
     FLOAT KillZ;
@@ -1887,7 +1887,7 @@ struct AWarpZoneInfo_eventGenerate_Parms
 class ENGINE_API AWarpZoneInfo : public AZoneInfo
 {
 public:
-    FStringNoInit OtherSideURL;
+    FStringNoInit OtherSideURL GCC_PACK(4);
     FName ThisTag;
     BITFIELD bNoTeleFrag:1 GCC_PACK(4);
     INT iWarpZone GCC_PACK(4);
@@ -1963,7 +1963,7 @@ struct ALevelInfo_eventFillPrecacheMaterialsArray_Parms
 class ENGINE_API ALevelInfo : public AZoneInfo
 {
 public:
-    FLOAT TimeDilation;
+    FLOAT TimeDilation GCC_PACK(4);
     FLOAT TimeSeconds;
     INT Year;
     INT Month;
@@ -2132,7 +2132,7 @@ struct AGameInfo_eventGameEnding_Parms
 class ENGINE_API AGameInfo : public AInfo
 {
 public:
-    INT Version;
+    INT Version GCC_PACK(4);
     BITFIELD bRestartLevel:1 GCC_PACK(4);
     BITFIELD bPauseable:1;
     BITFIELD bDisplayHud:1;
@@ -2290,7 +2290,7 @@ public:
 class ENGINE_API AGameStats : public AInfo
 {
 public:
-    class AFileLog* TempLog;
+    class AFileLog* TempLog GCC_PACK(4);
     class AGameReplicationInfo* GRI;
     BITFIELD bShowBots:1 GCC_PACK(4);
     DECLARE_FUNCTION(execGetMapFileName);
@@ -2303,7 +2303,7 @@ public:
 class ENGINE_API AFileLog : public AInfo
 {
 public:
-    INT LogAr;
+    INT LogAr GCC_PACK(4);
     FStringNoInit LogFileName;
     DECLARE_FUNCTION(execLogf);
     DECLARE_FUNCTION(execCloseLog);
@@ -2395,7 +2395,7 @@ struct APawn_eventSetHeadScale_Parms
 class ENGINE_API APawn : public AActor
 {
 public:
-    class AController* Controller;
+    class AController* Controller GCC_PACK(4);
     FLOAT NetRelevancyTime;
     class APlayerController* LastRealViewer;
     class AActor* LastViewer;
@@ -2724,7 +2724,7 @@ struct ASVehicle_eventVehicleStateReceived_Parms
 class ENGINE_API ASVehicle : public APawn
 {
 public:
-    TArrayNoInit<class USVehicleWheel*> Wheels;
+    TArrayNoInit<class USVehicleWheel*> Wheels GCC_PACK(4);
     FLOAT Steering;
     FLOAT Throttle;
     FLOAT Rise;
@@ -2788,7 +2788,7 @@ public:
 class ENGINE_API AVehicle : public APawn
 {
 public:
-    BYTE Team;
+    BYTE Team GCC_PACK(4);
     BITFIELD bDefensive:1 GCC_PACK(4);
     FLOAT Steering GCC_PACK(4);
     FLOAT Throttle;
@@ -2803,7 +2803,7 @@ public:
 class ENGINE_API AScout : public APawn
 {
 public:
-    FLOAT MaxLandingVelocity;
+    FLOAT MaxLandingVelocity GCC_PACK(4);
     DECLARE_CLASS(AScout,APawn,0|CLASS_Config,Engine)
     #include "AScout.h"
 };
@@ -2820,7 +2820,7 @@ struct AKVehicle_eventVehicleStateReceived_Parms
 class ENGINE_API AKVehicle : public APawn
 {
 public:
-    class AKTire* frontLeft;
+    class AKTire* frontLeft GCC_PACK(4);
     class AKTire* frontRight;
     class AKTire* rearLeft;
     class AKTire* rearRight;
@@ -2961,7 +2961,7 @@ struct AMover_eventKeyFrameReached_Parms
 class ENGINE_API AMover : public AActor
 {
 public:
-    BYTE MoverEncroachType;
+    BYTE MoverEncroachType GCC_PACK(4);
     BYTE MoverGlideType;
     BYTE BumpType;
     BYTE KeyNum;
@@ -3041,7 +3041,7 @@ public:
 class ENGINE_API AFluidSurfaceOscillator : public AActor
 {
 public:
-    class AFluidSurfaceInfo* FluidInfo;
+    class AFluidSurfaceInfo* FluidInfo GCC_PACK(4);
     FLOAT Frequency;
     BYTE Phase;
     FLOAT Strength GCC_PACK(4);
@@ -3167,7 +3167,7 @@ struct ANavigationPoint_eventSpecialCost_Parms
 class ENGINE_API ANavigationPoint : public AActor
 {
 public:
-    TArrayNoInit<class UReachSpec*> PathList;
+    TArrayNoInit<class UReachSpec*> PathList GCC_PACK(4);
     FName ProscribedPaths[4];
     FName ForcedPaths[4];
     INT visitedWeight;
@@ -3258,7 +3258,7 @@ public:
 class ENGINE_API AJumpPad : public ANavigationPoint
 {
 public:
-    FVector JumpVelocity;
+    FVector JumpVelocity GCC_PACK(4);
     class AActor* JumpTarget;
     FLOAT JumpZModifier;
     class USound* JumpSound;
@@ -3271,7 +3271,7 @@ public:
 class ENGINE_API ADoor : public ANavigationPoint
 {
 public:
-    FName DoorTag;
+    FName DoorTag GCC_PACK(4);
     class AMover* MyDoor;
     FName DoorTrigger;
     class AActor* RecommendedTrigger;
@@ -3303,7 +3303,7 @@ public:
 class ENGINE_API ALadder : public ASmallNavigationPoint
 {
 public:
-    class ALadderVolume* MyLadder;
+    class ALadderVolume* MyLadder GCC_PACK(4);
     class ALadder* LadderList;
     DECLARE_CLASS(ALadder,ASmallNavigationPoint,0,Engine)
     #include "ALadder.h"
@@ -3321,7 +3321,7 @@ public:
 class ENGINE_API AWarpZoneMarker : public ASmallNavigationPoint
 {
 public:
-    class AWarpZoneInfo* markedWarpZone;
+    class AWarpZoneInfo* markedWarpZone GCC_PACK(4);
     class AActor* TriggerActor;
     class AActor* TriggerActor2;
     DECLARE_CLASS(AWarpZoneMarker,ASmallNavigationPoint,0,Engine)
@@ -3332,7 +3332,7 @@ public:
 class ENGINE_API AAIMarker : public ASmallNavigationPoint
 {
 public:
-    class AAIScript* markedScript;
+    class AAIScript* markedScript GCC_PACK(4);
     DECLARE_CLASS(AAIMarker,ASmallNavigationPoint,0,Engine)
 	virtual UBOOL IsIdentifiedAs(FName ActorName);
 };
@@ -3341,7 +3341,7 @@ public:
 class ENGINE_API AInventorySpot : public ASmallNavigationPoint
 {
 public:
-    class APickup* markedItem;
+    class APickup* markedItem GCC_PACK(4);
     DECLARE_CLASS(AInventorySpot,ASmallNavigationPoint,0,Engine)
 	virtual UBOOL IsIdentifiedAs(FName ActorName);
     virtual AInventorySpot* GetAInventorySpot() { return this; } 
@@ -3351,7 +3351,7 @@ public:
 class ENGINE_API APlayerStart : public ASmallNavigationPoint
 {
 public:
-    BYTE TeamNumber;
+    BYTE TeamNumber GCC_PACK(4);
     BITFIELD bSinglePlayerStart:1 GCC_PACK(4);
     BITFIELD bCoopStart:1;
     BITFIELD bEnabled:1;
@@ -3365,7 +3365,7 @@ public:
 class ENGINE_API ATeleporter : public ASmallNavigationPoint
 {
 public:
-    FStringNoInit URL;
+    FStringNoInit URL GCC_PACK(4);
     FName ProductRequired;
     BITFIELD bChangesVelocity:1 GCC_PACK(4);
     BITFIELD bChangesYaw:1;
@@ -3387,7 +3387,7 @@ public:
 class ENGINE_API ALiftExit : public ANavigationPoint
 {
 public:
-    FName LiftTag;
+    FName LiftTag GCC_PACK(4);
     class AMover* MyLift;
     BYTE SuggestedKeyFrame;
     BYTE KeyFrame;
@@ -3399,7 +3399,7 @@ public:
 class ENGINE_API ALiftCenter : public ANavigationPoint
 {
 public:
-    FName LiftTag;
+    FName LiftTag GCC_PACK(4);
     class AMover* MyLift;
     FName LiftTrigger;
     class ATrigger* RecommendedTrigger;
@@ -3423,7 +3423,7 @@ public:
 class ENGINE_API APickup : public AActor
 {
 public:
-    FLOAT MaxDesireability;
+    FLOAT MaxDesireability GCC_PACK(4);
     class AInventorySpot* myMarker;
     class ANavigationPoint* PickupCache;
     class UClass* InventoryType;
@@ -3454,7 +3454,7 @@ struct AStationaryWeapons_eventActivated_Parms
 class ENGINE_API AStationaryWeapons : public APickup
 {
 public:
-    INT TeamIndex;
+    INT TeamIndex GCC_PACK(4);
     BITFIELD bIgnoreTeammates:1 GCC_PACK(4);
     class UStaticMesh* Meshes[2] GCC_PACK(4);
     BYTE bActive;
@@ -3475,7 +3475,7 @@ public:
 class ENGINE_API AAmmo : public APickup
 {
 public:
-    INT AmmoAmount;
+    INT AmmoAmount GCC_PACK(4);
     DECLARE_CLASS(AAmmo,APickup,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(AAmmo)
 };
@@ -3503,7 +3503,7 @@ struct AWeaponAttachment_eventThirdPersonEffects_Parms
 class ENGINE_API AWeaponAttachment : public AInventoryAttachment
 {
 public:
-    BYTE FlashCount;
+    BYTE FlashCount GCC_PACK(4);
     BITFIELD bAutoFire:1 GCC_PACK(4);
     FName FiringMode GCC_PACK(4);
     FLOAT FiringSpeed;
@@ -3528,7 +3528,7 @@ enum ECsgOper
 class ENGINE_API ABrush : public AActor
 {
 public:
-    BYTE CsgOper;
+    BYTE CsgOper GCC_PACK(4);
     class UObject* UnusedLightMesh GCC_PACK(4);
     FVector PostPivot;
     FScale MainScale;
@@ -3545,7 +3545,7 @@ public:
 class ENGINE_API AVolume : public ABrush
 {
 public:
-    class AActor* AssociatedActor;
+    class AActor* AssociatedActor GCC_PACK(4);
     FName AssociatedActorTag;
     INT LocationPriority;
     FStringNoInit LocationName;
@@ -3666,7 +3666,7 @@ public:
 class ENGINE_API ALadderVolume : public APhysicsVolume
 {
 public:
-    FName ClimbingAnimation;
+    FName ClimbingAnimation GCC_PACK(4);
     FName TopAnimation;
     FRotator WallDir;
     FVector LookDir;
@@ -3691,7 +3691,7 @@ public:
 class ENGINE_API ADamageType : public AActor
 {
 public:
-    FStringNoInit DeathString;
+    FStringNoInit DeathString GCC_PACK(4);
     FStringNoInit FemaleSuicide;
     FStringNoInit MaleSuicide;
     FStringNoInit MercyKilled;
@@ -3842,7 +3842,7 @@ struct AController_eventEnemyRangeTransition_Parms
 class ENGINE_API AController : public AActor
 {
 public:
-    class APawn* Pawn;
+    class APawn* Pawn GCC_PACK(4);
     INT PlayerNum;
     FLOAT SightCounter;
     FLOAT FovAngle;
@@ -4217,7 +4217,7 @@ struct APlayerController_eventClientTravel_Parms
 class ENGINE_API APlayerController : public AController
 {
 public:
-    class UPlayer* Player;
+    class UPlayer* Player GCC_PACK(4);
     BITFIELD bLookUpStairs:1 GCC_PACK(4);
     BITFIELD bSnapToLevel:1;
     BITFIELD bAlwaysMouseLook:1;
@@ -4577,7 +4577,7 @@ public:
 class ENGINE_API AInventory : public AActor
 {
 public:
-    BYTE InventoryGroup;
+    BYTE InventoryGroup GCC_PACK(4);
     BYTE GroupOffset;
     BITFIELD bDisplayableInv:1 GCC_PACK(4);
     BITFIELD bTossedOut:1;
@@ -4603,7 +4603,7 @@ public:
 class ENGINE_API AAmmunition : public AInventory
 {
 public:
-    INT MaxAmmo;
+    INT MaxAmmo GCC_PACK(4);
     INT AmmoAmount;
     INT PickupAmmo;
     INT ClipRoundsRemaining;
@@ -4654,7 +4654,7 @@ public:
 class ENGINE_API APowerups : public AInventory
 {
 public:
-    INT NumCopies;
+    INT NumCopies GCC_PACK(4);
     BITFIELD bCanHaveMultipleCopies:1 GCC_PACK(4);
     BITFIELD bAutoActivate:1;
     BITFIELD bActivatable:1;
@@ -4670,7 +4670,7 @@ public:
 class ENGINE_API AWeapon : public AInventory
 {
 public:
-    FLOAT ReloadTime;
+    FLOAT ReloadTime GCC_PACK(4);
     FLOAT ReloadUnloadedTime;
     FLOAT SelectTime;
     FLOAT SelectUnloadedTime;
@@ -4735,7 +4735,7 @@ public:
 class ENGINE_API AProjectile : public AActor
 {
 public:
-    FLOAT Speed;
+    FLOAT Speed GCC_PACK(4);
     FLOAT MaxSpeed;
     FLOAT TossZ;
     FLOAT BounceDamping;
@@ -4761,7 +4761,7 @@ public:
 class ENGINE_API ADecoration : public AActor
 {
 public:
-    class UClass* EffectWhenDestroyed;
+    class UClass* EffectWhenDestroyed GCC_PACK(4);
     BITFIELD bPushable:1 GCC_PACK(4);
     BITFIELD bDamageable:1;
     BITFIELD bPushSoundPlaying:1;
@@ -4785,7 +4785,7 @@ public:
 class ENGINE_API ANote : public AActor
 {
 public:
-    FStringNoInit Text;
+    FStringNoInit Text GCC_PACK(4);
     DECLARE_CLASS(ANote,AActor,0,Engine)
     #include "ANote.h"
 };
@@ -4794,7 +4794,7 @@ public:
 class ENGINE_API ALight : public AActor
 {
 public:
-    FLOAT MinCoronaSize;
+    FLOAT MinCoronaSize GCC_PACK(4);
     FLOAT MaxCoronaSize;
     FLOAT CoronaRotation;
     FLOAT CoronaRotationOffset;
@@ -4836,7 +4836,7 @@ public:
 class ENGINE_API AKTire : public AKActor
 {
 public:
-    class AKCarWheelJoint* WheelJoint;
+    class AKCarWheelJoint* WheelJoint GCC_PACK(4);
     FLOAT RollFriction;
     FLOAT LateralFriction;
     FLOAT RollSlip;
@@ -4868,7 +4868,7 @@ struct AKConstraint_eventKForceExceed_Parms
 class ENGINE_API AKConstraint : public AKActor
 {
 public:
-    INT KConstraintData;
+    INT KConstraintData GCC_PACK(4);
     class AActor* KConstraintActor1;
     class AActor* KConstraintActor2;
     FName KConstraintBone1;
@@ -4916,7 +4916,7 @@ public:
 class ENGINE_API AKCarWheelJoint : public AKConstraint
 {
 public:
-    FLOAT KSteerAngle;
+    FLOAT KSteerAngle GCC_PACK(4);
     FLOAT KProportionalGap;
     FLOAT KMaxSteerTorque;
     FLOAT KMaxSteerSpeed;
@@ -4941,7 +4941,7 @@ public:
 class ENGINE_API AKConeLimit : public AKConstraint
 {
 public:
-    FLOAT KHalfAngle;
+    FLOAT KHalfAngle GCC_PACK(4);
     FLOAT KStiffness;
     FLOAT KDamping;
     DECLARE_CLASS(AKConeLimit,AKConstraint,0,Engine)
@@ -4962,7 +4962,7 @@ enum EHingeType
 class ENGINE_API AKHinge : public AKConstraint
 {
 public:
-    BYTE KHingeType;
+    BYTE KHingeType GCC_PACK(4);
     FLOAT KStiffness GCC_PACK(4);
     FLOAT KDamping;
     FLOAT KDesiredAngVel;
@@ -5023,7 +5023,7 @@ public:
 class ENGINE_API UMovieTexture : public UTexture
 {
 public:
-    class UMovie* Movie;
+    class UMovie* Movie GCC_PACK(4);
     FStringNoInit MovieFilename;
     INT FrameRate;
     DECLARE_FUNCTION(execInitializeMovie);
@@ -5047,7 +5047,7 @@ public:
 class ENGINE_API UShadowBitmapMaterial : public UBitmapMaterial
 {
 public:
-    INT TextureInterfaces[2];
+    INT TextureInterfaces[2] GCC_PACK(4);
     class AActor* ShadowActor;
     FVector LightDirection;
     FLOAT LightDistance;
@@ -5099,7 +5099,7 @@ struct ENGINE_API FTerrainMaterialLayer
 class ENGINE_API UTerrainMaterial : public URenderedMaterial
 {
 public:
-    TArrayNoInit<FTerrainMaterialLayer> Layers;
+    TArrayNoInit<FTerrainMaterialLayer> Layers GCC_PACK(4);
     BYTE RenderMethod;
     BITFIELD FirstPass:1 GCC_PACK(4);
     DECLARE_CLASS(UTerrainMaterial,URenderedMaterial,0,Engine)
@@ -5111,7 +5111,7 @@ public:
 class ENGINE_API UProjectorMaterial : public URenderedMaterial
 {
 public:
-    class UBitmapMaterial* Gradient;
+    class UBitmapMaterial* Gradient GCC_PACK(4);
     class UMaterial* Projected;
     class UMaterial* BaseMaterial;
     BYTE BaseMaterialBlending;
@@ -5174,7 +5174,7 @@ public:
 class ENGINE_API UConstantColor : public UConstantMaterial
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     DECLARE_CLASS(UConstantColor,UConstantMaterial,0,Engine)
 	//
 	// UConstantMaterial interface
@@ -5197,7 +5197,7 @@ enum EOutputBlending
 class ENGINE_API UShader : public URenderedMaterial
 {
 public:
-    class UMaterial* Diffuse;
+    class UMaterial* Diffuse GCC_PACK(4);
     class UMaterial* Opacity;
     class UMaterial* Specular;
     class UMaterial* SpecularityMask;
@@ -5218,7 +5218,7 @@ public:
 class ENGINE_API UModifier : public UMaterial
 {
 public:
-    class UMaterial* Material;
+    class UMaterial* Material GCC_PACK(4);
     DECLARE_CLASS(UModifier,UMaterial,0,Engine)
     #include "UModifier.h"
 };
@@ -5227,7 +5227,7 @@ public:
 class ENGINE_API UOpacityModifier : public UModifier
 {
 public:
-    class UMaterial* Opacity;
+    class UMaterial* Opacity GCC_PACK(4);
     BITFIELD bOverrideTexModifier:1 GCC_PACK(4);
     DECLARE_CLASS(UOpacityModifier,UModifier,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(UOpacityModifier)
@@ -5258,7 +5258,7 @@ struct ENGINE_API FMaterialSequenceItem
 class ENGINE_API UMaterialSequence : public UModifier
 {
 public:
-    TArrayNoInit<FMaterialSequenceItem> SequenceItems;
+    TArrayNoInit<FMaterialSequenceItem> SequenceItems GCC_PACK(4);
     BYTE TriggerAction;
     BITFIELD Loop:1 GCC_PACK(4);
     BITFIELD Paused:1;
@@ -5276,7 +5276,7 @@ public:
 class ENGINE_API UMaterialSwitch : public UModifier
 {
 public:
-    INT Current;
+    INT Current GCC_PACK(4);
     TArrayNoInit<class UMaterial*> Materials;
     DECLARE_CLASS(UMaterialSwitch,UModifier,0,Engine)
 	virtual void PostEditChange();
@@ -5300,7 +5300,7 @@ enum EFrameBufferBlending
 class ENGINE_API UFinalBlend : public UModifier
 {
 public:
-    BYTE FrameBufferBlending;
+    BYTE FrameBufferBlending GCC_PACK(4);
     BITFIELD ZWrite:1 GCC_PACK(4);
     BITFIELD ZTest:1;
     BITFIELD AlphaTest:1;
@@ -5339,7 +5339,7 @@ enum ETexCoordSrc
 class ENGINE_API UTexModifier : public UModifier
 {
 public:
-    BYTE TexCoordSource;
+    BYTE TexCoordSource GCC_PACK(4);
     BYTE TexCoordCount;
     BITFIELD TexCoordProjected:1 GCC_PACK(4);
     DECLARE_CLASS(UTexModifier,UModifier,0,Engine)
@@ -5358,7 +5358,7 @@ public:
 class ENGINE_API UTexCoordSource : public UTexModifier
 {
 public:
-    INT SourceChannel;
+    INT SourceChannel GCC_PACK(4);
     DECLARE_CLASS(UTexCoordSource,UTexModifier,0,Engine)
 	void PostEditChange();
 };
@@ -5367,7 +5367,7 @@ public:
 class ENGINE_API UTexMatrix : public UTexModifier
 {
 public:
-    FMatrix Matrix;
+    FMatrix Matrix GCC_PACK(4);
     DECLARE_CLASS(UTexMatrix,UTexModifier,0,Engine)
 	// UTexModifier interface
 	virtual FMatrix* GetMatrix(FLOAT TimeSeconds) { return &Matrix; }
@@ -5383,7 +5383,7 @@ enum ETexEnvMapType
 class ENGINE_API UTexEnvMap : public UTexModifier
 {
 public:
-    BYTE EnvMapType;
+    BYTE EnvMapType GCC_PACK(4);
     DECLARE_CLASS(UTexEnvMap,UTexModifier,0,Engine)
 	// UTexModifier interface
 	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
@@ -5401,7 +5401,7 @@ enum ETexOscillationType
 class ENGINE_API UTexOscillator : public UTexModifier
 {
 public:
-    FLOAT UOscillationRate;
+    FLOAT UOscillationRate GCC_PACK(4);
     FLOAT VOscillationRate;
     FLOAT UOscillationPhase;
     FLOAT VOscillationPhase;
@@ -5435,7 +5435,7 @@ enum ERetriggerAction
 class ENGINE_API UTexOscillatorTriggered : public UTexOscillator
 {
 public:
-    BYTE RetriggerAction;
+    BYTE RetriggerAction GCC_PACK(4);
     FLOAT StopAfterPeriod GCC_PACK(4);
     FLOAT TriggeredTime;
     BITFIELD Reverse:1 GCC_PACK(4);
@@ -5456,7 +5456,7 @@ enum ETexRotationType
 class ENGINE_API UTexRotator : public UTexModifier
 {
 public:
-    FMatrix M;
+    FMatrix M GCC_PACK(4);
     BYTE TexRotationType;
     FRotator Rotation GCC_PACK(4);
     BITFIELD ConstantRotation:1 GCC_PACK(4);
@@ -5484,7 +5484,7 @@ public:
 class ENGINE_API UTexScaler : public UTexModifier
 {
 public:
-    FMatrix M;
+    FMatrix M GCC_PACK(4);
     FLOAT UScale;
     FLOAT VScale;
     FLOAT UOffset;
@@ -5498,7 +5498,7 @@ public:
 class ENGINE_API UTexPanner : public UTexModifier
 {
 public:
-    FRotator PanDirection;
+    FRotator PanDirection GCC_PACK(4);
     FLOAT PanRate;
     FMatrix M;
     DECLARE_CLASS(UTexPanner,UTexModifier,0,Engine)
@@ -5510,7 +5510,7 @@ public:
 class ENGINE_API UTexPannerTriggered : public UTexPanner
 {
 public:
-    BYTE RetriggerAction;
+    BYTE RetriggerAction GCC_PACK(4);
     FLOAT StopAfterPeriod GCC_PACK(4);
     FLOAT TriggeredTime;
     BITFIELD Reverse:1 GCC_PACK(4);
@@ -5524,7 +5524,7 @@ public:
 class ENGINE_API UColorModifier : public UModifier
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     BITFIELD RenderTwoSided:1 GCC_PACK(4);
     BITFIELD AlphaBlend:1;
     DECLARE_CLASS(UColorModifier,UModifier,0,Engine)
@@ -5556,7 +5556,7 @@ enum EColorOperation
 class ENGINE_API UCombiner : public UMaterial
 {
 public:
-    BYTE CombineOperation;
+    BYTE CombineOperation GCC_PACK(4);
     BYTE AlphaOperation;
     class UMaterial* Material1 GCC_PACK(4);
     class UMaterial* Material2;
@@ -5572,7 +5572,7 @@ public:
 class ENGINE_API UAnimNotify : public UObject
 {
 public:
-    INT Revision;
+    INT Revision GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify,UObject,0,Engine)
 	// AnimNotify interface.
 	virtual void Notify( UMeshInstance *Instance, AActor *Owner ) {};
@@ -5584,7 +5584,7 @@ public:
 class ENGINE_API UAnimNotify_MatSubAction : public UAnimNotify
 {
 public:
-    class UMatSubAction* SubAction;
+    class UMatSubAction* SubAction GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_MatSubAction,UAnimNotify,0,Engine)
 	// AnimNotify interface.
 	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
@@ -5613,7 +5613,7 @@ public:
 class ENGINE_API UAnimNotify_Script : public UAnimNotify
 {
 public:
-    FName NotifyName;
+    FName NotifyName GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_Script,UAnimNotify,0,Engine)
 	// AnimNotify interface.
 	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
@@ -5623,7 +5623,7 @@ public:
 class ENGINE_API UAnimNotify_Sound : public UAnimNotify
 {
 public:
-    class USound* Sound;
+    class USound* Sound GCC_PACK(4);
     FLOAT Volume;
     INT Radius;
     DECLARE_CLASS(UAnimNotify_Sound,UAnimNotify,0,Engine)
@@ -5635,7 +5635,7 @@ public:
 class ENGINE_API UAnimNotify_DestroyEffect : public UAnimNotify
 {
 public:
-    FName DestroyTag;
+    FName DestroyTag GCC_PACK(4);
     BITFIELD bExpireParticles:1 GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_DestroyEffect,UAnimNotify,0,Engine)
 	// AnimNotify interface.
@@ -5646,7 +5646,7 @@ public:
 class ENGINE_API UAnimNotify_Effect : public UAnimNotify
 {
 public:
-    class UClass* EffectClass;
+    class UClass* EffectClass GCC_PACK(4);
     FName Bone;
     FVector OffsetLocation;
     FRotator OffsetRotation;
@@ -5680,7 +5680,7 @@ enum ESAStatus
 class ENGINE_API UMatSubAction : public UMatObject
 {
 public:
-    FLOAT Delay;
+    FLOAT Delay GCC_PACK(4);
     FLOAT Duration;
     class UTexture* Icon;
     BYTE Status;
@@ -5696,7 +5696,7 @@ public:
 class ENGINE_API USubActionSceneSpeed : public UMatSubAction
 {
 public:
-    FRange SceneSpeed;
+    FRange SceneSpeed GCC_PACK(4);
     DECLARE_CLASS(USubActionSceneSpeed,UMatSubAction,0,Engine)
     #include "USubActionSceneSpeed.h"
 };
@@ -5705,7 +5705,7 @@ public:
 class ENGINE_API USubActionGameSpeed : public UMatSubAction
 {
 public:
-    FRange GameSpeed;
+    FRange GameSpeed GCC_PACK(4);
     DECLARE_CLASS(USubActionGameSpeed,UMatSubAction,0,Engine)
     #include "USubActionGameSpeed.h"
 };
@@ -5714,7 +5714,7 @@ public:
 class ENGINE_API USubActionOrientation : public UMatSubAction
 {
 public:
-    FOrientation CamOrientation;
+    FOrientation CamOrientation GCC_PACK(4);
     DECLARE_CLASS(USubActionOrientation,UMatSubAction,0,Engine)
     #include "USubActionOrientation.h"
 };
@@ -5723,7 +5723,7 @@ public:
 class ENGINE_API USubActionCameraShake : public UMatSubAction
 {
 public:
-    FRangeVector Shake;
+    FRangeVector Shake GCC_PACK(4);
     DECLARE_CLASS(USubActionCameraShake,UMatSubAction,0,Engine)
     #include "USubActionCameraShake.h"
 };
@@ -5732,7 +5732,7 @@ public:
 class ENGINE_API USubActionFOV : public UMatSubAction
 {
 public:
-    FRange FOV;
+    FRange FOV GCC_PACK(4);
     DECLARE_CLASS(USubActionFOV,UMatSubAction,0,Engine)
     #include "USubActionFOV.h"
 };
@@ -5741,7 +5741,7 @@ public:
 class ENGINE_API USubActionConsoleCommand : public UMatSubAction
 {
 public:
-    FStringNoInit Command;
+    FStringNoInit Command GCC_PACK(4);
     DECLARE_CLASS(USubActionConsoleCommand,UMatSubAction,0,Engine)
     #include "USubActionConsoleCommand.h"
 };
@@ -5750,7 +5750,7 @@ public:
 class ENGINE_API USubActionParticleTrigger : public UMatSubAction
 {
 public:
-    FStringNoInit Name;
+    FStringNoInit Name GCC_PACK(4);
     DECLARE_CLASS(USubActionParticleTrigger,UMatSubAction,0,Engine)
     #include "USubActionParticleTrigger.h"
 };
@@ -5759,7 +5759,7 @@ public:
 class ENGINE_API USubActionTrigger : public UMatSubAction
 {
 public:
-    FName EventName;
+    FName EventName GCC_PACK(4);
     DECLARE_CLASS(USubActionTrigger,UMatSubAction,0,Engine)
     #include "USubActionTrigger.h"
 };
@@ -5768,7 +5768,7 @@ public:
 class ENGINE_API USubActionFade : public UMatSubAction
 {
 public:
-    FColor FadeColor;
+    FColor FadeColor GCC_PACK(4);
     BITFIELD bFadeOut:1 GCC_PACK(4);
     DECLARE_CLASS(USubActionFade,UMatSubAction,0,Engine)
     #include "USubActionFade.h"
@@ -5778,7 +5778,7 @@ public:
 class ENGINE_API UMatAction : public UMatObject
 {
 public:
-    class AInterpolationPoint* IntPoint;
+    class AInterpolationPoint* IntPoint GCC_PACK(4);
     FStringNoInit Comment;
     FLOAT Duration;
     TArrayNoInit<class UMatSubAction*> SubActions;
@@ -5814,7 +5814,7 @@ enum EPathStyle
 class ENGINE_API UActionMoveCamera : public UMatAction
 {
 public:
-    BYTE PathStyle;
+    BYTE PathStyle GCC_PACK(4);
     DECLARE_CLASS(UActionMoveCamera,UMatAction,0|CLASS_Config,Engine)
     NO_DEFAULT_CONSTRUCTOR(UActionMoveCamera)
 };
@@ -5868,7 +5868,7 @@ enum ESteerType
 class ENGINE_API USVehicleWheel : public UObject
 {
 public:
-    FLOAT Steer;
+    FLOAT Steer GCC_PACK(4);
     FLOAT DriveForce;
     FLOAT LongFriction;
     FLOAT LatFriction;
@@ -5957,7 +5957,7 @@ public:
 class ENGINE_API UCheatManager : public UObject
 {
 public:
-    FRotator LockedRotation;
+    FRotator LockedRotation GCC_PACK(4);
     DECLARE_CLASS(UCheatManager,UObject,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(UCheatManager)
 };
@@ -5984,7 +5984,7 @@ public:
 class ENGINE_API UI3DL2Listener : public UObject
 {
 public:
-    FLOAT EnvironmentSize;
+    FLOAT EnvironmentSize GCC_PACK(4);
     FLOAT EnvironmentDiffusion;
     INT Room;
     INT RoomHF;
@@ -6024,7 +6024,7 @@ public:
 class ENGINE_API ULevelSummary : public UObject
 {
 public:
-    FStringNoInit Title;
+    FStringNoInit Title GCC_PACK(4);
     FStringNoInit Author;
     INT IdealPlayerCount;
     FStringNoInit LevelEnterText;
@@ -6053,7 +6053,7 @@ public:
 class ENGINE_API UKarmaParamsCollision : public UObject
 {
 public:
-    INT KarmaData;
+    INT KarmaData GCC_PACK(4);
     FLOAT KScale;
     FVector KScale3D;
     FLOAT KFriction;
@@ -6075,7 +6075,7 @@ enum ESafeTimeMode
 class ENGINE_API UKarmaParams : public UKarmaParamsCollision
 {
 public:
-    INT KAng3;
+    INT KAng3 GCC_PACK(4);
     INT KTriList;
     FLOAT KLastVel;
     FLOAT KMass;
@@ -6108,7 +6108,7 @@ public:
 class ENGINE_API UKarmaParamsSkel : public UKarmaParams
 {
 public:
-    FStringNoInit KSkeleton;
+    FStringNoInit KSkeleton GCC_PACK(4);
     BITFIELD bKDoConvulsions:1 GCC_PACK(4);
     FRange KConvulseSpacing GCC_PACK(4);
     FVector KShotStart;
@@ -6123,7 +6123,7 @@ public:
 class ENGINE_API UKarmaParamsRBFull : public UKarmaParams
 {
 public:
-    FLOAT KInertiaTensor[6];
+    FLOAT KInertiaTensor[6] GCC_PACK(4);
     FVector KCOMOffset;
     DECLARE_CLASS(UKarmaParamsRBFull,UKarmaParams,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(UKarmaParamsRBFull)

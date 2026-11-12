@@ -60,7 +60,7 @@ struct AInternetLink_eventResolved_Parms
 class IPDRV_API AInternetLink : public AInternetInfo
 {
 public:
-    BYTE LinkMode;
+    BYTE LinkMode GCC_PACK(4);
     INT Socket GCC_PACK(4);
     INT Port;
     INT RemoteSocket;
@@ -120,7 +120,7 @@ struct AUdpLink_eventReceivedText_Parms
 class IPDRV_API AUdpLink : public AInternetLink
 {
 public:
-    INT BroadcastAddr;
+    INT BroadcastAddr GCC_PACK(4);
     DECLARE_FUNCTION(execReadBinary);
     DECLARE_FUNCTION(execReadText);
     DECLARE_FUNCTION(execSendBinary);
@@ -255,7 +255,7 @@ public:
 class IPDRV_API AMasterServerGameStats : public AGameStats
 {
 public:
-    class AMasterServerUplink* Uplink;
+    class AMasterServerUplink* Uplink GCC_PACK(4);
     DECLARE_CLASS(AMasterServerGameStats,AGameStats,0,IpDrv)
     NO_DEFAULT_CONSTRUCTOR(AMasterServerGameStats)
 };
@@ -341,7 +341,7 @@ struct AMasterServerUplink_eventConnectionFailed_Parms
 class IPDRV_API AMasterServerUplink : public AMasterServerLink
 {
 public:
-    FServerResponseLine ServerState;
+    FServerResponseLine ServerState GCC_PACK(4);
     class AMasterServerGameStats* GameStats;
     class AUdpLink* GamespyQueryLink;
     INT MatchID;

@@ -32,7 +32,7 @@ public:
 class LEGEND_API ABreakableItem : public ADecoration
 {
 public:
-    class UMesh* BrokenMesh;
+    class UMesh* BrokenMesh GCC_PACK(4);
     class UStaticMesh* BrokenStaticMesh;
     class USound* BreakSound;
     class AParticleGenerator* BreakParticleEffectsRefs[6];

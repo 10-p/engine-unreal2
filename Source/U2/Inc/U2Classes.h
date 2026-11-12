@@ -52,7 +52,7 @@ enum ESurfaceType
 class U2_API AU2Pawn : public APawn
 {
 public:
-    FLOAT StaminaMax;
+    FLOAT StaminaMax GCC_PACK(4);
     FLOAT StaminaRechargeRate;
     FLOAT Stamina;
     BITFIELD bCanSprint:1 GCC_PACK(4);
@@ -166,7 +166,7 @@ struct AU2PlayerController_eventMantleBegin_Parms
 class U2_API AU2PlayerController : public APlayerController
 {
 public:
-    TArrayNoInit<FWeaponInfo> WeaponOrder1;
+    TArrayNoInit<FWeaponInfo> WeaponOrder1 GCC_PACK(4);
     TArrayNoInit<FWeaponInfo> WeaponOrder2;
     TArrayNoInit<FWeaponInfo> WeaponOrder3;
     TArrayNoInit<FWeaponInfo> WeaponOrder4;
@@ -224,7 +224,7 @@ struct U2_API FHolderInfoT
 class U2_API AIconNode : public ABreakableItem
 {
 public:
-    INT TeamIndex;
+    INT TeamIndex GCC_PACK(4);
     FHolderInfoT HolderInfo[4];
     class AArtifactHolder* Holders[4];
     FVector HolderLocOffsets[4];
@@ -273,7 +273,7 @@ public:
 class U2_API ADeploymentPoint : public AHackTrigger
 {
 public:
-    class AActor* Camera;
+    class AActor* Camera GCC_PACK(4);
     INT SpawnerCount;
     FVector SpawnerLocationOffset;
     class ADeploymentPoint* nextDeploymentPoint;
