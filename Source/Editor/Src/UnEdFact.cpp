@@ -1646,7 +1646,7 @@ UObject* UPrefabFactory::FactoryCreateBinary
 	{
 		// Prefab file.
 		UPrefab* Prefab = new(InParent,Name,Flags)UPrefab;
-		Prefab->T3DText = winAnsiToTCHAR( (ANSICHAR*)Buffer );
+		Prefab->T3DText = appFromAnsi( (ANSICHAR*)Buffer );
 		return Prefab;
 	}
 	else
