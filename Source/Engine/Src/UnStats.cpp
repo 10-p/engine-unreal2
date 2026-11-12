@@ -12,7 +12,7 @@
 #include "UnNet.h"
 
 #if 1 //NEW (mdf) Legend stats
-#include "..\..\UI\Inc\UnUIRender.h"
+#include "../../UI/Inc/UnUIRender.h"
 #include "FTimerManager.h"
 EXECVAR( FLOAT, MinFPS, -1.0f );
 EXECVAR( UBOOL, bStatAdjust, true );
@@ -339,15 +339,15 @@ void FStats::CalcMovingAverage( INT StatIndex, DWORD CycleSize )
 #define MAYBE_WRAP				if( (Canvas->CurY + 32) >= Viewport->SizeY ) {CurX += 200; Canvas->CurY = 8;}
 #define DRAW_STRING(Arg)		MAYBE_WRAP Canvas->CurX = CurX; Canvas->WrappedPrintf(Canvas->TinyFont,0,*Arg);
 #define TIME_PRINTF				FString::Printf(TEXT("%2.2f %s ms")	
-#define TIME_ARGUMENTS(Arg)		(FLOAT) (DWORDOldStats(GEngineStats.##Arg) * GSecondsPerCycle * 1000.0f), *DWORDStatsDescriptions(GEngineStats.##Arg) )
+#define TIME_ARGUMENTS(Arg)		(FLOAT) (DWORDOldStats(GEngineStats.Arg) * GSecondsPerCycle * 1000.0f), *DWORDStatsDescriptions(GEngineStats.Arg) )
 #define DWORD_PRINTF			FString::Printf(TEXT("%u %s")	
-#define DWORD_ARGUMENTS(Arg)	DWORDOldStats(GEngineStats.##Arg), *DWORDStatsDescriptions(GEngineStats.##Arg) )
-#define DRAW_HEADLINE(Arg)		Canvas->Color = FColor(0,255,255); Canvas->CurY += 4; Dummy = ##Arg; DRAW_STRING( Dummy ); Canvas->Color = FColor(0,255,0);
+#define DWORD_ARGUMENTS(Arg)	DWORDOldStats(GEngineStats.Arg), *DWORDStatsDescriptions(GEngineStats.Arg) )
+#define DRAW_HEADLINE(Arg)		Canvas->Color = FColor(0,255,255); Canvas->CurY += 4; Dummy = Arg; DRAW_STRING( Dummy ); Canvas->Color = FColor(0,255,0);
 
 #define DRAW_ALL(Arg)			\
-for( INT i=0; i<Stats[##Arg].Num(); i++ )	\
+for( INT i=0; i<Stats[Arg].Num(); i++ )	\
 {	\
-	FSingleStatsInfo* StatsInfo = &Stats[##Arg](i);	\
+	FSingleStatsInfo* StatsInfo = &Stats[Arg](i);	\
 	switch( StatsInfo->StatsUnit )	\
 	{	\
 		case STATSUNIT_Default:	\
@@ -624,7 +624,7 @@ void FStats::RenderStatQuick( class UViewport* Viewport, class UEngine* Engine )
 	PROCESS_STAT1( "      level",		Game_TraceLevelCycles		);
 	PROCESS_STAT1( "      actor",		Game_TraceActorCycles		);
 	PROCESS_STAT2( "    ftimers",		Game_TimerCycles,			-1.0f,			false,	TimerCountStr );
-	PROCESS_STAT1( "    particletick",	Particle_Cycles,			);
+	PROCESS_STAT1( "    particletick",	Particle_Cycles			);
 	PROCESS_STAT2( "  render",			Render_Cycles,				RenderBudget,	false,	TEXT("") );
 	PROCESS_STAT1( "    mesh",			Render_MeshCycles			);
 	PROCESS_STAT1( "    lighting",		Render_LightingCycles		);

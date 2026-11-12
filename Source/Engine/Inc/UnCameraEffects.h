@@ -35,7 +35,7 @@ class ENGINE_API UMotionBlur : public UCameraEffect
 
 public:
 
-    BYTE				BlurAlpha;
+    BYTE				BlurAlpha GCC_PACK(4);	// first member: keep it out of the parent's tail padding under GCC
 	FAuxRenderTarget*	RenderTargets[2];
 	FLOAT				LastFrameTime;
 

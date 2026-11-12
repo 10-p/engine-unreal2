@@ -23,7 +23,7 @@ INT UPulseLineTemplate::Render( FDynamicActor* Owner, FLevelSceneNode* Frame, TL
 		return 0;
 
 #if 0 //DEBUG
-	debugf(TEXT("### drawing ###"));
+	debugf(TEXT("# drawing #"));
 	RI->PushState();
 	RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
 	FLineBatcher LineBatcher(RI);

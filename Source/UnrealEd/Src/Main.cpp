@@ -116,7 +116,7 @@ const DWORD GShowFlags =
 #include "BrowserMesh.h"
 #include "BrowserPrefab.h"
 #include "BrowserParticles.h"
-#include "..\..\core\inc\unmsg.h"
+#include "../../Core/Inc/UnMsg.h"
 
 // The last viewport to get the focus.  The main editor
 // app uses this to draw a white outline around the current viewport.

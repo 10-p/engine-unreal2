@@ -107,7 +107,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   if(UE_PTR_BYTES EQUAL 8)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=int-to-pointer-cast>)
   endif()
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-register> -w)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-register>)
 endif()
 
 #-----------------------------------------------------------------------------
@@ -121,7 +121,7 @@ add_subdirectory(Thirdparty/zlib)
 # Packages
 #-----------------------------------------------------------------------------
 
-set(U2_PACKAGES Core)
+set(U2_PACKAGES Core Engine)
 foreach(pkg IN LISTS U2_PACKAGES)
   add_subdirectory(Source/${pkg})
 endforeach()

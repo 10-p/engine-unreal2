@@ -6,7 +6,7 @@
 		* Created by Andrew Scheidecker
 =============================================================================*/
 
-#include "..\Loki\SmallObj.h"
+#include "../Loki/SmallObj.h"
 
 //
 //  EClippingFlag

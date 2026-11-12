@@ -2893,7 +2893,7 @@ enum EProjectorBlending
 class ENGINE_API AProjector : public AActor
 {
 public:
-    BYTE MaterialBlendingOp;
+    BYTE MaterialBlendingOp GCC_PACK(4);
     BYTE FrameBufferBlendingOp;
     class UMaterial* ProjTexture GCC_PACK(4);
     INT FOV;
@@ -3091,7 +3091,7 @@ struct ALineOfSightTrigger_eventPlayerSeesMe_Parms
 class ENGINE_API ALineOfSightTrigger : public ATriggers
 {
 public:
-    FLOAT MaxViewDist;
+    FLOAT MaxViewDist GCC_PACK(4);
     FLOAT OldTickTime;
     BITFIELD bEnabled:1 GCC_PACK(4);
     BITFIELD bTriggered:1;
@@ -3123,7 +3123,7 @@ enum ETriggerType
 class ENGINE_API ATrigger : public ATriggers
 {
 public:
-    BYTE TriggerType;
+    BYTE TriggerType GCC_PACK(4);
     FStringNoInit Message GCC_PACK(4);
     BITFIELD bTriggerOnceOnly:1 GCC_PACK(4);
     BITFIELD bInitiallyActive:1;
@@ -5069,7 +5069,7 @@ public:
 class ENGINE_API UScriptedTexture : public UBitmapMaterial
 {
 public:
-    INT RenderTarget;
+    INT RenderTarget GCC_PACK(4);
     class UViewport* RenderViewport;
     class AActor* Client;
     INT Revision;
@@ -5158,7 +5158,7 @@ enum EColorFadeType
 class ENGINE_API UFadeColor : public UConstantMaterial
 {
 public:
-    FColor Color1;
+    FColor Color1 GCC_PACK(4);
     FColor Color2;
     FLOAT FadePeriod;
     FLOAT FadePhase;
@@ -6036,7 +6036,7 @@ public:
 class ENGINE_API UReachSpec : public UObject
 {
 public:
-    INT Distance;
+    INT Distance GCC_PACK(4);
     class ANavigationPoint* Start;
     class ANavigationPoint* End;
     INT CollisionRadius;

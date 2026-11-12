@@ -14,7 +14,7 @@ Revision history:
 #include <shlobj.h>
 #include "UnrealEd.h"
 #include "UnRender.h"
-#include "..\..\Core\Inc\UnMsg.h"
+#include "../../Core/Inc/UnMsg.h"
 
 // Thread exchange.
 HANDLE			hEngineThreadStarted;

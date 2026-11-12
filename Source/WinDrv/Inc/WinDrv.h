@@ -29,7 +29,7 @@ Revision history:
 #include <windows.h>
 #include <shlobj.h>
 #include <dinput.h>
-#include "Res\WinDrvRes.h"
+#include "Res/WinDrvRes.h"
 
 // Unreal includes.
 #include "Engine.h"

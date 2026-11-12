@@ -9,7 +9,7 @@
 #include "EnginePrivate.h"
 
 #if !__LINUX__
-#include "NVTriStrip.h"
+#include "NvTriStrip.h"
 #endif
 
 #if ((__INTEL__) && (!defined __GNUC__))

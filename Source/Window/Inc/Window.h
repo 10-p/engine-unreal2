@@ -7,8 +7,8 @@
 =============================================================================*/
 
 #include <commctrl.h>
-#include "..\Src\Res\WindowRes.h"
-#include "..\..\core\inc\unmsg.h"
+#include "../Src/Res/WindowRes.h"
+#include "../../Core/Inc/UnMsg.h"
 #include <richedit.h>
 
 #ifndef SM_CXVIRTUALSCREEN

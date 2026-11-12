@@ -3743,7 +3743,7 @@ void ATerrainInfo::UpdateDecorations( INT SectorIndex )
 
 						// ScaleMap.
 						if ( ScaleMap )
-							DecoInfo.Scale *= (FVector)GetTextureColor( GlobalX, GlobalY, ScaleMap);
+							DecoInfo.Scale *= GetTextureColor( GlobalX, GlobalY, ScaleMap).operator FVector();
 
 						// Terrain lighting vs constant color.
 						if( DecoLayer.DisregardTerrainLighting )

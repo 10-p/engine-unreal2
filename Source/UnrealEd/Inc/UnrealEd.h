@@ -24,7 +24,7 @@
 #include "Engine.h"
 #include "UnRender.h"
 #include "Window.h"
-#include "..\..\Editor\Src\EditorPrivate.h"		//!!
+#include "../../Editor/Src/EditorPrivate.h"		//!!
 
 #include "UnrealEdClasses.h"
 
@@ -37,7 +37,7 @@
 // unrealed stuff
 #include "GenericDlgOptions.h"
 #include "UnTexAlignTools.h"
-#include "Res\resource.h"
+#include "Res/resource.h"
 #include "UnrealEdMisc.h"
 #include "Browser.h"
 #include "BrowserMaster.h"

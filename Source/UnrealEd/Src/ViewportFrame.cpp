@@ -10,7 +10,7 @@
 =============================================================================*/
 
 #include "UnrealEd.h"
-#include "..\..\core\inc\UnMsg.h"
+#include "../../Core/Inc/UnMsg.h"
 
 extern WSurfacePropSheet* GSurfPropSheet;
 extern WBuildPropSheet* GBuildSheet;

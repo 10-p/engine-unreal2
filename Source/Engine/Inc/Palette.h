@@ -15,7 +15,7 @@
 // A. Pomianowski
 //
 
-__declspec( dllexport ) int   HeckbertQuantize(void            *srcdata, 
+ENGINE_API int   HeckbertQuantize(void            *srcdata, 
                        unsigned char   *dstdata,
                        unsigned short  *paldata,
                        int             srcformat,

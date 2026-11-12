@@ -1119,7 +1119,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 	// From now on we'll use only our TModel.GVerts array, and only at the
 	// end we'll remap the vertices in our actual animation frames.
 
-	NOTE(debugf(TEXT("## Tris Verts Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),RawTris.Num(),Mesh->FrameVerts,Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),TModel.FaceLevel.Num());)
+	NOTE(debugf(TEXT(" Tris Verts Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),RawTris.Num(),Mesh->FrameVerts,Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),TModel.FaceLevel.Num());)
 
 	TModel.GWedges.Empty();
 	TModel.GFaces.Empty();
@@ -1184,7 +1184,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 		Collapse(mn,mn->ColTarget);
 	}
 
-	NOTE(debugf(TEXT("##reduced mesh - vertices: %i  Triangles: %i Wedges: %i "),TModel.GVerts.Num(),TModel.GFaces.Num(),TModel.GWedges.Num()+TModel.GAuxWedges.Num()));
+	NOTE(debugf(TEXT("reduced mesh - vertices: %i  Triangles: %i Wedges: %i "),TModel.GVerts.Num(),TModel.GFaces.Num(),TModel.GWedges.Num()+TModel.GAuxWedges.Num()));
 
 	// Debugging
 	for ( INT t=0; t<Permutation.Num(); t++ )
@@ -1276,7 +1276,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 		NOTE(debugf(TEXT(" OriginalIndex of WorkWedge %4i remaps to unique wedge %4i"), WorkWedges(w).OriginalIndex, UniqueWedges.Num()-1 );)
 	}
 
-	NOTE(debugf(TEXT("## Wedges after condensation: %4i "),UniqueWedges.Num()));
+	NOTE(debugf(TEXT(" Wedges after condensation: %4i "),UniqueWedges.Num()));
 
 	TArray<INT> WedgeFlagger;
 	WedgeFlagger.Add(WorkWedges.Num());
@@ -1357,7 +1357,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 		Mesh->FaceLevel.AddItem(TModel.FaceLevel(f));
 	}
 
-	NOTE(debugf(TEXT("## Tris Verts Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),RawTris.Num(),Mesh->FrameVerts,Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),Mesh->FaceLevel.Num()));
+	NOTE(debugf(TEXT(" Tris Verts Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),RawTris.Num(),Mesh->FrameVerts,Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),Mesh->FaceLevel.Num()));
 
 	//
 	// Finally : sort vertices throughout all the animation frames,
@@ -1365,7 +1365,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 	// of TModel.GVerts.
 	//
 
-	NOTE(debugf(TEXT("## FrameVertNum %i   TrueFrameVertNum %i "),Mesh->FrameVerts, TrueFrameVertNum);)
+	NOTE(debugf(TEXT(" FrameVertNum %i   TrueFrameVertNum %i "),Mesh->FrameVerts, TrueFrameVertNum);)
 	
 	INT FullFrameVertNum = TrueFrameVertNum; // + SpecialCoordVerts.Num();
 
@@ -1396,7 +1396,7 @@ void UEditorEngine::meshVertLODProcess( UVertMesh* Mesh, TArray<FMeshTri>& RawTr
 		}
 	}
 	
-	NOTE(debugf(TEXT("## FrameVertNum %i   TrueFrameVertNum %i "),Mesh->FrameVerts, TrueFrameVertNum);)
+	NOTE(debugf(TEXT(" FrameVertNum %i   TrueFrameVertNum %i "),Mesh->FrameVerts, TrueFrameVertNum);)
 
 	// Kludgy array exchange - maybe cool to have the =operator: Mesh->Verts = NewVerts ?
 	Mesh->Verts.Empty();
@@ -1765,7 +1765,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 	//
 	// From now on we'll use only our TModel.GVerts array. Copied back at the very end.
 	//
-	NLOG(debugf(TEXT("## Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),TModel.FaceLevel.Num());)
+	NLOG(debugf(TEXT(" Faces Wedges Materials Textures FaceLevels:  %i %i %i  %i %i %i  %i"),Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),TModel.FaceLevel.Num());)
 
 	TModel.GWedges.Empty();
 	TModel.GFaces.Empty(); 
@@ -1832,7 +1832,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 		Collapse(mn,mn->ColTarget);
 	}
 
-	NLOG(debugf(TEXT("##reduced mesh - vertices: %i  Triangles: %i Wedges: %i "),TModel.GVerts.Num(),TModel.GFaces.Num(),TModel.GWedges.Num()+TModel.GAuxWedges.Num()));
+	NLOG(debugf(TEXT("reduced mesh - vertices: %i  Triangles: %i Wedges: %i "),TModel.GVerts.Num(),TModel.GFaces.Num(),TModel.GWedges.Num()+TModel.GAuxWedges.Num()));
 
 	// Debugging
 	for ( INT t=0; t<Permutation.Num(); t++ )
@@ -1921,7 +1921,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 		NLOG(debugf(TEXT(" OriginalIndex of WorkWedge %4i remaps to unique wedge %4i"), WorkWedges(w).OriginalIndex, UniqueWedges.Num()-1 );)
 	}
 
-	NLOG(debugf(TEXT("## Wedges after condensation: %4i "),UniqueWedges.Num()));
+	NLOG(debugf(TEXT(" Wedges after condensation: %4i "),UniqueWedges.Num()));
 
 	TArray<INT> WedgeFlagger;
 	WedgeFlagger.Add(WorkWedges.Num());
@@ -1993,7 +1993,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 		Mesh->FaceLevel.AddItem(TModel.FaceLevel(f));		
 	}
 
-	NLOG(debugf(TEXT("## Faces Wedges Materials Textures FaceLevels:  %i %i %i %i %i"),Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),Mesh->FaceLevel.Num()));
+	NLOG(debugf(TEXT(" Faces Wedges Materials Textures FaceLevels:  %i %i %i %i %i"),Mesh->Faces.Num(),Mesh->Wedges.Num(),Mesh->MeshMaterials.Num(),Mesh->Textures.Num(),Mesh->FaceLevel.Num()));
 
 	// 
 	// Finally : reorder vertices ; FullRemap is the inverted Permutation...
@@ -2035,7 +2035,7 @@ void UEditorEngine::meshSkelLODProcess( USkeletalMesh* Mesh, FLODProcessInfo* LO
 	}
 	unguard;
 
-	NLOG(debugf(TEXT("## MeshPoints %i   TrueFrameVertNum %i Rawdatapoints %i "), Mesh->Points.Num(), TrueFrameVertNum, RawData->Points.Num());)
+	NLOG(debugf(TEXT(" MeshPoints %i   TrueFrameVertNum %i Rawdatapoints %i "), Mesh->Points.Num(), TrueFrameVertNum, RawData->Points.Num());)
 
 	Mesh->ModelVerts = TrueFrameVertNum;
 

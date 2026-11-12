@@ -237,8 +237,8 @@ void KeyframeEvent::OnEvent( void* Parms )
 }
 
 // ExpressionEvent implementation.
-#include "..\..\feast\inc\FeastExpressions.h"
-#include "..\..\feast\inc\StandardFeastNodes.h"
+#include "../../Feast/Inc/FeastExpressions.h"
+#include "../../Feast/Inc/StandardFeastNodes.h"
 #include "UIFeastNodes.h"
 ExpressionEvent::ExpressionEvent( DWORD Type, FString InExpression, UComponent* InOwner )
 : CachedEvent(Type), Owner(InOwner)

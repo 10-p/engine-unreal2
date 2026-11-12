@@ -740,7 +740,7 @@ FVector APawn::CheckForLedges(FVector AccelDir, FVector Delta, FVector GravDir, 
 		if ( !bAvoidLedges )
 			Destn = Location + Delta;
 		if ( (Hit.Time == 1.f) || (Hit.Normal.Z < UCONST_MINFLOORZ)
-		|| ((Hit.Time * TestDown > CollisionHeight + 4.f + Min(UCONST_MAXSTEPHEIGHT,appSqrt(1 - Hit.Normal.Z * Hit.Normal.Z) * (CollisionRadius + DesiredDist)/Hit.Normal.Z))) )
+		|| ((Hit.Time * TestDown > CollisionHeight + 4.f + Min<FLOAT>(UCONST_MAXSTEPHEIGHT,appSqrt(1 - Hit.Normal.Z * Hit.Normal.Z) * (CollisionRadius + DesiredDist)/Hit.Normal.Z))) )
 				{
 				GetLevel()->SingleLineCheck(Hit, this, Destn, Location, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 		if ( Hit.Time != 1.f )

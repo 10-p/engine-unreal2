@@ -11,7 +11,7 @@
 #ifndef _IMPORT_SHADER_H
 #define _IMPORT_SHADER_H
 
-#include "Res\resource.h"
+#include "Res/resource.h"
 
 // --------------------------------------------------------------
 //
