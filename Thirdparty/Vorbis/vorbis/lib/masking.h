@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: masking curve data for psychoacoustics
- last mod: $Id: masking.h,v 1.1 2003/01/17 10:58:10 demiurge Exp $
+ last mod: $Id: masking.h,v 1.21 2001/12/22 09:40:39 xiphmont Exp $
 
  ********************************************************************/
 

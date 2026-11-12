@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: vorbis encode-engine setup
- last mod: $Id: vorbisenc.h,v 1.1 2003/01/17 10:56:19 demiurge Exp $
+ last mod: $Id: vorbisenc.h,v 1.8 2001/12/20 01:00:25 segher Exp $
 
  ********************************************************************/
 

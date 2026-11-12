@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: single-block PCM analysis mode dispatch
- last mod: $Id: analysis.c,v 1.1 2003/01/17 10:57:04 demiurge Exp $
+ last mod: $Id: analysis.c,v 1.51 2002/03/29 07:10:38 xiphmont Exp $
 
  ********************************************************************/
 

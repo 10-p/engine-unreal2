@@ -12,7 +12,7 @@
 
  function: libvorbis backend and mapping structures; needed for 
            static mode headers
- last mod: $Id: backends.h,v 1.1 2003/01/17 10:57:07 demiurge Exp $
+ last mod: $Id: backends.h,v 1.12 2001/12/20 01:00:26 segher Exp $
 
  ********************************************************************/
 

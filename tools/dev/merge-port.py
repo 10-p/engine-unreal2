@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Three-way merge of another engine's GCC port onto this tree.
 
-    merge-port.py [--apply] [--pair uc2|ut2004|best] <Module> [file...]
+    merge-port.py [--apply] [--pair uc2|uc2head|ut2004|best] <Module> [file...]
 
 For every file of Source/<Module>/{Inc,Src} that also exists in an Epic drop (the base) and in the engine
 ported from that drop (theirs), runs `git merge-file` with this tree's file as ours. Without --apply it only
@@ -23,6 +23,8 @@ PAIRS = {
     # unpacked by `git archive` into .cache/uc2-port-m12.
     "uc2": (os.path.join(TEMPLATE, "epic-sources", "uc2-avaris-2226"),
             os.environ.get("UC2_PORT", os.path.join(REPO, "..", ".cache", "uc2-port-m12", "Source"))),
+    # engine-uc2's current tree: the only port of Window, WinDrv and Launch to MinGW.
+    "uc2head": (os.path.join(TEMPLATE, "epic-sources", "uc2-avaris-2226"), os.path.join(TEMPLATE, "engine-uc2", "Source")),
     "ut2004": (os.path.join(TEMPLATE, "epic-sources", "ut2004-v3369"), os.path.join(TEMPLATE, "engine-ut2004", "Source")),
 }
 

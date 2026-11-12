@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: #ifdef jail to whip a few platforms into the UNIX ideal.
- last mod: $Id: os_types.h,v 1.1 2003/01/17 10:51:19 demiurge Exp $
+ last mod: $Id: os_types.h,v 1.9 2001/12/20 00:58:44 segher Exp $
 
  ********************************************************************/
 #ifndef _OS_TYPES_H
@@ -32,6 +32,14 @@
    typedef __int32 ogg_int32_t;
    typedef unsigned __int32 ogg_uint32_t;
    typedef __int16 ogg_int16_t;
+#  elif defined(__MINGW32__)
+   /* MinGW is _WIN32 and __GNUC__ at once: C99 <stdint.h>, not the Cygwin branch's glibc-internal
+      <_G_config.h>, which no MinGW sysroot has. */
+   #include <stdint.h>
+   typedef int64_t ogg_int64_t;
+   typedef int32_t ogg_int32_t;
+   typedef uint32_t ogg_uint32_t;
+   typedef int16_t ogg_int16_t;
 #  else
    /* Cygwin */
    #include <_G_config.h>

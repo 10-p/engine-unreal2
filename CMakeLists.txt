@@ -117,6 +117,10 @@ endif()
 add_definitions(-DZ_PREFIX)
 add_subdirectory(Thirdparty/zlib)
 
+# Ogg/Vorbis (music): the vendored sources of the other UE2 ports, in place of the drop's prebuilt libraries.
+add_subdirectory(Thirdparty/Vorbis/ogg)
+add_subdirectory(Thirdparty/Vorbis/vorbis)
+
 # RoQ (the engine's movie decoder): the drop has only roq.lib for MSVC, so the movie code links against
 # entry points that open nothing.
 add_library(roq STATIC Thirdparty/RoQ/Src/roq_none.c)
@@ -168,3 +172,23 @@ endif()
 set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
 
 add_subdirectory(Source/UCC)
+
+#-----------------------------------------------------------------------------
+# The Windows client (MinGW): Epic's and Legend's own Win32 packages.
+#-----------------------------------------------------------------------------
+
+if(MINGW)
+  include(U2Win32Resources)
+  add_subdirectory(Source/Window)
+  add_subdirectory(Source/WinDrv)
+endif()
+if(MINGW)
+  u2_package(ALAudio DEPS Engine vorbis ogg INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc)
+  target_compile_definitions(ALAudio PRIVATE ALAUDIO_API=)
+  u2_package(D3DDrv DEPS Engine INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/DirectX8/Inc)
+  target_compile_definitions(D3DDrv PRIVATE D3DDRV_API=)
+endif()
+if(MINGW)
+  set(U2_CLIENT_PACKAGES D3DDrv ALAudio WinDrv Window U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
+  add_subdirectory(Source/Launch)
+endif()

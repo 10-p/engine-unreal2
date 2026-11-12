@@ -1,5 +1,5 @@
 #=============================================================================
-# Unreal zlib makefile for non-Windows platforms.
+# Unreal ogg makefile for non-Windows platforms.
 #=============================================================================
 
 # Unreal directory. (Required by makefile-header.)
@@ -20,7 +20,7 @@ BUILD_DIR		= $(OGG_BUILD)
 # Compiler/linker options.
 #-----------------------------------------------------------------------------
 
-CXX			= $(STD_CXX)
+CXX			= $(STD_CC)
 CXXFLAGS		= $(STD_CXXFLAGS) $(EXT_CXXFLAGS) -I$(OGG_INC) \
                     -DGPackage=GPackageogg -DThisPackage=ogg
 LDFLAGS			= $(STD_LDFLAGS) $(EXT_LDFLAGS)$(OGG_SONAME)
@@ -30,6 +30,8 @@ ASFLAGS			= $(STD_ASFLAGS)
 #-----------------------------------------------------------------------------
 # Files.
 #-----------------------------------------------------------------------------
+
+WINDEFFILE := $(SRC_DIRS)\..\win32\ogg.def
 
 OBJS =				\
 	bitwise.o \

@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: registry for time, floor, res backends and channel mappings
- last mod: $Id: registry.c,v 1.1 2003/01/17 10:58:40 demiurge Exp $
+ last mod: $Id: registry.c,v 1.13 2001/12/20 01:00:29 segher Exp $
 
  ********************************************************************/
 

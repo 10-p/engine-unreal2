@@ -6,6 +6,9 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+#ifndef _INC_WINDOW
+#define _INC_WINDOW
+
 #include <commctrl.h>
 #include "../Src/Res/WindowRes.h"
 #include "../../Core/Inc/UnMsg.h"
@@ -2828,6 +2831,8 @@ public:
 
 	HCURSOR SaveCursor;
 };
+
+#endif
 
 /*-----------------------------------------------------------------------------
 	The End.

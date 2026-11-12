@@ -14,12 +14,20 @@ Revision history:
 -----------------------------------------------------------------------------*/
 
 // General.
+#if __STATIC_LINK && !_MSC_VER
+extern HINSTANCE hInstance;	// Core's (UnUnix.cpp), the one every linked package reads
+#else
 extern "C" {HINSTANCE hInstance;}
+#endif
 extern "C" {TCHAR GPackage[64]=TEXT("Launch");}
 static void SetInitialConfiguration();
 
 // Memory allocator.
-#ifdef _DEBUG
+#if !_MSC_VER
+	// The C heap: in a static link, blocks allocated by static initialisers before appInit come from it too.
+	#include "FMallocAnsi.h"
+	FMallocAnsi Malloc;
+#elif defined(_DEBUG)
 	#include "FMallocDebug.h"
 	FMallocDebug Malloc;
 #else
@@ -40,8 +48,14 @@ FOutputDeviceWindowsError Error;
 FFeedbackContextWindows Warn;
 
 // File manager.
-#include "FFileManagerWindows.h"
-FFileManagerWindows FileManager;
+#if !_MSC_VER
+	// The portable file manager, as in UCC (it builds on MinGW's POSIX layer).
+	#include "FFileManagerLinux.h"
+	FFileManagerLinux FileManager;
+#else
+	#include "FFileManagerWindows.h"
+	FFileManagerWindows FileManager;
+#endif
 
 // Config.
 #include "FConfigCacheIni.h"

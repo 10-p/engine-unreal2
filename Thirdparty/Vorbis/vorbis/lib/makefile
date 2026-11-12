@@ -1,5 +1,5 @@
 #=============================================================================
-# Unreal zlib makefile for non-Windows platforms.
+# Unreal vorbis makefile for non-Windows platforms.
 #=============================================================================
 
 # Unreal directory. (Required by makefile-header.)
@@ -20,16 +20,19 @@ BUILD_DIR		= $(VORBIS_BUILD)
 # Compiler/linker options.
 #-----------------------------------------------------------------------------
 
-CXX			= $(STD_CXX)
+CXX			= $(STD_CC)
 CXXFLAGS		= $(STD_CXXFLAGS) $(EXT_CXXFLAGS) -I$(OGG_INC) -I$(VORBIS_INC) \
                     -DGPackage=GPackagevorbis -DThisPackage=vorbis
 LDFLAGS			= $(STD_LDFLAGS) $(EXT_LDFLAGS)$(VORBIS_SONAME)
+LIBS         = $(OGG)
 AS			= $(STD_AS)
 ASFLAGS			= $(STD_ASFLAGS)
 
 #-----------------------------------------------------------------------------
 # Files.
 #-----------------------------------------------------------------------------
+
+WINDEFFILE := $(call CONVPATH,$(SRC_DIRS)/../win32/vorbisall.def)
 
 OBJS = \
 	analysis.o \

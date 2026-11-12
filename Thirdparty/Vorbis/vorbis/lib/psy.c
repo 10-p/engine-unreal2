@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: psychoacoustics not including preecho
- last mod: $Id: psy.c,v 1.1 2003/01/17 10:58:28 demiurge Exp $
+ last mod: $Id: psy.c,v 1.67 2002/03/24 21:04:01 xiphmont Exp $
 
  ********************************************************************/
 

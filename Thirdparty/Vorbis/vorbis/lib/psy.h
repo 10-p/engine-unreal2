@@ -11,7 +11,7 @@
  ********************************************************************
 
  function: random psychoacoustics (not including preecho)
- last mod: $Id: psy.h,v 1.1 2003/01/17 10:58:31 demiurge Exp $
+ last mod: $Id: psy.h,v 1.28 2002/03/29 07:10:39 xiphmont Exp $
 
  ********************************************************************/
 
