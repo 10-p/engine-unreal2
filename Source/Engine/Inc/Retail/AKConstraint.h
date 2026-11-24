@@ -6,7 +6,7 @@
 =============================================================================*/
 
 #ifdef WITH_KARMA
-    virtual MdtConstraintID getKConstraint() const;
+    virtual MdtConstraintID getKConstraint();	// (not const in the retail table)
     virtual McdModelID getKModel();	// (the retail AActor's is not const)
 
 	XMP_VIRTUAL void physKarma(FLOAT DeltaTime);

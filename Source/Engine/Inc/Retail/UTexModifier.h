@@ -6,7 +6,7 @@
 =============================================================================*/
 
 	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds) { return NULL; }
+	virtual FMatrix* GetMatrix() { return NULL; }
 
 	// Material interface.
 	virtual INT MaterialUSize();

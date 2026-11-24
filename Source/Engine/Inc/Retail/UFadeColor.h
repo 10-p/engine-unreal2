@@ -8,4 +8,4 @@
 	//
 	// UConstantMaterial interface
 	//
-	virtual FColor GetColor(FLOAT TimeSeconds);
+	virtual FColor GetColor();

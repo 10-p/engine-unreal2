@@ -6,4 +6,4 @@
 =============================================================================*/
 
 	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds) { return &Matrix; }
+	virtual FMatrix* GetMatrix() { return &Matrix; }

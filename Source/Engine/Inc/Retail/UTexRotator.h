@@ -6,5 +6,5 @@
 =============================================================================*/
 
 	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+	virtual FMatrix* GetMatrix();
 	// (XMP's PostLoad turns the old ConstantRotation into a TexRotationType; the retail class has only ConstantRotation.)

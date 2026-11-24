@@ -152,7 +152,11 @@ class ENGINE_API UEngine : public USubsystem
 	virtual void Flush( UBOOL AllowPrecache );
 	virtual void UpdateGamma();
 	virtual void RestoreGamma();
+#if U2_RETAIL	// (The retail UEngine's Key has no character parameter.)
+	virtual UBOOL Key( UViewport* Viewport, EInputKey Key );
+#else
 	virtual UBOOL Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode );
+#endif
 	virtual UBOOL InputEvent( UViewport* Viewport, EInputKey iKey, EInputAction State, FLOAT Delta=0.f );
 	virtual void Tick( FLOAT DeltaSeconds )=0;
 	virtual void Draw( UViewport* Viewport, UBOOL Blit=1, BYTE* HitData=NULL, INT* HitSize=NULL )=0;
