@@ -1,0 +1,43 @@
+# Unreal II single player, from start to control of the character: the five goals of <work folder>/PLAN.md.
+# Run it with tools/test/scenario.py on a tree of the retail game (program Unreal2.exe, arguments -windowed -nosound).
+# The menu's cursor is the game's own: it starts at about (280,273) and moves 1.5 pixels per pixel of pointer motion.
+
+# Goal 1: the attract mode (Entry, then CS_Intro: "PRESS ESCAPE TO BEGIN").
+waitlog 90 Bringing Level CS_Intro
+wait 10
+shot goal1-attract
+
+# Goal 2: the main menu, then New Game and its difficulty page.
+key Escape
+wait 5
+shot goal2-menu
+rel 147 7
+wait 1
+click 1
+wait 4
+shot goal2-newgame
+rel -20 67
+wait 1
+click 1
+
+# Goal 3: the title cutscene (CS_Titles), then the first level, TutA.
+waitlog 200 Bringing Level TutA
+wait 23
+shot goal3-tuta-cutscene
+
+# Goal 4: the dialogue choice ("Tutorial" / "Return to ship"); 1 takes the first.
+wait 47
+shot goal4-choice
+key 1
+wait 9
+shot goal4-chosen
+
+# Goal 5: control of the character: walk forward and turn right.
+wait 25
+shot goal5-before
+keydown w
+wait 2
+keyup w
+rel 120 0
+wait 1
+shot goal5-after
