@@ -236,11 +236,16 @@ class ENGINE_API URenderDevice : public USubsystem
 	DECLARE_ABSTRACT_CLASS(URenderDevice,USubsystem,CLASS_Config,Engine)
 
 	// Variables.
+	// (Retail, 188 bytes. The offsets of the variables its script names are checked against the running game:
+	// Description 52, DescFlags 64, HighDetailActors 72, DetailTextures 76, UseCompressedLightmaps 92 ... The
+	// word at 68 and the two before the padding have no script names: taken to be XMP's TerrainLOD,
+	// LowQualityTerrain and SkyboxHack. No SuperHighDetailActors.)
 	BYTE			DecompFormat;
 	INT				RecommendedLOD;
+	FString			Description;
+	DWORD			DescFlags;
 	DWORD			TerrainLOD;
 	BITFIELD		HighDetailActors;
-	BITFIELD		SuperHighDetailActors;
 	BITFIELD		DetailTextures;
 	BITFIELD		PrecacheOnFlip;
 	BITFIELD		SupportsCubemaps;

@@ -345,8 +345,8 @@ class Build:
             n = cpp(path)
             what[len(lines) + 1] = (n, None, c['size']); lines.append(f'static_assert( sizeof({n})=={c["size"]}, "" );')
             for p in sorted(c['props'], key=lambda p: p['off']):
-                # (ObjectInternal and ExecVtbl are the script's stand-ins for the function table pointers.)
-                if p['type'] != 'BoolProperty' and p['name'] not in ('ObjectInternal', 'ExecVtbl'):
+                # (ObjectInternal, ExecVtbl, vfOut and vfExec are the script's stand-ins for function table pointers.)
+                if p['type'] != 'BoolProperty' and p['name'] not in ('ObjectInternal', 'ExecVtbl', 'vfOut', 'vfExec'):
                     what[len(lines) + 1] = (n, p['name'], p['off'])
                     lines.append(f'static_assert( __builtin_offsetof({n},{alias.get(n + "." + p["name"], p["name"])})=={p["off"]}, "" );')
         open(src, 'w').write('\n'.join(lines) + '\n')

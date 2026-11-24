@@ -452,17 +452,19 @@ class ENGINE_API UClient : public UObject
 	TArray<UViewport*>	Viewports;
 
 	// Configurable.
+	// (The retail game's Client.uc, 172 bytes; the layout check compares every offset with the running game.)
 	BITFIELD	CaptureMouse:1 GCC_PACK(4);
 	BITFIELD	ScreenFlashes:1;
 	BITFIELD	NoLighting:1;
 	BITFIELD	Decals:1;
 	BITFIELD	NoDynamicLights:1;
 	BITFIELD    NoFractalAnim:1;
-	BITFIELD	Coronas:1;
-	BITFIELD	DecoLayers:1;
-	BITFIELD	Projectors:1;
-	BITFIELD	PlayerShadows:1;
-	BITFIELD	ReportDynamicUploads:1;
+	BITFIELD	NoFilter:1;
+	BITFIELD	BlobShadows:1;
+	BITFIELD	BlurShadows:1;
+	BITFIELD	LightSourceShadows:1;
+	BITFIELD	bEliminateHighMIP:1;
+	BITFIELD	bLowDetailGeometry:1;
 	INT			WindowedViewportX GCC_PACK(4);
 	INT			WindowedViewportY;
 	INT			WindowedOffsetX; //NEW (mdf) windowed mode offset support
@@ -472,12 +474,31 @@ class ENGINE_API UClient : public UObject
 	FLOAT		Brightness;
 	FLOAT		Contrast;
 	FLOAT		Gamma;
-	FLOAT		MouseSpeed;
+	FLOAT		MipFactor;
+	BYTE		NoneDetail;
+	BYTE		TextureDetail;
+	BYTE		SkinDetail;
+	BYTE		UnusedDetails[5];
 	FLOAT		MinDesiredFrameRate;
-	BYTE		ParticleDensity;
-	BYTE		ParticleSafeMode;
-	BYTE		TextureLODSet[LODSET_MAX];
 	UViewport*	LastCurrent;
+	INT			ParticleDensity;
+	INT			ParticleSafeMode;
+	BYTE		GoreDetailLevel;
+	BYTE		MasterDetailLevel;
+	INT			MaxNumDecals GCC_PACK(4);
+	BYTE		MaxDetailLevel;
+	BYTE		FluidSurfaceDetail;
+	INT			MaxClientTickRate GCC_PACK(4);
+	FLOAT		IrisRadius;
+	INT			StatsOffsetX;
+	INT			StatsOffsetY;
+	BYTE		MasterShadowDetail;
+	BYTE		MaxShadowsStatic;
+	BYTE		MaxShadowsDynamic;
+	INT			ShadowResolution GCC_PACK(4);
+	INT			ShadowTraceDistance;
+	FLOAT		ShadowCullDistance;
+	FLOAT		MouseSpeed;
 	
 	// Constructors.
 	UClient();

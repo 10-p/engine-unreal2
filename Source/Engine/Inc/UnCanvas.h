@@ -30,11 +30,10 @@ public:
 	BITFIELD		bCenter:1;
 	BITFIELD		bNoSmooth:1;
 	INT				SizeX, SizeY;
-	UFont			*TinyFont, *SmallFont, *MedFont;
+	// (Retail's Canvas.uc, 120 bytes: no tiny font, no font names, no shared canvas utility.)
+	UFont			*SmallFont, *MedFont;
 	UFont			*DebugFont;	//NEW (mdf) console debugging font
-	FStringNoInit	TinyFontName, SmallFontName, MedFontName;
 	UViewport*		Viewport;
-    FCanvasUtil*    pCanvasUtil; // shared canvas util for batching successive canvas rendering funcs
 
 	// UCanvas interface.
 	virtual void Init( UViewport* InViewport );

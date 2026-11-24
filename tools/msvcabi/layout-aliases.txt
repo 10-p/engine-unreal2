@@ -18,3 +18,4 @@ UEngine.Console = ConsoleClass
 UEngine.NetworkDevice = NetworkDriverClass
 UEngine.Language = LanguageClass
 UEngine.C_VolumeBrush = C_Volume
+UCanvas.DrawColor = Color

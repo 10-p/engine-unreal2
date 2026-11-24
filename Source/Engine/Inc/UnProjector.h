@@ -58,7 +58,7 @@ struct FProjectorRenderInfo
         if( 
 			Expires!=0 
 		&&  (		UTexture::__Client->Decals==0 
-				||	UTexture::__Client->Projectors==0 
+				// (XMP also tests its Projectors setting here; the retail client has none.)
 				||	UTexture::__Client->Engine->GRenDev->SupportsZBIAS==0
 			) 
 		)
