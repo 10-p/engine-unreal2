@@ -45,6 +45,41 @@ tools/dev/wine-shot.sh ../run/xmp-windows/System U2XMP.exe 75 shot.png XMP-Garde
 mismatch on both presets. `tools/dev/mkrun-xmp.sh <name> prebuilt` makes a tree of the drop's own binaries, the
 reference the builds are compared against.
 
+## The Visual C++ ABI build
+
+```bash
+tools/msvcabi/build.py --llvm <LLVM bin dir> [Core Engine]    # build-msvcabi/<Package>.dll and .lib
+tools/msvcabi/exports.py build-msvcabi/Core.dll <original Core.dll>
+tools/msvcabi/swap-test.sh Core Engine
+```
+
+A third build, for one purpose: DLLs that are binary compatible with the ones Visual C++ 7 made, so that ours
+and the shipped ones can be mixed. clang compiles as Visual C++ 7 (the Microsoft C++ ABI, UNICODE, wchar_t as
+unsigned short, 4-byte packing, each package a DLL with the original project's file list and exports) against
+wine's Windows headers and import libraries; lld links, with the drop's own Visual C++ static libraries (Karma,
+RoQ, nvTriStrip, nvDXT, IFC), so this build has the physics the GCC builds leave out. It needs no Visual C++ and
+no Windows SDK: an LLVM with the x86 target (`--llvm` or `$U2_LLVM_BIN`; clang, lld, llvm-ar) and wine's
+development files. `Source/MsvcRt` is the part of Visual C++'s runtime library the build has to bring itself
+(the DLL entry point, the exit list, a few helpers the drop's libraries call).
+
+Built so far: `Core.dll` and `Engine.dll`. Both export every name the originals export
+(`tools/msvcabi/exports.py`). `tools/msvcabi/swap-test.sh` puts them in place of the originals in a copy of
+the drop's binaries and has the original `UCC.exe` export a map: the result is the same file, byte for byte, as
+on the original DLLs. The original `U2XMP.exe` runs XMP-Garden on them with its own WinDrv, D3DDrv, UI, U2,
+Legend and ParticleSystems.
+
+What clang needed where it is not Visual C++ (each is commented where it is):
+
+- Its Microsoft-style assembler reads a reference operand as the object, not the pointer: the assembly blocks
+  with reference parameters use their C paths (`ASM_REFS`), and the time stamp counter is read by intrinsic.
+- Variable arguments are read in place (`GET_VARARGS`): Visual C++'s trick of finding them behind the caller's
+  format parameter needs that parameter in its stack slot.
+- `-fno-lifetime-dse` and `-fno-delete-null-pointer-checks`: the engine reads members of destroyed objects and
+  calls members through null pointers (the GCC builds have both too). `-fasync-exceptions`: an access violation
+  reaches `catch(...)`, as with /EHa, so the guard history is complete.
+- Static variables of inline functions are exported under Visual C++ 7's block numbers too (clang counts one
+  higher), and `TArray<BYTE>` is exported from Engine by explicit instantiation.
+
 ## Checks
 
 ```bash
@@ -101,4 +136,5 @@ lighting, lightmaps over static lighting, the light factors. Not followed: `UHar
 | `tools/dev/errs.sh` | build with `-k` and print an error census |
 | `tools/dev/d3d-parity.py` | where this engine's D3DDrv differs from UT2004's (what OpenGLDrv has to follow) |
 | `tools/test/all.sh`, `ab.py`, `xrun.sh` | the checks: class layouts, A/B runs, a headless run |
+| `tools/msvcabi/build.py`, `exports.py`, `swap-test.sh` | the Visual C++ ABI build, its export comparison and its DLL swap check |
 | `tools/dev/mkrun-xmp.sh`, `wine-shot.sh` | run trees; a wine run with a screenshot |
