@@ -376,7 +376,7 @@ public:
 			}
 			S += TEXT("\n");
 		}
-		Ar.Logf(TEXT("%s"), S );
+		Ar.Logf(TEXT("%s"), *(S) );
 		unguard;
 	}
 	static UBOOL Test( FOutputDevice* Ar=NULL )

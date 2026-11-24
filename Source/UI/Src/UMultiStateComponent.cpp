@@ -136,7 +136,7 @@ UBOOL UMultiStateComponent::AddState( UComponent* C )
 
 		return true;
 	}
-	else debugf(NAME_Warning,TEXT("(%s)UMultiStateComponent::AddState: Could not add component %s!"),C?C->GetFullName():TEXT("None"));
+	else debugf(NAME_Warning,TEXT("(%s)UMultiStateComponent::AddState: Could not add component %s!"),*(C?C->GetFullName():TEXT("None")));
 
 	return false;
 

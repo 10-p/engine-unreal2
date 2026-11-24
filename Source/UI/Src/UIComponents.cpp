@@ -6192,12 +6192,12 @@ void UCredits::Update(UPDATE_DEF)
 			{ debugf(NAME_Warning,TEXT("Credits: No Style matching Tag '%s' in Element[%i]"),*Tag,Index-1); continue; }
 		UComponent* C = ImportComponent( *ComponentName, PARENT, NULL );
 		if( !C )
-			{ debugf(NAME_Warning,TEXT("Credits: Component '%s' not found for Style Tag '%s' in Element[%i]"),*ComponentName,*Tag,Index-1); continue; }
+			{ debugf(NAME_Warning,TEXT("Credits: Component '%s' not found for Style Tag '%s' in Element[%i]"),*(*ComponentName),*Tag,Index-1); continue; }
 		TArray<UComponent*> Labels;
 		static uiName LabelName = uiName(TEXT("CreditLabel"));
 		C->GetLooseComponents( LabelName, Labels );
 		if( !Labels.Num() )
-			{ debugf(NAME_Warning,TEXT("Credits: No 'CreditLabel' component found for Style Tag '%s' in Element[%i]"),*ComponentName,*Tag,Index-1); continue; }
+			{ debugf(NAME_Warning,TEXT("Credits: No 'CreditLabel' component found for Style Tag '%s' in Element[%i]"),*(*ComponentName),*Tag,Index-1); continue; }
 		for( INT i=0; i<Labels.Num(); i++ )
 			DynamicCastChecked<ULabel>(Labels(i))->SetText( Text );
 		AddComponent( C );

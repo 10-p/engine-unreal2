@@ -328,7 +328,7 @@ static inline ActionEvent* GetActionEvent( DWORD Type, FString* ParseText )
 		if( NotifyObj )
 			AEvent = new ScriptEvent(Type,NotifyObj,NEXT_TOKEN);
 		else
-			debugf( NAME_Warning, TEXT("ImportUI::GetActionEvent: Object '%s' is not a registered object.  (Use RegisterObj to register objects.)"), S );
+			debugf( NAME_Warning, TEXT("ImportUI::GetActionEvent: Object '%s' is not a registered object.  (Use RegisterObj to register objects.)"), *(S) );
 	}
 
 	return AEvent;

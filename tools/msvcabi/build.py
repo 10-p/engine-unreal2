@@ -44,6 +44,23 @@ PACKAGES = {
         droplibs=['nvTriStrip/Lib/NvTriStrip.lib'] + [f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA]
                  + ['nvDXT/Lib/nvDXTlib.lib', 'RoQ/Lib/roq.lib', 'IFC/Release/IFC23.lib'],
         static=[], base='0x10300000'),
+    'Fire': dict(vcproj='Source/Fire/Src/Fire.vcproj', inc=['Source/Fire/Inc', 'Source/Fire/Src'] + ENGINE_INC,
+                 deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10500000'),
+    'IpDrv': dict(vcproj='Source/IpDrv/Src/IpDrv.vcproj', inc=['Source/IpDrv/Inc', 'Source/IpDrv/Src'] + ENGINE_INC,
+                  deps=['Core', 'Engine'], syslibs=['wsock32', 'ws2_32'], static=[], base='0x10700000'),
+    'UWeb': dict(vcproj='Source/UWeb/Src/UWeb.vcproj', inc=['Source/UWeb/Inc', 'Source/UWeb/Src', 'Source/IpDrv/Inc'] + ENGINE_INC,
+                 deps=['Core', 'Engine', 'IpDrv'], syslibs=[], static=[], base='0x10780000'),
+    'Legend': dict(vcproj='Source/Legend/Src/Legend.vcproj', inc=['Source/Legend/Inc', 'Source/Legend/Src'] + ENGINE_INC,
+                   deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10800000'),
+    'ParticleSystems': dict(vcproj='Source/ParticleSystems/Src/ParticleSystems.vcproj',
+                            inc=['Source/ParticleSystems/Inc', 'Source/ParticleSystems/Src', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
+                            deps=['Core', 'Engine'], syslibs=[], static=[], droplibs=['Feast/Lib/feast_mtdll.lib'], base='0x10900000'),
+    'UI': dict(vcproj='Source/UI/Src/UI.vcproj', inc=['Source/UI/Inc', 'Source/UI/Src', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
+               deps=['Core', 'Engine'], syslibs=[], static=[], droplibs=['Feast/Lib/feast_mtdll.lib'], base='0x10a00000'),
+    'U2': dict(vcproj='Source/U2/Src/U2.vcproj',
+               inc=['Source/U2/Inc', 'Source/U2/Src', 'Source/Core/Loki', 'Source/UI/Inc', 'Source/Legend/Inc', 'Source/ParticleSystems/Inc',
+                    'Thirdparty/Feast/Inc'] + ENGINE_INC,
+               deps=['Core', 'Engine', 'UI', 'Legend', 'ParticleSystems'], syslibs=[], static=[], base='0x10b00000'),
 }
 STATIC = {
     'vorbis': dict(src=['Thirdparty/Vorbis/ogg/src/*.c', 'Thirdparty/Vorbis/vorbis/lib/*.c'],
@@ -84,7 +101,7 @@ class Build:
         self.common = [
             '--target=i686-pc-windows-msvc', '-fms-extensions', '-fms-compatibility', '-fms-compatibility-version=13.00',
             '-fpack-struct=4',                       # /Zp4
-            '-fno-strict-aliasing', '-O2', '-w',
+            '-fno-strict-aliasing', '-O2', '-w', '-ferror-limit=0',
             # A destructor's last writes stay: the engine reads members of objects it has already destroyed
             # (an array's count after ~FArray, at the exit purge).
             '-fno-lifetime-dse',
@@ -101,6 +118,7 @@ class Build:
         self.cxxflags = [
             '-std=gnu++14', '-Xclang', '-fno-wchar',  # wchar_t is unsigned short (no /Zc:wchar_t), Source/MsvcRt/Inc/Vc7.h
             '-fdelayed-template-parsing', '-fexceptions', '-fcxx-exceptions', '-fno-sized-deallocation',
+            '-ftemplate-depth=8192',                 # FEAST walks every line number of its node headers in templates
             '-fasync-exceptions',                    # /EHa: catch(...) takes access violations too, which is what unguard records
             '-include', S('Source/MsvcRt/Inc/Vc7.h'),
         ]

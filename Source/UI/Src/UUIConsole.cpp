@@ -554,7 +554,7 @@ UBOOL UUIConsole::ConsoleCommand( const TCHAR* Command, FString* Result )
 		eventMessage( ErrorString, 6.0 );
 
 		// send to log also
-		debugf( NAME_Log, TEXT("%s"), ErrorString );
+		debugf( NAME_Log, TEXT("%s"), *(ErrorString) );
 	}
 	return bResult;
 
@@ -942,7 +942,7 @@ void UUIConsole::execDestroyComponent( FFrame& Stack, RESULT_DECL )
 	}
 	if(!Component->IsTransient())
 	{
-		debugf(NAME_Warning,TEXT("Cannot delete non-transient component %s!"),Component->GetFullName());
+		debugf(NAME_Warning,TEXT("Cannot delete non-transient component %s!"),*(Component->GetFullName()));
 		*(FComponentHandle*)Result = Component;
 		return;
 	}

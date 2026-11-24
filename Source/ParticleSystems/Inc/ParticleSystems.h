@@ -291,7 +291,7 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 
 #define GET_FORCEVARS_CHECKED(type,particle) \
 	type* Vars = (type*)particle->AdditionalVars.FindRef( this ); \
-	if(!Vars){ debugf(NAME_Warning,TEXT("Failed to get ForceVars (%s) of %s!"),TEXT(#type),particle?particle->GetClassName():TEXT("NULL")); return; }
+	if(!Vars){ debugf(NAME_Warning,TEXT("Failed to get ForceVars (%s) of %s!"),TEXT(#type),particle?*particle->GetClassName():TEXT("NULL")); return; }
 //	check(Vars!=NULL);	/*checkSlow(Vars!=NULL);*/
 
 #define ATTACH_FORCEVARS(type,particle) \
@@ -408,7 +408,7 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 		preoverride5; \
 		DETACH_FORCEVARS(name##Vars,Particle); \
 		postoverride5; \
-		unguardf(( TEXT("(%s)"), Particle ? Particle->GetClassName() : TEXT("None") )); \
+		unguardf(( TEXT("(%s)"), Particle ? *Particle->GetClassName() : TEXT("None") )); \
 	}
 
 

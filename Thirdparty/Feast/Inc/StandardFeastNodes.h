@@ -10,6 +10,13 @@
 	Tokens.
 ----------------------------------------------------------------------------*/
 
+// A node's id is the argument of its specialization, which Visual C++ lets the body name as T, the primary
+// template's parameter. To clang T is unknown there: it is the number of the line two above, where
+// "template<> struct FeastNode<UNIQUE_ID>" stands (UNIQUE_ID is __LINE__).
+#if __clang__
+#define T (__LINE__-2)
+#endif
+
 template<> struct FeastNode<UNIQUE_ID>
 {
 	DEF_ID			(T);
@@ -423,3 +430,6 @@ template<> struct FeastNode<UNIQUE_ID>
 	EVALUATE_NT_END
 };
 
+#if __clang__
+#undef T
+#endif

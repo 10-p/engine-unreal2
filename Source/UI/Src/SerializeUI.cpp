@@ -9,8 +9,8 @@
 #include "UI.h"
 #include "ImportUI.h"
 
-// THashTable declares this operator itself (a friend defined in the class), which MSVC did not find.
-#if _MSC_VER
+// THashTable declares this operator itself (a friend defined in the class), which Visual C++ did not find.
+#if _MSC_VER && !__clang__
 FArchive& operator<<( FArchive& Ar, TEventTable& H )
 {
 	guard(TEventTable<<);

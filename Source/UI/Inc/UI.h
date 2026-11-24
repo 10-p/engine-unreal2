@@ -293,7 +293,7 @@ public:
 			{
 				Indices(i)++;
 				if(Indices(i) & UI_TransientMask)
-					appErrorf(TEXT("FNameTable: Capacity exceeded for name %s!"),Names(i));
+					appErrorf(TEXT("FNameTable: Capacity exceeded for name %s!"),*(Names(i)));
 				return uiName(i,Indices(i));
 			}
 		// not found, add a new entry.
