@@ -88,6 +88,9 @@ INT GetAccessorIndex( DWORD Type )
 #define IMPLEMENT_ACCESSOR_BEGIN(name,type) \
 	SIMPLE_ACCESSOR_BEGIN(name) \
 		struct FuncParms { type ReturnValue; } Parms; \
+		/* An accessor with no object to ask (the player's pawn before there is one) writes nothing: the */ \
+		/* result is then zero, not what the stack held. */ \
+		appMemzero( &Parms, sizeof(Parms) ); \
 		Accessor->OnEvent(&Parms); \
 		type &Result = Parms.ReturnValue; \
 		/* to prevent infinite recursion */ \
@@ -96,6 +99,9 @@ INT GetAccessorIndex( DWORD Type )
 #define IMPLEMENT_ACCESSOR_BEGIN_ENABLED(name,type) \
 	SIMPLE_ACCESSOR_BEGIN_ENABLED(name) \
 		struct FuncParms { type ReturnValue; } Parms; \
+		/* An accessor with no object to ask (the player's pawn before there is one) writes nothing: the */ \
+		/* result is then zero, not what the stack held. */ \
+		appMemzero( &Parms, sizeof(Parms) ); \
 		Accessor->OnEvent(&Parms); \
 		type &Result = Parms.ReturnValue; \
 		/* to prevent infinite recursion */ \

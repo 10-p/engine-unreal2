@@ -126,9 +126,11 @@ CORE_API FString appClipboardPaste();
 	#define unguard				}
 	#define unguardf(msg)		}
 #else
+	// A thrown string passes through untouched (the engine throws them to leave a call chain: WLog::OnClose's
+	// "NoRoute"). To Visual C++ 7 a thrown literal is a TCHAR*; to a standard compiler it is a const TCHAR*.
 	#define guard(func)			{static const TCHAR __FUNC_NAME__[]=TEXT(#func); try{
-	#define unguard				}catch(TCHAR*Err){throw Err;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); throw;}}
-	#define unguardf(msg)		}catch(TCHAR*Err){throw Err;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); appUnwindf msg; throw;}}
+	#define unguard				}catch(TCHAR*Err){throw Err;}catch(const TCHAR*){throw;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); throw;}}
+	#define unguardf(msg)		}catch(TCHAR*Err){throw Err;}catch(const TCHAR*){throw;}catch(...){appUnwindf(TEXT("%s"),__FUNC_NAME__); appUnwindf msg; throw;}}
 #endif
 
 //
