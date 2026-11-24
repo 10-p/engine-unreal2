@@ -26,7 +26,9 @@ class ENGINE_API FSceneNode
 public:
 
 	UViewport*		Viewport;
+#if !U2_RETAIL	// (the retail scene node is made from the viewport alone: no render target)
 	FRenderTarget*	RenderTarget;
+#endif
 	FSceneNode*		Parent;
 	INT				Recursion;
 
@@ -40,13 +42,23 @@ public:
 					CameraX,
 					CameraY;
 
+#if U2_RETAIL
+	FVector			RetailUnknown1b4;	// (retail only: 12 bytes between CameraY and Determinant)
+#endif
+
 	FLOAT			Determinant;		// WorldToScreen.Determinant();
 
+#if !U2_RETAIL	// (the retail scene node ends with Determinant: 0x1c4 bytes)
 	TArray<APawn*>	PawnList;			// For pawn specific rendering (ie: PlayerID)
+#endif
 										// Caveat/optimization: only pawns with skeletal meshes 
 
 	// Constructor/destructor
+#if U2_RETAIL
+	FSceneNode(UViewport* InViewport);
+#else
 	FSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget);
+#endif
 	FSceneNode(FSceneNode* InParent);
 	virtual ~FSceneNode();
 

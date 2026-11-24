@@ -30,7 +30,10 @@
 ----------------------------------------------------------------------------*/
 
 #if U2_RETAIL
+// The retail game's Legend package: other classes than XMP's, rewritten from the stock DLL. The class header is the
+// retail exporter's; the render iterators are "noexport" and declared by hand (Retail/LegendRenderIterators.h).
 #include "Retail/LegendClasses.h"
+#include "Retail/LegendRenderIterators.h"
 #else
 #include "LegendClasses.h"
 #endif

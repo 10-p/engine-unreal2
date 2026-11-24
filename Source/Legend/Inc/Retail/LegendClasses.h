@@ -50,7 +50,7 @@ class LEGEND_API ASunLight : public AActor
 {
 public:
     DECLARE_CLASS(ASunLight,AActor,0,Legend)
-    NO_DEFAULT_CONSTRUCTOR(ASunLight)
+    #include "ASunLight.h"
 };
 
 #define UCONST_UnrealDegreesFactor 182.044444
@@ -73,7 +73,7 @@ public:
     class AIKTrailer* ParentTrailer;
     DECLARE_FUNCTION(execReposition);
     DECLARE_CLASS(AIKTrailer,AActor,0,Legend)
-    NO_DEFAULT_CONSTRUCTOR(AIKTrailer)
+    #include "AIKTrailer.h"
 };
 
 
@@ -116,7 +116,7 @@ public:
     DECLARE_FUNCTION(execUpdateRadius);
     DECLARE_FUNCTION(execUpdate);
     DECLARE_CLASS(AActorRotator,AActor,0,Legend)
-    NO_DEFAULT_CONSTRUCTOR(AActorRotator)
+    #include "AActorRotator.h"
 };
 
 
@@ -134,7 +134,7 @@ public:
     DECLARE_FUNCTION(execGetItemCount);
     DECLARE_FUNCTION(execGetItemAt);
     DECLARE_CLASS(UCollection,ULegendObjectComponent,0,Legend)
-    NO_DEFAULT_CONSTRUCTOR(UCollection)
+    #include "UCollection.h"
 };
 
 #endif

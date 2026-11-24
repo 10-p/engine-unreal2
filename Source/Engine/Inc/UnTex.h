@@ -447,7 +447,9 @@ class ENGINE_API UFont : public UObject
 	
 	TMap<TCHAR,TCHAR> CharRemap;
 	UBOOL IsRemapped;
+#if !U2_RETAIL	// (retail: 96 bytes, no kerning)
     INT Kerning;
+#endif
 	INT XPad,YPad;
 
 	// Constructors.

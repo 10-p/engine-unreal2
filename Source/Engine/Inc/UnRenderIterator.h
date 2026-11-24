@@ -31,3 +31,30 @@ class ENGINE_API URenderIterator : public UObject
 	virtual bool IsDone();
 	virtual AActor* CurrentItem();
 };
+
+/*-----------------------------------------------------------------------------
+	Copies of actors for iterators (the stock Engine.dll exports FActorNode's
+	constructor and destructor; Legend.dll's line and motion blur iterators
+	keep lists of them).
+-----------------------------------------------------------------------------*/
+
+// Room for a copy of an actor (RenderIterator.uc: struct ActorBuffer { var byte Padding[ActorSize]; }).
+struct ActorBuffer
+{
+	BYTE Padding[ sizeof(AActor) ];
+};
+
+// A copy of an actor in a list.
+class ENGINE_API FActorNode
+{
+public:
+	ActorBuffer	ActorProxy;
+	FActorNode*	NextNode;
+
+	FActorNode();		// NextNode = NULL
+	~FActorNode();		// deletes the rest of the list
+
+	AActor* GetActor() { return (AActor*)&ActorProxy; }
+};
+static_assert( sizeof(ActorBuffer)==0x3a0, "the stock AActor" );
+static_assert( sizeof(FActorNode)==0x3a4 && __builtin_offsetof(FActorNode,NextNode)==0x3a0, "the stock FActorNode" );

@@ -60,7 +60,9 @@ public:
 	QWORD						CacheId;
 	INT							Revision;
 	UBOOL                       bPartial;  //LOD may require partial upload
+#if !U2_RETAIL	// (the retail stream is 40 bytes: two values after Revision)
 	UBOOL                       bStreamCallback;
+#endif
 	INT                         PartialVerts;   
 	
 	// Constructor.
@@ -70,7 +72,9 @@ public:
 		CacheId = MakeCacheID(CID_RenderVertices);
 		Revision = 0;
 		bPartial = 0;
+#if !U2_RETAIL
 		bStreamCallback = 0;
+#endif
 	}
 
 	// GetPartialSize / SetPartialSize
@@ -474,12 +478,14 @@ class ENGINE_API ULodMeshInstance : public UMeshInstance
 	// Editor/debugging rendering mode flags.
 	UBOOL            bForceWireframe;
 	UBOOL            bForceBackfaceCulling;
+#if !U2_RETAIL	// (the retail instance is 116 bytes, two flags shorter; which two is deduced, not read)
 	UBOOL            bForceRawOffset;
 
 	// Another 'massage'. During rag-doll, we want the actor origin to be on the 
 	// physics root. This is so it doesn't pass outside the world and cause problems with
 	// lighting etc. This bool says whether to ignore Offset/RotOffset for this instance.
 	UBOOL			bIgnoreMeshOffset;
+#endif
 
 	//  Object interface.
 	void Serialize( FArchive& Ar );	
@@ -530,6 +536,9 @@ class ENGINE_API ULodMesh : public UMesh
 	INT                             ModelVerts;
 	TArray<FMeshVert>				Verts;
 	TArray<UMaterial*>				Materials;	
+#if U2_RETAIL
+	TArray<FMeshTri>				Tris;				// (retail, mesh version 1: still a member, in the file after Verts)
+#endif
 	
 	// Scaling.
 	FVector					Scale;		// Mesh scaling.
@@ -538,6 +547,9 @@ class ENGINE_API ULodMesh : public UMesh
 
 	// LOD-specific objects.
 	// Make lazy arrays where useful.	
+#if U2_RETAIL
+	TArray<_WORD>           CollapsePointThus;  // (retail, mesh version 1: still a member)
+#endif
 	TArray<_WORD>           FaceLevel;          // Minimum lod-level indicator for each face.
 	TArray<FMeshFace>       Faces;              // Faces 
 	TArray<_WORD>			CollapseWedgeThus;  // Lod-collapse single-linked list for the wedges.
@@ -554,6 +566,7 @@ class ENGINE_API ULodMesh : public UMesh
 	FLOAT  LODZDisplace;   // Z displacement for LOD distance-dependency tweaking.
 	FLOAT  LODHysteresis;  // Controls LOD-level change delay and morphing.   
 
+#if !U2_RETAIL	// (the retail class ends here: 264 bytes)
 	// Impostor support.
 	UBOOL			bImpostorPresent;
 	FImpostorProps  ImpostorProps;
@@ -563,6 +576,7 @@ class ENGINE_API ULodMesh : public UMesh
 
 	// Multi-purpose content authentication key.
 	DWORD            AuthenticationKey;
+#endif
 
 	// Object interface.
 	void Serialize( FArchive& Ar );	

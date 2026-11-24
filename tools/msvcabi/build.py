@@ -328,6 +328,33 @@ class Build:
             derived = [c for i, c in enumerate(derived) if i + 2 not in bad]
         return classes
 
+    def record(self, name, header, cls):
+        """Prints where our headers put the members of one class (clang's record layout: offset and declaration of
+        every member, base classes included), with <name>'s options. For classes that have no script variables,
+        whose retail layout has to be read from the stock code."""
+        spec = PACKAGES[name]
+        defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
+        defines += spec.get('defines', [])
+        src = os.path.join(self.out, 'layout', 'record-' + cls + '.cpp')
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        open(src, 'w').write(f'#include "{header}"\nint RecordSize = sizeof({cls});\n')
+        cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + x for x in defines]
+        cmd += ['-fsyntax-only', '-Xclang', '-fdump-record-layouts', src]
+        r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+        blocks = r.stdout.split('*** Dumping AST Record Layout')
+        mine = [b for b in blocks if re.search(r'^\s+0 \| (class|struct) ' + re.escape(cls) + r'$', b, re.M)]
+        if not mine:
+            sys.stderr.write(r.stderr[-3000:]); sys.exit(f'build.py: no layout of {cls}')
+        for line in mine[-1].strip().split('\n'):
+            m = re.match(r'\s*(\d+)(:\S+)? \|(\s+)(.*)', line)
+            if m and len(m.group(3)) <= 3:      # (the class's own members and its bases, not what is inside them)
+                print(f'{int(m.group(1)):6} {int(m.group(1)):#6x}{m.group(2) or "":6}{m.group(3)}{m.group(4)}')
+            elif m:
+                continue
+            else:
+                print(line)
+        return 0
+
     def layout_check(self, name, header, dump, only=None):
         """The data layout the headers give against a layout dump of the running game (ucc layoutdump): for every
         native class of the dump, its size and the offset of each of its own variables, as compile-time checks in
@@ -373,7 +400,8 @@ class Build:
         for i, line in enumerate(err):
             m = re.match(re.escape(src) + r':(\d+):\d+: error: (.*)', line)
             if not m:
-                if ': error: ' in line and src not in line:
+                # (A fatal error - a header that is not found - stops the compiler before any check is made.)
+                if ': fatal error: ' in line or (': error: ' in line and src not in line):
                     sys.stderr.write(r.stderr); sys.exit(f'build.py: {header} did not compile for the layout check')
                 continue
             n, member, want = what[int(m.group(1))]
@@ -483,6 +511,9 @@ def main():
                     help="no build: compare the data layout the headers give (size and variable offsets of the classes "
                          "<HEADER> declares, with the options of the one package named) with a layout dump of the running "
                          "game (ucc layoutdump), e.g. --retail --layout Engine.h <work>/analysis/layout/layout-retail.txt Fire")
+    ap.add_argument('--record', nargs=2, metavar=('HEADER', 'CLASS'),
+                    help="no build: where the headers put the members of one class (offsets), with the options of the "
+                         "one package named, e.g. --retail --record Engine.h UViewport Fire")
     ap.add_argument('--only', help='with --layout: only the classes of these script packages (comma separated)')
     ap.add_argument('--show', metavar='CLASS', help='with --vtables: both tables of one class, side by side')
     ap.add_argument('packages', nargs='*')
@@ -490,6 +521,8 @@ def main():
     if o.retail and o.out == S('build-msvcabi'):
         o.out = S('build-retail')
     b = Build(o)
+    if o.record:
+        sys.exit(b.record(o.packages[0], o.record[0], o.record[1]))
     if o.layout:
         sys.exit(b.layout_check(o.packages[0], o.layout[0], o.layout[1], set(o.only.split(',')) if o.only else None))
     if o.vtables:

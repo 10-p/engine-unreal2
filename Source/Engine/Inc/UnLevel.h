@@ -300,6 +300,37 @@ class ENGINE_API ULevel : public ULevelBase
 	DOUBLE                  TimeSeconds;
 	TMap<FString,FString>	TravelInfo;
 
+#if U2_RETAIL
+	// Only valid in memory. (The retail class: 4812 bytes. Offsets from the stock constructors and ULevel::Tick.)
+	FCollisionHashBase* Hash;							// 0xec
+	AActor* FirstDeleted;
+	struct FActorLink* NewlySpawned;
+	UBOOL InTick, Ticked;
+	INT iFirstDynamicActor, iFirstNetRelevantActor, NetTag;	// 0x100
+	BYTE ZoneDist[64][64];								// 0x10c
+
+	TArray<FStaticMeshBatch>		StaticMeshBatches;	// 0x110c: Only valid in game.
+	TArray<FLeafRenderInfo>			LeafRenderInfo;		// Only valid in game.
+	TArray<FZoneRenderInfo>			ZoneRenderInfo;		// Only valid in game.
+	TArray<FProjectorRenderInfo*>	DynamicProjectors;
+	TArray<AActor*>					AntiPortals;		// Only valid in game, for placed antiportals
+
+	// 0x1148: the level's counters of the frame, which the statistics display (FStats::Render) reads. 28 of them;
+	// named as the code that counts them is ported.
+	INT ActorTickCycles;								// 0x1148: ULevel::Tick, around the ticks of the actors
+	INT RetailCounters114c[15];
+	INT ScriptTickCycles;								// 0x1188: UConsole::Tick
+	INT RetailCounters118c[11];
+
+	// 0x11b8: three arrays in one struct (made by one constructor in the stock code).
+	struct FRetailLevelArrays
+	{
+		TArray<INT> RetailUnknown0, RetailUnknownC, RetailUnknown18;
+	} RetailArrays;
+
+	// 0x11dc: Legend's accumulators of the counters (minimum, maximum and average over the frames).
+	FStatAccumulator RetailAccumulators[12];
+#else
 	// Only valid in memory.
 	FCollisionHashBase* Hash;
 	AActor* FirstDeleted;
@@ -346,6 +377,8 @@ class ENGINE_API ULevel : public ULevelBase
 	TMap<QWORD, UBOOL>			KDisableTable; 
 #endif
 	
+#endif
+
 	// Constructor.
 	ULevel( UEngine* InEngine, UBOOL RootOutside );
 

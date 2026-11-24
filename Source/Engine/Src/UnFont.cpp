@@ -60,7 +60,11 @@ void UFont::Serialize( FArchive& Ar )
 	UBOOL GSavedLazyLoad = GLazyLoad;
 	GLazyLoad = 1;
 
+#if U2_RETAIL
+	if( Ar.LicenseeVer() < 20 )	// (the retail game's own files are licensee version 20)
+#else
 	if( Ar.Ver() < 122 )
+#endif
 	{
 		TArray<FOLDFontPage> OldPages;
 		INT CharactersPerPage;
@@ -86,8 +90,10 @@ void UFont::Serialize( FArchive& Ar )
 		Ar << Characters << Textures;
 	}
 
+#if !U2_RETAIL
 	if( Ar.Ver() >= 119 )
 		Ar << Kerning;
+#endif
 
 	if( !GLazyLoad )
     {
@@ -102,7 +108,11 @@ void UFont::Serialize( FArchive& Ar )
 	else
 		IsRemapped = 0;
 
+#if U2_RETAIL
+	if( Ar.LicenseeVer() > 16 )
+#else
 	if( Ar.LicenseeVer() > 0x00 )
+#endif
 		Ar << XPad << YPad;
 
 	unguardobj;

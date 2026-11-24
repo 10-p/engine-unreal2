@@ -191,17 +191,24 @@ struct MeshAnimChannel
 	FLOAT TweenRate;        //
 	FLOAT OldAnimRate;		// Animation rate of previous animation (= AnimRate until animation completes).
 	FLOAT OrigRate;         // 'Native' sequence rate.
+#if !U2_RETAIL	// (The retail channel is 96 bytes, four values shorter, with a name at 0, 8 and 0x5c: the stock
+	// UVertMeshInstance constructor and the channel's serializer. Which four are missing is deduced.)
 	FLOAT AnimRangeStart;   // Optional non-zero Start and non-1.0f End within a sequence - to allows sub-ranges to 
 	FLOAT AnimRangeEnd;     // be treated as a 'new' animation sequence, and even implied reversed playing.
+#endif
 
 	INT   bAnimFinished;    //
 	INT   bAnimLoop;        //
 	INT   bAnimNotify;      // Whether a notify is applied to the current sequence
 	INT   bTimedBlend;      // Blend to a destination alpha over a certain time.
 	INT   bTweening;        //
+#if !U2_RETAIL
 	INT   bAltRange;        // Play animation from AnimRangeStart to AnimRangeEnd if set - otherwise default 0-1 range.
+#endif
 	INT   bNotifyIgnore;    // Ignore notifies 
+#if !U2_RETAIL
 	INT   bGlobalPose;      // Evaluate entire skeleton even for partial blends, then use the global rotations..
+#endif
 	
 	// Blending
 	FLOAT BlendAlpha;       // Alpha for entire blend
@@ -219,10 +226,20 @@ struct MeshAnimChannel
 
 	// FPlane    SkelSimAnim[4]; // replication to simulated proxies.
 
+#if U2_RETAIL
+	// (The stock constructor, as UVertMeshInstance's constructor has it inline.)
+	MeshAnimChannel()
+	{
+		MeshAnimIndex = -1;
+		BlendAlpha = 0.f;		// 0x3c
+		BlendInTime = 0.5f;		// 0x40
+	}
+#else
 	// Ctor defaults: rely on AddZeroed.
 	MeshAnimChannel()
 	{
 	}
+#endif
 	~MeshAnimChannel()
 	{
 	}	
@@ -240,16 +257,24 @@ struct MeshAnimChannel
 			Ar << M.TweenRate;
 			Ar << M.OldAnimRate;
 			Ar << M.OrigRate;
+#if !U2_RETAIL
 			Ar << M.AnimRangeStart;
+#endif
+#if !U2_RETAIL
 			Ar << M.AnimRangeEnd;
+#endif
 			Ar << M.bAnimFinished;
 			Ar << M.bAnimLoop;
 			Ar << M.bAnimNotify;
 			Ar << M.bTimedBlend;
 			Ar << M.bTweening;
+#if !U2_RETAIL
 			Ar << M.bAltRange;
+#endif
 			Ar << M.bNotifyIgnore;
+#if !U2_RETAIL
 			Ar << M.bGlobalPose;
+#endif
 			Ar << M.BlendAlpha;
 			Ar << M.BlendInTime;
 			Ar << M.BlendOutTime;

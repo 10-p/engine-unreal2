@@ -140,6 +140,40 @@ enum ESortOrder
 	SORT_FrontToBack= 2,
 };
 
+#if U2_RETAIL
+// (The retail game's terrain is an earlier one than XMP's: no weight maps and render combinations, a vertex
+// buffer in each sector. Its variables are those of the retail TerrainInfo.uc.)
+struct FTerrainLayer
+{
+	UTexture*		Texture;
+	UTexture*		AlphaMap;
+	FLOAT			UScale;
+	FLOAT			VScale;
+	FLOAT			UPan;
+	FLOAT			VPan;
+	BYTE			TextureMapAxis;
+	FLOAT			TextureRotation;
+	FRotator		LayerRotation;
+	FMatrix			TerrainMatrix;
+};
+
+struct FDecorationLayer
+{
+	UBOOL			ShowOnTerrain;
+	UTexture*		ScaleMap;
+	UTexture*		DensityMap;
+	UTexture*		ColorMap;
+	UStaticMesh*	StaticMesh;
+	FRangeVector	ScaleMultiplier;
+	FRange			FadeoutRadius;
+	FRange			DensityMultiplier;
+	INT				MaxPerQuad;
+	INT				Seed;
+	UBOOL			AlignToTerrain;
+	BYTE			DrawOrder;
+	UBOOL			ShowOnInvisibleTerrain;
+};
+#else
 struct FTerrainLayer
 {
 	UMaterial*		Texture;
@@ -176,6 +210,8 @@ struct FDecorationLayer
 	UBOOL			DisregardTerrainLighting;
 	UBOOL			RandomYaw;
 };
+
+#endif
 
 struct FDecoInfo
 {
@@ -214,6 +250,36 @@ struct FDecorationLayerData
 	}
 };
 
+#if U2_RETAIL
+//
+// The triangles of a sector that one layer draws (0x38 bytes; read from UTerrainSector::Serialize of the
+// stock Engine.dll).
+//
+struct FTerrainSectorRenderPass
+{
+	INT				Layer;
+	FRawIndexBuffer	Indices;
+	INT				NumTriangles;
+	INT				NumIndices;
+	INT				MinIndex;			// (these two are in the file from package version 71 on; MAXINT before)
+	INT				MaxIndex;
+	INT				RetailUnknown30;	// (not in the file; 0 when an old file is loaded)
+	INT				RetailUnknown34;
+
+	friend FArchive& operator<<( FArchive& Ar, FTerrainSectorRenderPass& P )
+	{
+		Ar << P.Layer << P.Indices << P.NumTriangles << P.NumIndices;
+		if( Ar.Ver() > 70 )
+			Ar << P.MinIndex << P.MaxIndex;
+		else if( Ar.IsLoading() )
+		{
+			P.MinIndex = P.MaxIndex = MAXINT;
+			P.RetailUnknown30 = P.RetailUnknown34 = 0;
+		}
+		return Ar;
+	}
+};
+#else
 enum ETerrainRenderMethod
 {
 	RM_WeightMap			= 0,
@@ -269,6 +335,8 @@ struct FTerrainSectorRenderPass
 	}
 };
 
+#endif
+
 struct FTerrainSectorLightInfo
 {
 	AActor*			LightActor;
@@ -294,6 +362,26 @@ class ENGINE_API UTerrainSector : public UObject
 	DECLARE_CLASS(UTerrainSector,UObject,0,Engine);
 	NO_DEFAULT_CONSTRUCTOR(UTerrainSector)
 
+#if U2_RETAIL
+	// (308 bytes, as the stock constructor and Serialize lay it out.)
+	FTerrainVertexStream VertexStream;					// 0x28: made by UpdateVertexBuffer, not in the file
+	FRawColorStream LightColorStream;					// 0x44: the static lighting of the vertices
+	TArray<FTerrainSectorRenderPass> RenderPasses;		// 0x60
+	TArray<FTerrainSectorLightInfo> LightInfos;			// 0x6c
+	ATerrainInfo* Info;									// 0x78
+	FVector Bounds[8];									// 0x7c: the corners of the sector's box
+	INT QuadsX, QuadsY;									// 0xdc: Dimensions
+	INT OffsetX, OffsetY;								// 0xe4
+	FVector Location;									// 0xec: Center (not in the file)
+	FLOAT	Radius;										// 0xf8
+	TArray<FStaticProjectorInfo*> Projectors;			// 0xfc
+
+	FRawIndexBuffer CompleteIndexBuffer;				// 0x108
+	INT CompleteNumTriangles;							// 0x124
+	INT CompleteNumIndices;
+	DWORD CompleteMinIndex;
+	DWORD CompleteMaxIndex;
+#else
 	TArray<FTerrainSectorRenderPass> RenderPasses;
 	TArray<FTerrainSectorLightInfo> LightInfos;
 	ATerrainInfo* Info;
@@ -318,6 +406,8 @@ class ENGINE_API UTerrainSector : public UObject
 	void* PS2Data;
 #endif
 
+#endif
+
 	// Constructor.
 	UTerrainSector( ATerrainInfo* InInfo, INT InOffsetX, INT InOffsetY, INT QuadsX, INT QuadsY );
 
@@ -334,11 +424,17 @@ class ENGINE_API UTerrainSector : public UObject
 #else
 	INT GetGlobalVertex( INT x, INT y );
 #endif
+#if U2_RETAIL
+	INT GetLocalVertex( INT x, INT y );
+	void UpdateVertexBuffer();
+#else
 	INT GetLocalVertex( INT x, INT y ) { return x + y*(QuadsX+1); }
 	inline UBOOL IsTriangleAll( INT Layer, INT X, INT Y, INT Tri, UBOOL Turned, BYTE AlphaValue );
 	UBOOL IsSectorAll( INT Layer, BYTE AlphaValue );
 	UBOOL PassShouldRenderTriangle( INT Pass, INT X, INT Y, INT Tri, UBOOL Turned );
 		
+
+#endif
 
 	// Projectors
 	void AttachProjector( AProjector* InProjector, FProjectorRenderInfo* InRenderInfo, INT MinQuadX, INT MinQuadY, INT MaxQuadX, INT MaxQuadY );
@@ -389,6 +485,106 @@ class ENGINE_API ATerrainInfo : public AInfo
 {
     DECLARE_CLASS(ATerrainInfo,AInfo,0,Engine)
 
+#if U2_RETAIL
+	// Editor Properties.
+	class UTexture*				TerrainMap;
+	FVector						TerrainScale;
+	FTerrainLayer				Layers[32];
+	TArray<FDecorationLayer>	DecoLayers;
+	BITFIELD					Inverted:1		GCC_PACK(4);
+	BITFIELD					bNonColliding:1;	// (Legend) Used for water surfaces, etc.
+
+	// Variables.
+	TArray<FDecorationLayerData>DecoLayerData	GCC_PACK(4);
+	TArray<UTerrainSector*>		Sectors;
+	TArray<FVector>				Vertices;
+	INT							HeightmapX;
+	INT							HeightmapY;
+	INT							SectorsX;
+	INT							SectorsY;
+	UTerrainPrimitive*			Primitive;
+	TArray<FTerrainNormalPair>	FaceNormals;
+	FCoords						ToWorld;
+	FCoords						ToHeightmap;
+	TArray<FSelectedTerrainVertex>		SelectedVertices;
+	INT							ShowGrid;
+	TArray<DWORD>				QuadVisibilityBitmap;
+	TArray<DWORD>				EdgeTurnBitmap;
+	FLOAT						DecoLayerDensity;	// (Legend) scalable parameter to tune DecoLayer performance
+
+	// Deprecated.
+	class UTexture*				OldTerrainMap;
+	TArray<BYTE>				OldHeightmap;
+
+	// Constructors.
+	ATerrainInfo();
+
+	// UObject Interface
+	void PostEditChange();
+	virtual void Serialize(FArchive& Ar);
+	void PostLoad();
+	virtual void Destroy();
+
+	// AActor Interface.
+	UPrimitive* GetPrimitive();
+	void CheckForErrors();
+	UMaterial* GetHitTexture( const FCheckResult& Hit );
+
+	// ATerrainInfo Interface (the functions the stock Engine.dll exports, with their parameters).
+	void SetupSectors();
+	void Update( FLOAT Time, INT StartX=0, INT StartY=0, INT EndX=0, INT EndY=0, UBOOL UpdateLighting=0 );
+	INT GetGlobalVertex( INT x, INT y );
+	void Render(
+		FLevelSceneNode* SceneNode,
+		FRenderInterface* RI,
+		FVisibilityInterface* VI,
+		FDynamicLight** DynamicLights,
+		INT NumDynamicLights,
+		FProjectorRenderInfo** DynamicProjectors,
+		INT NumDynamicProjectors
+		);
+
+	// DecoLayers.
+	void UpdateDecorations( INT SectorIndex );
+	void RenderDecorations(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisibilityInterface* VI);
+
+	// Collision
+	UBOOL LineCheck( FCheckResult &Result, FVector End, FVector Start, FVector Extent, INT TraceFlags );
+	UBOOL LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVector End, FVector Start, FVector Extent, INT TraceFlags );
+	UBOOL PointCheck( FCheckResult &Result, FVector Point, FVector Extent, INT RetailUnknown );
+
+	// Editor
+	UBOOL GetClosestVertex( FVector& InLocation, FVector* InOutput, INT* InX, INT* InY );
+	UBOOL SelectVertex( FVector Location );
+	void ConvertHeightmapFormat();
+	void SoftSelect( FLOAT InnerRadius, FLOAT OuterRadius );
+	void SoftDeselect();
+	void SelectVerticesInBox( FBox& InRange );
+	void MoveVertices( FLOAT Delta );
+	void ResetMove();
+	FBox GetSelectedVerticesBounds();
+	void UpdateFromSelectedVertices();
+
+	// internal
+	void CalcVertices( FLOAT Time, INT StartX, INT StartY, INT EndX, INT EndY );
+	void UpdateVertexBuffers( INT StartX, INT StartY, INT EndX, INT EndY, UBOOL UpdateLighting );
+	void UpdateLayers();
+	void CalcCoords();
+	FVector GetVertexNormal( INT x, INT y );
+
+	BYTE GetLayerAlpha( INT x, INT y, INT Layer, UTexture* InAlphaMap = NULL );
+	void SetLayerAlpha( INT x, INT y, INT Layer, BYTE Alpha, UTexture* InAlphaMap = NULL );
+	_WORD GetHeightmap( INT x, INT y );
+	void SetHeightmap( INT x, INT y, _WORD w );
+	FColor GetTextureColor( INT x, INT y, UTexture* Texture );
+	void SetTextureColor( INT x, INT y, UTexture* Texture, FColor& Color );
+	UBOOL GetQuadVisibilityBitmap( INT x, INT y );
+	void SetQuadVisibilityBitmap( INT x, INT y, UBOOL Visible );
+	UBOOL GetEdgeTurnBitmap( INT x, INT y );
+	void SetEdgeTurnBitmap( INT x, INT y, UBOOL Turned );
+	FVector HeightmapToWorld( FVector H );
+	FVector WorldToHeightmap( FVector W );
+#else
 	// Editor Properties.
 	INT							TerrainSectorSize;
 	class UTexture*				TerrainMap;
@@ -559,6 +755,7 @@ class ENGINE_API ATerrainInfo : public AInfo
 	}
 #if TERRAIN_MEM
 	FTerrainVertex* GetVertexFromStreamData(INT X, INT Y); 	// Added by Demiurge (TerrainMem)
+#endif
 #endif
 };
 

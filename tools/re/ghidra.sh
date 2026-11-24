@@ -41,6 +41,8 @@ cmd=$1; shift
 case $cmd in
   import) for f in "$@"; do
             # (A build of ours gets its own project, "ours-<name>", so it never replaces the stock DLL's analysis.)
+            # (The path is made absolute first: a relative "build-retail/X.dll" once replaced the stock project.)
+            f=$(realpath "$f")
             case $f in "$repo"/build*) proj=ours-$(basename "$f") ;; *) proj=$(basename "$f") ;; esac
             "$g/support/analyzeHeadless" "$work/analysis/ghidra" "$proj" -import "$f" -overwrite || exit 1
           done ;;

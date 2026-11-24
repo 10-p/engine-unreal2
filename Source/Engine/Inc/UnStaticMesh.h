@@ -482,7 +482,7 @@ public:
 											AlphaStream;
 	TArray<FStaticMeshUVStream>				UVStreams;
 
-#if DS_SHADER
+#if DS_SHADER && !U2_RETAIL	// (the retail mesh has no tangents: 368 bytes, see the stock constructor and Serialize)
 	FStaticMeshTangentBinormalStream		TBStream;
 #endif
 
@@ -495,16 +495,22 @@ public:
 
 	TArray<FStaticMeshCollisionTriangle>	CollisionTriangles;
 	TArray<FStaticMeshCollisionNode>		CollisionNodes;
+#if U2_RETAIL
+	UModel*									CollisionModel;		// 0x11c
+#else
 	FVector									CompressionScale;
 	UModel*									CollisionModel;
 	INT										CollisionTag;
+#endif
 
 	// Artist-accessible options.
 
 	UBOOL									UseSimpleLineCollision,
 											UseSimpleBoxCollision,
-											UseVertexColor,
-											UseSimpleKarmaCollision;
+											UseVertexColor;
+#if !U2_RETAIL
+	UBOOL									UseSimpleKarmaCollision;
+#endif
 
 	// Source data.
 
@@ -513,7 +519,9 @@ public:
 
 	// Content authentication key.
 
+#if !U2_RETAIL
 	DWORD                                   AuthenticationKey;
+#endif
 
 	// Legacy variables.
 

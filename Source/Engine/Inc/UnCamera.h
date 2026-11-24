@@ -233,6 +233,9 @@ class ENGINE_API UViewport : public UPlayer
 	DOUBLE			LastUpdateTime;	// Time of last update.
 	INT				DirtyViewport;	// Count how many times the viewport needs to be repainted.
 	INT				SizeX, SizeY;   // Buffer X & Y resolutions.
+#if U2_RETAIL
+	INT				RetailUnknown7c, RetailUnknown80;	// (retail only; the constructor sets both to 0)
+#endif
 	FLOAT			ScaleX,ScaleY;	// Scale factor.
 	INT				ColorBytes;		// Engine only runs in 32bit color.
 	INT				FrameCount;		// Frame count, incremented when locked.
@@ -242,10 +245,18 @@ class ENGINE_API UViewport : public UPlayer
 	DWORD			Buttons;		// The current set of mouse buttons being held down (used in the editor)
 	FVector			OrigCursor;		// The position where the mouse was originally clicked in the viewport.
 	UBOOL			FullscreenOnly; // Engine requires desktop set to 32 bpp for windowed mode.
+#if U2_RETAIL
+	INT				RetailUnknownB4;		// (retail only)
+	UBOOL			UseSoftwareRasterizer;	// (0xb8; set to 0 by the constructor)
+	FVector			TerrainPointAtLocation;	// The 3D location currently being pointed at on the terrain
+#else
 	FVector			TerrainPointAtLocation;	// The 3D location currently being pointed at on the terrain
 	UBOOL			UseSoftwareRasterizer;
+#endif
 
+#if !U2_RETAIL	// (the retail viewport has no render target object: FCanvasUtil and the render devices take the viewport)
 	FViewportRenderTarget	RenderTarget;	// A dummy render target that exposes the viewport's size to interfaces that take a FRenderTarget.
+#endif
 
 	// The current position of the mouse both on the screen, and within this viewports client area (using the X, Y ... Z is unused)
 	FVector			MouseScreenPos, MouseClientPos;
@@ -270,8 +281,10 @@ class ENGINE_API UViewport : public UPlayer
 	UBOOL           bShowBones;      // Draw skeleton for skeletal meshes.
 	UBOOL           bHideSkin;       // Hide/draw skin for meshes.
 	UBOOL           bShowNormals;    // Draw bone-influence-number-color coded normals on mesh vertices.
+#if !U2_RETAIL
 	UBOOL			bShowGrid;		 // Draws grid for tweaking FOV/ distortion.
 	UBOOL           bShowCollision;    // Draw the collision cylinders for meshes and sprites that collide with actors.
+#endif
 
 
 	// Cinematics.
@@ -290,14 +303,20 @@ class ENGINE_API UViewport : public UPlayer
 
 	// Rendering data; only valid when locked.
 	class FRenderInterface*	RI;
+#if !U2_RETAIL
 	class FSceneNode*		LodSceneNode;
+#endif
 
 	// Stencil mask; only valid when locked.  The next unused stencil bit.
 	BYTE			NextStencilMask;
 
 	// Precaching flag.
+#if U2_RETAIL
+	UBOOL	Precaching;
+#else
 	UBOOL	Precaching,
 			PendingFrame;
+#endif
 
 	// Hit testing.
 	UBOOL			HitTesting;		// Whether hit-testing.
