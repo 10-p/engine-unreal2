@@ -102,9 +102,6 @@ class Build:
             '--target=i686-pc-windows-msvc', '-fms-extensions', '-fms-compatibility', '-fms-compatibility-version=13.00',
             '-fpack-struct=4',                       # /Zp4
             '-fno-strict-aliasing', '-O2', '-w', '-ferror-limit=0',
-            # A destructor's last writes stay: the engine reads members of objects it has already destroyed
-            # (an array's count after ~FArray, at the exit purge).
-            '-fno-lifetime-dse',
             # this may be NULL: the engine calls members through null pointers and tests this inside them
             # (AActor::IsOwnedBy from the octree's line check).
             '-fno-delete-null-pointer-checks',
@@ -115,6 +112,12 @@ class Build:
             '-D_WINDOWS', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DWIN32', '-D_X86_',
             '-D_WIN32_IE=0x0400', '-D_WIN32_WINDOWS=0x0410', '-D_WIN32_WINNT=0x0500',
         ]
+        # A destructor's last writes stay: the engine reads members of objects it has already destroyed (an array's
+        # count after ~FArray, at the exit purge). clang removes such writes from version 22 on, and has the switch
+        # from then on.
+        if subprocess.run([self.cxx, '-fno-lifetime-dse', '-fsyntax-only', '-x', 'c++', os.devnull],
+                          capture_output=True).returncode == 0:
+            self.common.append('-fno-lifetime-dse')
         self.cxxflags = [
             '-std=gnu++14', '-Xclang', '-fno-wchar',  # wchar_t is unsigned short (no /Zc:wchar_t), Source/MsvcRt/Inc/Vc7.h
             '-fdelayed-template-parsing', '-fexceptions', '-fcxx-exceptions', '-fno-sized-deallocation',
