@@ -51,6 +51,9 @@ PACKAGES = {
                   deps=['Core', 'Engine'], syslibs=['wsock32', 'ws2_32'], static=[], base='0x10700000'),
     'UWeb': dict(vcproj='Source/UWeb/Src/UWeb.vcproj', inc=['Source/UWeb/Inc', 'Source/UWeb/Src', 'Source/IpDrv/Inc'] + ENGINE_INC,
                  deps=['Core', 'Engine', 'IpDrv'], syslibs=[], static=[], base='0x10780000'),
+    # The retail game's AI script package: no XMP project, rewritten from the stock DLL (Source/U2AI/Inc/U2AI.h).
+    'U2AI': dict(src=['Source/U2AI/Src/*.cpp'], exclude=[], inc=['Source/U2AI/Inc', 'Source/U2AI/Src'] + ENGINE_INC,
+                 deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10d00000'),
     'Legend': dict(vcproj='Source/Legend/Src/Legend.vcproj', inc=['Source/Legend/Inc', 'Source/Legend/Src'] + ENGINE_INC,
                    deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10800000'),
     'ParticleSystems': dict(vcproj='Source/ParticleSystems/Src/ParticleSystems.vcproj',

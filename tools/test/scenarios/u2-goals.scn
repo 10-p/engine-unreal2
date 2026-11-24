@@ -1,5 +1,7 @@
 # Unreal II single player, from start to control of the character: the five goals of <work folder>/PLAN.md.
-# Run it with tools/test/scenario.py on a tree of the retail game (program Unreal2.exe, arguments -windowed -nosound).
+# Run it with tools/test/scenario.py on a tree of the retail game, with our launcher (program Unreal2.exe, arguments
+# -windowed -nosound -FLUSHLOG): the waits count from the moment a line is logged, which only our launcher's
+# -FLUSHLOG makes the moment it reaches the log file (the stock launcher writes its log in blocks).
 # The menu's cursor is the game's own: it starts at about (280,273) and moves 1.5 pixels per pixel of pointer motion.
 
 # Goal 1: the attract mode (Entry, then CS_Intro: "PRESS ESCAPE TO BEGIN").
@@ -22,7 +24,7 @@ click 1
 
 # Goal 3: the title cutscene (CS_Titles), then the first level, TutA.
 waitlog 200 Bringing Level TutA
-wait 23
+wait 68
 shot goal3-tuta-cutscene
 
 # Goal 4: the dialogue choice ("Tutorial" / "Return to ship"); 1 takes the first.

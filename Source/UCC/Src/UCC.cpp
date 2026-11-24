@@ -419,6 +419,66 @@ static INT NativeDump( const TCHAR* Parms, FFeedbackContext& Warn )
 #endif
 
 
+// "ucc u2sdump <out file>": has the game's U2AI package load every AI script under ..\Scripts (its native
+// LoadCommandsFromFile) and writes what came of each: the result and the commands with their label indices. Run
+// with the stock U2AI.dll and with ours, the two files must be the same.
+static INT U2SDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutName;
+	if( !ParseToken(Parms,OutName,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc u2sdump <out file>") );
+		return 1;
+	}
+	UClass* Class = UObject::StaticLoadClass( UObject::StaticClass(), NULL, TEXT("U2AI.ScriptControllerBase"), NULL, LOAD_NoFail, NULL );
+	UObject* Controller = UObject::StaticConstructObject( Class );
+	UFunction* Function = Controller->FindFunctionChecked( FName(TEXT("LoadCommandsFromFile")) );
+	UArrayProperty* Commands = NULL;
+	for( TFieldIterator<UProperty> It(Class); It; ++It )
+		if( appStricmp(It->GetName(),TEXT("Commands"))==0 )
+			Commands = Cast<UArrayProperty>( *It );
+	if( !Commands )
+		return 1;
+	FArchive* Ar = GFileManager->CreateFileWriter( *OutName );
+	if( !Ar )
+		return 1;
+	// The scripts: ..\Scripts\*.u2s and one folder level below.
+	TArray<FString> Scripts;
+	TArray<FString> Top = GFileManager->FindFiles( TEXT("..\\Scripts\\*.u2s"), 1, 0 );
+	for( INT i=0; i<Top.Num(); i++ )
+		new(Scripts)FString( Top(i).Left(Top(i).Len()-4) );
+	TArray<FString> Dirs = GFileManager->FindFiles( TEXT("..\\Scripts\\*"), 0, 1 );
+	for( INT d=0; d<Dirs.Num(); d++ )
+	{
+		TArray<FString> Sub = GFileManager->FindFiles( *(FString(TEXT("..\\Scripts\\")) + Dirs(d) + TEXT("\\*.u2s")), 1, 0 );
+		for( INT i=0; i<Sub.Num(); i++ )
+			new(Scripts)FString( Dirs(d) + TEXT("\\") + Sub(i).Left(Sub(i).Len()-4) );
+	}
+	Sort( &Scripts(0), Scripts.Num() );
+	INT Total = 0;
+	for( INT i=0; i<Scripts.Num(); i++ )
+	{
+		struct { FString FileName; UObject* Level; BITFIELD ReturnValue; } P;
+		// (A name with a folder in it is loaded from ScriptPath as it is, and the level is not looked at.)
+		P.FileName    = Scripts(i).InStr(TEXT("\\"))>=0 ? Scripts(i) : FString(TEXT(".\\")) + Scripts(i);
+		P.Level       = NULL;
+		P.ReturnValue = 0;
+		Controller->ProcessEvent( Function, &P );
+		FArray* Array = (FArray*)((BYTE*)Controller + Commands->Offset);
+		LayoutDumpLine( Ar, FString::Printf( TEXT("== %s: result %d, %d commands"), *Scripts(i), P.ReturnValue ? 1 : 0, Array->Num() ) );
+		for( INT c=0; c<Array->Num(); c++ )
+		{
+			BYTE* Command = (BYTE*)Array->GetData() + c*Commands->Inner->ElementSize;
+			LayoutDumpLine( Ar, FString::Printf( TEXT("%d %d: "), c, *(INT*)(Command+12) ) + *(FString*)Command );
+		}
+		Total += Array->Num();
+	}
+	delete Ar;
+	Warn.Logf( TEXT("%d scripts, %d commands written to %s"), Scripts.Num(), Total, *OutName );
+	return 0;
+}
+
+
 int main( int argc, char* argv[] )
 {
     #if __LINUX__ || defined(__MINGW32__)
@@ -497,7 +557,7 @@ int main( int argc, char* argv[] )
 			ErrorLevel = Ok ? 0 : 1;
 		}
 #endif
-		else if( Token==TEXT("LAYOUTDUMP") || Token==TEXT("SCRIPTDUMP") || Token==TEXT("HEADERDUMP") || Token==TEXT("NAMEDUMP") || Token==TEXT("NATIVEDUMP") )
+		else if( Token==TEXT("LAYOUTDUMP") || Token==TEXT("SCRIPTDUMP") || Token==TEXT("HEADERDUMP") || Token==TEXT("NAMEDUMP") || Token==TEXT("NATIVEDUMP") || Token==TEXT("U2SDUMP") )
 		{
 			const TCHAR* Tmp = appCmdLine();
 			FString Skip;
@@ -506,6 +566,7 @@ int main( int argc, char* argv[] )
 				Tmp = appCmdLine();
 			// (As the editor: a native class the DLLs do not have is then no error.)
 			ErrorLevel = Token==TEXT("LAYOUTDUMP") ? LayoutDump( Tmp, Warn ) : Token==TEXT("SCRIPTDUMP") ? ScriptDump( Tmp, Warn ) : Token==TEXT("HEADERDUMP") ? HeaderDump( Tmp, Warn )
+				: Token==TEXT("U2SDUMP") ? U2SDump( Tmp, Warn )
 #if _MSC_VER
 				: Token==TEXT("NATIVEDUMP") ? NativeDump( Tmp, Warn )
 #endif
