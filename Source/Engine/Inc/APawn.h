@@ -37,16 +37,16 @@ typedef FLOAT ( *NodeEvaluator ) (ANavigationPoint*, APawn*, FLOAT);
 	// Latent movement
 	void setMoveTimer(FLOAT MoveSize);
 	FLOAT GetMaxSpeed();
-	virtual UBOOL moveToward(const FVector &Dest, AActor *GoalActor);
-	virtual void rotateToward(AActor *Focus, FVector FocalPoint);
+	XMP_VIRTUAL UBOOL moveToward(const FVector &Dest, AActor *GoalActor);
+	XMP_VIRTUAL void rotateToward(AActor *Focus, FVector FocalPoint);
 	UBOOL PickWallAdjust(FVector WallHitNormal);
 	void StartNewSerpentine(FVector Dir,FVector Start);
 	void ClearSerpentine();
 
 	// reach tests
 	UBOOL ReachedDestination(FVector Dir, AActor* GoalActor);
-	virtual int pointReachable(FVector aPoint, int bKnowVisible=0);
-	virtual int actorReachable(AActor *Other, UBOOL bKnowVisible=0, UBOOL bNoAnchorCheck=0);
+	XMP_VIRTUAL int pointReachable(FVector aPoint, int bKnowVisible=0);
+	XMP_VIRTUAL int actorReachable(AActor *Other, UBOOL bKnowVisible=0, UBOOL bNoAnchorCheck=0);
 	int Reachable(FVector aPoint, AActor* GoalActor);
 	int walkReachable(FVector Dest, int reachFlags, AActor* GoalActor);
 	int jumpReachable(FVector Dest, int reachFlags, AActor* GoalActor);
@@ -86,6 +86,13 @@ typedef FLOAT ( *NodeEvaluator ) (ANavigationPoint*, APawn*, FLOAT);
 	void startNewPhysics(FLOAT deltaTime, INT Iterations);
 	void startSwimming(FVector OldLocation, FVector OldVelocity, FLOAT timeTick, FLOAT remainingTime, INT Iterations);
 	virtual void physicsRotation(FLOAT deltaTime, FVector OldVelocity);
+#if U2_RETAIL	// (Slots 97 to 101 of the retail APawn's table: stances, which XMP's pawn does not have this way.)
+	virtual void AttemptStanceChange( BYTE NewStance, INT Flags );
+	virtual UBOOL IsStanding();
+	virtual UBOOL IsCrouching();
+	virtual UBOOL IsProne();
+	virtual UBOOL IsPawnWalking();
+#endif
 	void processLanded(FVector HitNormal, AActor *HitActor, FLOAT remainingTime, INT Iterations);
 	void processHitWall(FVector HitNormal, AActor *HitActor);
 	void Crouch(INT bTest=0);

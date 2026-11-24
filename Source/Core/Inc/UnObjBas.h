@@ -807,7 +807,7 @@ public:
 #if U2_RETAIL
 	void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
 #else
-	virtual void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
+	XMP_VIRTUAL void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
 #endif
 	UField* FindObjectField( FName InName, UBOOL Global=0 );
 	UFunction* FindFunction( FName InName, UBOOL Global=0 );

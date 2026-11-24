@@ -5,5 +5,5 @@
 	corrected against the retail DLLs where they differ.
 =============================================================================*/
 
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
-    virtual AInventorySpot* GetAInventorySpot() { return this; } 
+	XMP_VIRTUAL UBOOL IsIdentifiedAs(FName ActorName);
+    XMP_VIRTUAL AInventorySpot* GetAInventorySpot() { return this; } 

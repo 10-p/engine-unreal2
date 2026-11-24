@@ -12,9 +12,12 @@
 	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
 	UBOOL IsNetRelevantFor( APlayerController* RealViewer, AActor* Viewer, FVector SrcLocation );
 	AActor* GetViewTarget();
-	virtual UBOOL LocalPlayerController();
+	XMP_VIRTUAL UBOOL LocalPlayerController();
 	virtual UBOOL WantsLedgeCheck();
 	virtual UBOOL StopAtLedge();
+#if U2_RETAIL	// (Slot 105 of the retail APlayerController's table.)
+	virtual UBOOL TryingToMantle();
+#endif
 
     XMP_VIRTUAL UBOOL IsAPlayerController() { return true; }
 	XMP_VIRTUAL void PostScriptDestroyed();

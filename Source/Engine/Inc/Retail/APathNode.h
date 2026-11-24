@@ -5,6 +5,6 @@
 	corrected against the retail DLLs where they differ.
 =============================================================================*/
 
-	virtual UBOOL ReviewPath(APawn* Scout);
-	virtual void CheckSymmetry(ANavigationPoint* Other);
+	XMP_VIRTUAL UBOOL ReviewPath(APawn* Scout);
+	XMP_VIRTUAL void CheckSymmetry(ANavigationPoint* Other);
 	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);

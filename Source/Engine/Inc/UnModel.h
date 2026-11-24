@@ -476,7 +476,7 @@ class ENGINE_API UModel : public UPrimitive
 	void Serialize( FArchive& Ar );
 	void PostLoad();
 	void Destroy();
-	virtual void Rename( const TCHAR* InName=NULL, UObject* NewOuter=NULL );
+	XMP_VIRTUAL void Rename( const TCHAR* InName=NULL, UObject* NewOuter=NULL );
 
 	// UPrimitive interface.
 	UBOOL PointCheck

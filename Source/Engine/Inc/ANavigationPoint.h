@@ -7,7 +7,7 @@
 	virtual void addReachSpecs(APawn * Scout, UBOOL bOnlyChanged=false);
 	virtual void PostaddReachSpecs(APawn * Scout) {};
 	virtual void InitForPathFinding() {};
-	virtual void SetupForcedPath(APawn* Scout, UReachSpec* Path) {};
+	XMP_VIRTUAL void SetupForcedPath(APawn* Scout, UReachSpec* Path) {};
 	virtual void ClearPaths();
 	virtual void FindBase();
 	void PostEditMove();
@@ -19,12 +19,12 @@
 	UReachSpec* GetReachSpecTo(ANavigationPoint *Nav);
 	UBOOL ShouldBeBased();
 	void CheckForErrors();
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
-	virtual UBOOL ReviewPath(APawn* Scout);
+	XMP_VIRTUAL UBOOL IsIdentifiedAs(FName ActorName);
+	XMP_VIRTUAL UBOOL ReviewPath(APawn* Scout);
 	UBOOL CanReach(ANavigationPoint *Dest, FLOAT Dist);
-	virtual void CheckSymmetry(ANavigationPoint* Other) {};
-	virtual void ClearForPathFinding();
+	XMP_VIRTUAL void CheckSymmetry(ANavigationPoint* Other) {};
+	XMP_VIRTUAL void ClearForPathFinding();
 	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);
-    virtual class AInventorySpot* GetAInventorySpot() { return NULL; } 
+    XMP_VIRTUAL class AInventorySpot* GetAInventorySpot() { return NULL; } 
 
 

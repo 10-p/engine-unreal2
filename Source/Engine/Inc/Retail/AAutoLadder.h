@@ -5,4 +5,4 @@
 	corrected against the retail DLLs where they differ.
 =============================================================================*/
 
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
+	XMP_VIRTUAL UBOOL IsIdentifiedAs(FName ActorName);

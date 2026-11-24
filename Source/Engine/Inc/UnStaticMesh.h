@@ -540,7 +540,7 @@ public:
 	virtual void Serialize(FArchive& Ar);
 	virtual void PostLoad();
 	virtual void Destroy();
-	virtual void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
+	XMP_VIRTUAL void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
 
 	// UPrimitive interface.
 

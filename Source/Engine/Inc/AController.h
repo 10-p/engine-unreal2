@@ -9,6 +9,11 @@
 	// Seeing and hearing checks
 	int CanHear(FVector NoiseLoc, FLOAT Loudness, AActor *Other); 
 	virtual void CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound, FVector Parameters, FLOAT Radius, UBOOL Attenuate);
+#if U2_RETAIL	// (Slots 95 to 97 of the retail AController's table; XMP has none of them.)
+	virtual void AddController();
+	virtual void RemoveController();
+	virtual FRotator GetAimRotation();
+#endif
 #if 1 //NEW (mdf) XMP approach
 	UBOOL ValidPawn( APawn* P );
 	virtual UBOOL IgnoredByOthers() const;
@@ -32,7 +37,7 @@
 	AActor* FindPath(FVector point, AActor* goal, UBOOL bWeightDetours);
 	AActor* SetPath(INT bInitialPath=1);
 	virtual void SetAdjustLocation(FVector NewLoc);
-	virtual UBOOL LocalPlayerController();
+	XMP_VIRTUAL UBOOL LocalPlayerController();
 	virtual UBOOL WantsLedgeCheck();
 	virtual UBOOL StopAtLedge();
 	void CheckFears();

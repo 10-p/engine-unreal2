@@ -4,5 +4,5 @@
 =============================================================================*/
 
 	void addReachSpecs(APawn * Scout, UBOOL bOnlyChanged=false);
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
+	XMP_VIRTUAL UBOOL IsIdentifiedAs(FName ActorName);
 
