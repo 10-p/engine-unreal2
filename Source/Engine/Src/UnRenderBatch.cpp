@@ -128,7 +128,7 @@ public:
 
 	virtual INT GetSize() { return Size; }
 	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Data)
+	virtual void GetContents(INDEXDATA* Data)
 	{
 		guard(FCompositeIndexBuffer::GetContents);
 
@@ -374,7 +374,7 @@ FStaticMeshBatchIndexBuffer::FStaticMeshBatchIndexBuffer()
 //	FStaticMeshBatchIndexBuffer::GetContents
 //
 
-void FStaticMeshBatchIndexBuffer::GetContents(void* Dest)
+void FStaticMeshBatchIndexBuffer::GetContents(INDEXDATA* Dest)
 {
 	guard(FStaticMeshBatchIndexBuffer::GetContents);
 
@@ -554,7 +554,7 @@ public:
 
 	virtual INT GetSize() { return Size; }
 	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Dest)
+	virtual void GetContents(INDEXDATA* Dest)
 	{
 		guard(FSortedStaticMeshBatchIndexBuffer::GetContents);
 		clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_BatchedSortCycles));

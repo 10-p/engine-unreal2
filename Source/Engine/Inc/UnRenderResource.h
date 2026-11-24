@@ -281,8 +281,8 @@ public:
 
 	virtual INT GetStride() = 0;
 	virtual INT GetSize() = 0;
-	virtual UBOOL HintDynamic() { return 0; }
-	virtual UBOOL UseNPatches() { return 0; }
+	XMP_VIRTUAL UBOOL HintDynamic() { return 0; }	// (no slot in the retail vertex stream)
+	XMP_VIRTUAL UBOOL UseNPatches() { return 0; }
 
 	virtual INT GetComponents(FVertexComponent* Components) = 0;
 
@@ -296,15 +296,23 @@ public:
 //	FIndexBuffer
 //	Abstract index buffer interface.
 //
+// What an index buffer copies its contents to: 16 bit indices in the retail game (FIndexBuffer::GetContents(_WORD*) in
+// the stock DLLs); XMP, which has 32 bit index buffers too, takes any memory.
+#if U2_RETAIL
+typedef _WORD INDEXDATA;
+#else
+typedef void INDEXDATA;
+#endif
+
 class FIndexBuffer : public FRenderResource
 {
 public:
 
 	virtual INT GetSize() = 0;
 
-	virtual void GetContents(void* Data) = 0;
+	virtual void GetContents(INDEXDATA* Data) = 0;
 
-	virtual INT GetIndexSize() = 0;
+	XMP_VIRTUAL INT GetIndexSize() XMP_INDEXSIZE	// (retail: no slot; its index buffers are 16 bit)
 
 	virtual INT GetBaseIndex(){ return 0; }
 };
@@ -438,7 +446,7 @@ public:
 
 	virtual void* GetRawTextureData(INT MipIndex) = 0;
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips=0) = 0;
-	virtual void UnloadRawTextureData( INT MipIndex ) = 0;
+	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex ) XMP_PURE	// (no slot in the retail FTexture)
 	virtual UTexture* GetUTexture() = 0;
 };
 

@@ -1941,7 +1941,7 @@ public:
 	virtual QWORD GetCacheId() { return 0; }
 	virtual INT GetRevision() { return 0; }
 	virtual INT GetSize() { return GLockedIndices.Num(); }
-	virtual void GetContents(void* Data) { appMemcpy( Data, &GLockedIndices(0), GLockedIndices.Num() ); }
+	virtual void GetContents(INDEXDATA* Data) { appMemcpy( Data, &GLockedIndices(0), GLockedIndices.Num() ); }
 	virtual INT GetIndexSize() { return Source->GetIndexSize(); }
 };
 

@@ -1010,7 +1010,7 @@ INT FFluidSurfaceIndexBuffer::GetSize()
 }
 
 
-void FFluidSurfaceIndexBuffer::GetContents(void* Data)
+void FFluidSurfaceIndexBuffer::GetContents(INDEXDATA* Data)
 {
 	if( UsingLowDetail(Fluid) )
 		Fluid->SimpleFillIndexBuffer(Data);

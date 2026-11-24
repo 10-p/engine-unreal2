@@ -299,8 +299,8 @@ public:
 
 	// FIndexBuffer interface.
 	virtual INT GetSize();
-	virtual void GetContents(void* Data);
-	virtual INT GetIndexSize();
+	virtual void GetContents(INDEXDATA* Data);
+	XMP_VIRTUAL INT GetIndexSize();
 };
 
 
@@ -327,8 +327,8 @@ public:
 
 	// FIndexBuffer interface.
 	virtual INT GetSize();
-	virtual void GetContents(void* Data);
-	virtual INT GetIndexSize();
+	virtual void GetContents(INDEXDATA* Data);
+	XMP_VIRTUAL INT GetIndexSize();
 };
 
 //
@@ -396,7 +396,7 @@ public:
 
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips);
 	virtual void* GetRawTextureData(INT MipIndex);
-	virtual void UnloadRawTextureData( INT MipIndex ) {}
+	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex ) {}
 
 	virtual UTexture* GetUTexture();
 };

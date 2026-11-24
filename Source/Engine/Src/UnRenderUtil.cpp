@@ -1184,7 +1184,7 @@ INT FRawIndexBuffer::GetIndexSize()
 //  FRawIndexBuffer::GetContents
 //
 
-void FRawIndexBuffer::GetContents(void* Data)
+void FRawIndexBuffer::GetContents(INDEXDATA* Data)
 {
 	appMemcpy(Data,&Indices(0),Indices.Num() * sizeof(_WORD));
 }
@@ -1248,7 +1248,7 @@ INT FRaw32BitIndexBuffer::GetIndexSize()
 //  FRaw32BitIndexBuffer::GetContents
 //
 
-void FRaw32BitIndexBuffer::GetContents(void* Data)
+void FRaw32BitIndexBuffer::GetContents(INDEXDATA* Data)
 {
 	appMemcpy(Data,&Indices(0),Indices.Num() * sizeof(DWORD));
 }

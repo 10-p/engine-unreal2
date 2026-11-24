@@ -566,8 +566,8 @@ public:
 
 	// FIndexBuffer interface.
 	virtual INT GetSize() { return 6 * MAX_QUADS * sizeof(_WORD); }
-	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Data)
+	XMP_VIRTUAL INT GetIndexSize() { return sizeof(_WORD); }
+	virtual void GetContents(INDEXDATA* Data)
 	{
         int numIdx = MAX_QUADS;
 

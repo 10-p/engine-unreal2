@@ -424,7 +424,7 @@ public:
 
 	virtual INT GetSize() { return NodeList->NumTriangles * 3 * sizeof(_WORD); }
 	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Data)
+	virtual void GetContents(INDEXDATA* Data)
 	{
 		_WORD* WordData = (_WORD*)Data;
 		// Generate indices for the nodes in the draw list.

@@ -169,6 +169,13 @@ def check(dump, stock, probed, asked, show=None):
     dem = undname([n for t in exact.values() for _, names in t for n in names] + [n for t in stock.values() for sl in t for n in sl])
     same = bad = sigs = 0
     unknown = []
+    exported = set()
+    for t in stock.values():
+        for sl in t:
+            for n in sl:
+                m = re.match(r'\?(\w+)@(\w+)@@', n)
+                if m:
+                    exported.add((m.group(2), m.group(1)))
     for key in sorted(stock):
         cls, _, base = key.partition(':')
         if show and cls != show:
@@ -176,6 +183,13 @@ def check(dump, stock, probed, asked, show=None):
         cand = ours.get(cls, [])
         if base:
             cand = [c for c in cand if base in c[0]]
+        if not cand:
+            # No listing from the destructor probe: the table of the derived probe class serves, names from its
+            # mangled entries.
+            for tname, names in exact.get(cls, []):
+                if (base and tname.endswith('6B' + base + '@@@')) or (not base and tname.endswith('@@6B@')):
+                    entry = lambda n: (lambda m: (m.group(2), m.group(1)) if m else ('?', n))(re.match(r'\?\??(\w+?)@(\w+)@@', n))
+                    cand = [([cls], [entry(n) for n in names])]
         if not cand:
             unknown.append(key)
             continue
@@ -199,8 +213,19 @@ def check(dump, stock, probed, asked, show=None):
                         note = '   SIGNATURE: ours ' + signature(dem[full[i]]) + '  |  stock ' + (same_name[0] if same_name else '?')
                 print(f'{i:3} {"  " if ok else "!="} {x:44} {y}{note}')
             continue
-        first = next((i for i in range(min(len(mine), len(theirs)))
-                      if methods(theirs[i]) and not mine[i][1].startswith('~') and mine[i][1] not in methods(theirs[i])), None)
+        # A slot differs when the stock slot has a name and ours is another function. One case proves nothing: our
+        # function is one the DLL exports nowhere (an inline of a class that is not exported) and the stock slot's
+        # names are all of unrelated classes: the linker folded the stock function into others of the same code.
+        def differs(i):
+            theirs_m = methods(theirs[i])
+            if not theirs_m or mine[i][1].startswith('~') or mine[i][1] in theirs_m:
+                return False
+            ours_exported = (mine[i][0], mine[i][1]) in exported
+            rel = {m.group(1) for n in theirs[i] for m in [re.match(r'\?(\w+)@' + re.escape(cls) + r'@@', n)] if m}
+            # (Names of the class itself that our table has in other slots came into this one by folding as well.)
+            related = bool(rel) and not rel <= {e[1] for j, e in enumerate(mine) if j != i}
+            return ours_exported or related
+        first = next((i for i in range(min(len(mine), len(theirs))) if differs(i)), None)
         if first is None and len(mine) > len(theirs):
             first = len(theirs)             # (the stock table cannot be longer than what was read)
         if first is None and full:
@@ -225,7 +250,7 @@ def check(dump, stock, probed, asked, show=None):
     if show:
         return 0
     print(f'{same} classes whose table the headers give as the DLL has it, {bad} that differ, '
-          f'{len(unknown)} not compared (not declared by the header, or no virtual destructor to probe with); '
+          f'{len(unknown)} not compared (not declared by the header, or not derivable); '
           f'{sigs} slots in the right place with another signature')
     return 1 if bad or sigs else 0
 

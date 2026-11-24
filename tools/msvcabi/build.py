@@ -269,6 +269,7 @@ class Build:
         subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', name + '.dll'])
 
     def vtable_dump(self, name, header, classes, out):
+        asked_all = list(classes)
         """The virtual function tables the headers give to the named classes, as clang lays them out: a file
         that includes <header> with <name>'s options and calls each class's destructor through its table, compiled
         with -fdump-vtable-layouts (no linking). Classes the header does not declare, or whose destructor is no
@@ -295,7 +296,7 @@ class Build:
         # a class derived from each class with a constructor of its own, whose table (the class's, as nothing is
         # redefined) lands in the LLVM text. Classes that cannot be derived from this way keep the name-only check.
         src2, ll = out + '.ctor.cpp', out + '.ll'
-        derived = list(classes)
+        derived = list(asked_all)		# (also the classes the destructor could not probe: interfaces without a virtual one)
         for attempt in range(12):
             open(src2, 'w').write(f'#include "{header}"\n' + ''.join(
                 f'struct RetailVt_{c} : {c} {{ RetailVt_{c}(); }}; RetailVt_{c}::RetailVt_{c}() {{}}\n' for c in derived))

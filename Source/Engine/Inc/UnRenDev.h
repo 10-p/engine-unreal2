@@ -123,6 +123,10 @@ class ENGINE_API FRenderInterface
 {
 public:
 
+	// The retail FRenderInterface: the 34 slots of the stock D3DDrv.dll's render interface, each identified by the
+	// function's own name text and its argument size (tools/re/scripts/VtableNames.java "str:FD3DRenderInterface::SetMaterial").
+	// Against XMP's: no SetNPatchTesselation, SetMaterial without the pass count, three "Ex" functions of Legend's
+	// dynamic streams and the Golem mesh draw before the point sprite ones, no Pixomatic helpers.
 	virtual void PushState() = 0;
 	virtual void PopState() = 0;
 
@@ -139,17 +143,16 @@ public:
 	virtual void EnableLighting(UBOOL UseDynamic, UBOOL UseStatic=1, UBOOL Modulate2X=0, FBaseTexture* UseLightmap=NULL, UBOOL LightingOnly=0, FSphere LitSphere=FSphere(FVector(0,0,0),0)) = 0;
 	virtual void SetLight(INT LightIndex,class FDynamicLight* Light, FLOAT Scale=1.0f) = 0;
 
-	virtual void SetNPatchTesselation( FLOAT Tesselation ) = 0;
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color) = 0;
 	virtual void SetGlobalColor(FColor Color) = 0;
 	virtual void SetTransform(ETransformType Type,FMatrix Matrix) = 0;
-	virtual void SetMaterial(UMaterial* Material,FString* ErrorString=NULL, UMaterial** ErrorMaterial=NULL, INT* NumPasses=NULL) = 0;
+	virtual void SetMaterial(UMaterial* Material,FString* ErrorString=NULL, UMaterial** ErrorMaterial=NULL) = 0;
 
 	virtual void SetStencilOp(ECompareFunction Test,DWORD Ref,DWORD Mask,EStencilOp FailOp,EStencilOp ZFailOp,EStencilOp PassOp,DWORD WriteMask) = 0;
 
-	virtual void SetPrecacheMode( EPrecacheMode PrecacheMode ) = 0;
-	// Soon to disappear
-		virtual void SetZBias(INT ZBias) = 0;
+	virtual void SetPrecacheMode( EPrecacheMode PrecacheMode ) = 0;		// (slot 16: no name text; one argument stored)
+
+	virtual void SetZBias(INT ZBias) = 0;
 
 	virtual INT  SetVertexStreams(EVertexShader Shader,FVertexStream** Streams,INT NumStreams) = 0;
 	virtual INT SetDynamicStream(EVertexShader Shader,FVertexStream* Stream) = 0;
@@ -167,14 +170,22 @@ public:
 
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex = INDEX_NONE,INT MaxIndex = INDEX_NONE) = 0;
 
+	// Retail only. The parameters' meaning is not worked out yet; their count is the stock functions'.
+	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F ) = 0;		// slot 28
+	virtual void UnlockDynamicStreamEx( DWORD A ) = 0;													// slot 29
+	virtual void SetVertexShaderEx( DWORD A, DWORD B ) = 0;											// slot 30
+	// Slot 31 draws a Golem mesh (it takes the entity of a ULegendMeshInstance and builds a Golem material table).
+	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G ) = 0;
+
 	virtual void SetPointSprite( UBOOL EnablePointSprite ) = 0;
 	virtual void SetPointScale( UBOOL EnablePointScale, DWORD A, DWORD B, DWORD C ) = 0;
 
-	// Pixo helpers.
-	virtual void PixoSetHint(DWORD Hint){}
-	virtual void PixoResetHint(DWORD Hint){}
-	virtual UTexture* PixoCreateTexture( FRenderTarget* RenderTarget, UBOOL CreateMips ) { return NULL; }
-	virtual UBOOL PixoIsVisible( FBox& BoundingBox ){ return 1; }
+	// XMP's; no slots in the retail interface.
+	void SetNPatchTesselation( FLOAT Tesselation ) {}
+	void PixoSetHint(DWORD Hint){}
+	void PixoResetHint(DWORD Hint){}
+	UTexture* PixoCreateTexture( FRenderTarget* RenderTarget, UBOOL CreateMips ) { return NULL; }
+	UBOOL PixoIsVisible( FBox& BoundingBox ){ return 1; }
 };
 
 /*

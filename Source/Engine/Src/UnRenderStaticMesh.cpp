@@ -95,7 +95,7 @@ public:
 		return sizeof(_WORD);
 	}
 
-	virtual void GetContents(void* VoidDest)
+	virtual void GetContents(INDEXDATA* VoidDest)
 	{
 		guard(FSortedIndexBuffer::GetContents);
 

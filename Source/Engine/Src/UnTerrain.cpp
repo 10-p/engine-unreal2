@@ -2931,7 +2931,7 @@ public:
 		return sizeof(_WORD);
 	}
 
-	virtual void GetContents(void* Data)
+	virtual void GetContents(INDEXDATA* Data)
 	{
 		_WORD* Ptr = (_WORD*)Data;
 		//
@@ -2981,7 +2981,7 @@ public:
 		return sizeof(_WORD);
 	}
 
-	virtual void GetContents(void* Data)
+	virtual void GetContents(INDEXDATA* Data)
 	{
 		appMemcpy( Data, &RenderPass->Indices(0), RenderPass->NumIndices * sizeof(_WORD) );
 	}
@@ -3031,7 +3031,7 @@ public:
 	// FIndexBuffer interface.
 	virtual INT GetSize() { return (MaxQuadX - MinQuadX + 1) * (MaxQuadY - MinQuadY + 1) * 2 * 3 * sizeof(_WORD); }
 	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Data)
+	virtual void GetContents(INDEXDATA* Data)
 	{
         guard(FDynamicTerrainProjector::GetContents);
 		_WORD*	DestIndex = (_WORD*)Data;

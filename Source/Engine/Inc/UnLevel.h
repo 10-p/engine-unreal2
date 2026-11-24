@@ -237,8 +237,8 @@ public:
 	// FIndexBuffer interface.
 
 	virtual INT GetSize() { return Size; }
-	virtual INT GetIndexSize() { return sizeof(_WORD); }
-	virtual void GetContents(void* Dest);
+	XMP_VIRTUAL INT GetIndexSize() { return sizeof(_WORD); }
+	virtual void GetContents(INDEXDATA* Dest);
 };
 
 //

@@ -226,11 +226,11 @@ public:
 		return 1;
 	}
 
-	virtual INT GetIndexSize()
+	XMP_VIRTUAL INT GetIndexSize()
 	{
 		return sizeof(_WORD);
 	}
 
 	virtual INT GetSize();
-	virtual void GetContents(void* Data);
+	virtual void GetContents(INDEXDATA* Data);
 };

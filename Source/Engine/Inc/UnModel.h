@@ -198,7 +198,7 @@ public:
 	// FTexture interface.
 
 	virtual void* GetRawTextureData(INT MipIndex) { return NULL; }
-	virtual void UnloadRawTextureData( INT MipIndex ) {}
+	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex ) {}
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips);
 	virtual UTexture* GetUTexture() { return NULL; }
 
@@ -288,7 +288,7 @@ public:
 	// FTexture interface.
 
 	virtual void* GetRawTextureData(INT MipIndex);
-	virtual void UnloadRawTextureData( INT MipIndex );
+	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex );
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips);
 	virtual UTexture* GetUTexture() { return NULL; }
 

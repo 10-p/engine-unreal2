@@ -85,7 +85,7 @@ public:
 	// FIndexBuffer interface.
 	INT GetSize()		{ return TSize * sizeof(_WORD); }
 	INT GetIndexSize()	{ return sizeof(_WORD); }
-	void GetContents(void* Data)
+	void GetContents(INDEXDATA* Data)
 						{ appErrorf(TEXT("Bad Andrew!!  Don't call this function.  Copying copious amounts of data is slooow.")); }
 	INT GetBaseIndex()	{ return BaseIndex; }
 };
