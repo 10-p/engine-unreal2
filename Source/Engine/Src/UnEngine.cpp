@@ -107,7 +107,9 @@ void UEngine::Init()
 	GEngineStats.Init();
 
 	// Initialize random number generator.
-	if( GIsBenchmarking )
+	// A test run (-TESTRUN, UnLaunchTest.h) starts from a fixed seed too: the first map is loaded and its actors
+	// begin play (timers with random periods) before the launcher's loop takes over.
+	if( GIsBenchmarking || ParseParam(appCmdLine(),TEXT("TESTRUN")) )
 		appRandInit( 0 );
 	else
 		appRandInit( appCycles() );

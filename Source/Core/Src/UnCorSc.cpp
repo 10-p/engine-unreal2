@@ -2684,6 +2684,13 @@ void UObject::execFRand( FFrame& Stack, RESULT_DECL )
 
 	P_FINISH;
 
+#if !_MSC_VER
+	// In a random number trace (-TESTRANDTRACE): which script drew this number, and on which object.
+	{
+		extern CORE_API void appRandTraceNote( const ANSICHAR* Note );
+		appRandTraceNote( TCHAR_TO_ANSI( *FString::Printf( TEXT("FRand in %s on %s"), Stack.Node->GetFullName(), Stack.Object->GetFullName() ) ) );
+	}
+#endif
 	*(FLOAT*)Result = appFrand();
 
 	unguardexecSlow;

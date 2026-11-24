@@ -174,6 +174,12 @@ CORE_API void appRandTrace( const ANSICHAR* Filename )
 {
 	GRandTraceFile = fopen( Filename, "w" );
 }
+// A line of the caller's own in the trace (the script function that is about to draw a number).
+CORE_API void appRandTraceNote( const ANSICHAR* Note )
+{
+	if( GRandTraceFile )
+		fprintf( GRandTraceFile, "# %s\n", Note );
+}
 static inline void RandTrace()
 {
 	if( GRandTraceFile )
@@ -187,6 +193,7 @@ static inline void RandTrace()
 }
 #else
 CORE_API void appRandTrace( const ANSICHAR* Filename ) {}
+CORE_API void appRandTraceNote( const ANSICHAR* Note ) {}
 static inline void RandTrace() {}
 #endif
 

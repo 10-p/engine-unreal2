@@ -116,12 +116,14 @@ depends only on how many numbers were drawn, so the check says the two runs drew
 Runs are silent (`-nosound`): a sound's end is reported in real time and moves the script that waits for it to
 another tick.
 
-Known difference: on XMP-Garden the Windows build (Direct3D, under wine) and the Linux build (OpenGL) agree at
-tick 310 and not at tick 160, so one draw happens at different ticks in between. Its cause is not found yet (the
-x87 precision Direct3D sets on Windows is the first thing to rule out).
+The three builds (Linux on OpenGL, MinGW and the Visual C++ ABI build on Direct3D under wine) end XMP-Garden on
+the same number at tick 160 and at tick 310, and each build repeats its own run. The engine seeds its startup
+from a fixed value in a test run: the first map's actors begin play, with timers of random periods, before the
+launcher's loop starts.
 
 When two runs that should match do not: `-TESTRANDTRACE=<file>` (Linux) writes the callers of every random
-number, and the first line where two traces differ names the code that ran differently.
+number, and the first line where two traces differ names the code that ran differently (a number drawn by
+script is preceded by a line naming the script function and its object).
 
 The reference picture is the one `Source/D3DDrv` draws. OpenGLDrv mirrors UT2004's Direct3D driver, so
 `tools/dev/d3d-parity.py <UT2004 D3DDrv/Src>` lists what this engine's D3DDrv does differently from that one:
