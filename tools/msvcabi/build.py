@@ -43,6 +43,8 @@ PACKAGES = {
         # camera effects, Security, FileLog, GameStats), and its collision octree: retail has the older hash.
         retail_exclude=['UnSVehicle.cpp', 'UnMovie.cpp', 'UnCameraEffects.cpp', 'UnSecurity.cpp', 'AFileLog.cpp',
                         'AGameStats.cpp', 'UnOctree.cpp'],
+        # (Sources of what only the retail game has - render iterators, Golem meshes, the old terrain - are in Src/Retail.)
+        retail_src=['Source/Engine/Src/Retail/*.cpp'],
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
              'Thirdparty/nvDXT/Inc', 'Thirdparty/zlib'],
         deps=['Core'], syslibs=['wsock32', 'winmm', 'user32', 'gdi32', 'advapi32', 'ole32'],
@@ -229,7 +231,12 @@ class Build:
         objdir = os.path.join(self.out, 'obj', name)
         os.makedirs(objdir, exist_ok=True)
         jobs, objs = [], []
+        import fnmatch
+        only = getattr(self, 'files', None)
         for src in self.sources(spec):
+            # (--files: only the sources named, and nothing is linked afterwards.)
+            if only and not any(fnmatch.fnmatch(os.path.basename(src), p) for p in only):
+                continue
             obj = os.path.join(objdir, os.path.basename(src) + '.obj')
             objs.append(obj)
             if not self.stale(obj, src):
@@ -252,6 +259,9 @@ class Build:
             list(ex.map(run, jobs))
         if failed:
             sys.exit(f'build.py: {name}: {len(failed)} of {len(jobs)} files failed: ' + ' '.join(os.path.basename(f) for f in sorted(failed)))
+        if only:
+            print(f'{name}: {len(objs)} files named by --files are compiled ({len(jobs)} just now); nothing is linked')
+            sys.exit(0)
         return objs, len(jobs)
 
     def static(self, name):
@@ -512,6 +522,8 @@ def main():
                     help="no build: compare the data layout the headers give (size and variable offsets of the classes "
                          "<HEADER> declares, with the options of the one package named) with a layout dump of the running "
                          "game (ucc layoutdump), e.g. --retail --layout Engine.h <work>/analysis/layout/layout-retail.txt Fire")
+    ap.add_argument('--files', help="compile only these sources of the package (file names or patterns, comma separated, "
+                                    "e.g. --files 'UnTerrain*.cpp,UnRender.cpp'); nothing is linked")
     ap.add_argument('--record', nargs=2, metavar=('HEADER', 'CLASS'),
                     help="no build: where the headers put the members of one class (offsets), with the options of the "
                          "one package named, e.g. --retail --record Engine.h UViewport Fire")
@@ -522,6 +534,7 @@ def main():
     if o.retail and o.out == S('build-msvcabi'):
         o.out = S('build-retail')
     b = Build(o)
+    b.files = o.files.split(',') if o.files else None
     if o.record:
         sys.exit(b.record(o.packages[0], o.record[0], o.record[1]))
     if o.layout:
