@@ -24,7 +24,7 @@
 	UBOOL CanReach(ANavigationPoint *Dest, FLOAT Dist);
 	virtual void CheckSymmetry(ANavigationPoint* Other) {};
 	virtual void ClearForPathFinding();
-	virtual INT AddMyMarker(AActor *S);
+	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);
     virtual class AInventorySpot* GetAInventorySpot() { return NULL; } 
 
 

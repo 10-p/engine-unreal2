@@ -271,11 +271,18 @@ class CORE_API UStruct : public UField
 	// UStruct interface.
 	virtual UStruct* GetInheritanceSuper() {return GetSuperStruct();}
 	virtual void Link( FArchive& Ar, UBOOL Props );
+#if U2_RETAIL	// (As the retail Core.dll exports it: no limit on the bytes read.)
+	virtual void SerializeBin( FArchive& Ar, BYTE* Data );
+#else
 	virtual void SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes );
+#endif
 	virtual void SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* DefaultsClass );
 	virtual void CleanupDestroyed( BYTE* Data );
 	virtual UBOOL ValidateRefs( BYTE* Data ); //NEW (mdf) tbd: object refs validation
 	virtual EExprToken SerializeExpr( INT& iCode, FArchive& Ar );
+#if U2_RETAIL	// (A table slot of the retail UStruct: a script disassembler. FDisasmInfo, passed by value, is not known yet.)
+	virtual EExprToken SerializeExprDisasm( INT& iCode, FArchive& Ar, struct FDisasmInfo Info );
+#endif
 	INT GetPropertiesSize()
 	{
 		return PropertiesSize;
@@ -335,7 +342,9 @@ protected:
 
 	// Cheat Protection
 		
+#if !U2_RETAIL	// (The retail game is older than the digest: its UStruct is 112 bytes, ends at ConstructorLink.)
 	BYTE FunctionMD5Digest[16];		// Holds a MD5 digest for this function
+#endif
 };
 
 /*-----------------------------------------------------------------------------
@@ -507,7 +516,10 @@ class CORE_API UClass : public UState
 	TArray<FName>		PackageImports;
 	TArray<BYTE>		Defaults;
 	TArray<FName>		HideCategories;
+#if !U2_RETAIL	// (The retail game is older than "dependson": its UClass is 12 bytes shorter, and the default
+				// object's data sits at the same place as here, so the array missing is one after Defaults.)
     TArray<FName>       DependentOn;
+#endif
 	void(*ClassConstructor)(void*);
 	void(UObject::*ClassStaticConstructor)();
 

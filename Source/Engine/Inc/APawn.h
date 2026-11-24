@@ -12,7 +12,7 @@ typedef FLOAT ( *NodeEvaluator ) (ANavigationPoint*, APawn*, FLOAT);
 	// AActor interface.
 	APawn* GetPlayerPawn() const; 
 	FLOAT GetNetPriority( FVector& ViewPos, FVector& ViewDir, AActor* Sent, FLOAT Time, FLOAT Lag );
-	virtual UBOOL DelayScriptReplication(FLOAT LastFullUpdateTime);
+	XMP_VIRTUAL UBOOL DelayScriptReplication(FLOAT LastFullUpdateTime);
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
 	void NotifyAnimEnd( int Channel );
 	void NotifyBump(AActor *Other);
@@ -105,7 +105,7 @@ typedef FLOAT ( *NodeEvaluator ) (ANavigationPoint*, APawn*, FLOAT);
 	UBOOL IsLocallyControlled(); // FIXME: This used to be inline, but that didn't compile with static linking.
 	UBOOL ValidPawn();
 
-    virtual UBOOL IsAPawn() { return true; }
+    XMP_VIRTUAL UBOOL IsAPawn() { return true; }
 
 private:
 	UBOOL Pick3DWallAdjust(FVector WallHitNormal);

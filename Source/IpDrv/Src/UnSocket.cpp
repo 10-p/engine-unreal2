@@ -67,7 +67,11 @@ UBOOL InitSockets( FString& Error )
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) extern IPDRV_API FName IPDRV_##name; IPDRV_##name=FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/IpDrvClasses.h"
+#else
 	#include "IpDrvClasses.h"
+#endif
 	#undef DECLARE_NAME
 	#undef NAMES_ONLY
 

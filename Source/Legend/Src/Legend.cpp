@@ -10,7 +10,11 @@
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) LEGEND_API FName LEGEND_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/LegendClasses.h"
+#else
 #include "LegendClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -26,7 +30,11 @@ IMPLEMENT_PACKAGE_EX(Legend)
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) LEGEND_##name = FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/LegendClasses.h"
+#else
 	#include "LegendClasses.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

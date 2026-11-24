@@ -9,7 +9,11 @@
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) U2_API FName U2_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/U2Classes.h"
+#else
 #include "U2Classes.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -25,7 +29,11 @@ IMPLEMENT_PACKAGE_EX(U2)
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) U2_##name = FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/U2Classes.h"
+#else
 	#include "U2Classes.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

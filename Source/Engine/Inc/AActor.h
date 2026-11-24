@@ -16,15 +16,15 @@
 	void Serialize( FArchive& Ar );
 	void InitExecution();
 	void PostEditChange();
-	virtual void PreEditUndo();
-	virtual void PostEditUndo();
+	XMP_VIRTUAL void PreEditUndo();
+	XMP_VIRTUAL void PostEditUndo();
 	void PostLoad();
 	void InitActorKarma(); //NEW (mdf)
 	void NetDirty(UProperty* property); 
 
 	// AActor interface.
 	class ULevel* GetLevel() const;
-	virtual APawn* GetPlayerPawn() const {return NULL;}
+	XMP_VIRTUAL APawn* GetPlayerPawn() const {return NULL;}
 	virtual UBOOL IsPlayer() {return false;}
 	UBOOL IsOwnedBy( const AActor *TestOwner ) const;
 	UBOOL IsBlockedBy( const AActor* Other ) const;
@@ -43,11 +43,11 @@
 	virtual void PreRaytrace() {}
 	virtual void PostRaytrace() {}
 	virtual void Spawned() {}
-	virtual void PreNetReceive();
-	virtual void PostNetReceive();
+	XMP_VIRTUAL void PreNetReceive();
+	XMP_VIRTUAL void PostNetReceive();
 	virtual void PostNetReceiveLocation();
 	virtual UMaterial* GetSkin( INT Index );
-	virtual UBOOL ShouldTickInEntry() { return false; }
+	XMP_VIRTUAL UBOOL ShouldTickInEntry() { return false; }
 
 	// Rendering info.
 
@@ -137,7 +137,7 @@
 
 	AActor* GetTopOwner();
 	UBOOL IsPendingKill() {return bDeleteMe;}
-	virtual void PostScriptDestroyed() {} // C++ notification that the script Destroyed() function has been called.
+	XMP_VIRTUAL void PostScriptDestroyed() {} // C++ notification that the script Destroyed() function has been called.
 	
 	// AActor collision functions.
 	virtual UBOOL ShouldTrace(AActor *SourceActor, DWORD TraceFlags);
@@ -145,10 +145,12 @@
 	UBOOL IsOverlapping( AActor *Other, FCheckResult* Hit=NULL );
 
 	void ClearOctreeData();
+#if !U2_RETAIL	// (The retail game's actors keep no list of octree nodes: its collision is the older hash.)
 	UBOOL IsInOctree() 
 	{ 
 		return OctreeNodes.Num() > 0; 
 	}
+#endif
 
 	// AActor general functions.
 	void BeginTouch(AActor *Other);
@@ -184,18 +186,22 @@
     void UpdateOverlay(FLOAT DeltaSeconds);
 	virtual UBOOL PlayerControlled();
 	virtual UBOOL IsNetRelevantFor(APlayerController* RealViewer, AActor* Viewer, FVector SrcLocation );
-	virtual UBOOL RecurseIsNetRelevantFor( APlayerController* RealViewer, AActor* Viewer, FVector SrcLocation );	// NetDependents support
-	virtual UBOOL DelayScriptReplication(FLOAT LastFullUpdateTime) { return false; }
+	XMP_VIRTUAL UBOOL RecurseIsNetRelevantFor( APlayerController* RealViewer, AActor* Viewer, FVector SrcLocation );	// NetDependents support
+	XMP_VIRTUAL UBOOL DelayScriptReplication(FLOAT LastFullUpdateTime) { return false; }
 	UBOOL AttachToBone( AActor* Attachment, FName BoneName );
 	UBOOL DetachFromBone( AActor* Attachment );
+#if U2_RETAIL	// (No bUseLightingFromBase in the retail actor.)
+	inline AActor* GetAmbientLightingActor() { return this; }
+#else
 	inline AActor* GetAmbientLightingActor() { return bUseLightingFromBase && Base ? Base->GetAmbientLightingActor() : this; }
+#endif
 
 	// AActor Rendering in editor
 	virtual void RenderEditorInfo(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA);
 	virtual void RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA);
 
 	// AActor audio.
-	virtual FLOAT GetAmbientVolume(FLOAT Attenuation);
+	XMP_VIRTUAL FLOAT GetAmbientVolume(FLOAT Attenuation);
 	
 	// Level functions
 	virtual void SetZone( UBOOL bTest, UBOOL bForceRefresh );
@@ -227,7 +233,7 @@
 	void GetNetBuoyancy(FLOAT &NetBuoyancy, FLOAT &NetFluidFriction);
 	virtual void SmoothHitWall(FVector HitNormal, AActor *HitActor);
 	virtual void stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckResult &Hit);
-	virtual UBOOL ShrinkCollision(AActor *HitActor);
+	XMP_VIRTUAL UBOOL ShrinkCollision(AActor *HitActor);
     
 #ifdef WITH_KARMA
 	virtual McdModelID getKModel() const;
@@ -238,27 +244,27 @@
 	void KDrawRigidBodyState(FKRigidBodyState* state, UBOOL AltColour);
 	void KAddForces(FVector force, FVector torque);
 
-	virtual void physKarma(FLOAT DeltaTime);
+	XMP_VIRTUAL void physKarma(FLOAT DeltaTime);
 	void physKarma_internal(FLOAT DeltaTime);
 
 	void preKarmaStep_skeletal(FLOAT DeltaTime);
 	void postKarmaStep_skeletal();
 
-	virtual void preKarmaStep(FLOAT DeltaTime);
-	virtual void postKarmaStep();
+	XMP_VIRTUAL void preKarmaStep(FLOAT DeltaTime);
+	XMP_VIRTUAL void postKarmaStep();
 
 	void physKarmaRagDoll(FLOAT DeltaTime);
 	void physKarmaRagDoll_internal(FLOAT DeltaTime);
 	void KFreezeRagdoll();
 
-	virtual void preContactUpdate();
+	XMP_VIRTUAL void preContactUpdate();
 #endif
 
 	// AI functions.
 	void CheckNoiseHearing(FLOAT Loudness);
 	int TestCanSeeMe(class APlayerController *Viewer);
-	virtual INT AddMyMarker(AActor *S) { return 0; };
-	virtual void ClearMarker() {};
+	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S) { return 0; };
+	XMP_VIRTUAL void ClearMarker() {};
 	virtual AActor* AssociatedLevelGeometry();
 	virtual UBOOL HasAssociatedLevelGeometry(AActor *Other);
 	FVector SuggestFallVelocity(FVector Dest, FVector Start, FLOAT XYSpeed, FLOAT BaseZ, FLOAT JumpZ, FLOAT MaxXYSpeed);
@@ -283,14 +289,14 @@
 	void DetachProjector( AProjector* Projector );
 	virtual AActor* GetProjectorBase();
 
-	virtual UBOOL IsABrush()  {return false;}
-	virtual UBOOL IsAMover() {return false;}
-	virtual UBOOL IsAVolume() {return false;}
-    virtual UBOOL IsAPlayerController() { return false; }
-    virtual UBOOL IsAPawn() { return false; }
-    virtual UBOOL IsAProjectile() { return false; }
+	XMP_VIRTUAL UBOOL IsABrush()  {return false;}
+	XMP_VIRTUAL UBOOL IsAMover() {return false;}
+	XMP_VIRTUAL UBOOL IsAVolume() {return false;}
+    XMP_VIRTUAL UBOOL IsAPlayerController() { return false; }
+    XMP_VIRTUAL UBOOL IsAPawn() { return false; }
+    XMP_VIRTUAL UBOOL IsAProjectile() { return false; }
 
-    virtual APlayerController* GetTopPlayerController()
+    XMP_VIRTUAL APlayerController* GetTopPlayerController()
     {
         AActor* TopActor = GetTopOwner();
         return (TopActor && TopActor->IsAPlayerController()) ? Cast<APlayerController>(TopActor) : NULL;

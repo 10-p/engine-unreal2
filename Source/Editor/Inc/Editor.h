@@ -25,7 +25,11 @@ struct EDITOR_API FBuilderPoly
 };
 
 #include "Perlin.h"
+#if U2_RETAIL
+#include "Retail/EditorClasses.h"
+#else
 #include "EditorClasses.h"
+#endif
 
 /*-----------------------------------------------------------------------------
 	Editor public.

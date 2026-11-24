@@ -36,7 +36,11 @@
 	Includes.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+#include "Retail/U2Classes.h"
+#else
 #include "U2Classes.h"
+#endif
 
 #endif //_INC_U2
 

@@ -498,7 +498,7 @@ class ENGINE_API UModel : public UPrimitive
 		DWORD			TraceFlags
 	);
 	FBox GetCollisionBoundingBox( const AActor *Owner ) const;
-	virtual UBOOL UseCylinderCollision( const AActor* Owner );
+	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
 	FBox GetRenderBoundingBox( const AActor* Owner );
 
 	virtual FVector GetEncroachExtent(AActor* Owner);

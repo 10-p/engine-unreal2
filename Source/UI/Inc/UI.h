@@ -557,7 +557,11 @@ struct UI_API FSTRUCT_Transition
 	Includes.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+#include "Retail/UIClasses.h"
+#else
 #include "UIClasses.h"
+#endif
 #include "UIComponents.h"
 
 //Importing Interface

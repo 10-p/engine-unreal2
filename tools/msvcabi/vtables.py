@@ -83,6 +83,82 @@ def name(slot, cls):
     return short((own or sorted(slot))[0]) + (f' (+{len(slot) - 1})' if len(slot) > 1 else '')
 
 
+def clang_tables(dump):
+    """The tables of a clang -fdump-vtable-layouts listing (Microsoft ABI): {class: [(base path, [entries])]}.
+    An entry is the function's qualified name, "Class::Function"; entry 0 of the listing (the RTTI slot) is
+    dropped, so the list index is the slot."""
+    out, cur = {}, None
+    for line in open(dump, errors='replace'):
+        m = re.match(r"VFTable for (('[^']+'(?: in )?)+) \((\d+) entr", line)
+        if m:
+            chain = re.findall(r"'([^']+)'", m.group(1))
+            cur = []
+            out.setdefault(chain[-1], []).append((chain, cur))
+            continue
+        m = re.match(r'\s*(\d+) \| (.*)', line)
+        if m and cur is not None:
+            if m.group(1) == '0' and m.group(2).endswith('RTTI'):
+                continue
+            text = m.group(2)
+            q = re.search(r'((?:\w+::)+)(~?\w+|operator[^(]*)\(', text)
+            cur.append((q.group(1)[:-2].split('::')[-1], q.group(2)) if q else ('?', text))
+        elif not line.strip():
+            cur = None
+    return out
+
+
+def methods(slot):
+    """The function names a stock slot answers to (several when the linker folded functions of the same code)."""
+    out = set()
+    for n in slot:
+        m = re.match(r'\?(\w+)@(\w+)@@', n)
+        if m:
+            out.add(m.group(1))
+    return out
+
+
+def check(dump, stock, probed, asked, show=None):
+    """Our headers' tables (a clang listing) against a stock DLL's, slot by slot. A slot differs when the stock
+    slot has a name and ours is another function. Returns 1 when a class differs."""
+    ours = clang_tables(dump)
+    same = bad = 0
+    unknown = []
+    for key in sorted(stock):
+        cls, _, base = key.partition(':')
+        if show and cls != show:
+            continue
+        cand = ours.get(cls, [])
+        if base:
+            cand = [c for c in cand if base in c[0]]
+        if not cand:
+            unknown.append(key)
+            continue
+        mine, theirs = cand[0][1], stock[key]
+        if show:
+            for i in range(max(len(mine), len(theirs))):
+                x = '%s::%s' % mine[i] if i < len(mine) else '-'
+                y = name(theirs[i], key) if i < len(theirs) else '-'
+                ok = i < len(mine) and i < len(theirs) and (not methods(theirs[i]) or mine[i][1] in methods(theirs[i]))
+                print(f'{i:3} {"  " if ok else "!="} {x:44} {y}')
+            continue
+        first = next((i for i in range(min(len(mine), len(theirs)))
+                      if methods(theirs[i]) and not mine[i][1].startswith('~') and mine[i][1] not in methods(theirs[i])), None)
+        if first is None and len(mine) > len(theirs):
+            first = len(theirs)             # (the stock table cannot be longer than what was read)
+        if first is None:
+            same += 1
+        else:
+            bad += 1
+            x = '%s::%s' % mine[first] if first < len(mine) else '-'
+            y = name(theirs[first], key) if first < len(theirs) else '(the table ends)'
+            print(f'{key}: slot {first} of {len(mine)}/{len(theirs)}: ours {x}  |  stock {y}')
+    if show:
+        return 0
+    print(f'{same} classes whose table the headers give as the DLL has it, {bad} that differ, '
+          f'{len(unknown)} not compared (not declared by the header, or no virtual destructor to probe with)')
+    return 1 if bad else 0
+
+
 def main():
     a = sys.argv[1:]
     if not a:

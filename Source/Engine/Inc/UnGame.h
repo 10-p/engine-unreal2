@@ -21,9 +21,17 @@ class ENGINE_API UGameEngine : public UEngine
 	ULevel*			GLevel;
 	ULevel*			GEntry;
 	UPendingLevel*	GPendingLevel;
+#if U2_RETAIL	// (Retail's GameEngine.uc: the level-loading screen's state; no MD5 cheat protection, no menu classes.)
+	class APlayerController* LevelLoadingController;
+	INT				LevelLoadingTotalActorCount;
+	INT				LevelLoadingActorCount;
+#endif
 	FURL			LastURL;
 	TArrayNoInit<FString> ServerActors;
 	TArrayNoInit<FString> ServerPackages;
+#if U2_RETAIL
+	BITFIELD		FramePresentPending:1 GCC_PACK(4);
+#else
 
 	TArray<UPackageCheckInfo*> PackageValidation;	// The Database of allowed MD5s
 	UObject* MD5Package;
@@ -35,6 +43,7 @@ class ENGINE_API UGameEngine : public UEngine
     FStringNoInit   ConnectingMenuClass;
     FStringNoInit   DisconnectMenuClass;
 	FStringNoInit	LoadingClass;
+#endif
 
 	// Constructors.
 	UGameEngine();

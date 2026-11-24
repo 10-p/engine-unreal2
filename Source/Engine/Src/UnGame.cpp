@@ -1181,7 +1181,11 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name)
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/EngineClasses.h"
+#else
 	#include "EngineClasses.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

@@ -704,8 +704,8 @@ public:
 	void PreEditUndo() {}
 	void PostEditUndo() {}
 #else
-	virtual void PreEditUndo() {}
-	virtual void PostEditUndo() {}
+	XMP_VIRTUAL void PreEditUndo() {}
+	XMP_VIRTUAL void PostEditUndo() {}
 #endif
 	virtual void CallFunction( FFrame& TheStack, RESULT_DECL, UFunction* Function );
 	virtual UBOOL ScriptConsoleExec( const TCHAR* Cmd, FOutputDevice& Ar, UObject* Executor );

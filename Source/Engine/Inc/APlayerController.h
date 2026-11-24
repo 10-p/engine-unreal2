@@ -16,8 +16,8 @@
 	virtual UBOOL WantsLedgeCheck();
 	virtual UBOOL StopAtLedge();
 
-    virtual UBOOL IsAPlayerController() { return true; }
-	virtual void PostScriptDestroyed();
+    XMP_VIRTUAL UBOOL IsAPlayerController() { return true; }
+	XMP_VIRTUAL void PostScriptDestroyed();
 
 /*-----------------------------------------------------------------------------
 	The End.

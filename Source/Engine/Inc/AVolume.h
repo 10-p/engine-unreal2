@@ -7,5 +7,5 @@ INT Encompasses(FVector point);
 void SetVolumes();
 UBOOL ShouldTrace(AActor *SourceActor, DWORD TraceFlags);
 virtual void PostBeginPlay();
-virtual UBOOL IsAVolume() {return true;}
+XMP_VIRTUAL UBOOL IsAVolume() {return true;}
 

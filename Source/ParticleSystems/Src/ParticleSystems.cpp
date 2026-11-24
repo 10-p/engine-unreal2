@@ -15,7 +15,11 @@
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) PARTICLESYSTEMS_API FName PARTICLESYSTEMS_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/ParticleSystemsClasses.h"
+#else
 #include "ParticleSystemsClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -30,7 +34,11 @@ IMPLEMENT_PACKAGE_EX(ParticleSystems)
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) PARTICLESYSTEMS_##name = FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/ParticleSystemsClasses.h"
+#else
 	#include "ParticleSystemsClasses.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

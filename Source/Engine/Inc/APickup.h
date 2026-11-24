@@ -8,8 +8,8 @@
 
 	// AActor interface.
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
-	virtual INT AddMyMarker(AActor *S);
-	virtual void ClearMarker();
+	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);
+	XMP_VIRTUAL void ClearMarker();
 	virtual void CheckForErrors();
 /*-----------------------------------------------------------------------------
 	The End.

@@ -29,7 +29,11 @@
 	API.
 ----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+#include "Retail/LegendClasses.h"
+#else
 #include "LegendClasses.h"
+#endif
 
 #endif //_INC_Legend
 

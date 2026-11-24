@@ -12,7 +12,11 @@
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) UI_API FName UI_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/UIClasses.h"
+#else
 #include "UIClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -22,7 +26,11 @@ IMPLEMENT_PACKAGE_EX(UI)
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) UI_##name = FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/UIClasses.h"
+#else
 	#include "UIClasses.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

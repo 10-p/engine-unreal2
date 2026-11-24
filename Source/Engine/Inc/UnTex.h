@@ -253,7 +253,9 @@ class ENGINE_API UTexture : public UBitmapMaterial
 	// Flags.
 	BITFIELD	bMasked:1 GCC_PACK(4);		// Texture is masked.
 	BITFIELD	bAlphaTexture:1;			// Texture is an alphatexture.
+#if !U2_RETAIL	// (Retail's Texture.uc has no bTwoSided: the flags after it sit one bit lower.)
 	BITFIELD	bTwoSided:1;				// Texture should be rendered two sided when placed directly on a surface.
+#endif
 	BITFIELD	bHighColorQuality:1;		// High color quality hint.
 	BITFIELD	bHighTextureQuality:1;		// High color quality hint.
 	BITFIELD	bRealtime:1;				// Texture changes in realtime.
@@ -262,7 +264,9 @@ class ENGINE_API UTexture : public UBitmapMaterial
 
 	BITFIELD    OLDbHasComp:1;				//!!OLDVER Compressed version included?
 	BYTE        LODSet GCC_PACK(4);			// Level of detail type.
+#if !U2_RETAIL	// (Not in retail's Texture.uc: AnimNext follows LODSet there.)
     INT         NormalLOD, MinLOD, MaxLOD;
+#endif
 
 	// Animation related.
 	UTexture*	AnimNext;					// Next texture in looped animation sequence.
@@ -344,8 +348,10 @@ class ENGINE_API UTexture : public UBitmapMaterial
 	virtual void Click( DWORD Buttons, FLOAT X, FLOAT Y ) {}
 	virtual void Update( FTime Time );
 	virtual void Prime();
+#if !U2_RETAIL	// (Not in the retail game's table: UTexture's own functions end at Prime there.)
 	virtual void Clear( FColor TexelColor );
 	virtual void ArithOp( UTexture* Operand, ETextureArithOp Operation );
+#endif
 	inline FColor GetTexel( FLOAT u1, FLOAT v1, FLOAT u2, FLOAT v2 );
 
 	// UTexture functions.
@@ -371,10 +377,12 @@ class ENGINE_API UTexture : public UBitmapMaterial
 	{
 		return bAlphaTexture;
 	}
+#if !U2_RETAIL	// (The retail UTexture leaves IsTransparent to UMaterial; its Engine.dll exports no UTexture::IsTransparent.)
 	virtual UBOOL IsTransparent()
 	{
 		return bAlphaTexture || bMasked;
 	}
+#endif
 
 	DOUBLE		__LastUpdateTime GCC_PACK(4);		// Last time texture was locked for rendering.
 	DOUBLE GetLastUpdateTime() { return __LastUpdateTime; }

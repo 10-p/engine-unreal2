@@ -14,7 +14,7 @@ $U2_WINE_INCLUDE and $U2_WINE_LIB override where those are looked for. No Visual
 Output: <out>/<Package>.dll and .lib (default out: build-msvcabi). tools/msvcabi/exports.py compares a DLL's
 exports with the original's.
 """
-import argparse, concurrent.futures, glob, os, shutil, subprocess, sys
+import argparse, concurrent.futures, glob, os, re, shutil, subprocess, sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 S = lambda *p: os.path.join(REPO, *p)
@@ -258,6 +258,104 @@ class Build:
         open(d, 'w').write(f'LIBRARY {name}.dll\nEXPORTS\n' + ''.join(n + '\n' for n in sorted(exports.PE(dll).exports())))
         subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', name + '.dll'])
 
+    def vtable_dump(self, name, header, classes, out):
+        """The virtual function tables the headers give to the named classes, as clang lays them out: a file
+        that includes <header> with <name>'s options and calls each class's destructor through its table, compiled
+        with -fdump-vtable-layouts (no linking). Classes the header does not declare, or whose destructor is no
+        virtual or not public, are left out; returns the classes that were asked."""
+        spec = PACKAGES[name]
+        defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
+        defines += spec.get('defines', [])
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        src = out + '.cpp'
+        classes = list(classes)
+        for attempt in range(12):
+            open(src, 'w').write(f'#include "{header}"\n' + ''.join(f'void RetailVt_{c}( {c}* p ) {{ p->~{c}(); }}\n' for c in classes))
+            cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + d for d in defines]
+            cmd += ['-Xclang', '-fdump-vtable-layouts', '-emit-llvm', '-c', src, '-o', os.devnull, '-ferror-limit=0']
+            r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+            bad = {int(m.group(1)) for m in re.finditer(re.escape(src) + r':(\d+):\d+: error', r.stderr)}
+            if not bad:
+                if r.returncode:
+                    sys.stderr.write(r.stderr); sys.exit(f'build.py: the table dump of {header} did not compile')
+                break
+            classes = [c for i, c in enumerate(classes) if i + 2 not in bad]
+        open(out, 'w').write(r.stdout)
+        return classes
+
+    def layout_check(self, name, header, dump, only=None):
+        """The data layout the headers give against a layout dump of the running game (ucc layoutdump): for every
+        native class of the dump, its size and the offset of each of its own variables, as compile-time checks in
+        a file that includes <header> with <name>'s options. Nothing is linked. Returns 1 when something differs."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import layout
+        spec = PACKAGES[name]
+        defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
+        defines += spec.get('defines', [])
+        d = layout.load(dump)
+        alias = {}
+        for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout-aliases.txt')):
+            if '=' in line and not line.startswith('#'):
+                k, v = line.split('=', 1); alias[k.strip()] = v.strip()
+        def cpp(path):
+            n, cur = path.split('.')[-1], path
+            while cur in d:
+                if cur == 'Engine.Actor':
+                    return 'A' + n
+                cur = d[cur]['super']
+            return 'U' + n
+        src = os.path.join(self.out, 'layout', os.path.basename(header) + '.cpp')
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        # Private members are checked too: the checks see the classes with every member public.
+        lines, what = ['#define private public', '#define protected public', f'#include "{header}"'], {}
+        for path in sorted(d):
+            c = d[path]
+            if c['kind'] != 'C' or not c['native'] or (only and path.split('.')[0] not in only):
+                continue
+            n = cpp(path)
+            what[len(lines) + 1] = (n, None, c['size']); lines.append(f'static_assert( sizeof({n})=={c["size"]}, "" );')
+            for p in sorted(c['props'], key=lambda p: p['off']):
+                # (ObjectInternal and ExecVtbl are the script's stand-ins for the function table pointers.)
+                if p['type'] != 'BoolProperty' and p['name'] not in ('ObjectInternal', 'ExecVtbl'):
+                    what[len(lines) + 1] = (n, p['name'], p['off'])
+                    lines.append(f'static_assert( __builtin_offsetof({n},{alias.get(n + "." + p["name"], p["name"])})=={p["off"]}, "" );')
+        open(src, 'w').write('\n'.join(lines) + '\n')
+        cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + x for x in defines]
+        cmd += ['-fsyntax-only', src, '-ferror-limit=0', '-Wno-invalid-offsetof', '-Wno-keyword-macro']
+        r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+        err = r.stderr.split('\n')
+        bad, undeclared, classes = {}, set(), {n for n, m, v in what.values()}
+        for i, line in enumerate(err):
+            m = re.match(re.escape(src) + r':(\d+):\d+: error: (.*)', line)
+            if not m:
+                if ': error: ' in line and src not in line:
+                    sys.stderr.write(r.stderr); sys.exit(f'build.py: {header} did not compile for the layout check')
+                continue
+            n, member, want = what[int(m.group(1))]
+            msg = m.group(2)
+            if 'undeclared identifier' in msg or 'unknown type name' in msg or 'incomplete type' in msg:
+                undeclared.add(n)
+            elif 'static assertion failed' in msg:
+                got = next((g.group(1) for l in err[i + 1:i + 8] for g in [re.search(r"evaluates to '(\d+) == \d+'", l)] if g), '?')
+                bad.setdefault(n, []).append((want, f'{member or "(size)":28} retail {want:5}   ours {got}'))
+            elif 'no member named' in msg:
+                bad.setdefault(n, []).append((want, f'{member:28} retail {want:5}   ours: no such member'))
+            else:
+                bad.setdefault(n, []).append((want, f'{member or "(size)":28} retail {want:5}   ours: {msg[:60]}'))
+        for n in sorted(bad):
+            if n in undeclared:
+                continue
+            rows = sorted(bad[n])
+            print(f'{n}:')
+            for want, text in rows[:6]:
+                print('   ' + text)
+            if len(rows) > 6:
+                print(f'   ... and {len(rows) - 6} more')
+        differ = len([n for n in bad if n not in undeclared])
+        print(f'{len(classes) - len(undeclared) - differ} native classes laid out as in the game, {differ} that differ, '
+              f'{len(undeclared)} the header does not declare')
+        return 1 if differ else 0
+
     def package(self, name):
         spec = PACKAGES[name]
         defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
@@ -332,11 +430,32 @@ def main():
     ap.add_argument('--retail', action='store_true',
                     help="the retail Unreal II layout (U2_RETAIL): out is build-retail, and a package that is not built "
                          "here is linked from the retail game's own DLL ($U2_RETAIL_GAME or <work folder>/retail)")
+    ap.add_argument('--vtables', nargs=2, metavar=('HEADER', 'DLL'),
+                    help="no build: compare the virtual function tables the headers give (clang's layout of the classes "
+                         "<HEADER> declares, compiled with the options of the one package named) with the tables of "
+                         "the same classes in <DLL>, e.g. --retail --vtables Engine.h <retail>/System/Engine.dll Fire")
+    ap.add_argument('--layout', nargs=2, metavar=('HEADER', 'DUMP'),
+                    help="no build: compare the data layout the headers give (size and variable offsets of the classes "
+                         "<HEADER> declares, with the options of the one package named) with a layout dump of the running "
+                         "game (ucc layoutdump), e.g. --retail --layout Engine.h <work>/analysis/layout/layout-retail.txt Fire")
+    ap.add_argument('--only', help='with --layout: only the classes of these script packages (comma separated)')
+    ap.add_argument('--show', metavar='CLASS', help='with --vtables: both tables of one class, side by side')
     ap.add_argument('packages', nargs='*')
     o = ap.parse_args()
     if o.retail and o.out == S('build-msvcabi'):
         o.out = S('build-retail')
     b = Build(o)
+    if o.layout:
+        sys.exit(b.layout_check(o.packages[0], o.layout[0], o.layout[1], set(o.only.split(',')) if o.only else None))
+    if o.vtables:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import vtables
+        header, dll = o.vtables
+        stock = vtables.tables(dll)
+        out = os.path.join(o.out, 'vtables', os.path.splitext(os.path.basename(dll))[0] + '.txt')
+        asked = sorted({c.split(':')[0] for c in stock})
+        probed = b.vtable_dump(o.packages[0], header, asked, out)
+        sys.exit(vtables.check(out, stock, probed, asked, o.show))
     for name in o.packages or list(PACKAGES):
         b.package(name)
 

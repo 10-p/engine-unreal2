@@ -547,7 +547,7 @@ public:
 	virtual FBox GetRenderBoundingBox(const AActor* Owner);
 	virtual FSphere GetRenderBoundingSphere(const AActor* Owner);
 	virtual FBox GetCollisionBoundingBox(const AActor* Owner) const;
-	virtual UBOOL UseCylinderCollision( const AActor* Owner );
+	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
 
 	virtual void Illuminate(AActor* Owner,UBOOL ChangedOnly);
 

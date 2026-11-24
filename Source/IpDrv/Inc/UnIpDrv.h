@@ -291,7 +291,11 @@ inline in_addr getlocalbindaddr( FOutputDevice& Out )
 	Public includes.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+#include "Retail/IpDrvClasses.h"
+#else
 #include "IpDrvClasses.h"
+#endif
 #include "HTTPDownload.h"
 
 #endif // UNIPDRV_H

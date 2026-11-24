@@ -117,7 +117,7 @@ class ENGINE_API UProjectorPrimitive : public UPrimitive
 	DECLARE_CLASS(UProjectorPrimitive,UPrimitive,0,Engine);
 
 	// UPrimitive interface
-	virtual UBOOL UseCylinderCollision( const AActor* Owner );
+	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
 	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
 	virtual UBOOL PointCheck
 	(

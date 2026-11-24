@@ -37,6 +37,10 @@ class ENGINE_API UMaterial : public UObject
 	UMaterial*	DefaultMaterial;
 	BITFIELD	UseFallback:1		GCC_PACK(4);
     BITFIELD	Validated:1;
+#if U2_RETAIL	// (Retail's Material.uc: the surface kind, for texture-specific sounds and effects, and a default fallback.)
+	BYTE		TextureType			GCC_PACK(4);
+	UMaterial*	DefaultFallback		GCC_PACK(4);
+#endif
 
 	// Constructor.
 	UMaterial();

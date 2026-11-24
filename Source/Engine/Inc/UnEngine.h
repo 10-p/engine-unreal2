@@ -128,8 +128,12 @@ class ENGINE_API UEngine : public USubsystem
 		C_StaticMesh,
 		C_Volume,
 		C_ConstraintLine,
+#if U2_RETAIL	// (The retail UEngine ends with C_AnimMesh.)
+		C_AnimMesh;
+#else
 		C_AnimMesh,
 		C_TerrainWire;
+#endif
 
 	// Constructors.
 	UEngine();

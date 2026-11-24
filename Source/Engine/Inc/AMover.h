@@ -25,9 +25,9 @@
 		// inlined for speed on PS2
 		return (TraceFlags & /*TRACE_Movers*/ 0x002 );
 	}
-	virtual INT AddMyMarker(AActor *S);
-	virtual void ClearMarker();
-	virtual UBOOL IsAMover() {return true;}
+	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);
+	XMP_VIRTUAL void ClearMarker();
+	XMP_VIRTUAL UBOOL IsAMover() {return true;}
 
 	// ABrush interface.
 	virtual void SetWorldRaytraceKey();

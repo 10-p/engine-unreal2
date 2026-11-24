@@ -115,7 +115,8 @@ tools/test/retail-goals.sh Unreal2.exe        # the game with our parts: from st
 `retail-goals.sh` drives the game with `tools/test/scenario.py` through `tools/test/scenarios/u2-goals.scn`
 (attract mode, main menu, first level, dialogue choice, control) and compares every picture with the stock
 game's (`tools/test/goals-compare.py`). The scenario runs in real time, so a picture counts as the same scene
-below a limit, not at zero; `retail-goals.sh --stock` shows what two runs of the untouched game differ by.
+below a limit (8% mean difference), not at zero: two runs of the untouched game differ by up to 5% on the
+picture after walking, and a picture of another scene differs by 10% or more (`retail-goals.sh --stock`).
 
 Where the truth about the retail layout comes from:
 

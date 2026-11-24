@@ -419,7 +419,11 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 //contains basic particlesystem stream types for rendering
 #include "UnParticleRenderTypes.h"
 
+#if U2_RETAIL
+#include "Retail/ParticleSystemsClasses.h"
+#else
 #include "ParticleSystemsClasses.h"
+#endif
 
 #include "SerializeParticles.h"
 

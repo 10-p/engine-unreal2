@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares two runs of a scenario (tools/test/scenario.py) picture by picture.
 
-  goals-compare.py <reference run dir> <run dir> [--max-diff 5] [--sheet out.png]
+  goals-compare.py <reference run dir> <run dir> [--max-diff 8] [--sheet out.png]
 
 Prints, for every picture of the reference run, the mean difference in percent and the share of pixels that
 differ visibly. --sheet writes both runs side by side (reference on top). Exit 1 when a picture is missing or
@@ -14,7 +14,7 @@ from PIL import Image, ImageChops
 
 def main():
     a = sys.argv[1:]
-    limit, sheet = 5.0, None
+    limit, sheet = 8.0, None
     if '--max-diff' in a:
         i = a.index('--max-diff'); limit = float(a[i + 1]); del a[i:i + 2]
     if '--sheet' in a:

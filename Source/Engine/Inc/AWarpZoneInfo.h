@@ -3,5 +3,5 @@
 	Copyright 2000 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
-	virtual INT AddMyMarker(AActor *S);
+	virtual ADDMYMARKER_RESULT AddMyMarker(AActor *S);
 

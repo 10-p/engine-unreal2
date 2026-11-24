@@ -217,7 +217,20 @@ template<class TK, class TI> class TMultiMap;
 CORE_API extern class FOutputDevice* GNull;
 
 // EName definition.
+// XMP_VIRTUAL marks a function that is virtual in XMP and has no slot in the retail game's table of the class:
+// there it is an ordinary function, in the class and in the classes that redefine it. (build.py --vtables compares
+// the tables the headers give with the game's DLLs.)
+#if U2_RETAIL
+#define XMP_VIRTUAL
+#else
+#define XMP_VIRTUAL virtual
+#endif
+
+#if U2_RETAIL
+#include "Retail/UnNames.h"
+#else
 #include "UnNames.h"
+#endif
 
 /*-----------------------------------------------------------------------------
 	Abstract interfaces.

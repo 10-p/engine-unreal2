@@ -1240,7 +1240,7 @@ class ENGINE_API USkeletalMesh : public ULodMesh
 
 	virtual UBOOL LineCheck(FCheckResult &Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags, DWORD TraceFlags);
 	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
-	virtual UBOOL UseCylinderCollision( const AActor* Owner );	
+	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );	
 	virtual UBOOL PointCheck(FCheckResult&	Result, AActor*	Owner, FVector Location, FVector Extent, DWORD ExtraNodeFlags);
 };
 

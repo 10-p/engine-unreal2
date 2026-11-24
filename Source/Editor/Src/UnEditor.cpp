@@ -56,7 +56,11 @@ void UEditorEngine::InitEditor()
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) extern EDITOR_API FName EDITOR_##name; EDITOR_##name=FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/EditorClasses.h"
+#else
 	#include "EditorClasses.h"
+#endif
 	#undef DECLARE_NAME
 	#undef NAMES_ONLY
 

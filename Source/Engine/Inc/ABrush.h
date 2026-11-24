@@ -17,7 +17,7 @@ void PostEditChange()
 		Brush->BuildBound();
 }
 
-virtual UBOOL IsABrush() {return true;}
+XMP_VIRTUAL UBOOL IsABrush() {return true;}
 
 // OLD
 // OLD

@@ -45,7 +45,11 @@ void UEngine::StaticConstructor()
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) ENGINE_API FName ENGINE_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/EngineClasses.h"
+#else
 #include "EngineClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -55,7 +59,11 @@ void UEngine::StaticConstructor()
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name)
 #define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/EngineClasses.h"
+#else
 #include "EngineClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NATIVES_ONLY
@@ -95,7 +103,11 @@ void UEngine::Init()
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name) ENGINE_##name = FName(TEXT(#name),FNAME_Intrinsic);
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/EngineClasses.h"
+#else
 	#include "EngineClasses.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY

@@ -16,7 +16,11 @@ EDITOR_API FGlobalTopicTable GTopics;
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) EDITOR_API FName EDITOR_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/EditorClasses.h"
+#else
 #include "EditorClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -26,7 +30,11 @@ EDITOR_API FGlobalTopicTable GTopics;
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name)
 #define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/EditorClasses.h"
+#else
 #include "EditorClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NATIVES_ONLY

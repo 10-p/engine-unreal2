@@ -19,7 +19,11 @@ IMPLEMENT_PACKAGE(IpDrv);
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name) IPDRV_API FName IPDRV_##name;
 #define AUTOGENERATE_FUNCTION(cls,idx,name) IMPLEMENT_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/IpDrvClasses.h"
+#else
 #include "IpDrvClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -29,7 +33,11 @@ IMPLEMENT_PACKAGE(IpDrv);
 #define NAMES_ONLY
 #define AUTOGENERATE_NAME(name)
 #define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+#include "Retail/IpDrvClasses.h"
+#else
 #include "IpDrvClasses.h"
+#endif
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NATIVES_ONLY

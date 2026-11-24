@@ -1,0 +1,20 @@
+# Variables whose C++ member has another name than the script variable, for the layout check
+# (build.py --layout): <C++ class>.<script variable> = <C++ member>
+UTexture.InternalTime = LastUpdateTime
+UTexture.DetailTexture = OLDDetailTexture
+UTexture.EnvironmentMap = OLDEnvironmentMap
+UTexture.EnvMapTransformType = OLDEnvMapTransformType
+UTexture.Specular = OLDSpecular
+UTexture.AnimCurrent = AnimCur
+UTexture.CompFormat = OLDCompFormat
+UFireTexture.NumSparks = ActiveSparkNum
+UIceTexture.OldUDisplace = OldUDisp
+UIceTexture.OldVDisplace = OldVDisp
+UIceTexture.LocalSource = LocalSourceBitmap
+UWaterTexture.WaterTable = WaveTable
+UWaterTexture.WaterParity = WaveParity
+UEngine.AudioDevice = AudioDeviceClass
+UEngine.Console = ConsoleClass
+UEngine.NetworkDevice = NetworkDriverClass
+UEngine.Language = LanguageClass
+UEngine.C_VolumeBrush = C_Volume

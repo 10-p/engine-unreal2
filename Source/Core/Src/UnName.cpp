@@ -139,7 +139,11 @@ void FName::StaticInit()
 		Hardcode(AllocateNameEntry(TEXT(#namestr),num,RF_Native,NULL));
 	#define REG_NAME_HIGH(num,namestr) \
 		Hardcode(AllocateNameEntry(TEXT(#namestr),num,RF_Native|RF_HighlightedName,NULL));
+#if U2_RETAIL
+	#include "Retail/UnNames.h"
+#else
 	#include "UnNames.h"
+#endif
 
 	// Verify no duplicate names.
 	{for( INT i=0; i<ARRAY_COUNT(NameHash); i++ )

@@ -1,3 +1,3 @@
 	void BoundProjectileVelocity();
-	virtual UBOOL ShrinkCollision(AActor *HitActor);
-    virtual UBOOL IsAProjectile() { return true; }
+	XMP_VIRTUAL UBOOL ShrinkCollision(AActor *HitActor);
+    XMP_VIRTUAL UBOOL IsAProjectile() { return true; }

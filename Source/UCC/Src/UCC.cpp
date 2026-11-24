@@ -16,7 +16,11 @@ Revision history:
 #include <stdio.h>
 
 // Core and Engine
+#if __STATIC_LINK
 #include "Engine.h"
+#else
+#include "Core.h"		// (As a program beside the DLLs, UCC uses Core alone: it builds whatever state the Engine headers are in.)
+#endif
 
 #if __STATIC_LINK
 
@@ -133,12 +137,36 @@ static UBOOL VerifyNativeClasses()
 	#define NAMES_ONLY
 	#define AUTOGENERATE_NAME(name)
 	#define AUTOGENERATE_FUNCTION(cls,idx,name)
+#if U2_RETAIL
+	#include "Retail/EngineClasses.h"
+#else
 	#include "EngineClasses.h"
+#endif
+#if U2_RETAIL
+	#include "Retail/IpDrvClasses.h"
+#else
 	#include "IpDrvClasses.h"
+#endif
+#if U2_RETAIL
+	#include "Retail/LegendClasses.h"
+#else
 	#include "LegendClasses.h"
+#endif
+#if U2_RETAIL
+	#include "Retail/ParticleSystemsClasses.h"
+#else
 	#include "ParticleSystemsClasses.h"
+#endif
+#if U2_RETAIL
+	#include "Retail/UIClasses.h"
+#else
 	#include "UIClasses.h"
+#endif
+#if U2_RETAIL
+	#include "Retail/U2Classes.h"
+#else
 	#include "U2Classes.h"
+#endif
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY
@@ -166,6 +194,18 @@ static void LayoutDumpLine( FArchive* Ar, const FString& Line )
 	}
 	ANSICHAR Nl = '\n';
 	Ar->Serialize( &Nl, 1 );
+}
+static FString LayoutDumpRef( UProperty* Prop )
+{
+	if( Cast<UStructProperty>(Prop) && ((UStructProperty*)Prop)->Struct )
+		return ((UStructProperty*)Prop)->Struct->GetPathName();
+	if( Cast<UClassProperty>(Prop) && ((UClassProperty*)Prop)->MetaClass )
+		return FString(TEXT("class:")) + ((UClassProperty*)Prop)->MetaClass->GetPathName();
+	if( Cast<UObjectProperty>(Prop) && ((UObjectProperty*)Prop)->PropertyClass )
+		return ((UObjectProperty*)Prop)->PropertyClass->GetPathName();
+	if( Cast<UByteProperty>(Prop) && ((UByteProperty*)Prop)->Enum )
+		return ((UByteProperty*)Prop)->Enum->GetPathName();
+	return TEXT("-");
 }
 static INT LayoutDump( const TCHAR* Parms, FFeedbackContext& Warn )
 {
@@ -202,23 +242,140 @@ static INT LayoutDump( const TCHAR* Parms, FFeedbackContext& Warn )
 			if( !Prop )
 				continue;
 			DWORD   Bit = 0;
-			FString Ref = TEXT("-");
+			FString Ref = LayoutDumpRef( Prop );
 			if( Cast<UBoolProperty>(Prop) )
 				Bit = ((UBoolProperty*)Prop)->BitMask;
-			else if( Cast<UStructProperty>(Prop) && ((UStructProperty*)Prop)->Struct )
-				Ref = ((UStructProperty*)Prop)->Struct->GetPathName();
-			else if( Cast<UObjectProperty>(Prop) && ((UObjectProperty*)Prop)->PropertyClass )
-				Ref = ((UObjectProperty*)Prop)->PropertyClass->GetPathName();
-			else if( Cast<UByteProperty>(Prop) && ((UByteProperty*)Prop)->Enum )
-				Ref = ((UByteProperty*)Prop)->Enum->GetPathName();
 			else if( Cast<UArrayProperty>(Prop) && ((UArrayProperty*)Prop)->Inner )
-				Ref = ((UArrayProperty*)Prop)->Inner->GetClass()->GetName();
-			LayoutDumpLine( Ar, FString::Printf( TEXT("P %s %s %d %d %d %08X %s"), Prop->GetName(), Prop->GetClass()->GetName(),
-				Prop->Offset, Prop->ElementSize, Prop->ArrayDim, Bit, *Ref ) );
+			{
+				// A dynamic array names its element: kind, and what that refers to.
+				UProperty* Inner = ((UArrayProperty*)Prop)->Inner;
+				Ref = FString(Inner->GetClass()->GetName()) + TEXT(":") + LayoutDumpRef( Inner );
+			}
+			LayoutDumpLine( Ar, FString::Printf( TEXT("P %s %s %d %d %d %08X %s %08X"), Prop->GetName(), Prop->GetClass()->GetName(),
+				Prop->Offset, Prop->ElementSize, Prop->ArrayDim, Bit, *Ref, Prop->PropertyFlags ) );
 		}
 	}
 	delete Ar;
 	Warn.Logf( TEXT("Layout of %d classes and structs written to %s"), Count, *OutName );
+	return 0;
+}
+
+
+// "ucc scriptdump <out folder> <package> [<package>...]": writes the script source the packages carry, one file
+// per class: <out folder>\<Package>\<Class>.uc, and <Class>.cpptext for the C++ text a native class adds to its
+// generated header. (The stock "batchexport ... class uc" stops at the first class it cannot write.)
+static void ScriptDumpText( const FString& Filename, const FString& Text )
+{
+	FArchive* Ar = GFileManager->CreateFileWriter( *Filename );
+	if( !Ar )
+		return;
+	for( INT i=0; i<Text.Len(); i++ )
+	{
+		ANSICHAR Ch = (ANSICHAR)(*Text)[i];
+		Ar->Serialize( &Ch, 1 );
+	}
+	delete Ar;
+}
+static INT ScriptDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutDir, Package;
+	if( !ParseToken(Parms,OutDir,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc scriptdump <out folder> <package> [<package>...]") );
+		return 1;
+	}
+	INT Count = 0, Without = 0;
+	while( ParseToken(Parms,Package,0) )
+	{
+		UObject* Pkg = UObject::LoadPackage( NULL, *Package, LOAD_NoWarn );
+		if( !Pkg )
+			continue;
+		FString Dir = OutDir + TEXT("\\") + Pkg->GetName();
+		GFileManager->MakeDirectory( *Dir, 1 );
+		for( TObjectIterator<UClass> It; It; ++It )
+		{
+			if( It->GetOuter()!=Pkg )
+				continue;
+			if( !It->ScriptText )
+			{
+				Without++;
+				continue;
+			}
+			ScriptDumpText( Dir + TEXT("\\") + It->GetName() + TEXT(".uc"), It->ScriptText->Text );
+			if( It->CppText && It->CppText->Text.Len() )
+				ScriptDumpText( Dir + TEXT("\\") + It->GetName() + TEXT(".cpptext"), It->CppText->Text );
+			Count++;
+		}
+	}
+	Warn.Logf( TEXT("Script source of %d classes written to %s (%d classes carry none)"), Count, *OutDir, Without );
+	return 0;
+}
+
+
+// "ucc headerdump <out folder> <package> [<package>...]": has the game's own Editor DLL write the C++ header of
+// each package's native classes (<out folder>\<Package>Classes.h), as "ucc make" does after compiling a package.
+// Run inside the retail game this gives the retail game's class declarations, from the script source its
+// packages carry.
+static INT HeaderDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutDir, Package;
+	if( !ParseToken(Parms,OutDir,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc headerdump <out folder> <package> [<package>...]") );
+		return 1;
+	}
+	UClass* ExporterClass = UObject::StaticLoadClass( UExporter::StaticClass(), NULL, TEXT("Editor.ClassExporterH"), NULL, LOAD_NoFail, NULL );
+	UExporter* Exporter = ConstructObject<UExporter>( ExporterClass );
+	GFileManager->MakeDirectory( *OutDir, 1 );
+	INT Bad = 0;
+	while( ParseToken(Parms,Package,0) )
+	{
+		UObject* Pkg = UObject::LoadPackage( NULL, *Package, LOAD_NoWarn );
+		if( !Pkg )
+			continue;
+		INT ClassCount = 0;
+		for( TObjectIterator<UClass> It; It; ++It )
+		{
+			It->ClearFlags( RF_TagImp | RF_TagExp );
+			if( It->GetOuter()==Pkg && It->ScriptText && (It->GetFlags()&RF_Native) && !(It->ClassFlags&CLASS_NoExport) )
+				ClassCount++, It->SetFlags( RF_TagExp );
+		}
+		if( !ClassCount )
+			continue;
+		FString Filename = OutDir + TEXT("\\") + Pkg->GetName() + TEXT("Classes.h");
+		UBOOL Ok = UExporter::ExportToFile( UObject::StaticClass(), Exporter, *Filename, 0, 0 );
+		Warn.Logf( TEXT("%s: %d native classes, %s"), *Filename, ClassCount, Ok ? TEXT("written") : TEXT("FAILED") );
+		Bad += !Ok;
+	}
+	return Bad ? 1 : 0;
+}
+
+
+// "ucc namedump <out file>": the names the running Core.dll has built in, with their numbers (the NAME_ constants
+// of UnNames.h). The numbers are compiled into every DLL that uses a NAME_ constant, so they must be the game's.
+static INT NameDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutName;
+	if( !ParseToken(Parms,OutName,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc namedump <out file>") );
+		return 1;
+	}
+	FArchive* Ar = GFileManager->CreateFileWriter( *OutName );
+	if( !Ar )
+		return 1;
+	INT Count = 0;
+	for( INT i=0; i<FName::GetMaxNames(); i++ )
+	{
+		FNameEntry* Entry = FName::GetEntry( i );
+		if( Entry && (Entry->Flags & RF_Native) )
+		{
+			LayoutDumpLine( Ar, FString::Printf( TEXT("%d %s"), i, Entry->Name ) );
+			Count++;
+		}
+	}
+	delete Ar;
+	Warn.Logf( TEXT("%d built-in names written to %s"), Count, *OutName );
 	return 0;
 }
 
@@ -301,15 +458,15 @@ int main( int argc, char* argv[] )
 			ErrorLevel = Ok ? 0 : 1;
 		}
 #endif
-		else if( Token==TEXT("LAYOUTDUMP") )
+		else if( Token==TEXT("LAYOUTDUMP") || Token==TEXT("SCRIPTDUMP") || Token==TEXT("HEADERDUMP") || Token==TEXT("NAMEDUMP") )
 		{
 			const TCHAR* Tmp = appCmdLine();
 			FString Skip;
 			ParseToken( Tmp, Skip, 0 );
-			if( Skip!=TEXT("LAYOUTDUMP") )
+			if( Skip!=Token )
 				Tmp = appCmdLine();
 			// (As the editor: a native class the DLLs do not have is then no error.)
-			ErrorLevel = LayoutDump( Tmp, Warn );
+			ErrorLevel = Token==TEXT("LAYOUTDUMP") ? LayoutDump( Tmp, Warn ) : Token==TEXT("SCRIPTDUMP") ? ScriptDump( Tmp, Warn ) : Token==TEXT("HEADERDUMP") ? HeaderDump( Tmp, Warn ) : NameDump( Tmp, Warn );
 		}
 		else if( Token==TEXT("HELP") )
 		{
