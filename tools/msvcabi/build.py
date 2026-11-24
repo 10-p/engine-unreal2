@@ -39,6 +39,10 @@ PACKAGES = {
         deps=[], syslibs=['winmm', 'shell32', 'ole32', 'advapi32', 'user32'], static=['vorbis'], base='0x10100000'),
     'Engine': dict(
         vcproj='Source/Engine/Src/Engine.vcproj',
+        # XMP's files for classes the retail game does not have (see analysis/layout: no SVehicle, MovieTexture,
+        # camera effects, Security, FileLog, GameStats), and its collision octree: retail has the older hash.
+        retail_exclude=['UnSVehicle.cpp', 'UnMovie.cpp', 'UnCameraEffects.cpp', 'UnSecurity.cpp', 'AFileLog.cpp',
+                        'AGameStats.cpp', 'UnOctree.cpp'],
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
              'Thirdparty/nvDXT/Inc', 'Thirdparty/zlib'],
         deps=['Core'], syslibs=['wsock32', 'winmm', 'user32', 'gdi32', 'advapi32', 'ole32'],
@@ -194,8 +198,11 @@ class Build:
             missing = [f for f in files if not os.path.exists(f)]
             if missing:
                 sys.exit('build.py: in the project, not in the tree: ' + ' '.join(missing))
-            # Files of the retail game's version that no XMP project lists.
-            return files + ([S(f) for f in spec.get('retail_src', [])] if self.retail else [])
+            # Files of the retail game's version that no XMP project lists, and XMP files for what retail has not.
+            if self.retail:
+                drop = set(spec.get('retail_exclude', []))
+                files = [f for f in files if os.path.basename(f) not in drop] + [S(f) for f in spec.get('retail_src', [])]
+            return files
         files = []
         for g in spec['src']:
             files += sorted(glob.glob(S(g)))

@@ -174,6 +174,7 @@ void		  KBodyTermKConstraints(MdtBodyID body);
 
 FName		  KBoneNameFromElementIndex(USkeletalMesh* smesh, INT ElementIndex);
 
+class ASVehicle;
 void		  KTermSVehicleDynamics(ASVehicle* v);
 
 // Memory Handlers
