@@ -280,7 +280,11 @@ IPrsNode* ParseExpression( char* inExpr )
 	// execute parser on test expression (with 4 space tabs)
 	IPrsNode* root = parser->PrsExecute(inExpr,4);
 	if( !root )
+#if U2_RETAIL	// (the text the retail UI.dll and U2Dialog.dll have)
+		debugf(NAME_Warning, TEXT("ParseExpression: Syntax error: '%s'"), appFromAnsi(parser->PrsGetLastError()) );
+#else
 		debugf(NAME_Warning, TEXT("ParseExpression: Syntax error: '%s' Line: '%s'"), appFromAnsi(parser->PrsGetLastError()), appFromAnsi(inExpr) );
+#endif
 
 	// FIX tbr??
 	NOTE0(DataType Result; EvaluateExpression(root,Result); FString s; Result.AsString(s); debugf(TEXT("ParseExpression: Result='%s'"),*s);)

@@ -43,7 +43,7 @@ class U2DIALOG_API ADialogGameInfo : public AGameInfo
 public:
     class ADialogEngine* DE;
     DECLARE_CLASS(ADialogGameInfo,AGameInfo,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogGameInfo)
+    #include "ADialogGameInfo.h"
 };
 
 
@@ -121,6 +121,8 @@ struct U2DIALOG_API FExitEventInfo
     FName Target;
 };
 
+#include "U2DialogStructs.h"
+
 #define UCONST_PlayerSpeakerString "PLAYER"
 #define UCONST_NumAttitudes 3
 #define UCONST_DialogSubtitlesOffEvent "dlgsubtitlesoff"
@@ -136,7 +138,7 @@ public:
     BITFIELD bDialogDebug:1 GCC_PACK(4);
     DECLARE_FUNCTION(execGetOggFilename);
     DECLARE_CLASS(ADialog,AActor,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialog)
+    #include "ADialog.h"
 };
 
 struct U2DIALOG_API FGestureInfo
@@ -232,7 +234,7 @@ public:
     FLOAT SubtitleRadius;
     DECLARE_FUNCTION(execIsValid);
     DECLARE_CLASS(ADialogNode,ADialog,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogNode)
+    #include "ADialogNode.h"
 };
 
 
@@ -244,7 +246,7 @@ public:
     TArrayNoInit<FString> Speakers;
     BITFIELD bSpecialEventTree:1 GCC_PACK(4);
     DECLARE_CLASS(ADialogTree,ADialogNode,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogTree)
+    #include "ADialogTree.h"
 };
 
 #define UCONST_AudioFinishedTimer AudioFinished
@@ -418,7 +420,7 @@ public:
         return Parms.ReturnValue;
     }
     DECLARE_CLASS(ADialogSession,ADialog,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogSession)
+    #include "ADialogSession.h"
 };
 
 
@@ -514,7 +516,7 @@ public:
         ProcessEvent(FindFunctionChecked(U2DIALOG_NotifyGameSpeedChanged),&Parms);
     }
     DECLARE_CLASS(ADialogEngine,ADialog,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogEngine)
+    #include "ADialogEngine.h"
 };
 
 
@@ -544,7 +546,7 @@ public:
         ProcessEvent(FindFunctionChecked(U2DIALOG_NotifyNPCReady),NULL);
     }
     DECLARE_CLASS(ADialogController,ADialog,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogController)
+    #include "ADialogController.h"
 };
 
 #define UCONST_DialogTrayHideEvent "DialogHide"
@@ -582,7 +584,7 @@ public:
         ProcessEvent(FindFunctionChecked(U2DIALOG_AddChoice),&Parms);
     }
     DECLARE_CLASS(ADialogControllerPlayer,ADialogController,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogControllerPlayer)
+    #include "ADialogControllerPlayer.h"
 };
 
 #define UCONST_HeadTrackingSatellite Sat_HeadTrack
@@ -599,7 +601,7 @@ public:
     class AActor* CurLookTarget;
     class AActor* PrevLookTarget;
     DECLARE_CLASS(ADialogControllerDefault,ADialogController,0|CLASS_Config,U2Dialog)
-    NO_DEFAULT_CONSTRUCTOR(ADialogControllerDefault)
+    #include "ADialogControllerDefault.h"
 };
 
 #endif

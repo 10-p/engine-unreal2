@@ -61,6 +61,7 @@ PACKAGES = {
     # The retail game's dialogue package: no XMP project, to be rewritten from the stock DLL like U2AI.
     'U2Dialog': dict(src=['Source/U2Dialog/Src/*.cpp'], exclude=[],
                      inc=['Source/U2Dialog/Inc', 'Source/U2Dialog/Src', 'Source/UI/Inc', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
+                     droplibs=['Feast/Lib/feast_mtdll.lib'],
                      deps=['Core', 'Engine', 'UI'], syslibs=[], static=[], base='0x10e00000'),
     # (Retail's Legend.dll holds other classes than XMP's: the retail build takes Source/Legend/Src/Retail instead.)
     'Legend': dict(vcproj='Source/Legend/Src/Legend.vcproj', inc=['Source/Legend/Inc', 'Source/Legend/Src'] + ENGINE_INC,
