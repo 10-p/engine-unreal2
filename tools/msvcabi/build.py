@@ -122,10 +122,13 @@ class Build:
     def __init__(self, o):
         self.out = os.path.abspath(o.out)
         self.jobs = o.jobs
+        self.retail = o.retail
+        self.game = os.environ.get('U2_RETAIL_GAME', os.path.join(REPO, '..', 'retail'))
         llvm = o.llvm or os.environ.get('U2_LLVM_BIN')
         self.cc, self.cxx = find_tool('clang', llvm), find_tool('clang++', llvm)
         self.ar = find_tool('llvm-ar', llvm)
         self.rc = find_tool('llvm-rc', llvm)
+        self.dlltool = find_tool('llvm-dlltool', llvm)
         # lld is one program that links COFF when it is called lld-link.
         lld = find_tool('lld', llvm)
         os.makedirs(os.path.join(self.out, 'tools'), exist_ok=True)
@@ -161,6 +164,8 @@ class Build:
         if subprocess.run([self.cxx, '-fno-lifetime-dse', '-fsyntax-only', '-x', 'c++', os.devnull],
                           capture_output=True).returncode == 0:
             self.common.append('-fno-lifetime-dse')
+        if self.retail:
+            self.common.append('-DU2_RETAIL=1')
         self.cxxflags = [
             '-std=gnu++14', '-Xclang', '-fno-wchar',  # wchar_t is unsigned short (no /Zc:wchar_t), Source/MsvcRt/Inc/Vc7.h
             '-fdelayed-template-parsing', '-fexceptions', '-fcxx-exceptions', '-fno-sized-deallocation',
@@ -242,6 +247,17 @@ class Build:
             libs.append(lib)
         return libs
 
+    def stock_import_lib(self, name, lib):
+        # An import library for one of the retail game's own DLLs, from its export table.
+        dll = os.path.join(self.game, 'System', name + '.dll')
+        if os.path.exists(lib) and os.path.getmtime(lib) >= os.path.getmtime(dll):
+            return
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import exports
+        d = lib[:-4] + '.def'
+        open(d, 'w').write(f'LIBRARY {name}.dll\nEXPORTS\n' + ''.join(n + '\n' for n in sorted(exports.PE(dll).exports())))
+        subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', name + '.dll'])
+
     def package(self, name):
         spec = PACKAGES[name]
         defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
@@ -250,7 +266,11 @@ class Build:
         exe = spec.get('exe')
         dll = os.path.join(self.out, exe or name + '.dll')
         libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0exe' if exe else 'msvcrt0')] + self.import_libs()
-        libs += [os.path.join(self.out, d + '.lib') for d in spec['deps']]
+        for d in spec['deps']:
+            lib = os.path.join(self.out, d + '.lib')
+            if self.retail and not os.path.exists(os.path.join(self.out, d + '.dll')):
+                self.stock_import_lib(d, lib)
+            libs.append(lib)
         libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
         if 'rc' in spec:
@@ -303,8 +323,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--llvm'); ap.add_argument('--out', default=S('build-msvcabi'))
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
+    ap.add_argument('--retail', action='store_true',
+                    help="the retail Unreal II layout (U2_RETAIL): out is build-retail, and a package that is not built "
+                         "here is linked from the retail game's own DLL ($U2_RETAIL_GAME or <work folder>/retail)")
     ap.add_argument('packages', nargs='*')
     o = ap.parse_args()
+    if o.retail and o.out == S('build-msvcabi'):
+        o.out = S('build-retail')
     b = Build(o)
     for name in o.packages or list(PACKAGES):
         b.package(name)

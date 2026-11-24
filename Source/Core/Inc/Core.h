@@ -229,7 +229,11 @@ class CORE_API FOutputDevice
 public:
 	// FOutputDevice interface.
 	virtual void Serialize( const TCHAR* V, EName Event )=0;
+#if U2_RETAIL
+	void Flush(){};		// no virtual Flush in the retail game's FOutputDevice
+#else
 	virtual void Flush(){};
+#endif
 
 	// Simple text printing.
 	void Log( const TCHAR* S );
@@ -329,8 +333,13 @@ public:
 	virtual void SetContext( FContextSupplier* InSupplier )=0;
 	virtual void MapCheck_Show() {};
 	virtual void MapCheck_ShowConditionally() {};
+#if U2_RETAIL
+	void MapCheck_Hide() {};	// the retail game's FFeedbackContext has Show, ShowConditionally and Add only
+	void MapCheck_Clear() {};
+#else
 	virtual void MapCheck_Hide() {};
 	virtual void MapCheck_Clear() {};
+#endif
 	virtual void MapCheck_Add( INT InType, void* InActor, const TCHAR* InMessage ) {};
 
 	INT WarningCount;
@@ -416,7 +425,11 @@ public:
 	virtual TArray<FString> FindFiles( const TCHAR* Filename, UBOOL Files, UBOOL Directories )=0;
 	virtual UBOOL SetDefaultDirectory( const TCHAR* Filename )=0;
 	virtual FString GetDefaultDirectory()=0;
+#if U2_RETAIL
+    const TCHAR *CalcHomeDir(void) { return(appBaseDir()); }	// not in the retail game's FFileManager
+#else
     virtual const TCHAR *CalcHomeDir(void) { return(appBaseDir()); }
+#endif
 };
 
 //

@@ -374,9 +374,14 @@ inline UBOOL appIsSpace( TCHAR c )
 	String functions.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str );		// the retail game's: no caller's buffer
+CORE_API const TCHAR* appFromAnsi( const ANSICHAR* Str );
+#else
 CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh=NULL  );
-CORE_API const UNICHAR* appToUnicode( const TCHAR* Str );
 CORE_API const TCHAR* appFromAnsi( const ANSICHAR* Str, TCHAR* TCh=NULL );
+#endif
+CORE_API const UNICHAR* appToUnicode( const TCHAR* Str );
 CORE_API const TCHAR* appFromUnicode( const UNICHAR* Str );
 CORE_API UBOOL appIsPureAnsi( const TCHAR* Str );
 

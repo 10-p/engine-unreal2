@@ -676,7 +676,13 @@ public:
 	virtual void DeleteUObject();
 	static void CleanupDeleted();
 	virtual void ProcessEvent( UFunction* Function, void* Parms, void* Result=NULL );
+	// U2_RETAIL: the virtual functions of the retail game's UObject, in its order (tools/msvcabi/vtables.py). It
+	// is an older engine: no delegates, no undo notifications, Rename not virtual, and two script clock hooks.
+#if U2_RETAIL
+	void ProcessDelegate( FName DelegateName, FScriptDelegate* Delegate, void* Parms, void* Result=NULL );
+#else
 	virtual void ProcessDelegate( FName DelegateName, FScriptDelegate* Delegate, void* Parms, void* Result=NULL );
+#endif
 	virtual void ProcessState( FLOAT DeltaSeconds );
 	virtual UBOOL ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* Stack );
 	virtual void Modify();
@@ -685,13 +691,22 @@ public:
 	virtual void Serialize( FArchive& Ar );
 	virtual UBOOL IsPendingKill() {return 0;}
 	virtual EGotoState GotoState( FName State );
+#if U2_RETAIL
+	virtual void ClockScriptCycles();
+	virtual void UnClockScriptCycles();
+#endif
 	virtual INT GotoLabel( FName Label );
 	virtual void InitExecution();
 	virtual INT GetPropertiesSize();
 	virtual void ShutdownAfterError();
 	virtual void PostEditChange();
+#if U2_RETAIL
+	void PreEditUndo() {}
+	void PostEditUndo() {}
+#else
 	virtual void PreEditUndo() {}
 	virtual void PostEditUndo() {}
+#endif
 	virtual void CallFunction( FFrame& TheStack, RESULT_DECL, UFunction* Function );
 	virtual UBOOL ScriptConsoleExec( const TCHAR* Cmd, FOutputDevice& Ar, UObject* Executor );
 	virtual void Register();
@@ -716,8 +731,14 @@ public:
 	static UObject* StaticFindObjectChecked( UClass* Class, UObject* InOuter, const TCHAR* Name, UBOOL ExactClass=0 );
 	static UObject* StaticLoadObject( UClass* Class, UObject* InOuter, const TCHAR* Name, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox );
 	static UClass* StaticLoadClass( UClass* BaseClass, UObject* InOuter, const TCHAR* Name, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox );
+#if U2_RETAIL
+	// (The retail game's last parameter is an INT whose meaning is not known yet; 0 is what its own callers pass.)
+	static UObject* StaticAllocateObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* Ptr=NULL, INT RetailUnknown=0 );
+	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, INT RetailUnknown=0 );
+#else
 	static UObject* StaticAllocateObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* Ptr=NULL, UObject* SuperObject=NULL );
 	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* SuperObject=NULL );
+#endif
 	static void StaticInit();
 	static void StaticExit();
 	static UBOOL StaticExec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
@@ -775,7 +796,11 @@ public:
 	UBOOL IsA( const TCHAR* SomeBaseClassName ) const;
 	UBOOL IsIn( UObject* SomeOuter ) const;
 	UBOOL IsProbing( FName ProbeName );
+#if U2_RETAIL
+	void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
+#else
 	virtual void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
+#endif
 	UField* FindObjectField( FName InName, UBOOL Global=0 );
 	UFunction* FindFunction( FName InName, UBOOL Global=0 );
 	UFunction* FindFunctionChecked( FName InName, UBOOL Global=0 );
