@@ -651,6 +651,9 @@ struct FBatchReference
 #else
 #include "EngineClasses.h"		// All actor classes.
 #endif
+#if U2_RETAIL
+#include "UnRenderIterator.h"	// (retail only)
+#endif
 #include "UnPhysic.h"			// Physics constants
 #include "UnReach.h"			// Reach specs.
 #include "UnURL.h"				// Uniform resource locators.
