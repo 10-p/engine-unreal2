@@ -476,7 +476,7 @@ void USDL2Viewport::UpdateWindowFrame()
     if( !Window || (BlitFlags&BLIT_Fullscreen) || (BlitFlags&BLIT_Temporary) || !Actor)
         return;
 
-    SDL_SetWindowTitle( Window, "Unreal Tournament 2004" );
+    SDL_SetWindowTitle( Window, appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ) );
 
     unguard;
 }
@@ -667,7 +667,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
         }
 #endif
         Window = SDL_CreateWindow(
-            "Unreal Tournament 2004",
+            appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ),
             SDL_WINDOWPOS_CENTERED,
             SDL_WINDOWPOS_CENTERED,
             OpenX,
@@ -691,7 +691,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
                 appFromAnsi(SDL_GetError()) );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 0 );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 0 );
-            Window = SDL_CreateWindow( "Unreal Tournament 2004", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            Window = SDL_CreateWindow( appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                 OpenX, OpenY, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE );
         }
 #endif

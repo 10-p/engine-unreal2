@@ -74,7 +74,8 @@ lighting, lightmaps over static lighting, the light factors. Not followed: `UHar
 - **TCHAR is ANSI** (the original is UNICODE). Bare `L"..."` literals in Legend's code became `TEXT("...")`.
 - **Random numbers** are the Microsoft C runtime's sequence on every target (`Source/Core/Src/UnAnsi.cpp`), so
   a seed plays the same game on Linux as on Windows.
-- **The Linux client has no game pads** yet, and its window title and cursor handling are the UT2004 port's.
+- **The Linux client has no game pads** yet, and its cursor handling is the UT2004 port's, untested against
+  Legend's menus.
 - **No Karma.** MathEngine's libraries exist only for MSVC; the engine's no-Karma path is compiled, as Epic's
   Linux build did.
 - **No FEAST.** The UI's `Exp(...)` expressions parse to nothing (one warning in the log); the library exists
