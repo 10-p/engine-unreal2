@@ -201,7 +201,7 @@ void UAnchorForce::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA;
 
 	unguard;
@@ -310,7 +310,7 @@ void UAttractionForce::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA << ParticleB;
 
 	unguard;
@@ -412,7 +412,7 @@ void UBoneLocatorForce::NotifyParticleDestroyed( AParticleGenerator* System, UPa
 	unguard;
 }
 
-//!!MERGE #include "UnLegendMesh.h"
+#include "ParticleLegendMesh.h"
 
 #define BONE_ERROR(err) return;
 //#define BONE_ERROR(err) { debugf(TEXT("(%s) %s: %s"), GetFullName(), Mesh ? Mesh->GetFullName() : TEXT("NULL"), TEXT(err)); return; }
@@ -422,7 +422,6 @@ void UBoneLocatorForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 {
     guard(UBoneLocatorForce::Apply);
 	NOTE(debugf(TEXT("(%s)UBoneLocatorForce::Apply( %s, %f )"), GetFullName(), System ? System->GetFullName() : TEXT("NULL"), DeltaSeconds ));
-/*!!MERGE
 	if(!ParticleA) BONE_ERROR("Particle not set.");
 
 	AParticleSkeleton* Parent = CastChecked<AParticleSkeleton>(System);
@@ -513,7 +512,6 @@ TraverseOtherDirection:
 
 	ParticleA->LastLocation = ParticleA->Location;
 	ParticleA->Location = FVector(Pivot.z, -Pivot.x, Pivot.y).TransformPointBy(MeshCoords);
-*/
     unguard;
 }
 
@@ -524,7 +522,7 @@ void UBoneLocatorForce::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA;
 
 	unguard;
@@ -826,12 +824,11 @@ void UDestroyOnDamage::Destroy()
 }
 
 //------------------------------------------------------------------------------
-//void UDestroyOnDamage::Notify( FVector Origin, FLOAT DamageRadius, UClass* DamageType )
-void UDestroyOnDamage::Notify( AActor* Other, FBox& BBox )
+void UDestroyOnDamage::Notify( FVector Origin, FLOAT DamageRadius, UClass* DamageType )
 {
 	guard(UDestroyOnDamage::Notify);
-	NOTE(debugf(TEXT("(%s)UDestroyOnDamage::Notify( %s )"),GetFullName(),GetFullNameSafe(Other)));
-/*
+	NOTE(debugf(TEXT("(%s)UDestroyOnDamage::Notify( %s, %f, %s )"),GetFullName(),*Origin.String(),DamageRadius,GetFullNameSafe(DamageType)));
+
 	if( DamageRadius<=0.f )
 		return;
 
@@ -874,69 +871,6 @@ void UDestroyOnDamage::Notify( AActor* Other, FBox& BBox )
 		}
 
 	PARTICLE_ITERATOR_END
-*/
-
-	APawn* P = Cast<APawn>(Other);
-	if (!P) return;
-
-	APlayerReplicationInfo* PRI = P->PlayerReplicationInfo;
-	if (!PRI) return;
-
-	ATeamInfo* Team = PRI->Team;
-	if (!Team) return;
-
-	INT TeamIndex = Team->TeamIndex;
-
-
-	AParticleGenerator* System = CastChecked<AParticleGenerator>(GetOuter());
-	FLOAT DeltaSeconds = 9999.f;
-
-	BBox = BBox.ExpandBy(Radius);		// decal template bounding boxes tend to be really thin on coplanar surfaces.
-	//GTempLineBatcher->AddBox(BBox, FColor(255,0,0));
-
-	TEMPLATE_ITERATOR_BEGIN
-
-		//GTempLineBatcher->AddBox(Template->Extents, FColor(0,255,0));
-
-		AParticleGenerator* TemplateSystem = CastChecked<AParticleGenerator>(Template->GetOuter());
-
-		APawn* TemplateInstigator = TemplateSystem->Instigator;
-		if (!TemplateInstigator) continue;
-
-		APlayerReplicationInfo* TemplatePRI = TemplateInstigator->PlayerReplicationInfo;
-		if (!TemplatePRI) continue;
-
-		ATeamInfo* TemplateTeam = TemplatePRI->Team;
-		if (!TemplateTeam) continue;
-
-		INT TemplateTeamIndex = TemplateTeam->TeamIndex;
-		
-
-		if ((TemplateTeamIndex != TeamIndex) && BBox.Intersect(Template->Extents))
-		{
-			PARTICLE_ITERATOR_BEGIN1
-/*
-				FLOAT Size =	// Fix ARL: Someone throw me the polymorphism stick!
-					Particle->IsA(USpriteParticle::StaticClass()) ? ((USpriteParticle*)Particle)->Size :
-					Particle->IsA(UParticleDecal::StaticClass()) ? ((UParticleDecal*)Particle)->Size : 1.f;
-
-				Size *= Radius;
-
-				FBox PBox = FBox(Particle->Location,Particle->Location).ExpandBy(Size);
-				//GTempLineBatcher->AddBox(PBox, FColor(0,0,255));
-				if (BBox.Intersect(PBox))
-*/
-				if (FPointBoxIntersection(Particle->Location,BBox))
-				{
-					Particle->LifeSpan = 0.f;
-					Particle->StasisTimer = DestroyLifeSpan;
-				}
-
-
-			PARTICLE_ITERATOR_END1
-		}
-		
-	TEMPLATE_ITERATOR_END
 
 	unguard;
 }
@@ -953,33 +887,21 @@ void UDestroyOnDamage::execNotify( FFrame& Stack, RESULT_DECL )
 	P_GET_OBJECT(UClass,DamageType);
 	P_FINISH;
 
-	//UDestroyOnDamage::StaticNotify( Level, Origin, DamageRadius, DamageType );
+	UDestroyOnDamage::StaticNotify( Level, Origin, DamageRadius, DamageType );
 
 	unguard;
 }
 
 //------------------------------------------------------------------------------
-//void UDestroyOnDamage::StaticNotify( ULevel* Level, FVector Origin, FLOAT DamageRadius, UClass* DamageType )
-void UDestroyOnDamage::StaticNotify( AActor* Other )
+void UDestroyOnDamage::StaticNotify( ULevel* Level, FVector Origin, FLOAT DamageRadius, UClass* DamageType )
 {
 	guard(UDestroyOnDamage::StaticNotify);
-	//NOTE(debugf(TEXT("UDestroyOnDamage::StaticNotify: %s %s %f %s"),GetFullNameSafe(Level),*Origin.String(),DamageRadius,GetFullNameSafe(DamageType)));
-	NOTE(debugf(TEXT("UDestroyOnDamage::StaticNotify( %s )"),GetFullNameSafe(Other)));
-/*
+	NOTE(debugf(TEXT("UDestroyOnDamage::StaticNotify: %s %s %f %s"),GetFullNameSafe(Level),*Origin.String(),DamageRadius,GetFullNameSafe(DamageType)));
+
 	UObject* Package = Level ? Level->GetOuter() : NULL;
 	for (INT i=0;i<UDestroyOnDamage::Instances.Num();i++)
 		if (UDestroyOnDamage::Instances(i)->IsIn(Package))
 			UDestroyOnDamage::Instances(i)->Notify( Origin, DamageRadius, DamageType );
-*/
-
-	UObject* Package = Other->GetOuter();
-	FBox BBox = Other->GetPrimitive()->GetCollisionBoundingBox(Other);
-	for (INT i=0;i<UDestroyOnDamage::Instances.Num();i++)
-	{
-		UDestroyOnDamage* Force = UDestroyOnDamage::Instances(i);
-		if (Force->IsIn(Package))
-			Force->Notify( Other, BBox );
-	}
 
 	unguard;
 }
@@ -1296,6 +1218,17 @@ void UGeoCollideAndMerge::CollisionNotification( UParticle* P, FCheckResult &Hit
 IMPLEMENT_CLASS(UGeoCollideAndMerge);
 
 //------------------------------------------------------------------------------
+// AProjector::InitializeProjector(): the retail AProjector has three virtual functions after CalcMatrix
+// (UpdateParticleMaterial, AbandonProjector, InitializeProjector: slots 98 to 100 of the stock Engine.dll's table)
+// that Engine's AProjector.h does not declare yet, so the call goes through the table by hand.
+// !!Declare them in AProjector.h and call ProjActor->InitializeProjector().
+static void ProjectorInitialize( AProjector* Projector )
+{
+	typedef void (__thiscall *FInitializeProjector)( AProjector* );
+	(*(FInitializeProjector**)Projector)[100]( Projector );
+}
+
+//------------------------------------------------------------------------------
 void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 {
 	guard(UGeometryCollider::Apply);
@@ -1401,7 +1334,6 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 					T->SetParticleDirection( P, HitNormal );
 				}
 			}
-/*!!MERGE
 			for( INT i=0; i<ProjectorSettings.Num(); i++ )
 			{
 				FProjSettings &Settings=ProjectorSettings(i);
@@ -1431,11 +1363,10 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 				ProjActor->SetRotation( HitNormal.Rotation() );
 				ProjActor->DrawScale = Settings.Size.GetRand();
 				ProjActor->ScaleGlow = Settings.Alpha.GetRand();
-				ProjActor->InitializeProjector();
+				ProjectorInitialize( ProjActor );
 			}
-*/
 			if( Sound && USound::Audio )
-				USound::Audio->PlaySound( System, SLOT_None, Sound, HitLocation, Volume.GetRand(), Max( 1.f, Radius.GetRand() ), Pitch.GetRand(), SF_NoUpdates, 0.f );
+				USound::Audio->PlaySound( System, SLOT_None, Sound, HitLocation, Volume.GetRand(), Radius.GetRand(), Pitch.GetRand(), SF_NoUpdates, 0.f );
 		}
 
 		// Send impact notifications.
@@ -1842,7 +1773,7 @@ void UMeshAnchor::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA;
 
 	unguard;
@@ -2291,7 +2222,7 @@ void UOnDestroyForce::NotifyParticleDestroyed( AParticleGenerator* System, UPart
 	}
 
 	if( Sound && USound::Audio )
-		USound::Audio->PlaySound( System, SLOT_None, Sound, Particle->Location, Volume.GetRand(), Max( 1.f, Radius.GetRand() ), Pitch.GetRand(), SF_NoUpdates, 0.f );
+		USound::Audio->PlaySound( System, SLOT_None, Sound, Particle->Location, Volume.GetRand(), Radius.GetRand(), Pitch.GetRand(), SF_NoUpdates, 0.f );
 
 	if( DamageRadius )
 	{
@@ -2306,7 +2237,7 @@ void UOnDestroyForce::NotifyParticleDestroyed( AParticleGenerator* System, UPart
 		Parms.Momentum		=Momentum;
 		Parms.HitLocation	=Particle->Location;
 		System->ProcessEvent(HurtRadius,&Parms);
-		//UDestroyOnDamage::StaticNotify( System->GetLevel(), Particle->Location, DamageRadius, DamageType );
+		UDestroyOnDamage::StaticNotify( System->GetLevel(), Particle->Location, DamageRadius, DamageType );
 	}
 
 	unguard;
@@ -2402,154 +2333,6 @@ IMPLEMENT_ADDITIONALVARS_CLASS(UOscillatingPerParticleForce);
 IMPLEMENT_CLASS(UOscillatingPerParticleForce);
 
 
-//------------------------------------------------------------------------------
-UForce* UParticleSalamanderForce::Duplicate( UObject* NewOuter )
-{
-	guard(UParticleSalamanderForce::Duplicate);
-	NOTE(debugf(TEXT("(%s)UParticleSalamanderForce::Duplicate( %s )"), GetFullName(), NewOuter ? NewOuter->GetFullName() : TEXT("None") ));
-
-	UParticleSalamanderForce* NewForce = CastChecked<UParticleSalamanderForce>( Super::Duplicate( NewOuter ) );
-
-	// Manually copy the dynamic arrays since Tim isn't doing it for us.
-	if( NewForce )
-	{
-		// Delete existing inner objects first.	
-		{TArray<UParticleTemplate*> Remove=NewForce->ForceTemplates;
-		for( INT i=0; i<Remove.Num(); i++ )
-			if( Remove(i)->IsIn( NewForce ) )
-				Remove(i)->DeleteUObject();}
-
-		NewForce->ForceTemplates.Empty();
-		NewForce->ForceTemplates.Add( ForceTemplates.Num() );
-		for( INT i=0; i<ForceTemplates.Num(); i++ )
-			NewForce->ForceTemplates(i) = ForceTemplates(i)->Duplicate( NewOuter );
-	}
-
-	return NewForce;
-
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UParticleSalamanderForce::Destroy()
-{
-	guard(UParticleSalamanderForce::Destroy);
-	ForceTemplates.Empty();
-	Super::Destroy();
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UParticleSalamanderForce::AddForceTemplate( UParticleTemplate* T )
-{
-	guard(UParticleSalamanderForce::AddForceTemplate);
-	NOTE(debugf(TEXT("(%s)UParticleSalamanderForce::AddForceTemplate( %s )"), GetFullName(), T ? T->GetFullName() : TEXT("None")));
-	if( T )
-	{
-		AParticleGenerator* System = CastChecked<AParticleGenerator>( GetOuter() );
-		T->SelectionWeight = 0.f;
-		ForceTemplates.AddItem( T );
-		System->AddTemplate( T );
-	}
-	unguard;
-}
-
-
-//------------------------------------------------------------------------------
-void UParticleSalamanderForce::execAddForceTemplate( FFrame& Stack, RESULT_DECL )
-{
-	guard(UParticleSalamanderForce::execAddForceTemplate);
-	NOTE(debugf(TEXT("UParticleSalamanderForce::execAddForceTemplate")));
-
-	P_GET_OBJECT(UParticleTemplate,T);
-	P_FINISH;
-
-	AddForceTemplate( T );
-	
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UParticleSalamanderForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
-{
-	guard(UParticleSalamanderForce::Apply);
-
-	PARTICLE_ITERATOR_BEGIN
-
-		GET_FORCEVARS_CHECKED(UParticleSalamanderForceVars,Particle);
-
-		// Local variables.
-		FLOAT ScaledVolume;
-		FLOAT SecondsPerParticle;
-		UParticle* P;
-		UParticleTemplate* Template;
-		
-		// Scale the volume based on the global ParticleDensity value from MinVolume to Volume.
-		ScaledVolume = Vars->Volume;
-
-		//
-		// Create new particles as needed.
-		//
-
-		if
-		(	Particle->LifeSpan > 0.0
-		&&	ScaledVolume > 0.0
-		&&	ForceTemplates.Num() > 0
-		)
-		{
-			SecondsPerParticle = 1.f / ScaledVolume;
-
-			FCoords Coords = GMath.UnitCoords * Particle->Velocity.Rotation();
-
-			Vars->ParticleTimer += DeltaTime;
-			while( Vars->ParticleTimer >= SecondsPerParticle )
-			{
-				// Update the timer according to the set Volume.
-				Vars->ParticleTimer -= SecondsPerParticle;
-
-				// For each ForceTemplate.
-				for( INT i=0; i<ForceTemplates.Num(); i++ )
-				{
-					Template = ForceTemplates(i);
-
-					// Get a new (initialized) Particle from the ParticleManager.
-					P = Template->GetParticle();
-
-					// Set initial position and direction.
-					FVector Dir = RandomSpreadVector( Spread ).SafeNormal().TransformVectorBy( Coords );
-					Template->SetParticleDirection( P, Dir );
-
-					FVector Loc = Particle->Location + Dir * EmisionOffset.GetRand();
-					Template->SetParticleLocation( P, Loc );
-
-					if( bInheritVelocity )
-						P->Velocity = Particle->Velocity;
-
-					// Evenly distribute new particles.
-					P->StasisTimer += (DeltaTime - Vars->ParticleTimer);
-				}
-			}
-		}
-
-	PARTICLE_ITERATOR_END
-
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UParticleSalamanderForce::InitParticle( UParticle* Particle )
-{
-	guard(UParticleSalamanderForce::InitParticle);
-
-	ATTACH_FORCEVARS(UParticleSalamanderForceVars,Particle);
-	Vars->Volume = Volume.GetRand();
-	Vars->ParticleTimer = 0.0;
-
-	unguard;
-}
-
-IMPLEMENT_ADDITIONALVARS_CLASS(UParticleSalamanderForce);
-IMPLEMENT_CLASS(UParticleSalamanderForce);
 
 
 //------------------------------------------------------------------------------
@@ -3048,7 +2831,7 @@ void USlipForce::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA << ParticleB;
 
 	unguard;
@@ -3221,7 +3004,7 @@ void USpringForce::Serialize( FArchive &Ar )
 
 	Super::Serialize(Ar);
 
-	if( !(Ar.IsLoading() && UClient::GetDefaultSettings()->ParticleSafeMode==3) )
+	if( !(Ar.IsLoading() && ParticleClientSettings()->ParticleSafeMode==3) )
 		Ar << ParticleA << ParticleB;
 
 	unguard;
@@ -3309,7 +3092,7 @@ void UTarpCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 					// Bump up the priority on the slip forces for this particle.
 					for( INT j=0; j<TarpParticle->SlipForces.Num(); j++ )
 						TarpParticle->SlipForces(j)->Priority = GetDefault<USlipForce>()->Priority+0.5f;
-					Parent->Forces.Sort();
+					Parent->OrderedForces().Sort();
 				}
 #endif
 			}

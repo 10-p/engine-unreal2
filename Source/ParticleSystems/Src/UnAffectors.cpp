@@ -88,7 +88,7 @@ void AParticleColliderDisc::CollectGenerators()
 		AParticleGenerator* Gen = Cast<AParticleGenerator>( GetLevel()->Actors(i) );
 		if( Gen )
 		{
-			if( CullDistance == 0.f || (Gen->Location - Location).Size() <= CullDistance )
+			if( VisibilityRadius == 0.f || (Gen->Location - Location).Size() <= VisibilityRadius )
 			{
 				AffectedSystems.AddItem( Gen );
 				UCollisionDiscForce* Force = (UCollisionDiscForce*)StaticConstructObject( UCollisionDiscForce::StaticClass(), Gen );
@@ -151,7 +151,7 @@ void AParticleColliderSphere::CollectGenerators()
 		AParticleGenerator* Gen = Cast<AParticleGenerator>( GetLevel()->Actors(i) );
 		if( Gen )
 		{
-			if( CullDistance == 0.f || (Gen->Location - Location).Size() <= CullDistance )
+			if( VisibilityRadius == 0.f || (Gen->Location - Location).Size() <= VisibilityRadius )
 			{
 				AffectedSystems.AddItem( Gen );
 				LoadClass<UCollisionSphereForce>( NULL, TEXT("ParticleSystems.CollisionSphereForce"), NULL, LOAD_NoWarn, NULL );	// Fix ARL: Needed?

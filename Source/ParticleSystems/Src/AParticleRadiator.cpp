@@ -1,12 +1,16 @@
 #include "ParticleSystems.h"
+#include "ParticleLegendMesh.h"
 
 // Fix ARL: Most of this really needs to be factored out to a separate class with ParticleSalamander.
 
 // Fix ARL: Interpolate vertex normals to generate smother direction vectors for particle velocities.
 
 #define RADIATOR_ERROR(err) return;
-//#define RADIATOR_ERROR(err) { debugf(TEXT("(%s) %s: %s"), GetFullName(), SklMesh ? SklMesh->GetFullName() : TEXT("NULL"), TEXT(err)); return; }
+//#define RADIATOR_ERROR(err) { debugf(TEXT("(%s) %s: %s"), GetFullName(), Mesh ? Mesh->GetFullName() : TEXT("NULL"), TEXT(err)); return; }
 
+// The retail game's radiator: particles from the triangles of a Golem mesh (XMP's reads a skeletal mesh). Written
+// from the stock ParticleSystems.dll (AParticleRadiator::ParticleTick), in the manner of the retail code XMP's
+// source keeps in comments for AElectricGenerator.
 void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRotator& Rotation, FLOAT AdditionalStasisTime )
 {
 	guard(AParticleRadiator::ParticleTick);
@@ -16,32 +20,77 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 	// Get the appropriate actor to use the mesh from.
 	//
 
-	AActor* SklOwner = MeshOwner ? MeshOwner : this;
-	if(bStopIfHidden && SklOwner->bHidden)
-		return;
+	AActor* Owner = MeshOwner ? MeshOwner : this;
 
 	//
 	// Get mesh data.
 	//
 
-	USkeletalMesh* SklMesh = Cast<USkeletalMesh>(SklOwner->Mesh);
-	if(!SklMesh) RADIATOR_ERROR("Mesh not set");
+	ULegendMesh* Mesh = Cast<ULegendMesh>(Owner->Mesh);
+	if(!Mesh) RADIATOR_ERROR("Mesh not set");
 
-	USkeletalMeshInstance* SklMeshInstance = CastChecked<USkeletalMeshInstance>(SklMesh->MeshGetInstance(SklOwner));
-	if(!SklMeshInstance) RADIATOR_ERROR("MeshInstance not set");
-	FMatrix MeshToWorld = SklMeshInstance->MeshToWorld();
+	ULegendMeshInstance* MeshInstance = CastChecked<ULegendMeshInstance>(Mesh->MeshGetInstance(Owner));
+	if(!MeshInstance) RADIATOR_ERROR("MeshInstance not set");
 
-	if(!SklMesh->LODModels.Num()) RADIATOR_ERROR("No LOD levels");
-	FStaticLODModel* Model = &SklMesh->LODModels( Min( LODLevel, SklMesh->LODModels.Num()-1 ) );
-	INT NumWedges = Model->SmoothStreamWedges;
+	GLM::REntEntity* Entity = MeshInstance->GetEntity();
+	if(!Entity) RADIATOR_ERROR("Entity not set");
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Particle_RadiatorTick));
+	GLM::VCoords3 OriginCoords = Entity->EntityGetOriginCoords();
+
+	//
+	// With AttachName, radiate from what is attached to the mesh under that name (a weapon in a hand): that
+	// entity is put where it is on the mesh while its vertices are worked out, and put back at the end.
+	//
+
+	if( AttachName.Len() )
+	{
+		GLM::REntAttachment* Attachment = Entity->EntityGetAttachment( appToAnsi(*AttachName) );
+		if(!Attachment) RADIATOR_ERROR("Attachment not found");
+
+		GLM::REntEntity* AttachedEntity = Attachment->AttachmentGetEntity();
+		if(!AttachedEntity) RADIATOR_ERROR("Nothing attached");
+
+		GLM::VCoords3 AttachedCoords = AttachedEntity->EntityGetOriginCoords();
+
+		GLM::REntNode* Node = Attachment->AttachmentGetNode();
+		GLM::VCoords3 Coords = Attachment->AttachmentGetCoords(false);
+		if( Node )
+		{
+			Coords = Coords << Node->NodeGetCoords(true);
+			Coords = Coords << Entity->EntityGetOriginCoords();
+		}
+		else
+		{
+			// Not at a node: the mesh's scale alone.
+			GLM::VCoords3 Scale;
+			Scale.s = Entity->EntityGetOriginCoords().s;
+			Coords = Coords << Scale;
+		}
+
+		Coords = AttachedCoords << Attachment->AttachmentModifiersUpdateCoords( Coords );
+		AttachedEntity->EntitySetOriginCoords( Coords );
+
+		OriginCoords = AttachedCoords;
+		Entity = AttachedEntity;
+	}
+
+	FLOAT MeshVertLOD = 0.f;	// use the full version.
+	GLM::IEntModelLevel* ModelLevel = Entity->EntityGetModel()->ModelGetLevelForDetail(MeshVertLOD);
+	if(!ModelLevel) RADIATOR_ERROR("ModelLevel not present");
+
+	GLM::IEntModelTris* ModelTris = ModelLevel->LevelGetTris();
+	if(!ModelTris) RADIATOR_ERROR("ModelTris don't exist");
+
+	FCoords MeshCoords = GMath.UnitCoords * (Owner->Location + Owner->PrePivot) * Owner->Rotation * FScale(Owner->DrawScale3D * Owner->DrawScale, 0.f, SHEER_None);
 
 	FMemMark Mark(GMem);
-	FVector* Verts=NULL;
-	INT NumFaces=0;
+	FVector* Points = New<FVector>(GMem,Entity->EntityGetPointCount());
 
-	UBOOL bMeshInitialized=false;
+	GLM::SEntModelVertex* ModelVerts = Entity->EntityGetModel()->ModelGetVertices();
+
+	GLM::CEntVertexEval Eval;
+	Eval.mPoints.Init( GLM::ENTVEBF_Evaluate, (GLM::VVec3*)Points, NULL, 0, Entity->EntityGetPointCount() );
+	Entity->EntityVertexEval(Eval);
 
 	//
 	// Scale the volume based on the global ParticleDensity value from MinVolume to Volume.
@@ -74,22 +123,6 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 			// Get a new (initialized) Particle from the ParticleManager.
 			UParticle* Particle = Template->GetParticle();
 
-			// Initialize mesh data.  (this is real slow, so do it at the last possible moment)
-			if( !bMeshInitialized )
-			{
-				bMeshInitialized=true;
-
-				// GetMeshVerts for skeletal meshes returns vertices in order of vertex buffer (i.e wedges; textured vertices.)
-				Verts = New<FVector>(GMem,NumWedges);
-				SklMeshInstance->GetMeshVerts( SklOwner, Verts, sizeof(FVector), NumWedges );
-
-				// Ensure lazy arrays are loaded.
-				Model->Wedges.Load();
-				Model->Faces.Load();
-
-				NumFaces = Model->Faces.Num();
-			}
-
 			// Select triangle.
 			switch( TriSelectMethod )
 			{
@@ -98,13 +131,17 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 			case TS_Indexed:	iTri = TriIndices(iIndex++ % TriIndices.Num());		break;
 			case TS_RandIndex:	iTri = TriIndices(appRand() % TriIndices.Num());	break;
 			}
-			iTri = iTri % NumFaces;
-			FMeshFace& Face = Model->Faces(iTri);
+			iTri = (DWORD)iTri % ModelTris->TrisGetTriangleCount();
+			GLM::SEntModelTrisTri* Tri = &ModelTris->TrisGetTriangles()[iTri];
 
 			// Get current tri vert locations.
-			FVector A = MeshToWorld.TransformFVector( Verts[ Face.iWedge[0] ] );
-			FVector B = MeshToWorld.TransformFVector( Verts[ Face.iWedge[1] ] );
-			FVector C = MeshToWorld.TransformFVector( Verts[ Face.iWedge[2] ] );
+			FVector A = Points[ ModelVerts[ Tri->mVerts[0] ].mPointIndex ];
+			FVector B = Points[ ModelVerts[ Tri->mVerts[1] ].mPointIndex ];
+			FVector C = Points[ ModelVerts[ Tri->mVerts[2] ].mPointIndex ];
+
+			A = GolemToUnreal(A).TransformPointBy(MeshCoords);
+			B = GolemToUnreal(B).TransformPointBy(MeshCoords);
+			C = GolemToUnreal(C).TransformPointBy(MeshCoords);
 
 			// Calculate the spawn location.
 			FVector P;
@@ -128,8 +165,7 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 			}
 
 			// Calculate the tri's normal vector.
-			FVector Normal = ((A - B) ^ (C - A)) * 1000.f;
-			Normal = Normal / appSqrt( Normal.SizeSquared() + 0.0001f );
+			FVector Normal = ((B - A) ^ (C - B)).SafeNormal();
 
 			// Set initial position and direction.
 			Template->SetParticleDirection( Particle, Normal );
@@ -144,9 +180,10 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 		}
 	}
 
+	Entity->EntitySetOriginCoords( OriginCoords );
+
 	Mark.Pop();
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Particle_RadiatorTick));
 	unguardf(( TEXT("(%s)"), GetFullName() ));
 }
 

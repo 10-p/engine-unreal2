@@ -27,26 +27,6 @@ void UForce::RemoveTemplate( UParticleTemplate* T, UBOOL bNoRemove )
 }
 
 //------------------------------------------------------------------------------
-void UForce::AddExternalTemplate( UParticleTemplate* T )
-{
-	guard(UForce::AddExternalTemplate);
-	NOTE(debugf(TEXT("(%s)UForce::AddExternalTemplate( %s )"), GetFullName(), T ? T->GetFullName() : TEXT("None") ));
-	AddTemplate(T);
-	NotifyExternallyAttached(T);
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UForce::RemoveExternalTemplate( UParticleTemplate* T, UBOOL bNoRemove )
-{
-	guard(UForce::RemoveExternalTemplate);
-	NOTE(debugf(TEXT("(%s)UForce::RemoveExternalTemplate( %s )"), GetFullName(), T ? T->GetFullName() : TEXT("None") ));
-	RemoveTemplate(T,bNoRemove);
-	NotifyExternallyDetached(T);
-	unguard;
-}
-
-//------------------------------------------------------------------------------
 void UForce::NotifyDetachedFromSystem( AParticleGenerator* System )
 {
 	guard(UForce::NotifyDetachedFromSystem);
@@ -170,34 +150,6 @@ void UForce::execRemoveTemplate( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	RemoveTemplate( T );
-	
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UForce::execAddExternalTemplate( FFrame& Stack, RESULT_DECL )
-{
-	guard(UForce::execAddExternalTemplate);
-	NOTE(debugf(TEXT("UForce::execAddExternalTemplate")));
-
-	P_GET_OBJECT(UParticleTemplate,T);
-	P_FINISH;
-
-	AddExternalTemplate( T );
-	
-	unguard;
-}
-
-//------------------------------------------------------------------------------
-void UForce::execRemoveExternalTemplate( FFrame& Stack, RESULT_DECL )
-{
-	guard(UForce::execRemoveExternalTemplate);
-	NOTE(debugf(TEXT("UForce::execRemoveExternalTemplate")));
-
-	P_GET_OBJECT(UParticleTemplate,T);
-	P_FINISH;
-
-	RemoveExternalTemplate( T );
 	
 	unguard;
 }

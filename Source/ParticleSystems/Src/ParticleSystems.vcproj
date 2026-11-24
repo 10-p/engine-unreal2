@@ -469,6 +469,9 @@
 				RelativePath=".\ABarbbieHareDesigner.cpp">
 			</File>
 			<File
+				RelativePath=".\ABreakableGlass.cpp">
+			</File>
+			<File
 				RelativePath=".\AElectricGenerator.cpp">
 			</File>
 			<File
@@ -485,6 +488,9 @@
 			</File>
 			<File
 				RelativePath=".\AParticleSalamander.cpp">
+			</File>
+			<File
+				RelativePath=".\AParticleSprayer.cpp">
 			</File>
 			<File
 				RelativePath=".\AParticleSkeleton.cpp">
@@ -666,9 +672,6 @@
 				</File>
 				<File
 					RelativePath="..\Inc\UOscillatingPerParticleForce.h">
-				</File>
-				<File
-					RelativePath="..\Inc\UParticleSalamanderForce.h">
 				</File>
 				<File
 					RelativePath="..\Inc\UPerParticleFriction.h">

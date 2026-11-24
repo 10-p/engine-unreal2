@@ -609,7 +609,7 @@ public:
         ProcessEvent(FindFunctionChecked(PARTICLESYSTEMS_Init),&Parms);
     }
     DECLARE_CLASS(ABreakableGlass,AParticleGenerator,0,ParticleSystems)
-    NO_DEFAULT_CONSTRUCTOR(ABreakableGlass)
+    #include "ABreakableGlass.h"
 };
 
 

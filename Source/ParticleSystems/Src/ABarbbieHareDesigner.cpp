@@ -25,10 +25,10 @@ void ABarbbieHareDesigner::ParticleTick( FLOAT DeltaSeconds, FVector& Location, 
 			else i++;
 
 		UStrandParticleTemplate* Template = (UStrandParticleTemplate*)StaticConstructObject( UStrandParticleTemplate::StaticClass(), this );
-		ParticleTemplates.AddItem( Template );
+		OrderedTemplates().AddItem( Template );
 
 		UParticleTemplate* DummyTemplate = (UParticleTemplate*)StaticConstructObject( UParticleTemplate::StaticClass(), this );
-		ParticleTemplates.AddItem( DummyTemplate );
+		OrderedTemplates().AddItem( DummyTemplate );
 
 		for( INT i = 0; i < NumStrands; i++ )
 		{

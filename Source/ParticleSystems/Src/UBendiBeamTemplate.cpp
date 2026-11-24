@@ -46,7 +46,7 @@ INT UBendiBeamTemplate::Render( FDynamicActor* Owner, FLevelSceneNode* Frame, TL
 	CInfo->Length = Diff.Size();
 	FVector Dir = Diff / CInfo->Length; //normalize
 
-	FColor BeamColor = Parent->GetBeamColor();
+	FColor BeamColor = Parent->BeamColor;
 
 	//temp: hack to avoid overflowing VB/IB limit.
 	if( CInfo->Length > 2400.f )
@@ -174,7 +174,7 @@ INT UBendiBeamTemplate::Render( FDynamicActor* Owner, FLevelSceneNode* Frame, TL
 	// the join renderer
 	FDefaultSpriteRenderer<> SPJ( Frame, Lights, RI, Owner, this, Parent->SpriteJointTexture, Sty2Style(Parent->SpriteJointStyle) );
 
-	FColor SpriteJointColor = Parent->GetSpriteColor();
+	FColor SpriteJointColor = Parent->SpriteJointColor;
 
 	for( INT i=0; i<Joints.Num(); i++)
 	{

@@ -28,6 +28,47 @@ class UForceVars;
 
 typedef UParticle* FParticleHandle;
 
+/*-----------------------------------------------------------------------------
+	Statistics.
+-----------------------------------------------------------------------------*/
+
+// The retail game keeps its statistics in the engine's FStats object (UEngine::Stats), as plain counters.
+// Engine's UnStats.h declares XMP's FStats (GStats, tables of named counters), which the retail Engine.dll
+// does not have, so the five counters the particle systems write are declared here, at their places in the
+// retail FStats (read from the stock ParticleSystems.dll: AParticleGenerator::ManualTick and Render).
+// !!This belongs in Engine's UnStats.h, with the rest of the retail FStats.
+struct FParticleStats
+{
+	DWORD DrawCycles;		// FStats+0x28: cycles in AParticleGenerator::Render's templates
+	DWORD TickCycles;		// FStats+0x2c: cycles in ParticleTick
+	DWORD ForceCycles;		// FStats+0x30: cycles in ForceTick
+	DWORD NumForces;		// FStats+0x34
+	DWORD NumParticles;		// FStats+0x38: particles drawn
+	DWORD Flushes;			// FStats+0x3c: sprite buffers drawn because they were full (FSpriteRenderer::Flush)
+};
+inline FParticleStats& ParticleStats( class FStats* Stats )
+{
+	return *(FParticleStats*)((BYTE*)Stats + 0x28);
+}
+inline FParticleStats& ParticleStats( ULevel* Level )
+{
+	return ParticleStats( Level->Engine->Stats );
+}
+
+/*-----------------------------------------------------------------------------
+	Client settings.
+-----------------------------------------------------------------------------*/
+
+// UClient::GetDefaultSettings(), by a call of Engine.dll's copy, as the stock DLL does. The function is inline in
+// UnCamera.h with a static variable; compiled into this package, clang refers to that variable in Engine.dll
+// under another decorated name than the one Visual C++ gave it there (the number of its scope), which does not
+// link. !!Take this out when UnCamera.h no longer has the body in the header for the retail build.
+inline UClient* ParticleClientSettings()
+{
+	static UClient* (*volatile GetDefaultSettings)() = &UClient::GetDefaultSettings;
+	return GetDefaultSettings();
+}
+
 
 /*-----------------------------------------------------------------------------
 	Macros.
@@ -312,10 +353,8 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 #define DECLARE_ADDITIONALVARS_CLASS \
 	public: \
 	void NotifyAttachedToSystem( AParticleGenerator* System ); \
-	void NotifyExternallyAttached( UParticleTemplate* Template ); \
 	void NotifyParticleCreated( AParticleGenerator* System, UParticle* &Particle ); \
 	void NotifyDetachedFromSystem( AParticleGenerator* System ); \
-	void NotifyExternallyDetached( UParticleTemplate* Template ); \
 	void NotifyParticleDestroyed( AParticleGenerator* System, UParticle* &Particle ); \
 	private: \
 	void InitParticle( UParticle* Particle ); \
@@ -350,17 +389,6 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 		postoverride1; \
 		unguardf(( TEXT("(%s)"), System ? System->GetFullName() : TEXT("None") )); \
 	} \
-	void name::NotifyExternallyAttached( UParticleTemplate* Template ) \
-	{ \
-		guard(name::NotifyExternallyAttached); \
-		NOTE(debugf(TEXT("(%s)::NotifyExternallyAttached( %s )"), GetFullName(), Template ? Template->GetFullName() : TEXT("NULL") )); \
-		for( INT i=0; i<Template->ParticleList.Num(); i++ ) \
-		{ \
-			UParticle* Particle = Template->ParticleList(i); \
-			InitParticle(Particle); \
-		} \
-		unguardf(( TEXT("(%s)"), Template ? Template->GetFullName() : TEXT("None") )); \
-	} \
 	void name::NotifyParticleCreated( AParticleGenerator* System, UParticle* &Particle ) \
 	{ \
 		guard(name::NotifyParticleCreated); \
@@ -381,17 +409,6 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 		Super::NotifyDetachedFromSystem( System ); \
 		postoverride3; \
 		unguardf(( TEXT("(%s)"), System ? System->GetFullName() : TEXT("None") )); \
-	} \
-	void name::NotifyExternallyDetached( UParticleTemplate* Template ) \
-	{ \
-		guard(name::NotifyExternallyDetached); \
-		NOTE(debugf(TEXT("(%s)::NotifyExternallyDetached( %s )"), GetFullName(), Template ? Template->GetFullName() : TEXT("NULL") )); \
-		for( INT i=0; i<Template->ParticleList.Num(); i++ ) \
-		{ \
-			UParticle* Particle = Template->ParticleList(i); \
-			UnInitParticle(Particle); \
-		} \
-		unguardf(( TEXT("(%s)"), Template ? Template->GetFullName() : TEXT("None") )); \
 	} \
 	void name::NotifyParticleDestroyed( AParticleGenerator* System, UParticle* &Particle ) \
 	{ \
@@ -424,6 +441,8 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 #else
 #include "ParticleSystemsClasses.h"
 #endif
+
+#include "UParticleSprayerRI.h"		// (retail only: a class its script does not export)
 
 #include "SerializeParticles.h"
 

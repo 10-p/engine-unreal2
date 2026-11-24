@@ -359,12 +359,12 @@ void UParticleTemplate::Serialize( FArchive& Ar )
 
 	Super::Serialize( Ar );
 
-//!!MERGE	if( Ar.LicenseeVer() >= LVERSION_PARTICLESERIALIZATION )
+	if( Ar.LicenseeVer() >= LVERSION_PARTICLESERIALIZATION )
 	{
 		if( !Ar.IsTrans() && (Ar.IsLoading() || Ar.IsSaving()) )
 		{
 			NOTE(debugf(TEXT("Serializing %s"),GetFullName()));
-			if( UClient::GetDefaultSettings()->ParticleSafeMode==1 )
+			if( ParticleClientSettings()->ParticleSafeMode==1 )
 			{
 				if( Ar.IsSaving() )
 				{

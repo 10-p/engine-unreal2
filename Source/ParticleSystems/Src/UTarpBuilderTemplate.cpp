@@ -597,7 +597,7 @@ void UTarpBuilderTemplate::AttachTo( AActor* Other, INT ID )
 			}
 		}
 
-		Parent->Forces.Sort();
+		Parent->OrderedForces().Sort();
 	}
 
 */

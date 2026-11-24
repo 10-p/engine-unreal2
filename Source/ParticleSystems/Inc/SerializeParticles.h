@@ -8,6 +8,20 @@
 
 
 /*----------------------------------------------------------------------------
+	Licensee package versions.
+----------------------------------------------------------------------------*/
+
+// The licensee versions of the package file format at which the particle systems' data changed. The retail
+// source had them with Core's versions (UnObjVer.h), which this tree does not; the numbers are the ones the stock
+// ParticleSystems.dll compares with (UParticleTemplate::Serialize, USpriteParticle::Serialize, UParticle::Serialize).
+// !!These belong in Core's UnObjVer.h.
+#ifndef LVERSION_PARTICLESERIALIZATION
+#define LVERSION_PARTICLESERIALIZATION			11	// templates save their particles
+#define LVERSION_PARTICLE_CORONA_OPTIMIZATION	14	// USpriteParticle: LastTraceTime, LastTraceResult
+#define LVERSION_PARTICLE_CHILD					16	// UParticle: bChild
+#endif
+
+/*----------------------------------------------------------------------------
 	Macros.
 ----------------------------------------------------------------------------*/
 
@@ -27,7 +41,7 @@ public:
 		ArVer			= Ar.Ver();
 		ArNetVer		= Ar.NetVer();
 		ArLicenseeVer	= Ar.LicenseeVer();
-//!!MERGE		ArLicenseeFlags	= Ar.LicenseeFlags();
+		ArLicenseeFlags	= Ar.LicenseeFlags();
 		ArIsLoading		= Ar.IsLoading();
 		ArIsSaving		= Ar.IsSaving();
 		ArIsTrans		= Ar.IsTrans();

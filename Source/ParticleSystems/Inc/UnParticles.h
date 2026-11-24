@@ -96,7 +96,7 @@ public:
 	virtual void Serialize( FArchive& Ar )
 	{
 		Ar << Location << LastLocation << Velocity << LifeSpan << StasisTimer << AdditionalVars;
-//!!MERGE		if( Ar.LicenseeVer() >= LVERSION_PARTICLE_CHILD )
+		if( Ar.LicenseeVer() >= LVERSION_PARTICLE_CHILD )
 			Ar << bChild;
 	}
 	virtual void Destroy();
@@ -125,7 +125,7 @@ public:
 	{
 		Super::Serialize(Ar);
 		Ar << SpriteIndex << CoronaIndex << Color << Alpha << Size << InitialLifeSpan;
-//!!MERGE		if( Ar.LicenseeVer() >= LVERSION_PARTICLE_CORONA_OPTIMIZATION )
+		if( Ar.LicenseeVer() >= LVERSION_PARTICLE_CORONA_OPTIMIZATION )
 			Ar << LastTraceTime << LastTraceResult;
 
 		// These should never have been serialized -- since it Level.TimeSeconds may get really large while editing a level.
@@ -429,4 +429,44 @@ public:
 #if SUPPORTS_PRAGMA_PACK
 #pragma pack (pop)
 #endif
+
+/*-----------------------------------------------------------------------------
+	ABreakableGlass inlines (retail only: see ABreakableGlass.h).
+-----------------------------------------------------------------------------*/
+
+//------------------------------------------------------------------------------
+inline bool ABreakableGlass::NearHitLocation( FVector& P, INT Depth )
+{
+	guard(ABreakableGlass::NearHitLocation);
+
+	if( Depth > ARRAY_COUNT(NearDistSquared) )
+		Depth = ARRAY_COUNT(NearDistSquared);
+
+	for( INT i=0; i<s_Mover->NumHits; i++ )
+		if( (P - s_Mover->HitLocations[i]).SizeSquared() < NearDistSquared[Depth-1] )
+			return true;
+
+	return false;
+
+	unguard;
+}
+
+//------------------------------------------------------------------------------
+// How long a shard stays in the pane: longer the farther from the hits.
+inline FLOAT ABreakableGlass::CalcStasisTime( UParticle* Particle )
+{
+	guard(ABreakableGlass::CalcStasisTime);
+
+	FLOAT MinDistSq = 999999.f;
+	for( INT i=0; i<s_Mover->NumHits; i++ )
+	{
+		FLOAT DistSq = (Particle->Location - s_Mover->HitLocations[i]).SizeSquared();
+		if( DistSq < MinDistSq )
+			MinDistSq = DistSq;
+	}
+
+	return Min<FLOAT>( StasisTimeFactor * appSqrt(MinDistSq), MaxStasisTime );
+
+	unguard;
+}
 

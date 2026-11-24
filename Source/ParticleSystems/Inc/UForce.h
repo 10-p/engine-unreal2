@@ -4,17 +4,13 @@ void Destroy();
 virtual void AddTemplate( UParticleTemplate* T );
 virtual void RemoveTemplate( UParticleTemplate* T, UBOOL bNoRemove=false );
 
-virtual void AddExternalTemplate( UParticleTemplate* T );
-virtual void RemoveExternalTemplate( UParticleTemplate* T, UBOOL bNoRemove=false );
-
 virtual void Apply( AParticleGenerator* System, FLOAT DeltaTime ) {}
+virtual FPlane Light( AParticleGenerator* System, FSceneNode* SceneNode, FTransSample& Sample, DWORD Flags ) { return FPlane(0,0,0,0); }
 
 virtual void NotifyAttachedToSystem( AParticleGenerator* System ) {}
-virtual void NotifyExternallyAttached( UParticleTemplate* Template ) {}
 virtual void NotifyParticleCreated( AParticleGenerator* System, UParticle* &P ) {}
 
 virtual void NotifyDetachedFromSystem( AParticleGenerator* System );
-virtual void NotifyExternallyDetached( UParticleTemplate* Template ) {}
 virtual void NotifyParticleDestroyed( AParticleGenerator* System, UParticle* &P ) {}
 
 virtual UForce* Duplicate( UObject* NewOuter );

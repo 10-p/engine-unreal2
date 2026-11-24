@@ -1,11 +1,9 @@
 #include "ParticleSystems.h"
-//!!MERGE #include "UnLegendMesh.h"
+#include "ParticleLegendMesh.h"
 
 #define RADIATOR_ERROR(err) RETURN;
 //#define RADIATOR_ERROR(err) { debugf(TEXT("(%s) %s: %s"), GetFullName(), Mesh ? Mesh->GetFullName() : TEXT("NULL"), TEXT(err)); return; }
 
-//!!MERGE static FVector GolemToUnreal( const FVector &V ){ return FVector(V.Z,-V.X,V.Y); }
-//static FVector UnrealToGolem( const FVector &V ){ return FVector(-V.Y,V.Z,V.X); }
 
 //------------------------------------------------------------------------------
 INT AElectricGenerator::GetFacingTriIndex( FVector PointToFace )
@@ -16,7 +14,6 @@ INT AElectricGenerator::GetFacingTriIndex( FVector PointToFace )
 #define RETURN return iTri;
 
 	INT iTri = -1;
-/*!!MERGE
 	AActor* Owner = Source ? Source : this;
 
 	ULegendMesh* Mesh = Cast<ULegendMesh>(Owner->Mesh);
@@ -76,7 +73,6 @@ INT AElectricGenerator::GetFacingTriIndex( FVector PointToFace )
 			break;
 		}
 	}
-*/
 	return iTri;
 
 #undef RETURN
@@ -93,7 +89,6 @@ FVector AElectricGenerator::GetTriLocation( INT TriangleIndex )
 #define RETURN return TriCenter;
 
 	FVector TriCenter=FVector(0,0,0);
-/*!!MERGE
 	AActor* Owner = Source ? Source : this;
 
 	ULegendMesh* Mesh = Cast<ULegendMesh>(Owner->Mesh);
@@ -141,7 +136,6 @@ FVector AElectricGenerator::GetTriLocation( INT TriangleIndex )
 	C = GolemToUnreal(C).TransformPointBy(MeshCoords);
 
 	TriCenter = (A+B+C)/3.f;
-*/
 	return TriCenter;
 
 #undef RETURN
@@ -158,7 +152,7 @@ void AElectricGenerator::execGetFacingTriIndex( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR(PointToFace);
 	P_FINISH;
 
-//!!MERGE	*(INT*)Result = GetFacingTriIndex( PointToFace );
+	*(INT*)Result = GetFacingTriIndex( PointToFace );
 	
 	unguard;
 }
@@ -172,7 +166,7 @@ void AElectricGenerator::execGetTriLocation( FFrame& Stack, RESULT_DECL )
 	P_GET_INT(TriangleIndex);
 	P_FINISH;
 
-//!!MERGE	*(FVector*)Result = GetTriLocation( TriangleIndex );
+	*(FVector*)Result = GetTriLocation( TriangleIndex );
 	
 	unguard;
 }

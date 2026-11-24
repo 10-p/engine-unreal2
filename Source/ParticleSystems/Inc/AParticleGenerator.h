@@ -14,11 +14,12 @@ virtual AParticleGenerator* Duplicate( ULevel* Level );
 virtual void LockParticles();
 virtual void UnLockParticles();
 
-void ManualTick( FLOAT DeltaSeconds );
 virtual void ForceTick( FLOAT DeltaSeconds );
 
 // AActor overrides.
 UBOOL Tick( FLOAT DeltaSeconds, ELevelTick TickType );
+void ManualTick( FLOAT DeltaSeconds );	// (AActor's, in the retail game)
+FPlane Light( FSceneNode* SceneNode, FTransSample& Sample, DWORD Flags );	// (AActor's, in the retail game)
 void Render( FDynamicActor* Owner, FLevelSceneNode* SceneNode, TList<FDynamicLight*>* Lights, FRenderInterface* RI );
 UPrimitive* GetPrimitive();
 void InitExecution();
@@ -37,6 +38,12 @@ void FixUp();
 void ValidateComponents();
 void RegisterExternallyAffectedTemplates();
 void UnRegisterExternallyAffectedTemplates();
+
+// ParticleTemplates and Forces are OrderedArrays in the script: kept in the order of IsLessThan (TOrderedArray, as
+// the stock DLL does on every addition). The class header written by the retail game's exporter declares them
+// as plain TArrayNoInit (same data), so additions and sorting go through these.
+TOrderedArray<UParticleTemplate*>& OrderedTemplates()	{ return *(TOrderedArray<UParticleTemplate*>*)&ParticleTemplates; }
+TOrderedArray<UForce*>& OrderedForces()				{ return *(TOrderedArray<UForce*>*)&Forces; }
 
 // Static data.
 static TMap< UObject*, UObject* >* GParticleDuplicates;

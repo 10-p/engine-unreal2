@@ -37,6 +37,7 @@ public:
 		UMaterial* Texture, BYTE DrawStyle, UBOOL InZTest = 1
 	)
 	:	Frame(InFrame), Lights(InLights), RI(InRI)
+	,	Stats(InFrame->Viewport->Actor->GetLevel()->Engine->Stats)
 	,	Owner(InOwner), Template(InTemplate)
 	,	NumPointsDrawn(0), TotalPointsDrawn(0)
 	{
@@ -62,7 +63,7 @@ public:
 			FinalBlend->AlphaRef			= 0;
 			break;
 		case STYLE_Translucent:
-			FinalBlend->FrameBufferBlending = FB_ShadowBlend;
+			FinalBlend->FrameBufferBlending = FB_Brighten;	// (so the retail game: 6)
 			FinalBlend->Material			= Material;
 			FinalBlend->TwoSided			= 1;
 			FinalBlend->ZWrite				= 0;
@@ -89,7 +90,7 @@ public:
 			FinalBlend->AlphaRef			= 0;
 			break;
 		case STYLE_Brighten:
-			FinalBlend->FrameBufferBlending = FB_Brighten;
+			FinalBlend->FrameBufferBlending = FB_Translucent;	// (so the retail game: 4)
 			FinalBlend->Material			= Material;
 			FinalBlend->TwoSided			= 1;
 			FinalBlend->ZWrite				= 0;
@@ -99,15 +100,6 @@ public:
 			break;
 		case STYLE_Darken:
 			FinalBlend->FrameBufferBlending = FB_Darken;
-			FinalBlend->Material			= Material;
-			FinalBlend->TwoSided			= 1;
-			FinalBlend->ZWrite				= 0;
-			FinalBlend->ZTest				= InZTest;
-			FinalBlend->AlphaTest			= 0;
-			FinalBlend->AlphaRef			= 0;
-			break;
-		case STYLE_TrueTranslucent:
-			FinalBlend->FrameBufferBlending = FB_Translucent;
 			FinalBlend->Material			= Material;
 			FinalBlend->TwoSided			= 1;
 			FinalBlend->ZWrite				= 0;
@@ -174,7 +166,7 @@ protected:
 		)
 		{
 			NOTE(debugf(TEXT("Flushing: %d %d %d %d"),RequiredMinIB,GetIndexCount(),RequiredMinVB,GetVertexCount()));
-			GStats.DWORDStats(GEngineStats.STATS_Particle_Flushes)++;
+			ParticleStats(Stats).Flushes++;
 			Render();
 			delete SpriteVertices;
 			delete SpriteIndices;
@@ -505,6 +497,7 @@ protected:
 	FLevelSceneNode* Frame;
 	TList<FDynamicLight*>* Lights;
 	FRenderInterface* RI;
+	class FStats* Stats;	// (the engine's: UEngine::Stats)
 
 	FDynamicActor* Owner;
 	UParticleTemplate* Template;
