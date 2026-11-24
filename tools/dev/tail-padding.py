@@ -3,14 +3,18 @@
 (offset < sizeof(base)). MSVC and the script linker never do that, so for a class mirrored in script the
 member must carry GCC_PACK(4) to start on the next 4-byte boundary.
 
-    tail-padding.py <binary-or-object>...     (reads DWARF through llvm-dwarfdump: $LLVM_DWARFDUMP)
+    tail-padding.py <binary-or-object>...
+
+Reads DWARF through llvm-dwarfdump: $LLVM_DWARFDUMP, else the one on PATH.
 """
 import os
 import re
 import subprocess
 import sys
 
-DD = os.environ.get("LLVM_DWARFDUMP", "/home/ion/WorkUnreal/emsdk/upstream/bin/llvm-dwarfdump")
+import shutil
+DD = os.environ.get("LLVM_DWARFDUMP") or shutil.which("llvm-dwarfdump") or sys.exit(
+    "tail-padding.py: no llvm-dwarfdump on PATH: set LLVM_DWARFDUMP")
 TAG = re.compile(r'^(0x[0-9a-f]+):(\s*)(DW_TAG_\w+|NULL)')
 ATTR = re.compile(r'^\s+(DW_AT_\w+)\s+\((.*)\)\s*$')
 

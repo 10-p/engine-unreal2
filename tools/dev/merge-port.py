@@ -9,7 +9,8 @@ reports, per file and pair, the number of lines the port changed and the conflic
 --apply the merged text replaces the file (conflict markers included, for hand resolution); `best` picks, per
 file, the pair that leaves the fewest conflicts.
 
-The template folder is read-only input: $UE_TEMPLATE or /home/ion/WorkUnreal.
+The template folder (the other UE2 ports and Epic's drops, read-only input) is $UE_TEMPLATE: it is not part of
+this repository and has no default.
 """
 import os
 import subprocess
@@ -17,7 +18,7 @@ import sys
 import tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-TEMPLATE = os.environ.get("UE_TEMPLATE", "/home/ion/WorkUnreal")
+TEMPLATE = os.environ.get("UE_TEMPLATE") or sys.exit("merge-port.py: set UE_TEMPLATE to the folder of the template ports")
 PAIRS = {
     # engine-uc2 at its Windows milestone (a469d64: GCC, Emscripten and MinGW, before the 64-bit work),
     # unpacked by `git archive` into .cache/uc2-port-m12.

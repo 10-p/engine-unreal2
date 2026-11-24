@@ -2,11 +2,13 @@
 
 The portable build of Legend's Unreal II engine, from the Unreal II XMP source drop (UE2 build 2226, package
 version 126). CMake with GCC for Linux and MinGW-w64 for Windows, in place of the Visual Studio solution
-(`Source/U2XMP.sln`). Game content is never in this repository.
+(`Source/U2XMP.sln`). Game content is never in this repository, and nothing in it names a path outside it: the
+tools that read other trees take them as arguments or environment variables.
 
 The baseline is `../source-drops/U2XMP_all/depot` (`tools/dev/import-xmp-sources.py` made the first commit from
 it: text files only, LF line endings). The GCC port of the shared Epic code was merged from engine-uc2, a port
-of the same engine generation (`tools/dev/merge-port.py`).
+of the same engine generation (`tools/dev/merge-port.py`). The portable client's drivers (`Source/SDL2Drv`,
+`Source/OpenGLDrv`) come from the UT2004 port and are adapted to this engine's interfaces.
 
 ## Build
 
@@ -17,10 +19,11 @@ cmake --preset windows && cmake --build --preset windows -j"$(nproc)"   # 32-bit
 
 | Preset | Output |
 |---|---|
-| `native` | `build-native/Source/UCC/ucc-bin`: the commandlet host, headless |
+| `native` | `build-native/Source/SDLLaunch/u2xmp-bin`: the game, with the SDL2 client (SDL2Drv), the OpenGL renderer (OpenGLDrv) and OpenAL audio (ALAudio); `build-native/Source/UCC/ucc-bin`: the commandlet host |
 | `windows` | `build-windows/Source/Launch/U2XMP.exe`: the game, with the original Win32 client (Window, WinDrv), Direct3D 8 renderer (D3DDrv) and OpenAL audio (ALAudio); `build-windows/Source/UCC/ucc.exe` |
 
-Needs: gcc/g++ with 32-bit multilib, `libexpat` for i386, `g++-mingw-w64-i686-posix`, CMake 3.21 or newer.
+Needs: gcc/g++ with 32-bit multilib; `libexpat`, `libsdl2-dev` and `libopenal-dev` for i386;
+`g++-mingw-w64-i686-posix`; CMake 3.21 or newer. The checks also need Xvfb, wine and Python 3 with Pillow.
 
 Every package is a static library linked whole into the program (`__STATIC_LINK`). Classes, native functions
 and package init functions register themselves (`Source/Core/Inc/UnObjBas.h`, `UnScript.h`): a package's
@@ -30,7 +33,8 @@ classes are created when the package is bound, as loading its DLL did.
 
 ```bash
 tools/dev/mkrun-xmp.sh xmp-native native        # ../run/xmp-native
-cd ../run/xmp-native/System && ./ucc-bin verifyclasses
+cd ../run/xmp-native/System && ./u2xmp-bin XMP-Garden -windowed
+./ucc-bin verifyclasses
 ./ucc-bin batchexport ../Maps/XMP-Garden.unr level t3d ../out-t3d
 
 tools/dev/mkrun-xmp.sh xmp-windows windows      # ../run/xmp-windows
@@ -41,9 +45,36 @@ tools/dev/wine-shot.sh ../run/xmp-windows/System U2XMP.exe 75 shot.png XMP-Garde
 mismatch on both presets. `tools/dev/mkrun-xmp.sh <name> prebuilt` makes a tree of the drop's own binaries, the
 reference the builds are compared against.
 
+## Checks
+
+```bash
+tools/test/all.sh                 # both run trees, verifyclasses on each, then the A/B run on XMP-Garden
+tools/test/ab.py <out> <map> --a <System>:<program> --b <System>:<program>
+```
+
+Both launchers take a test run (`Source/Engine/Inc/UnLaunchTest.h`): `-TESTRUN` fixes every tick at 1/30 s and
+the random seed, `-TESTSHOTS=<ticks>` takes screenshots, `-TESTEXEC=<tick>:<command>` runs a console command,
+`-TESTEXIT=<tick>` ends the run and logs the generator's next number. `tools/test/ab.py` gives two builds the
+same test run on private Xvfb displays (`tools/test/xrun.sh`; a `.exe` under wine) and fails when a shot
+differs by more than a threshold or when the two runs end on different random numbers: the Windows build on
+Direct3D and the Linux build on OpenGL end on the same one. Runs are silent (`-nosound`): a sound's end is
+reported in real time and moves the script that waits for it to another tick.
+
+When two runs that should match do not: `-TESTRANDTRACE=<file>` (Linux) writes the callers of every random
+number, and the first line where two traces differ names the code that ran differently.
+
+The reference picture is the one `Source/D3DDrv` draws. OpenGLDrv mirrors UT2004's Direct3D driver, so
+`tools/dev/d3d-parity.py <UT2004 D3DDrv/Src>` lists what this engine's D3DDrv does differently from that one:
+each entry is something OpenGLDrv has to do as `Source/D3DDrv` does. Followed so far: the lights' scale under 2x
+lighting, lightmaps over static lighting, the light factors. Not followed: `UHardwareShader` materials
+(Direct3D 8 shader assembly), which draw their fallback material.
+
 ## What differs from the Visual Studio build
 
 - **TCHAR is ANSI** (the original is UNICODE). Bare `L"..."` literals in Legend's code became `TEXT("...")`.
+- **Random numbers** are the Microsoft C runtime's sequence on every target (`Source/Core/Src/UnAnsi.cpp`), so
+  a seed plays the same game on Linux as on Windows.
+- **The Linux client has no game pads** yet, and its window title and cursor handling are the UT2004 port's.
 - **No Karma.** MathEngine's libraries exist only for MSVC; the engine's no-Karma path is compiled, as Epic's
   Linux build did.
 - **No FEAST.** The UI's `Exp(...)` expressions parse to nothing (one warning in the log); the library exists
@@ -62,4 +93,6 @@ reference the builds are compared against.
 | `tools/dev/fix-bitfield-pack.py`, `tail-padding.py` | keep C++ class layouts equal to the script layouts under GCC |
 | `tools/dev/wide-literals.py`, `fix-includes.py`, `fix-token-paste.py`, `fix-rc-paths.py` | the mechanical MSVC-to-GCC source fixes, repeatable |
 | `tools/dev/errs.sh` | build with `-k` and print an error census |
+| `tools/dev/d3d-parity.py` | where this engine's D3DDrv differs from UT2004's (what OpenGLDrv has to follow) |
+| `tools/test/all.sh`, `ab.py`, `xrun.sh` | the checks: class layouts, A/B runs, a headless run |
 | `tools/dev/mkrun-xmp.sh`, `wine-shot.sh` | run trees; a wine run with a screenshot |
