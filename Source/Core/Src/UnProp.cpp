@@ -717,7 +717,7 @@ void UBoolProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 	TCHAR* Temp
 	=	(TCHAR*) ((PortFlags & PPF_Localized)
 	?	(((*(BITFIELD*)PropertyValue) & BitMask) ? GTrue  : GFalse )
-	:	(((*(BITFIELD*)PropertyValue) & BitMask) ? TEXT("True") : TEXT("False")));
+	:	(((*(BITFIELD*)PropertyValue) & BitMask) ? TEXT("true") : TEXT("false")));	// (retail writes them in lower case)
 	appSprintf( ValueStr, TEXT("%s"), Temp );
 	unguardobj;
 }
@@ -1143,10 +1143,11 @@ void UNameProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 {
 	guard(UNameProperty::ExportTextItem);
 	FName Temp = *(FName*)PropertyValue;
-	if( !(PortFlags & PPF_Delimited) )
-		appStrcpy( ValueStr, *Temp );
-	else
+	// (Retail, from the stock Core.dll: quotes only with both the delimited flag and flag 4.)
+	if( (PortFlags & PPF_Delimited) && (PortFlags & 4) )
 		appSprintf( ValueStr, TEXT("\"%s\""), *Temp );
+	else
+		appStrcpy( ValueStr, *Temp );
 	unguardobj;
 }
 const TCHAR* UNameProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const

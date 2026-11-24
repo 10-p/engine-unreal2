@@ -167,6 +167,11 @@ class Build:
             self.common.append('-fno-lifetime-dse')
         if self.retail:
             self.common.append('-DU2_RETAIL=1')
+            # Floating point on the x87 unit, as Visual C++ 7 compiled the retail game: with SSE a product or sum is
+            # rounded at every step, and numbers the game computes (a terrain layer's matrix) come out a last digit
+            # off the stock DLLs'. $U2_RETAIL_SSE=1 builds with SSE all the same.
+            if not os.environ.get('U2_RETAIL_SSE'):
+                self.common += ['-mno-sse', '-mno-sse2']
         self.cxxflags = [
             '-std=gnu++14', '-Xclang', '-fno-wchar',  # wchar_t is unsigned short (no /Zc:wchar_t), Source/MsvcRt/Inc/Vc7.h
             '-fdelayed-template-parsing', '-fexceptions', '-fcxx-exceptions', '-fno-sized-deallocation',

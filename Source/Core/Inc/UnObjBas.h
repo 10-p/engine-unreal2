@@ -170,7 +170,10 @@ enum EObjectFlags
 	RF_SourceModified   = 0x00000020,   // Modified relative to source files.
 	RF_TagGarbage		= 0x00000040,	// Check during garbage collection.
 	RF_Final			= 0x00000080,	// Object is not visible outside of class.
-	RF_PerObjectLocalized=0x00000100,	// Object is localized by instance name, not by class.
+	// (Retail: bit 0x100 is RF_NotifyStateChange, set from script with AddFlagSafe. XMP's per-object localization,
+	// which has this bit there, does not exist in the retail game: its flag is no bit here, so tests of it are false.)
+	RF_NotifyStateChange=0x00000100,	// Object calls its NotifyStateChange event before a GotoState or Goto.
+	RF_PerObjectLocalized=0x00000000,
 	RF_NeedLoad			= 0x00000200,   // During load, indicates object needs loading.
 	RF_HighlightedName  = 0x00000400,	// A hardcoded name which should be syntax-highlighted.
 	RF_EliminateObject  = 0x00000400,   // NULL out references to this during garbage collecion.
@@ -764,7 +767,7 @@ public:
 	static void StaticShutdownAfterError();
 	static UObject* GetIndexedObject( INT Index );
 	static void GlobalSetProperty( const TCHAR* Value, UClass* Class, UProperty* Property, INT Offset, UBOOL Immediate );
-	static void ExportProperties( FOutputDevice& Out, UClass* ObjectClass, BYTE* Object, INT Indent, UClass* DiffClass, BYTE* Diff );
+	static void ExportProperties( FOutputDevice& Out, UClass* ObjectClass, BYTE* Object, INT Indent, UClass* DiffClass, BYTE* Diff, INT PortFlags=0 );	// (retail: with port flags)
 	static void ResetConfig( UClass* Class );
 	static void GetRegistryObjects( TArray<FRegistryObjectInfo>& Results, UClass* Class, UClass* MetaClass, UBOOL ForceRefresh );
 	static void GetPreferences( TArray<FPreferencesInfo>& Results, const TCHAR* Category, UBOOL ForceRefresh );
@@ -909,6 +912,38 @@ public:
 	DECLARE_FUNCTION(execJumpIfNot)
 	DECLARE_FUNCTION(execAssert)
 	DECLARE_FUNCTION(execGotoLabel)
+	// The retail game's (see UnRetail.cpp):
+	DECLARE_FUNCTION(execGoto)
+	DECLARE_FUNCTION(execAddFlagSafe)
+	DECLARE_FUNCTION(execRemoveFlagSafe)
+	DECLARE_FUNCTION(execAtan2)
+	DECLARE_FUNCTION(execIsProbing)
+	DECLARE_FUNCTION(execDumpProbes)
+	DECLARE_FUNCTION(execGetLanguage)
+	DECLARE_FUNCTION(execGetContext)
+	DECLARE_FUNCTION(execTraceMessage)
+	DECLARE_FUNCTION(execResetLoaders)
+	DECLARE_FUNCTION(execObjListMemStats)
+	DECLARE_FUNCTION(execDefinesFunction)
+	DECLARE_FUNCTION(execDefinesFunctionS)
+	DECLARE_FUNCTION(execStaticDefinesFunction)
+	DECLARE_FUNCTION(execStaticDefinesFunctionS)
+	DECLARE_FUNCTION(execCallFunction)
+	DECLARE_FUNCTION(execCallFunctionS)
+	DECLARE_FUNCTION(execStaticCallFunction)
+	DECLARE_FUNCTION(execStaticCallFunctionS)
+	DECLARE_FUNCTION(execCanGetProperty)
+	DECLARE_FUNCTION(execCanSetProperty)
+	DECLARE_FUNCTION(execSetPropertyTextDefault)
+	void ProcessGotoState( FFrame& Stack, FName S, FName L, UBOOL bCurrentState );
+	void eventNotifyStateChange( FName OldState, FName NewState, FName Label, UBOOL bGoto, FString ContextNameStr, INT ContextLineNum );
+	void DumpProbe( FName Probe ) const;
+	void DumpProbes() const;
+	FString GetContext( FFrame& Stack, BYTE Level );
+	UBOOL CanGetProperty( const FString& PropName );
+	UBOOL CanSetProperty( const FString& PropName );
+	FString GetPropertyText( const FString& PropName, UBOOL bDefault );
+	void SetPropertyText( const FString& PropName, const FString& Value );
 	DECLARE_FUNCTION(execLet)
 	DECLARE_FUNCTION(execLetBool)
 	DECLARE_FUNCTION(execLetDelegate)
@@ -1133,7 +1168,6 @@ public:
 	DECLARE_FUNCTION(execAcos)
 	DECLARE_FUNCTION(execTan)
 	DECLARE_FUNCTION(execAtan)
-	DECLARE_FUNCTION(execAtan2)
 	DECLARE_FUNCTION(execExp)
 	DECLARE_FUNCTION(execLoge)
 	DECLARE_FUNCTION(execSqrt)
@@ -1186,7 +1220,6 @@ public:
 	DECLARE_FUNCTION(execFileSize)
 	DECLARE_FUNCTION(execClassIsChildOf)
 	DECLARE_FUNCTION(execClassContext)
-	DECLARE_FUNCTION(execGoto)
 	DECLARE_FUNCTION(execGotoState)
 	DECLARE_FUNCTION(execIsA)
 	DECLARE_FUNCTION(execEnable)

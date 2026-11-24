@@ -730,17 +730,7 @@ void UObject::execAssert( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UObject, EX_Assert, execAssert );
 
-void UObject::execGotoLabel( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(UObject::execGotoLabel);
-
-	P_GET_NAME(N);
-	if( !GotoLabel( N ) )
-		Stack.Logf( TEXT("GotoLabel (%s): Label not found"), *N );
-
-	unguardexecSlow;
-}
-IMPLEMENT_FUNCTION( UObject, EX_GotoLabel, execGotoLabel );
+// (Retail: the byte code's goto is execGoto, and GotoLabel is native function 992; both in UnRetail.cpp.)
 
 ////////////////
 // Assignment //
@@ -2597,7 +2587,7 @@ void UObject::execAcos( FFrame& Stack, RESULT_DECL )
 
 	unguardexecSlow;
 }	
-IMPLEMENT_FUNCTION( UObject, -1, execAcos );
+IMPLEMENT_FUNCTION( UObject, 812, execAcos );	// (retail: native 812)
 
 void UObject::execTan( FFrame& Stack, RESULT_DECL )
 {
@@ -4703,28 +4693,9 @@ void UObject::execGotoState( FFrame& Stack, RESULT_DECL )
 	P_GET_NAME_OPTX( L, NAME_None );
 	P_FINISH;
 
-	// Go to the state.
-	EGotoState Result = GOTOSTATE_Success;
-	if( S!=CurrentStateName )
-		Result = GotoState( S );
+	// (Retail: the work is in ProcessGotoState, UnRetail.cpp, shared with GotoLabel.)
+	ProcessGotoState( Stack, S, L, 0 );
 
-	// Handle success.
-	if( Result==GOTOSTATE_Success )
-	{
-		// Now go to the label.
-		if( !GotoLabel( L==NAME_None ? FName(NAME_Begin) : L ) && L!=NAME_None )
-			Stack.Logf( TEXT("GotoState (%s %s): Label not found"), *S, *L );
-	}
-	else if( Result==GOTOSTATE_NotFound )
-	{
-		// Warning.
-		if( S!=NAME_None && S!=NAME_Auto )
-			Stack.Logf( TEXT("GotoState (%s %s): State not found"), *S, *L );
-	}
-	else
-	{
-		// Safely preempted by another GotoState.
-	}
 	unguardexecSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 113, execGotoState );

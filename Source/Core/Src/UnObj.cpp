@@ -573,7 +573,8 @@ void UObject::ExportProperties
 	BYTE*			Object,
 	INT				Indent,
 	UClass*			DiffClass,
-	BYTE*			Diff
+	BYTE*			Diff,
+	INT				PortFlags		// (retail's seventh parameter: flags added to every variable's export)
 )
 {
 	const TCHAR* ThisName = TEXT("(none)");
@@ -596,7 +597,7 @@ void UObject::ExportProperties
 					FArray* Arr = (FArray*)((BYTE*)Object + It->Offset + j*It->ElementSize);
 					for( INT k=0;k<Arr->Num();k++ )
 					{
-						if( InnerProp->ExportText( k, Value, (BYTE*)Arr->GetData(), NULL, PPF_Delimited ) )
+						if( InnerProp->ExportText( k, Value, (BYTE*)Arr->GetData(), NULL, PortFlags|PPF_Delimited ) )
 						{					
 							if( ExportObject )
 							{
@@ -616,7 +617,7 @@ void UObject::ExportProperties
 				else
 				{
 					// Export single element.
-					if( It->ExportText( j, Value, Object, (DiffClass && DiffClass->IsChildOf(It.GetStruct())) ? Diff : NULL, PPF_Delimited ) )
+					if( It->ExportText( j, Value, Object, (DiffClass && DiffClass->IsChildOf(It.GetStruct())) ? Diff : NULL, PortFlags|PPF_Delimited ) )
 					{
 						if
 						(	(It->IsA(UObjectProperty::StaticClass()))
