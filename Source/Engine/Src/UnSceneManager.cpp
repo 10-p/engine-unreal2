@@ -1401,7 +1401,7 @@ UBOOL USubActionConsoleCommand::Update( FLOAT InScenePct, ASceneManager* InSM )
 FString USubActionConsoleCommand::GetStatString()
 {
 	FString Result = UMatSubAction::GetStatString();
-	Result += *FString::Printf( TEXT(", Command : %s\n"), Command );
+	Result += *FString::Printf( TEXT(", Command : %s\n"), *Command );
 	return Result;
 }
 

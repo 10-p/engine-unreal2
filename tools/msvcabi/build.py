@@ -21,18 +21,35 @@ S = lambda *p: os.path.join(REPO, *p)
 
 # name: sources (globs under the repo), includes, defines, the packages it imports from, system import libraries,
 # static libraries of this build, image base (the original project's).
+# The original MSVC static libraries of the source drop (Karma, FEAST, RoQ, ...): they exist only as binaries, so
+# they are read from the drop, $U2_XMP_SOURCES or <work folder>/source-drops/U2XMP_all/depot.
+DROP = os.environ.get('U2_XMP_SOURCES', os.path.join(REPO, '..', 'source-drops', 'U2XMP_all', 'depot'))
+KARMA = ['Mdt', 'MdtKea', 'MdtBcl', 'Mst', 'McdFrame', 'McdCommon', 'McdPrimitives', 'McdConvex', 'McdConvexCreateHull',
+         'MeGlobals', 'MeAssetFactory', 'MeAssetDB', 'MeAssetDBXMLIO', 'MeXML']
+ENGINE_INC = ['Source/Core/Inc', 'Source/Engine/Inc', 'Thirdparty/metoolkit/include']
+
+# name: sources (a Visual Studio project's file list, or globs under the repo), includes, defines, the packages it
+# imports from, system import libraries, static libraries of this build, libraries of the drop, image base (the
+# original project's).
 PACKAGES = {
     'Core': dict(
-        src=['Source/Core/Src/*.cpp', 'Source/Core/Loki/SmallObj.cpp'],
-        exclude=['UnUnix.cpp', 'UnGnuG.cpp', 'UnPSX2.cpp', 'UnGCN.cpp', 'UnNGC.cpp'],
+        vcproj='Source/Core/Src/Core.vcproj',
         inc=['Source/Core/Inc', 'Source/Core/Src', 'Thirdparty/Vorbis/ogg/include', 'Thirdparty/Vorbis/vorbis/include'],
         deps=[], syslibs=['winmm', 'shell32', 'ole32', 'advapi32', 'user32'], static=['vorbis'], base='0x10100000'),
+    'Engine': dict(
+        vcproj='Source/Engine/Src/Engine.vcproj',
+        inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
+             'Thirdparty/nvDXT/Inc', 'Thirdparty/zlib'],
+        deps=['Core'], syslibs=['wsock32', 'winmm', 'user32', 'gdi32', 'advapi32', 'ole32'],
+        droplibs=['nvTriStrip/Lib/NvTriStrip.lib'] + [f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA]
+                 + ['nvDXT/Lib/nvDXTlib.lib', 'RoQ/Lib/roq.lib', 'IFC/Release/IFC23.lib'],
+        static=[], base='0x10300000'),
 }
 STATIC = {
     'vorbis': dict(src=['Thirdparty/Vorbis/ogg/src/*.c', 'Thirdparty/Vorbis/vorbis/lib/*.c'],
                    exclude=['barkmel.c', 'psytune.c', 'tone.c', 'vorbisenc.c', 'misc.c'],
                    inc=['Thirdparty/Vorbis/ogg/include', 'Thirdparty/Vorbis/vorbis/include', 'Thirdparty/Vorbis/vorbis/lib']),
-    'msvcrt0': dict(src=['Source/MsvcRt/Src/DllCrt.c'], exclude=[], inc=[]),
+    'msvcrt0': dict(src=['Source/MsvcRt/Src/*.c', 'Source/MsvcRt/Src/*.cpp', 'Source/MsvcRt/Src/*.S'], exclude=[], inc=[]),
 }
 
 
@@ -85,6 +102,17 @@ class Build:
         ]
 
     def sources(self, spec):
+        if 'vcproj' in spec:
+            # The project's own list: the Src folders hold files no project builds.
+            import re
+            proj = S(spec['vcproj'])
+            text = open(proj, errors='replace').read()
+            names = re.findall(r'<File\s+RelativePath="([^"]+\.(?:cpp|c))"', text, re.I)
+            files = [os.path.normpath(os.path.join(os.path.dirname(proj), n.replace('\\', '/'))) for n in names]
+            missing = [f for f in files if not os.path.exists(f)]
+            if missing:
+                sys.exit('build.py: in the project, not in the tree: ' + ' '.join(missing))
+            return files
         files = []
         for g in spec['src']:
             files += sorted(glob.glob(S(g)))
@@ -108,6 +136,9 @@ class Build:
             if not self.stale(obj, src):
                 continue
             cxx = src.endswith('.cpp')
+            if src.endswith('.S'):
+                jobs.append((src, [self.cc, '--target=i686-pc-windows-msvc', '-c', src, '-o', obj, '-MD', '-MF', obj + '.d']))
+                continue
             cmd = [self.cxx if cxx else self.cc] + self.common + (self.cxxflags if cxx else [])
             cmd += ['-I' + S(i) for i in spec['inc']] + ['-D' + d for d in defines]
             cmd += ['-MD', '-MF', obj + '.d', '-c', src, '-o', obj]
@@ -121,7 +152,7 @@ class Build:
         with concurrent.futures.ThreadPoolExecutor(self.jobs) as ex:
             list(ex.map(run, jobs))
         if failed:
-            sys.exit(f'build.py: {name}: {len(failed)} of {len(jobs)} files failed')
+            sys.exit(f'build.py: {name}: {len(failed)} of {len(jobs)} files failed: ' + ' '.join(os.path.basename(f) for f in sorted(failed)))
         return objs, len(jobs)
 
     def static(self, name):
@@ -133,29 +164,53 @@ class Build:
             subprocess.check_call([self.ar, 'rcs', lib] + objs)
         return lib
 
-    def cxx_runtime(self):
-        lib = os.path.join(self.out, 'msvcrt-cxx.lib')
-        d = S('Source/MsvcRt/msvcrt-cxx.def')
-        if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(d):
-            subprocess.check_call([self.link, '/lib', '/nologo', '/machine:x86', '/def:' + d, '/out:' + lib])
-        return lib
+    def import_libs(self):
+        # An import library per Source/MsvcRt/*.def.
+        libs = []
+        for d in sorted(glob.glob(S('Source/MsvcRt/*.def'))):
+            lib = os.path.join(self.out, os.path.splitext(os.path.basename(d))[0] + '.lib')
+            if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(d):
+                subprocess.check_call([self.link, '/lib', '/nologo', '/machine:x86', '/def:' + d, '/out:' + lib])
+            libs.append(lib)
+        return libs
 
     def package(self, name):
         spec = PACKAGES[name]
         defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
         objs, n = self.compile(name, spec, defines)
         dll = os.path.join(self.out, name + '.dll')
-        libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0'), self.cxx_runtime()]
+        libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0')] + self.import_libs()
         libs += [os.path.join(self.out, d + '.lib') for d in spec['deps']]
+        libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
         if n or not os.path.exists(dll) or any(os.path.getmtime(l) > os.path.getmtime(dll) for l in libs):
             cmd = [self.link, '/dll', '/nologo', '/machine:x86', '/entry:_DllMainCRTStartup@12', '/base:' + spec['base'],
                    '/out:' + dll, '/implib:' + os.path.join(self.out, name + '.lib'), '/opt:ref',
+                   '/nodefaultlib',  # the drop's libraries name Visual C++'s own (msvcrt.lib, msvcprt.lib, uuid.lib, ...)
                    '/safeseh:no', '/map:' + os.path.join(self.out, name + '.map')]    # (no SEH table: the import libraries are GNU-made, and Visual C++ 7 wrote none either)
             cmd += objs + libs
             r = subprocess.run(cmd, capture_output=True, text=True)
+            if not r.returncode:
+                # A static variable of an inline function of an exported class is exported, with the number of its
+                # block in its name ("?DefaultClient@?1??GetDefaultSettings@UClient@@..."). clang counts blocks one
+                # higher than Visual C++ 7 did, so each such export is also given under the number Visual C++ 7
+                # would have used, which is the name the original binaries import.
+                import re
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import exports
+                alias = []
+                for sym in sorted(exports.PE(dll).exports()):
+                    m = re.match(r"(\?\w+@\?)(\d)(\?\?.*)$", sym)
+                    if m and int(m.group(2)) > 1:
+                        alias.append('/export:%s%d%s=%s,DATA' % (m.group(1), int(m.group(2)) - 1, m.group(3), sym))
+                if alias:
+                    rsp = os.path.join(self.out, name + '.exports.rsp')
+                    open(rsp, 'w').write('\n'.join('"%s"' % x for x in alias) + '\n')
+                    r = subprocess.run(cmd + ['@' + rsp], capture_output=True, text=True)
             if r.returncode:
-                sys.stderr.write(r.stderr[-6000:])
+                # (The drop's libraries carry Visual C++ 7 debug sections, which lld only warns about.)
+                errs = '\n'.join(l for l in r.stderr.split('\n') if 'ignoring section .debug$' not in l)
+                sys.stderr.write(errs[-20000:])
                 sys.exit(f'build.py: {name}.dll did not link')
         print(f'{name}.dll: {n} files compiled, {os.path.getsize(dll)} bytes')
 

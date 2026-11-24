@@ -26,6 +26,13 @@ ENGINE_API FLOAT				GGameDeltaTime=0;				/* Game-level DeltaTime between last ti
 
 IMPLEMENT_PACKAGE(Engine);
 
+#if __clang__
+// Visual C++ exports the members of TArray<BYTE> from this DLL (a template base of an exported class is exported
+// with it), and the other DLLs import them. clang exports a template only where it is instantiated explicitly.
+template class ENGINE_API TArray<BYTE>;
+#endif
+
+
 /*-----------------------------------------------------------------------------
 	The end.
 -----------------------------------------------------------------------------*/

@@ -1,5 +1,16 @@
 ; The C++ runtime entries of msvcrt.dll that wine's libmsvcrt.a (the C runtime's import library the Visual C++
-; ABI build links against) leaves out, as an import library of their own.
+; ABI build links against) leaves out, and the data the drop's static libraries import from the C runtime, as an
+; import library of their own.
 LIBRARY msvcrt.dll
 EXPORTS
 ?terminate@@YAXXZ
+??2@YAPAXI@Z
+??3@YAXPAX@Z
+??_U@YAPAXI@Z
+??_V@YAXPAX@Z
+??0exception@@QAE@XZ
+??0exception@@QAE@ABV0@@Z
+??1exception@@UAE@XZ
+_iob DATA
+__mb_cur_max DATA
+_pctype DATA

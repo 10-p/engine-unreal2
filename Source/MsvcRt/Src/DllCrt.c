@@ -32,6 +32,11 @@ int _fltused = 0x9875;
 // each DLL has a table of its own with no entries.
 void* VcTypeInfoVftable[2] __asm__("??_7type_info@@6B@") = { 0, 0 };
 
+// The standard streams of a statically linked C runtime, which one object of the drop's nvDXT library was built
+// against (it prints to stderr before giving up on an allocation). There is no such runtime here: the streams
+// are closed ones.
+char VcStaticIob[3][32] __asm__("__iob");
+
 __declspec(dllimport) void __cdecl _initterm( _PVFV* First, _PVFV* Last );
 __declspec(dllimport) _onexit_t __cdecl __dllonexit( _onexit_t Func, _PVFV** Begin, _PVFV** End );
 

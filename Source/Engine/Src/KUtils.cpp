@@ -176,7 +176,7 @@ void MEAPI KMessageShow(const int level,const char *const string)
 #ifdef UNICODE
     TCHAR tmp[MeMAXMESSAGE];
     #ifdef WIN32  // !!! FIXME: wtf? --ryan.
-      swprintf(tmp, TEXT("%hs"), string);
+      appSprintf(tmp, TEXT("%hs"), string);
     #else
       wcscpy(tmp, (const UNICHAR *) string);
     #endif

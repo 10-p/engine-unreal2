@@ -1,0 +1,5 @@
+; The entries of Visual C++ 7's C++ standard library DLL that the drop's static libraries import.
+LIBRARY MSVCP70.dll
+EXPORTS
+?_Xlen@_String_base@std@@QBEXXZ
+?_Xran@_String_base@std@@QBEXXZ

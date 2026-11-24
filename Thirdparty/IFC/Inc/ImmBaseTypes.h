@@ -39,7 +39,7 @@
 #endif // _MSC_VER >= 1000
 
 //#include <windows.h>
-#include "FeelitApi.h"
+#include "FeelitAPI.h"
 
 // Version 0x0100 -- IFC10
 // Version 0x0101 -- IFC10p Special release: contains CImmProject::DestroyEffect

@@ -451,7 +451,7 @@ struct FQuadInfo
 {
 	FQuadInfo(){}
 	FTexturePoint Pts[4];	//TL,TR,BR,BL
-	FString String(){ return FString::Printf(TEXT("TL:%s TR:%s BR:%s BL:%s"),Pts[0].String(),Pts[1].String(),Pts[2].String(),Pts[3].String()); }
+	FString String(){ return FString::Printf(TEXT("TL:%s TR:%s BR:%s BL:%s"),*Pts[0].String(),*Pts[1].String(),*Pts[2].String(),*Pts[3].String()); }
 };
 
 class ENGINE_API FImage : public Loki::SmallObject 

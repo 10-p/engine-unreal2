@@ -14,7 +14,7 @@
 #include "NvTriStrip.h"
 #endif
 
-#if ((__INTEL__) && (!defined __GNUC__))
+#if ((__INTEL__) && (!defined __GNUC__) && (!defined __clang__))	// (fvec.h is Visual C++'s own)
 #define __HAS_SSE__ 1
 #endif
 
