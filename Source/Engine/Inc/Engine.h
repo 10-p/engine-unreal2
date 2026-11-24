@@ -67,6 +67,13 @@ ENGINE_API extern FLOAT				GGameDeltaTime;				/* Game-level DeltaTime between la
 #define MIN_ORTHOZOOM	250.0		/* Limit of 2D viewport zoom in */
 #define MAX_ORTHOZOOM	16000000.0	/* Limit of 2D viewport zoom out */
 
+// The script constants XMP's class header declares (const MAXSTEPHEIGHT in Actor.uc and so on). The retail game's
+// exporter writes no constants, so the retail class header has none: the ones the engine's code uses are here.
+#if U2_RETAIL
+#define UCONST_MAXSTEPHEIGHT 35.0	/* Actor.uc: Maximum step height walkable by pawns */
+#define UCONST_MINFLOORZ 0.7		/* !!not in the retail scripts: XMP's value, to be checked against the stock physics code */
+#endif
+
 // Karma Includes
 // MathEngine's Karma comes as prebuilt MSVC libraries (metoolkit/lib.*/win32_single_msvcrt), so only an MSVC
 // build has it; the other builds compile the engine's no-Karma path, as Epic's Linux build did.

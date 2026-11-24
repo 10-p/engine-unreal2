@@ -52,6 +52,9 @@ case $cmd in
           case $prog in ours:*) prog=${prog#ours:}; proj=ours-$prog ;; *) proj=$prog; [ -e "$work/analysis/ghidra/$prog.gpr" ] || proj=retail ;; esac
           # (While "retail" is locked by an import, its snapshot "snap" serves, if there is one.)
           [ "$proj" = retail ] && [ -e "$work/analysis/ghidra/retail.lock" ] && [ -e "$work/analysis/ghidra/snap.gpr" ] && proj=snap
+          # (U2_GHIDRA_PROJECT names a copy of a project to read instead - "retail-a" to "retail-d" are copies of
+          # "retail" - so that several sessions can read the same stock DLL at once: one run per project at a time.)
+          [ -n "${U2_GHIDRA_PROJECT:-}" ] && proj=$U2_GHIDRA_PROJECT
           exec "$g/support/analyzeHeadless" "$work/analysis/ghidra" "$proj" -process "$prog" -noanalysis -readOnly \
                -scriptPath "$repo/tools/re/scripts" -postScript "$script" "$@" ;;
   *) sed -n 2,8p "$0"; exit 2 ;;

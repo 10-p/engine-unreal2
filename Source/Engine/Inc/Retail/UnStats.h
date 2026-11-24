@@ -79,5 +79,21 @@ static_assert( sizeof(FStats)==0xd9c, "the retail layout: FStats" );
 #undef RETAIL_STATS_AT
 
 /*-----------------------------------------------------------------------------
+	Counters that have no name yet.
+
+	Where the stock code counts into a member of FStats or of ULevel that is
+	not declared by name yet, the ported code names it by its stock offset:
+
+		clock( RETAIL_STAT(GetLevel()->Engine->Stats,0x28) );
+		clock( RETAIL_LEVEL_STAT(GetLevel(),0x118c) );
+
+	so the place is exact and the names can be put in later in one pass
+	(tools: grep for RETAIL_STAT). A counter that has a name is used by name.
+-----------------------------------------------------------------------------*/
+
+#define RETAIL_STAT(Stats,Offset)		(*(DWORD*)((BYTE*)(Stats)+(Offset)))
+#define RETAIL_LEVEL_STAT(Level,Offset)	(*(INT*)((BYTE*)(Level)+(Offset)))
+
+/*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
