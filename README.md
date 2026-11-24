@@ -76,6 +76,12 @@ of them.
 - `tools/test/ab.py` between this build's `U2XMP.exe` and the MinGW build's: the shots differ by 0.01% and the
   runs end on the same random number.
 
+`tools/msvcabi/vtables.py` reads the virtual function tables of a DLL's exported classes out of the binary and
+compares two DLLs class by class. This build's tables are the original XMP DLLs', slot for slot. The same
+comparison between the XMP DLLs and another version of the game (the retail Unreal II DLLs) lists, per class,
+which virtual functions were added, removed or moved: the differences a build for that version has to follow.
+(Classes with more than one base table are not read yet.)
+
 What clang needed where it is not Visual C++ (each is commented where it is):
 
 - Its Microsoft-style assembler reads a reference operand as the object, not the pointer: the assembly blocks
@@ -151,4 +157,6 @@ lighting, lightmaps over static lighting, the light factors. Not followed: `UHar
 | `tools/dev/d3d-parity.py` | where this engine's D3DDrv differs from UT2004's (what OpenGLDrv has to follow) |
 | `tools/test/all.sh`, `ab.py`, `xrun.sh` | the checks: class layouts, A/B runs, a headless run |
 | `tools/msvcabi/build.py`, `exports.py`, `swap-test.sh` | the Visual C++ ABI build, its export comparison and its DLL swap check |
+| `tools/msvcabi/vtables.py` | the virtual function tables of a DLL's exported classes; two DLLs compared |
+| `tools/dev/fix-fstring-varargs.py` | puts the `*` on FString objects passed through variable arguments, from clang's diagnostics |
 | `tools/dev/mkrun-xmp.sh`, `wine-shot.sh` | run trees; a wine run with a screenshot |
