@@ -4,7 +4,10 @@
 # (settings, caches, temporary files) is kept under <work>/.cache/ghidra: nothing lands outside the work folder.
 #   ghidra.sh import <file> [<file>...]          import and analyse binaries (once each; takes minutes for Engine.dll)
 #   ghidra.sh run <program> <script> [args...]   run a script of tools/re/scripts on an analysed program
-#                                                (e.g. run Core.dll Decompile.java "?Find@FConfigCacheIni...")
+#                                                (e.g. run Core.dll Decompile.java "?Find@FConfigCacheIni...");
+#                                                <program> "ours:Core.dll" is our build's analysis
+# Importing a file from this tree's build folders makes the project "ours-<name>". One Ghidra run at a time per
+# project: a second one fails on the project's lock (and a script's output file stays empty).
 # Ghidra is found in $GHIDRA_HOME, or in the flatpak org.ghidra_sre.Ghidra; Java in $JAVA_HOME or on PATH.
 set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -37,11 +40,14 @@ export _JAVA_OPTIONS="-Duser.home=$c/home -Djava.io.tmpdir=$c/tmp"
 cmd=$1; shift
 case $cmd in
   import) for f in "$@"; do
-            "$g/support/analyzeHeadless" "$work/analysis/ghidra" "$(basename "$f")" -import "$f" -overwrite || exit 1
+            # (A build of ours gets its own project, "ours-<name>", so it never replaces the stock DLL's analysis.)
+            case $f in "$repo"/build*) proj=ours-$(basename "$f") ;; *) proj=$(basename "$f") ;; esac
+            "$g/support/analyzeHeadless" "$work/analysis/ghidra" "$proj" -import "$f" -overwrite || exit 1
           done ;;
   run)    prog=$1; script=$2; shift 2
           # (The first DLLs were imported into one shared project, "retail".)
-          proj=$prog; [ -e "$work/analysis/ghidra/$prog.gpr" ] || proj=retail
+          # "ours:<name>" names the project of a build of ours (ours-<name>).
+          case $prog in ours:*) prog=${prog#ours:}; proj=ours-$prog ;; *) proj=$prog; [ -e "$work/analysis/ghidra/$prog.gpr" ] || proj=retail ;; esac
           # (While "retail" is locked by an import, its snapshot "snap" serves, if there is one.)
           [ "$proj" = retail ] && [ -e "$work/analysis/ghidra/retail.lock" ] && [ -e "$work/analysis/ghidra/snap.gpr" ] && proj=snap
           exec "$g/support/analyzeHeadless" "$work/analysis/ghidra" "$proj" -process "$prog" -noanalysis -readOnly \

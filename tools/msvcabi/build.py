@@ -58,7 +58,13 @@ PACKAGES = {
     # The retail game's AI script package: no XMP project, rewritten from the stock DLL (Source/U2AI/Inc/U2AI.h).
     'U2AI': dict(src=['Source/U2AI/Src/*.cpp'], exclude=[], inc=['Source/U2AI/Inc', 'Source/U2AI/Src'] + ENGINE_INC,
                  deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10d00000'),
+    # The retail game's dialogue package: no XMP project, to be rewritten from the stock DLL like U2AI.
+    'U2Dialog': dict(src=['Source/U2Dialog/Src/*.cpp'], exclude=[],
+                     inc=['Source/U2Dialog/Inc', 'Source/U2Dialog/Src', 'Source/UI/Inc', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
+                     deps=['Core', 'Engine', 'UI'], syslibs=[], static=[], base='0x10e00000'),
+    # (Retail's Legend.dll holds other classes than XMP's: the retail build takes Source/Legend/Src/Retail instead.)
     'Legend': dict(vcproj='Source/Legend/Src/Legend.vcproj', inc=['Source/Legend/Inc', 'Source/Legend/Src'] + ENGINE_INC,
+                   retail_exclude=['Legend.cpp'], retail_src=['Source/Legend/Src/Retail/*.cpp'],
                    deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10800000'),
     'ParticleSystems': dict(vcproj='Source/ParticleSystems/Src/ParticleSystems.vcproj',
                             inc=['Source/ParticleSystems/Inc', 'Source/ParticleSystems/Src', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
@@ -201,7 +207,9 @@ class Build:
             # Files of the retail game's version that no XMP project lists, and XMP files for what retail has not.
             if self.retail:
                 drop = set(spec.get('retail_exclude', []))
-                files = [f for f in files if os.path.basename(f) not in drop] + [S(f) for f in spec.get('retail_src', [])]
+                files = [f for f in files if os.path.basename(f) not in drop]
+                for g in spec.get('retail_src', []):
+                    files += sorted(glob.glob(S(g)))
             return files
         files = []
         for g in spec['src']:
