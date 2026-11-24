@@ -283,7 +283,8 @@ void FOpenGLRenderInterface::HandleLightmap_SP( FOpenGLMaterialStateStage& Stage
 	Stage.ColorArg2					= GL_PREVIOUS;
 	Stage.AlphaOp					= GL_REPLACE;
 	Stage.ColorOp					= GL_MODULATE;
-	Stage.ColorScale				= CurrentState->LightingModulate2X ? 2.0f : 1.0f;
+	// Not doubled over static (vertex) lighting, as this engine's D3DDrv (FD3DRenderInterface::HandleLightmap_SP).
+	Stage.ColorScale				= (CurrentState->LightingModulate2X && !CurrentState->UseStaticLighting) ? 2.0f : 1.0f;
 	Stage.Texture					= Lightmap;
 	Stage.IsLightmap				= 1;
 	Stage.TextureAddressU			= GL_CLAMP_TO_EDGE; 

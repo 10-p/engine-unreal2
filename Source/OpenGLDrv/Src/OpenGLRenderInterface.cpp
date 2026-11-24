@@ -376,6 +376,10 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 			CurrentState->Lights[LightIndex].Enabled		= 1;
 			CurrentState->Lights[LightIndex].UseDirection	= 0;
 
+			// Half the light under 2x lighting, as this engine's D3DDrv (FD3DRenderInterface::SetLight).
+			if( CurrentState->LightingModulate2X )
+				Scale *= 0.5f;
+
 			FPlane Diffuse = FPlane
 			(
 				Light->Color.X * Light->Alpha * Scale,
@@ -386,8 +390,8 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 
 			if(Light->Actor && Light->Actor->LightEffect == LE_Sunlight) // gam
 			{
-				//!!FUDGE FACTOR
-				Diffuse.X *= 2.25f; Diffuse.Y *= 2.25f; Diffuse.Z *= 2.25f;
+				// D3DDrv's factor (the UT2004 OpenGL driver has 2.25 here, and 1.25 on the other lights).
+				Diffuse.X *= 1.75f; Diffuse.Y *= 1.75f; Diffuse.Z *= 1.75f;
 
 				CurrentState->Lights[LightIndex].Position = -Light->Direction;
 
@@ -416,8 +420,6 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 			}
 			else
 			{
-				//!!FUDGE FACTOR
-				Diffuse.X *= 1.25f; Diffuse.Y *= 1.25f; Diffuse.Z *= 1.25f;
 
 				CurrentState->Lights[LightIndex].Position				= Light->Position;
 				CurrentState->Lights[LightIndex].Position.W				= 1.0f;

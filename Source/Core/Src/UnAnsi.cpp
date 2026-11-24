@@ -146,6 +146,7 @@ CORE_API UBOOL appIsNan( DOUBLE A )
 	return isnan(A)==1;
 #endif
 }
+#if _MSC_VER
 CORE_API INT appRand()
 {
 	return rand();
@@ -158,6 +159,25 @@ CORE_API FLOAT appFrand()
 {
 	return rand() / (FLOAT)RAND_MAX;
 }
+#else
+// The Microsoft C runtime's rand(), the generator the game shipped with: 15-bit values from a linear
+// congruential sequence. Every target has it, so a seed gives the same game everywhere (glibc's rand() is another
+// generator with 31-bit values).
+static DWORD GRandSeed = 1;
+CORE_API INT appRand()
+{
+	GRandSeed = GRandSeed * 214013 + 2531011;
+	return (GRandSeed >> 16) & 0x7fff;
+}
+CORE_API void appRandInit(INT Seed)
+{
+	GRandSeed = Seed;
+}
+CORE_API FLOAT appFrand()
+{
+	return appRand() / (FLOAT)0x7fff;
+}
+#endif
 static INT		SRandSeed = 0;
 static FLOAT	SRandTemp = 1.f;
 #if !DEFINED_appSRandInit
