@@ -62,11 +62,14 @@ no Windows SDK: an LLVM with the x86 target (`--llvm` or `$U2_LLVM_BIN`; clang, 
 development files. `Source/MsvcRt` is the part of Visual C++'s runtime library the build has to bring itself
 (the DLL entry point, the exit list, a few helpers the drop's libraries call).
 
-Built so far: `Core.dll` and `Engine.dll`. Both export every name the originals export
-(`tools/msvcabi/exports.py`). `tools/msvcabi/swap-test.sh` puts them in place of the originals in a copy of
-the drop's binaries and has the original `UCC.exe` export a map: the result is the same file, byte for byte, as
-on the original DLLs. The original `U2XMP.exe` runs XMP-Garden on them with its own WinDrv, D3DDrv, UI, U2,
-Legend and ParticleSystems.
+Built so far: Core, Engine, Fire, IpDrv, UWeb, Legend, ParticleSystems, UI and U2 (UI and ParticleSystems with
+the drop's FEAST library, so `Exp(...)` works in this build). Not yet: Editor, Window, WinDrv, D3DDrv, ALAudio and
+the programs. Every name an original binary imports from the nine is exported (`tools/msvcabi/exports.py`; what
+is left over are Visual C++ 7's guard variables of static locals, which nothing imports).
+`tools/msvcabi/swap-test.sh` puts DLLs of this build in place of the originals in a copy of the drop's binaries
+and has the original `UCC.exe` export a map: with all nine replaced the result is the same file, byte for byte,
+as on the original DLLs. The original `U2XMP.exe` runs XMP-Garden on the nine with its own Window, WinDrv, D3DDrv
+and ALAudio.
 
 What clang needed where it is not Visual C++ (each is commented where it is):
 
@@ -79,6 +82,10 @@ What clang needed where it is not Visual C++ (each is commented where it is):
   reaches `catch(...)`, as with /EHa, so the guard history is complete.
 - Static variables of inline functions are exported under Visual C++ 7's block numbers too (clang counts one
   higher), and `TArray<BYTE>` is exported from Engine by explicit instantiation.
+- An `FString` passed through variable arguments gets its `*` (`tools/dev/fix-fstring-varargs.py`): Visual C++
+  pushes the object and the format happens to read its first member.
+- FEAST's node headers: a specialization names its id as the primary template's parameter, which only Visual C++
+  allows; for clang the id is the line number it stands for. `-ftemplate-depth` covers FEAST's walk over them.
 
 ## Checks
 
