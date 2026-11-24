@@ -20,7 +20,8 @@ cd "$sys" || exit 2
 case $prog in
   *.exe) DISPLAY=$disp timeout -k 10 "$limit" wine "$prog" "$@" >xrun.out 2>&1; code=$?
          DISPLAY=$disp wineserver -k 2>/dev/null ;;
-  *)     DISPLAY=$disp timeout -k 10 "$limit" "./$prog" "$@" >xrun.out 2>&1; code=$? ;;
+  *)     # No address space randomization: a run's addresses (its -TESTRANDTRACE file) compare with another's.
+         DISPLAY=$disp timeout -k 10 "$limit" setarch "$(uname -m)" -R "./$prog" "$@" >xrun.out 2>&1; code=$? ;;
 esac
 kill "$xvfb" 2>/dev/null
 wait 2>/dev/null

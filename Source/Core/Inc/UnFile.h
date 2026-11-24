@@ -489,6 +489,9 @@ CORE_API DOUBLE appPow( DOUBLE A, DOUBLE B );
 CORE_API UBOOL appIsNan( DOUBLE Value );
 CORE_API void appRandInit( INT Seed );
 CORE_API INT appRand();
+#if !_MSC_VER
+CORE_API INT appRandPeek();
+#endif
 CORE_API FLOAT appFrand();
 CORE_API UBOOL appFDecision( float Odds );
 CORE_API FLOAT appRandRange( FLOAT Min, FLOAT Max );

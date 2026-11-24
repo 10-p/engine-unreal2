@@ -164,14 +164,46 @@ CORE_API FLOAT appFrand()
 // congruential sequence. Every target has it, so a seed gives the same game everywhere (glibc's rand() is another
 // generator with 31-bit values).
 static DWORD GRandSeed = 1;
+
+// -TESTRANDTRACE=<file> (UnLaunchTest.h): one line per random number, with the callers that asked for it. Two runs
+// that should be the same game differ first where their traces do (tools/test/randtrace.py).
+#if __linux__ && !__EMSCRIPTEN__
+#include <execinfo.h>
+static FILE* GRandTraceFile = NULL;
+CORE_API void appRandTrace( const ANSICHAR* Filename )
+{
+	GRandTraceFile = fopen( Filename, "w" );
+}
+static inline void RandTrace()
+{
+	if( GRandTraceFile )
+	{
+		void* Frames[6];
+		INT Num = backtrace( Frames, 6 );
+		for( INT i=2; i<Num; i++ )
+			fprintf( GRandTraceFile, i==2 ? "%p" : " %p", Frames[i] );
+		fputc( '\n', GRandTraceFile );
+	}
+}
+#else
+CORE_API void appRandTrace( const ANSICHAR* Filename ) {}
+static inline void RandTrace() {}
+#endif
+
 CORE_API INT appRand()
 {
+	RandTrace();
 	GRandSeed = GRandSeed * 214013 + 2531011;
 	return (GRandSeed >> 16) & 0x7fff;
 }
 CORE_API void appRandInit(INT Seed)
 {
 	GRandSeed = Seed;
+}
+// The generator's state, without advancing it.
+CORE_API INT appRandPeek()
+{
+	return (INT)GRandSeed;
 }
 CORE_API FLOAT appFrand()
 {

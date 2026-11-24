@@ -8,6 +8,7 @@
 		-TESTSHOTS=<frame>[,<frame>...]	"shot" at those ticks (..\ScreenShots)
 		-TESTEXEC=<frame>:<command>		one console command at that tick
 		-TESTEXIT=<frame>				leave the game at that tick
+		-TESTRANDTRACE=<file>			(Linux) every random number's callers, one line each
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -16,6 +17,13 @@
 
 #ifndef _INC_UNLAUNCHTEST
 #define _INC_UNLAUNCHTEST
+
+// The random number generator's state (the MSVC build has the C runtime's, which cannot be read).
+#if _MSC_VER
+#define LAUNCHTEST_RANDSTATE 0
+#else
+#define LAUNCHTEST_RANDSTATE appRandPeek()
+#endif
 
 struct FLaunchTestRun
 {
@@ -62,6 +70,14 @@ struct FLaunchTestRun
 			if( *Exec==':' )
 				ExecCommand = Exec+1;
 		}
+#if !_MSC_VER
+		FString RandTrace;
+		if( Parse( appCmdLine(), TEXT("TESTRANDTRACE="), RandTrace ) )
+		{
+			extern CORE_API void appRandTrace( const ANSICHAR* Filename );
+			appRandTrace( TCHAR_TO_ANSI(*RandTrace) );
+		}
+#endif
 		GConfig->Detach( GIni );
 		GConfig->Detach( GUserIni );
 		appRandInit( 0 );
@@ -80,6 +96,8 @@ struct FLaunchTestRun
 		if( !Enabled )
 			return;
 		Frame++;
+		if( Frame<=ExitFrame && (Frame%10)==0 )
+			debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
 		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
 		if( Frame==ExecFrame && Viewport )
 		{

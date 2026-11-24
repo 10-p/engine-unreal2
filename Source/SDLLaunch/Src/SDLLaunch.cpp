@@ -209,8 +209,6 @@ int main( int argc, char* argv[] )
 			GConfig->Detach( GIni );
 			GConfig->Detach( GUserIni );
 		}
-		GTestRun.Init();
-
 		// Init engine.
 		UEngine* Engine = InitEngine();
 		if( Engine )
@@ -223,6 +221,10 @@ int main( int argc, char* argv[] )
 				if( Engine->Client && Engine->Client->Viewports.Num() && Engine->Client->Viewports(0) )
 					Engine->Client->Viewports(0)->Exec( *Temp, *GLog );
 			}
+
+			// The test run starts here, as in the Windows loop: the engine's own startup seeds the random number
+			// generator from the clock.
+			GTestRun.Init();
 
 			// Start main engine loop.
 			if( !GIsRequestingExit )

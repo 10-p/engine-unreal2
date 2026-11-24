@@ -27,6 +27,22 @@ case $kind in
     # The portable client's drivers in place of the Win32 ones.
     sed -i -e 's/^ViewportManager=WinDrv.WindowsClient/ViewportManager=SDL2Drv.SDL2Client/' \
            -e 's/^RenderDevice=D3DDrv.D3DRenderDevice/RenderDevice=OpenGLDrv.OpenGLRenderDevice/' U2XMP.ini
+    # The renderer's options as the shipped ini sets D3DDrv's, so a picture compares with the Windows build's
+    # (the driver's own defaults are antialiasing, 16x anisotropy and cubic lightmap filtering).
+    cat >> U2XMP.ini <<'INI'
+
+[OpenGLDrv.OpenGLRenderDevice]
+DetailTextures=True
+HighDetailActors=True
+SuperHighDetailActors=True
+UseTrilinear=True
+UseCompressedLightmaps=True
+UseVSync=False
+LevelOfAnisotropy=1
+DetailTexMipBias=0.800000
+NumAASamples=0
+UseBicubicLightmaps=False
+INI
     ln -sf "$repo/build-native/Source/UCC/ucc-bin" ucc-bin
     ln -sf "$repo/build-native/Source/SDLLaunch/u2xmp-bin" u2xmp-bin
     # `ucc-bin make` reads <tree>/<Package>/Classes.

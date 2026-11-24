@@ -11,9 +11,10 @@ Each side runs through xrun.sh (a private Xvfb display, software GL, no sound de
 
 A shot's difference is measured on both pictures reduced four times (a renderer's own edge and filter choices
 average out, a missing or misplaced object does not): the mean absolute difference of the color channels, 0 to 1.
-The run fails (exit 1) when a shot is missing, a side did not reach its exit tick, or a shot's difference is above
---max-diff. The random number check ("rand[...]" at the exit tick) is reported, not failed on: the two programs
-only agree on it once nothing in their simulations differs.
+The run fails (exit 1) when a shot is missing, a side did not reach its exit tick, a shot's difference is above
+--max-diff, or the two sides end on different random numbers ("rand[...]" at the exit tick: equal only when
+nothing in the two simulations differed). --any-rand drops that last check (a side built without the test run's
+generator, or a comparison across game versions).
 """
 import argparse, json, os, re, shutil, subprocess, sys
 from PIL import Image, ImageChops, ImageStat
@@ -27,7 +28,8 @@ def run_side(name, spec, map_name, shots, exit_tick, extra, exec_cmd, out):
     for f in os.listdir(system):                       # the shots of earlier runs
         if re.fullmatch(r'Shot\d+\.bmp', f):
             os.remove(os.path.join(system, f))
-    args = [map_name, '-windowed', '-TESTRUN', f'-TESTEXIT={exit_tick}', '-TESTSHOTS=' + ','.join(map(str, shots))]
+    # -nosound: a sound's end is reported in real time, and script that waits for it then runs at another tick.
+    args = [map_name, '-windowed', '-nosound', '-TESTRUN', f'-TESTEXIT={exit_tick}', '-TESTSHOTS=' + ','.join(map(str, shots))]
     args += extra
     if exec_cmd:
         args.append('-TESTEXEC=' + exec_cmd)           # last: the command runs to the end of the line
@@ -78,6 +80,7 @@ def main():
     ap.add_argument('--shots', default='60,150,300'); ap.add_argument('--exit', type=int, default=310)
     ap.add_argument('--args', default=''); ap.add_argument('--exec', default='')
     ap.add_argument('--max-diff', type=float, default=0.02)
+    ap.add_argument('--any-rand', action='store_true')
     o = ap.parse_args()
     shots = [int(s) for s in o.shots.split(',')]
     os.makedirs(o.out, exist_ok=True)
@@ -97,6 +100,8 @@ def main():
         if 'error' in r or r['diff'] > o.max_diff:
             report['problems'].append(f'shot {tick}: {r.get("error") or "difference %.4f above %.4f" % (r["diff"], o.max_diff)}')
     report['same_rand'] = report['a']['rand'] is not None and report['a']['rand'] == report['b']['rand']
+    if not report['same_rand'] and not o.any_rand:
+        report['problems'].append(f'the simulations differ: rand at exit {report["a"]["rand"]} and {report["b"]["rand"]}')
     report['ok'] = not report['problems']
     json.dump(report, open(os.path.join(o.out, 'report.json'), 'w'), indent=1)
     for tick, r in report['shots'].items():
