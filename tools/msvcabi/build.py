@@ -87,12 +87,27 @@ PACKAGES = {
                          'Thirdparty/Vorbis/vorbis/include'] + ENGINE_INC,
                     defines=['_USRDLL', 'ALAUDIO_EXPORTS', '_WIN32_IE=0x0200'],
                     deps=['Core', 'Engine'], syslibs=['user32', 'winmm'], static=['vorbis'], base='0x11300000'),
+    # The programs.
+    'UCC': dict(vcproj='Source/UCC/Src/UCC.vcproj', exe='UCC.exe', subsystem='console',
+                inc=['Source/UCC/Src', 'Source/Engine/Src'] + ENGINE_INC, defines=['_CONSOLE', '_WIN32_IE=0x0200'],
+                deps=['Core'], syslibs=['user32', 'advapi32'], static=['zlib'], base='0x400000'),
+    'Launch': dict(vcproj='Source/Launch/Src/Launch.vcproj', exe='U2XMP.exe', subsystem='windows',
+                   inc=['Source/Launch/Src', 'Source/Engine/Src', 'Source/Window/Inc', 'Thirdparty/DirectX8/Inc'] + ENGINE_INC,
+                   defines=['_WIN32_IE=0x0200'], rc='Source/Launch/Src/Res/LaunchRes.rc',
+                   deps=['Window', 'Core', 'Engine'], syslibs=['comdlg32', 'comctl32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32', 'winmm'],
+                   static=['zlib'], droplibs=['DirectX8/Lib/dxguid.lib', 'DirectX8/Lib/d3d8.lib', 'DirectX8/Lib/d3dx8.lib', 'DirectX8/Lib/ddraw.lib'],
+                   base='0x400000'),
 }
 STATIC = {
     'vorbis': dict(src=['Thirdparty/Vorbis/ogg/src/*.c', 'Thirdparty/Vorbis/vorbis/lib/*.c'],
                    exclude=['barkmel.c', 'psytune.c', 'tone.c', 'vorbisenc.c', 'misc.c'],
                    inc=['Thirdparty/Vorbis/ogg/include', 'Thirdparty/Vorbis/vorbis/include', 'Thirdparty/Vorbis/vorbis/lib']),
-    'msvcrt0': dict(src=['Source/MsvcRt/Src/*.c', 'Source/MsvcRt/Src/*.cpp', 'Source/MsvcRt/Src/*.S'], exclude=[], inc=[]),
+    # Visual C++'s static runtime, for a DLL and for a program (Source/MsvcRt).
+    'msvcrt0': dict(src=['Source/MsvcRt/Src/*.c', 'Source/MsvcRt/Src/*.cpp', 'Source/MsvcRt/Src/*.S'],
+                    exclude=['ExeCrt.c', 'ExeCrtMain.c', 'ExeCrtWinMain.c'], inc=[]),
+    # zlib under its own names (the GCC builds prefix them): UCC and the launcher call compress() themselves.
+    'zlib': dict(src=['Thirdparty/zlib/*.c'], exclude=[], inc=['Thirdparty/zlib']),
+    'msvcrt0exe': dict(src=['Source/MsvcRt/Src/*.c', 'Source/MsvcRt/Src/*.cpp', 'Source/MsvcRt/Src/*.S'], exclude=['DllCrt.c'], inc=[]),
 }
 
 
@@ -232,8 +247,9 @@ class Build:
         defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
         defines += spec.get('defines', [])
         objs, n = self.compile(name, spec, defines)
-        dll = os.path.join(self.out, name + '.dll')
-        libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0')] + self.import_libs()
+        exe = spec.get('exe')
+        dll = os.path.join(self.out, exe or name + '.dll')
+        libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0exe' if exe else 'msvcrt0')] + self.import_libs()
         libs += [os.path.join(self.out, d + '.lib') for d in spec['deps']]
         libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
@@ -248,8 +264,12 @@ class Build:
                     sys.exit(f'build.py: {name}: resources did not compile')
             objs = objs + [res]
         if n or not os.path.exists(dll) or any(os.path.getmtime(l) > os.path.getmtime(dll) for l in libs):
-            cmd = [self.link, '/dll', '/nologo', '/machine:x86', '/entry:_DllMainCRTStartup@12', '/base:' + spec['base'],
-                   '/out:' + dll, '/implib:' + os.path.join(self.out, name + '.lib'), '/opt:ref',
+            if exe:
+                kind = ['/subsystem:' + spec['subsystem'],
+                        '/entry:' + ('mainCRTStartup' if spec['subsystem'] == 'console' else 'WinMainCRTStartup')]
+            else:
+                kind = ['/dll', '/entry:_DllMainCRTStartup@12', '/implib:' + os.path.join(self.out, name + '.lib')]
+            cmd = [self.link, '/nologo', '/machine:x86', '/base:' + spec['base'], '/out:' + dll, '/opt:ref'] + kind + [
                    '/nodefaultlib',  # the drop's libraries name Visual C++'s own (msvcrt.lib, msvcprt.lib, uuid.lib, ...)
                    '/safeseh:no', '/map:' + os.path.join(self.out, name + '.map')]    # (no SEH table: the import libraries are GNU-made, and Visual C++ 7 wrote none either)
             cmd += objs + libs
@@ -276,7 +296,7 @@ class Build:
                 errs = '\n'.join(l for l in r.stderr.split('\n') if 'ignoring section .debug$' not in l)
                 sys.stderr.write(errs[-20000:])
                 sys.exit(f'build.py: {name}.dll did not link')
-        print(f'{name}.dll: {n} files compiled, {os.path.getsize(dll)} bytes')
+        print(f'{os.path.basename(dll)}: {n} files compiled, {os.path.getsize(dll)} bytes')
 
 
 def main():

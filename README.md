@@ -48,7 +48,7 @@ reference the builds are compared against.
 ## The Visual C++ ABI build
 
 ```bash
-tools/msvcabi/build.py --llvm <LLVM bin dir> [Core Engine]    # build-msvcabi/<Package>.dll and .lib
+tools/msvcabi/build.py [Core Engine ...]       # build-msvcabi/<Package>.dll, .lib and the two programs
 tools/msvcabi/exports.py build-msvcabi/Core.dll <original Core.dll>
 tools/msvcabi/swap-test.sh Core Engine
 ```
@@ -58,18 +58,23 @@ and the shipped ones can be mixed. clang compiles as Visual C++ 7 (the Microsoft
 unsigned short, 4-byte packing, each package a DLL with the original project's file list and exports) against
 wine's Windows headers and import libraries; lld links, with the drop's own Visual C++ static libraries (Karma,
 RoQ, nvTriStrip, nvDXT, IFC), so this build has the physics the GCC builds leave out. It needs no Visual C++ and
-no Windows SDK: an LLVM with the x86 target (`--llvm` or `$U2_LLVM_BIN`; clang, lld, llvm-ar) and wine's
-development files. `Source/MsvcRt` is the part of Visual C++'s runtime library the build has to bring itself
+no Windows SDK: clang, lld and the LLVM tools (Ubuntu: `clang lld llvm`; `--llvm <bin dir>` or `$U2_LLVM_BIN`
+for another LLVM) and wine's development files (`libwine-dev`). `Source/MsvcRt` is the part of Visual C++'s runtime library the build has to bring itself
 (the DLL entry point, the exit list, a few helpers the drop's libraries call).
 
-Built so far: Core, Engine, Fire, IpDrv, UWeb, Legend, ParticleSystems, UI and U2 (UI and ParticleSystems with
-the drop's FEAST library, so `Exp(...)` works in this build). Not yet: Editor, Window, WinDrv, D3DDrv, ALAudio and
-the programs. Every name an original binary imports from the nine is exported (`tools/msvcabi/exports.py`; what
-is left over are Visual C++ 7's guard variables of static locals, which nothing imports).
-`tools/msvcabi/swap-test.sh` puts DLLs of this build in place of the originals in a copy of the drop's binaries
-and has the original `UCC.exe` export a map: with all nine replaced the result is the same file, byte for byte,
-as on the original DLLs. The original `U2XMP.exe` runs XMP-Garden on the nine with its own Window, WinDrv, D3DDrv
-and ALAudio.
+Built: all of it. The fourteen DLLs (Core, Engine, Fire, IpDrv, UWeb, Legend, ParticleSystems, UI, U2, Window,
+Editor, WinDrv, D3DDrv, ALAudio; UI and ParticleSystems with the drop's FEAST library, so `Exp(...)` works in this
+build) and the programs `UCC.exe` and `U2XMP.exe`. `tools/dev/mkrun-xmp.sh xmp-msvcabi msvcabi` makes a run tree
+of them.
+
+- Every name an original program imports from the fourteen is exported (`tools/msvcabi/exports.py`; what is left
+  over are Visual C++ 7's guard variables of static locals, which nothing imports).
+- `tools/msvcabi/swap-test.sh <Dll>...` puts DLLs of this build in place of the originals in a copy of the drop's
+  binaries and has the original `UCC.exe` export a map: with all fourteen replaced the result is the same file,
+  byte for byte, as on the original DLLs. Our own `UCC.exe` on our DLLs writes that same file too.
+- The original `U2XMP.exe` runs XMP-Garden on the fourteen.
+- `tools/test/ab.py` between this build's `U2XMP.exe` and the MinGW build's: the shots differ by 0.01% and the
+  runs end on the same random number.
 
 What clang needed where it is not Visual C++ (each is commented where it is):
 
@@ -84,6 +89,8 @@ What clang needed where it is not Visual C++ (each is commented where it is):
   higher), and `TArray<BYTE>` is exported from Engine by explicit instantiation.
 - An `FString` passed through variable arguments gets its `*` (`tools/dev/fix-fstring-varargs.py`): Visual C++
   pushes the object and the format happens to read its first member.
+- A delegate names its member function as `&THIS_CLASS::OnClick` (Visual C++ took the bare name), the guards
+  pass on a thrown `const TCHAR*` as they do Visual C++ 7's `TCHAR*`, and wine's `windows.h` counts as windows.h.
 - FEAST's node headers: a specialization names its id as the primary template's parameter, which only Visual C++
   allows; for clang the id is the line number it stands for. `-ftemplate-depth` covers FEAST's walk over them.
 

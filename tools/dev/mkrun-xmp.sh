@@ -1,9 +1,10 @@
 #!/bin/sh
 # Makes a run tree for the XMP content of the source drop: <work>/run/<name>/System with the inis, the
 # shipped script packages and the built programs, and the content folders linked from the drop.
-#   mkrun-xmp.sh <name> native|windows|prebuilt|swap [Dll ...]
+#   mkrun-xmp.sh <name> native|windows|msvcabi|prebuilt|swap [Dll ...]
 # native:   u2xmp-bin and ucc-bin from build-native (the ini names the SDL2 client and the OpenGL renderer)
 # windows:  U2XMP.exe and ucc.exe from build-windows, plus the drop's OpenAL DLL
+# msvcabi:  U2XMP.exe, UCC.exe and the fourteen DLLs from build-msvcabi (tools/msvcabi/build.py)
 # prebuilt: the drop's own Windows binaries, the reference to compare against
 # swap <Dll>...: the drop's binaries, with the named DLLs (Core Engine ...) taken from build-msvcabi
 set -eu
@@ -54,6 +55,11 @@ INI
     cp "$repo/build-windows/Source/Launch/U2XMP.exe" "$repo/build-windows/Source/UCC/ucc.exe" .
     cp "$drop/System/DefOpenAL32.dll" . ;;
   prebuilt) ;;
+  msvcabi)
+    # Every program and DLL from the Visual C++ ABI build; from the drop only the libraries that have no source
+    # (OpenAL, expat, the force feedback runtime).
+    cp "$repo"/build-msvcabi/*.dll "$repo"/build-msvcabi/*.exe .
+    cp "$drop/System/DefOpenAL32.dll" "$drop/System/libexpat.dll" "$drop/System/IFC23.dll" . ;;
   swap)
     # The drop's binaries with the DLLs of the Visual C++ ABI build (tools/msvcabi/build.py) in their place.
     for dll in "$@"; do
