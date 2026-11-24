@@ -218,7 +218,11 @@ public:
 	QWORD					CacheId;
 
 	// Constructor/destructor.
+#if U2_RETAIL
+	FCanvasUtil(class UViewport* Viewport,FRenderInterface* InRI);
+#else
 	FCanvasUtil(FRenderTarget* RenderTarget,FRenderInterface* InRI);
+#endif
 	~FCanvasUtil();
 
 	// Flush - Renders all buffered primitives.

@@ -26,9 +26,14 @@
 
 ENGINE_API extern class FMemStack			GEngineMem;
 ENGINE_API extern class FMemCache			GCache;
+#if !U2_RETAIL	// (the retail engine has one FStats object, UEngine::Stats: Retail/UnStats.h)
 ENGINE_API extern class FStats				GStats;
 ENGINE_API extern class FEngineStats		GEngineStats;
+#endif
 ENGINE_API extern class FMatineeTools		GMatineeTools;
+#if U2_RETAIL
+ENGINE_API extern class UTexture**		GNewTexturePtr;	// where "TEXTURE IMPORT" puts the texture it made (the UI's textures from files)
+#endif
 ENGINE_API extern class UGlobalTempObjects* GGlobalTempObjects;
 ENGINE_API extern class FStatGraph*			GStatGraph;
 ENGINE_API extern class FTempLineBatcher*	GTempLineBatcher;
@@ -631,7 +636,11 @@ struct FBatchReference
 
 #include "UnRebuildTools.h"		// Tools used by UnrealEd for rebuilding the level.
 #include "Bezier.h"				// Class for computing bezier curves
+#if U2_RETAIL
+#include "Retail/UnStats.h"	// Performance stat gathering.
+#else
 #include "UnStats.h"			// Performance stat gathering.
+#endif
 #include "UnObj.h"				// Standard object definitions.
 #include "UnPrim.h"				// Primitive class.
 #include "UnConvexVolume.h"		// Convex volume primitive.

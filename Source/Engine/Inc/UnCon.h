@@ -37,6 +37,9 @@ class ENGINE_API UConsole : public UObject, public FOutputDevice
 	virtual UBOOL GetDrawWorld();
 	virtual void SendEvent( FString EventName ) {}
 
+#if U2_RETAIL
+	virtual void Tick( float DeltaTime );	// (in UnCon.cpp: the stock Engine.dll exports it, with the name of its guard)
+#else
 	virtual void Tick( float DeltaTime )
 	{
 		guard(UConsole::Tick);
@@ -45,6 +48,7 @@ class ENGINE_API UConsole : public UObject, public FOutputDevice
 //!!MERGE		unclock(Viewport->Actor->GetLevel()->ScriptTickCycles);
 		unguard;
 	}
+#endif
 	virtual void LevelBegin(){}		// notification on start of new level.
 	void Destroy();
 	UBOOL HandleExec( const TCHAR* Cmd, FOutputDevice& Ar, UObject* Executor );
@@ -149,6 +153,9 @@ class ENGINE_API UConsole : public UObject, public FOutputDevice
     BITFIELD bNoDrawWorld:1;
 	TArray<UObject*> PlugIn;
 	TArray<UObject*> ExecListeners;
+#if U2_RETAIL
+	FLOAT LevelLoadingPct;		// (retail only)
+#endif
 };
 
 /*------------------------------------------------------------------------------

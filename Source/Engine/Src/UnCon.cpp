@@ -184,6 +184,20 @@ void UConsole::PreRender( FSceneNode* Frame )
 // all in-game graphics are drawn in the rendering loop, and it overdraws stuff
 // with the status bar, menus, and chat text.
 //
+#if U2_RETAIL
+//
+// The script's Tick, timed as script time of the level (ULevel::ScriptTickCycles, at 0x1188 of the retail ULevel).
+//
+void UConsole::Tick( float DeltaTime )
+{
+	guard(UConsole::Tick);
+	clock(Viewport->Actor->GetLevel()->ScriptTickCycles);
+	eventTick( DeltaTime );
+	unclock(Viewport->Actor->GetLevel()->ScriptTickCycles);
+	unguard;
+}
+#endif
+
 void UConsole::PostRender( FSceneNode* Frame )
 {
 	guard(UConsole::PostRender);
