@@ -69,8 +69,8 @@ class WDlgNewClass : public WDialog
 	// Constructor.
 	WDlgNewClass( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog			( TEXT("New Class"), IDDIALOG_NEW_CLASS, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)OnCancel) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::OnCancel) )
 	,	ParentLabel		( this, IDSC_PARENT )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	NameEdit		( this, IDEC_NAME )
@@ -237,23 +237,23 @@ class WBrowserActor : public WBrowser
 
 		PackagesCombo = new WComboBox( this, IDCB_PACKAGE );
 		PackagesCombo->OpenWindow( 0, 1 ); // !!this is invisible temporarily
-		PackagesCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnPackagesComboSelChange);
+		PackagesCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPackagesComboSelChange);
 
 		ObjectsCheck = new WCheckBox( this, IDCK_OBJECTS );
-		ObjectsCheck->ClickDelegate = FDelegate(this, (TDelegate)OnObjectsClick);
+		ObjectsCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnObjectsClick);
 		ObjectsCheck->OpenWindow( 1, 0, 0, 1, 1, TEXT("Use 'Actor' as Parent?") );
 		SendMessageX( ObjectsCheck->hWnd, BM_SETCHECK, BST_CHECKED, 0 );
 
 		PlaceableCheck = new WCheckBox( this, IDCK_OBJECTS );
-		PlaceableCheck->ClickDelegate = FDelegate(this, (TDelegate)OnPlaceableClick);
+		PlaceableCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPlaceableClick);
 		PlaceableCheck->OpenWindow( 1, 0, 0, 1, 1, TEXT("Placeable classes Only?") );
 		SendMessageX( PlaceableCheck->hWnd, BM_SETCHECK, BST_CHECKED, 0 );
 
 		TreeView = new WTreeView( this, IDTV_TREEVIEW );
 		TreeView->OpenWindow( 1, 1, 0, 0, 1 );
-		TreeView->SelChangedDelegate = FDelegate(this, (TDelegate)OnTreeViewSelChanged);
-		TreeView->ItemExpandingDelegate = FDelegate(this, (TDelegate)OnTreeViewItemExpanding);
-		TreeView->DblClkDelegate = FDelegate(this, (TDelegate)OnTreeViewDblClk);
+		TreeView->SelChangedDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTreeViewSelChanged);
+		TreeView->ItemExpandingDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTreeViewItemExpanding);
+		TreeView->DblClkDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTreeViewDblClk);
 		
 		PackagesList = new WCheckListBox( this, IDLB_PACKAGES );
 		PackagesList->OpenWindow( 1, 0, 0, 1 );

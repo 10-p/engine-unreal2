@@ -32,8 +32,8 @@ class WDlgGroup : public WDialog
 	// Constructor.
 	WDlgGroup( UObject* InContext, WBrowser* InOwnerWindow )
 	:	WDialog			( TEXT("Group"), IDDIALOG_GROUP, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	NameEdit		( this, IDEC_NAME )
 	{
 	}

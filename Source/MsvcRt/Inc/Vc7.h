@@ -16,4 +16,8 @@ typedef unsigned short wchar_t;
 #endif
 #define _WCHAR_T_DEFINED
 
+/* Ahead of the engine's headers: UnFile.h defines clock(Timer) as a macro, and a time.h that came later would
+   declare the C function clock() through it. */
+#include <time.h>
+
 #endif

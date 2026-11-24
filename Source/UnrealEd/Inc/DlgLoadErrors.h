@@ -18,7 +18,7 @@ class WDlgLoadErrors : public WDialog
 	// Constructor.
 	WDlgLoadErrors( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog			( TEXT("Load Errors"), IDDIALOG_LOAD_ERRORS, InOwnerWindow )
-	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)EndDialogTrue) )
+	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogTrue) )
 	,	PackageList		( this, IDLB_PACKAGES )
 	,	ResourceList	( this, IDLB_RESOURCES )
 	{

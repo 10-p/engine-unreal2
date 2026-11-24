@@ -343,7 +343,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("All textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.Textures.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.Textures(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.Textures(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}
@@ -352,7 +352,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("Textures without miplevels") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesNoMips.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesNoMips(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesNoMips(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}			
@@ -361,7 +361,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("RGBA textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesRGBA.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesRGBA(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesRGBA(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}
@@ -370,7 +370,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("PAL8 textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesPAL8.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesPAL8(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesPAL8(i)) );
 							GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
@@ -380,7 +380,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("DXT1 textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesDXT1.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesDXT1(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesDXT1(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}
@@ -389,7 +389,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("DXT3 textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesDXT3.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesDXT3(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesDXT3(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}
@@ -398,7 +398,7 @@ class UAnalyzeContentCommandlet : public UCommandlet
 				GWarn->Logf( TEXT("DXT5 textures") );
 				GWarn->Logf( TEXT("") );
 				for (INT i=0; i<TextureStats.TexturesDXT5.Num(); i++)
-					GWarn->Logf( TEXT("%s"), TextureStats.TexturesDXT5(i) );
+					GWarn->Logf( TEXT("%s"), *(TextureStats.TexturesDXT5(i)) );
 				GWarn->Logf( TEXT("") );
 				GWarn->Logf( TEXT("") );
 			}

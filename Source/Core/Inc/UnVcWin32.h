@@ -28,7 +28,7 @@
 #undef CDECL
 
 // Make sure HANDLE is defined.
-#ifndef _WINDOWS_
+#if !defined(_WINDOWS_) && !defined(_INC_WINDOWS)	// (the second is what wine's windows.h defines)
 	#define HANDLE void*
 	#define HINSTANCE void*
 #endif

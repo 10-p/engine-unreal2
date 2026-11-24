@@ -125,28 +125,28 @@ void WPageOptions::OpenWindow( INT InDlgId, HMODULE InHMOD )
 	Finalize();
 
 	// Delegates.
-	GeomCheck->ClickDelegate = FDelegate(this, (TDelegate)OnGeomClick);
-	BSPCheck->ClickDelegate = FDelegate(this, (TDelegate)OnBSPClick);
-	LightingCheck->ClickDelegate = FDelegate(this, (TDelegate)OnLightingClick);
-	DefinePathsCheck->ClickDelegate = FDelegate(this, (TDelegate)OnDefinePathsClick);
-	BuildOnlyVisibleCheck->ClickDelegate = FDelegate(this, (TDelegate)OnBuildOnlyVisibleClick);
-	BuildButton->ClickDelegate = FDelegate(this, (TDelegate)OnBuildClick);
-	BuildPathsButton->ClickDelegate = FDelegate(this, (TDelegate)OnBuildPathsClick);
-	PathsChangedButton->ClickDelegate = FDelegate(this, (TDelegate)OnPathsChangedClick);
-	BalanceBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)OnBalanceBarMove);
-	BalanceBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)OnBalanceBarMove);
-	PortalBiasBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)OnPortalBiasBarMove);
-	PortalBiasBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)OnPortalBiasBarMove);
-	SaveButton->ClickDelegate = FDelegate(this, (TDelegate)OnSaveClick);
-	DeleteButton->ClickDelegate = FDelegate(this, (TDelegate)OnDeleteClick);
-	ConfigCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnConfigComboSelChange);
-	LightmapCompressionCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnLightmapCompressionComboSelChange);
-	DitherLightmapsCheck->ClickDelegate = FDelegate(this, (TDelegate)OnDitherLightmaps);
-	SaveLightmapsCheck->ClickDelegate = FDelegate(this, (TDelegate)OnSaveLightmaps);
-	LameButton->ClickDelegate = FDelegate(this, (TDelegate)OnLameClicked);
-	GoodButton->ClickDelegate = FDelegate(this, (TDelegate)OnGoodClicked);
-	OptimalButton->ClickDelegate = FDelegate(this, (TDelegate)OnOptimalClicked);
-	ReportErrorsCheck->ClickDelegate = FDelegate(this, (TDelegate)OnReportErrors);
+	GeomCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnGeomClick);
+	BSPCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBSPClick);
+	LightingCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnLightingClick);
+	DefinePathsCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnDefinePathsClick);
+	BuildOnlyVisibleCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBuildOnlyVisibleClick);
+	BuildButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBuildClick);
+	BuildPathsButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBuildPathsClick);
+	PathsChangedButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPathsChangedClick);
+	BalanceBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBalanceBarMove);
+	BalanceBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnBalanceBarMove);
+	PortalBiasBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPortalBiasBarMove);
+	PortalBiasBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPortalBiasBarMove);
+	SaveButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSaveClick);
+	DeleteButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnDeleteClick);
+	ConfigCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnConfigComboSelChange);
+	LightmapCompressionCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnLightmapCompressionComboSelChange);
+	DitherLightmapsCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnDitherLightmaps);
+	SaveLightmapsCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSaveLightmaps);
+	LameButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnLameClicked);
+	GoodButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnGoodClicked);
+	OptimalButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnOptimalClicked);
+	ReportErrorsCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnReportErrors);
 
 	BalanceBar->SetRange( 1, 100 );
 	BalanceBar->SetTicFreq( 10 );
@@ -643,7 +643,7 @@ void WPageLevelStats::OpenWindow( INT InDlgId, HMODULE InHMOD )
 	Finalize();
 
 	// Delegates.
-	RefreshButton->ClickDelegate = FDelegate(this, (TDelegate)Refresh);
+	RefreshButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::Refresh);
 
 	// Initialize controls.
 

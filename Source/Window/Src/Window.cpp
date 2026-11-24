@@ -2003,7 +2003,7 @@ void WLog::OnCopyData( HWND hWndSender, COPYDATASTRUCT* CD )
 		if
 		(	ParseToken(*(const TCHAR**)&CD->lpData,NewURL,ARRAY_COUNT(NewURL),0)
 		&&	NewURL[0]!='-')
-			Exec->Exec( *(US+TEXT("Open ")+NewURL),*GLogWindow );
+			Exec->Exec( *(US+TEXT("Open ")+(const TCHAR*)NewURL),*GLogWindow );
 	}
 	unguard;
 }

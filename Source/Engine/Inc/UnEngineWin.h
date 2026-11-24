@@ -172,9 +172,9 @@ class WConfigPageSafeMode : public WWizardPage
 	WCoolButton RunButton, SafeModeButton, WebButton;
 	WConfigPageSafeMode( WConfigWizard* InOwner )
 	: WWizardPage    ( TEXT("ConfigPageSafeMode"), IDDIALOG_ConfigPageSafeMode, InOwner )
-	, RunButton      ( this, IDC_Run,      FDelegate(this,(TDelegate)OnRun) )
-	, SafeModeButton ( this, IDC_SafeMode, FDelegate(this,(TDelegate)OnSafeMode) )
-	, WebButton      ( this, IDC_Web,      FDelegate(this,(TDelegate)OnWeb) )
+	, RunButton      ( this, IDC_Run,      FDelegate(this,(TDelegate)&THIS_CLASS::OnRun) )
+	, SafeModeButton ( this, IDC_SafeMode, FDelegate(this,(TDelegate)&THIS_CLASS::OnSafeMode) )
+	, WebButton      ( this, IDC_Web,      FDelegate(this,(TDelegate)&THIS_CLASS::OnWeb) )
 	, Owner          (InOwner)
 	{}
 	void OnRun()

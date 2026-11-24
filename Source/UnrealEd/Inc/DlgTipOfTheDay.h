@@ -23,8 +23,8 @@ class WDlgTipOfTheDay : public WDialog
 	// Constructor.
 	WDlgTipOfTheDay( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog			( TEXT("Tip of the Day"), IDDIALOG_TOTD, InOwnerWindow )
-	,	CloseButton		( this, IDOK,			FDelegate(this,(TDelegate)OnClose) )
-	,	NextTipButton	( this, IDPB_NEXT_TIP,	FDelegate(this,(TDelegate)OnNextTip) )
+	,	CloseButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnClose) )
+	,	NextTipButton	( this, IDPB_NEXT_TIP,	FDelegate(this,(TDelegate)&THIS_CLASS::OnNextTip) )
 	,	ShowTipsCheck	( this, IDCK_SHOW_TIPS )
 	{
 		bitmapTOTD = (HBITMAP)LoadImageA( hInstance, MAKEINTRESOURCEA(IDBM_TIPOFTHEDAY), IMAGE_BITMAP, 0, 0, LR_DEFAULTCOLOR );	check(bitmapTOTD);

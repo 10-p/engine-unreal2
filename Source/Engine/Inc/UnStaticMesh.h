@@ -383,7 +383,7 @@ public:
 
 	// Serializer.
 
-	friend FArchive& operator<<(FArchive& Ar,FStaticMeshTriangle& T);
+	ENGINE_API friend FArchive& operator<<(FArchive& Ar,FStaticMeshTriangle& T);	// (exported for the Editor: clang instantiates the array serializer that calls it)
 };
 
 //

@@ -94,27 +94,27 @@ class WMatineePreview : public WWindow
 
 		TimeScrollBar = new WTimeScrollBar( this, IDSB_TIME );
 		TimeScrollBar->OpenWindow( 0, 0, 1 );
-		FirstButton = new WButton( this, IDPB_VCR_FIRST, FDelegate(this,(TDelegate)OnVCRFirst) );
+		FirstButton = new WButton( this, IDPB_VCR_FIRST, FDelegate(this,(TDelegate)&THIS_CLASS::OnVCRFirst) );
 		FirstButton->OpenWindow( 1, 0, 0, 24, 24, NULL, 0, BS_OWNERDRAW );
-		StopButton = new WButton( this, IDPB_VCR_STOP, FDelegate(this,(TDelegate)OnVCRStop) );
+		StopButton = new WButton( this, IDPB_VCR_STOP, FDelegate(this,(TDelegate)&THIS_CLASS::OnVCRStop) );
 		StopButton->OpenWindow( 1, 0, 0, 24, 24, NULL, 0, BS_OWNERDRAW );
-		ForwardButton = new WButton( this, IDPB_VCR_FORWARD, FDelegate(this,(TDelegate)OnVCRForward) );
+		ForwardButton = new WButton( this, IDPB_VCR_FORWARD, FDelegate(this,(TDelegate)&THIS_CLASS::OnVCRForward) );
 		ForwardButton->OpenWindow( 1, 0, 0, 24, 24, NULL, 0, BS_OWNERDRAW );
-		RefreshButton = new WButton( this, IDPB_MAT_REFRESH, FDelegate(this,(TDelegate)OnRefreshClick) );
+		RefreshButton = new WButton( this, IDPB_MAT_REFRESH, FDelegate(this,(TDelegate)&THIS_CLASS::OnRefreshClick) );
 		RefreshButton->OpenWindow( 1, 0, 0, 24, 24, NULL, 0, BS_OWNERDRAW );
-		ResetButton = new WButton( this, IDPB_RESET, FDelegate(this,(TDelegate)OnResetClick) );
+		ResetButton = new WButton( this, IDPB_RESET, FDelegate(this,(TDelegate)&THIS_CLASS::OnResetClick) );
 		ResetButton->OpenWindow( 1, 0, 0, 24, 24, NULL, 0, BS_OWNERDRAW );
 		ShowRotationsCheck = new WCheckBox( this, IDPB_SHOW_ROTATIONS );
 		ShowRotationsCheck->OpenWindow( 1, 0, 0, 24, 24, NULL, 1, 1, BS_PUSHLIKE | BS_OWNERDRAW );
-		ShowRotationsCheck->ClickDelegate = FDelegate(this,(TDelegate)OnShowRotations);
+		ShowRotationsCheck->ClickDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnShowRotations);
 		ShowPathsCheck = new WCheckBox( this, IDPB_SHOW_PATHS );
 		ShowPathsCheck->OpenWindow( 1, 0, 0, 24, 24, NULL, 1, 1, BS_PUSHLIKE | BS_OWNERDRAW );
-		ShowPathsCheck->ClickDelegate = FDelegate(this,(TDelegate)OnShowPaths);
+		ShowPathsCheck->ClickDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnShowPaths);
 		CinematicsCheck = new WCheckBox( this, IDPB_CINEMATICS );
 		CinematicsCheck->OpenWindow( 1, 0, 0, 24, 24, NULL, 1, 1, BS_PUSHLIKE | BS_OWNERDRAW );
-		CinematicsCheck->ClickDelegate = FDelegate(this,(TDelegate)OnCinematics);
+		CinematicsCheck->ClickDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnCinematics);
 
-		TimeScrollBar->PosChangedDelegate = FDelegate(this, (TDelegate)OnTimePosChanged);
+		TimeScrollBar->PosChangedDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTimePosChanged);
 
 		FirstButton->SetBitmap( FirstBitmap );
 		StopButton->SetBitmap( StopBitmap );

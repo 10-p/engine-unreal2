@@ -98,7 +98,7 @@ class UCutdownContentCommandlet : public UCommandlet
 		
 		GWarn->Logf( TEXT("Search paths are:") );
 		for( INT i=0;i<GSys->Paths.Num();i++ )
-			GWarn->Logf(TEXT("  %s"), GSys->Paths(i) );
+			GWarn->Logf(TEXT("  %s"), *(GSys->Paths(i)) );
 
 #endif
 

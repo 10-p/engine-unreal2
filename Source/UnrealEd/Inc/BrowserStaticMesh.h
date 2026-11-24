@@ -46,10 +46,10 @@ class WDlgImportStaticMesh : public WDialog
 	// Constructor.
 	WDlgImportStaticMesh( UObject* InContext, WBrowser* InOwnerWindow )
 	:	WDialog			( TEXT("Import Static Mesh"), IDDIALOG_IMPORT_STATIC_MESH, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)OnOkAll) )
-	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)OnSkip) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)&THIS_CLASS::OnOkAll) )
+	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)&THIS_CLASS::OnSkip) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	NameEdit		( this, IDEC_NAME )
@@ -94,7 +94,7 @@ class WDlgImportStaticMesh : public WDialog
 		PackageEdit.SetCurrent( PackageEdit.FindString(*defPackage) );
 		RefreshGroupCombo();
 		PackageEdit.AddString(TEXT("<Type New>"));
-		PackageEdit.SelectionEndOkDelegate = FDelegate(this, (TDelegate)RefreshGroupCombo);
+		PackageEdit.SelectionEndOkDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::RefreshGroupCombo);
 		// End add by Demiurge
 
 		unguard;
@@ -346,18 +346,18 @@ class WBrowserStaticMesh : public WBrowser
 
 		PackageCombo = new WComboBox( this, IDCB_PACKAGE );
 		PackageCombo->OpenWindow( 1, 1 );
-		PackageCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnPackageComboSelChange);
+		PackageCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPackageComboSelChange);
 
 		GroupCombo = new WComboBox( this, IDCB_GROUP );
 		GroupCombo->OpenWindow( 1, 1 );
-		GroupCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnGroupComboSelChange);
+		GroupCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupComboSelChange);
 
-		GroupAllCheck = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)OnGroupAllClick) );
+		GroupAllCheck = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupAllClick) );
 		GroupAllCheck->OpenWindow( 1, 0, 0, 1, 1, TEXT("All"), 1, 0, BS_PUSHLIKE );
 
 		MeshList = new WListBox( SplitterContainer->Pane1, IDLB_STATIC_MESHES );
 		MeshList->OpenWindow( 1, 0, 0, 0, 0, WS_VSCROLL | LBS_SORT );
-		MeshList->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnMeshSelectionChange);
+		MeshList->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnMeshSelectionChange);
 
 		PropertyWindow = new WObjectProperties( TEXT("StaticMeshProperties"), CPF_Edit, TEXT("Properties"), this, 1 );
 		PropertyWindow->ShowTreeLines = 0;

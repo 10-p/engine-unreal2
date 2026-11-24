@@ -21,9 +21,9 @@ class WDlgSearchActors : public WDialog
 	// Constructor.
 	WDlgSearchActors( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog			( TEXT("Search for Actors"), IDDIALOG_SEARCH, InOwnerWindow )
-	,	CloseButton		( this, IDPB_CLOSE,			FDelegate(this,(TDelegate)OnClose) )
-	,	GotoActorButton	( this, IDPB_GOTOACTOR,		FDelegate(this,(TDelegate)OnActorListDblClick) )
-	,	DeleteActorButton( this, IDPB_DELETEACTOR,	FDelegate(this,(TDelegate)OnDeleteActor) )
+	,	CloseButton		( this, IDPB_CLOSE,			FDelegate(this,(TDelegate)&THIS_CLASS::OnClose) )
+	,	GotoActorButton	( this, IDPB_GOTOACTOR,		FDelegate(this,(TDelegate)&THIS_CLASS::OnActorListDblClick) )
+	,	DeleteActorButton( this, IDPB_DELETEACTOR,	FDelegate(this,(TDelegate)&THIS_CLASS::OnDeleteActor) )
 	,	NameEdit		( this, IDEC_NAME )
 	,	EventEdit		( this, IDEC_EVENT )
 	,	TagEdit			( this, IDEC_TAG )
@@ -36,10 +36,10 @@ class WDlgSearchActors : public WDialog
 	{
 		guard(WDlgSearchActors::OnInitDialog);
 		WDialog::OnInitDialog();
-		ActorList.DoubleClickDelegate = FDelegate(this, (TDelegate)OnActorListDblClick);
-		NameEdit.ChangeDelegate = FDelegate(this, (TDelegate)OnNameEditChange);
-		EventEdit.ChangeDelegate = FDelegate(this, (TDelegate)OnEventEditChange);
-		TagEdit.ChangeDelegate = FDelegate(this, (TDelegate)OnTagEditChange);
+		ActorList.DoubleClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnActorListDblClick);
+		NameEdit.ChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnNameEditChange);
+		EventEdit.ChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnEventEditChange);
+		TagEdit.ChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTagEditChange);
 		RefreshActorList();
 		unguard;
 	}

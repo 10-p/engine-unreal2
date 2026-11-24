@@ -100,16 +100,16 @@ class WBrowserMesh : public WBrowser
 		AnimList->OpenWindow( 1, 0, 0, 0, 0, WS_VSCROLL );
 
 		SendMessageX( AnimList->hWnd, LB_SETCOLUMNWIDTH, 96, 0 );
-		MeshCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnMeshSelectionChange);
-		AnimList->DoubleClickDelegate = FDelegate(this,(TDelegate)OnAnimDoubleClick);
-		AnimList->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnAnimSelectionChange);
+		MeshCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnMeshSelectionChange);
+		AnimList->DoubleClickDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimDoubleClick);
+		AnimList->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimSelectionChange);
 
 		AnimFrameBar = new WTrackBar( this, IDTB_ANIMFRAMES );
 		AnimFrameBar->OpenWindow( 1, 0 );
 		AnimFrameBar->SetTicFreq( 1000 );
 		AnimFrameBar->SetRange( 1, 10000 );
-		AnimFrameBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)OnSliderMove ); 
-		AnimFrameBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)OnSliderMove );    
+		AnimFrameBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSliderMove ); 
+		AnimFrameBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSliderMove );    
 
 		// Create the < viewport
 		//

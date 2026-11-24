@@ -33,10 +33,10 @@ class WDlgMapCheck : public WDialog
 	// Constructor.
 	WDlgMapCheck( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog				( TEXT("Check Map"), IDDIALOG_MAP_CHECK, InOwnerWindow )
-	,	RefreshButton		( this, IDPB_REFRESH, FDelegate(this,(TDelegate)OnRefresh) )
-	,	CloseButton			( this, IDPB_CLOSE, FDelegate(this,(TDelegate)OnClose) )
-	,	GotoActorButton		( this, IDPB_GOTOACTOR, FDelegate(this,(TDelegate)OnItemListDblClk) )
-	,	DeleteActorButton	( this, IDPB_DELETEACTOR, FDelegate(this,(TDelegate)OnDeleteActor) )
+	,	RefreshButton		( this, IDPB_REFRESH, FDelegate(this,(TDelegate)&THIS_CLASS::OnRefresh) )
+	,	CloseButton			( this, IDPB_CLOSE, FDelegate(this,(TDelegate)&THIS_CLASS::OnClose) )
+	,	GotoActorButton		( this, IDPB_GOTOACTOR, FDelegate(this,(TDelegate)&THIS_CLASS::OnItemListDblClk) )
+	,	DeleteActorButton	( this, IDPB_DELETEACTOR, FDelegate(this,(TDelegate)&THIS_CLASS::OnDeleteActor) )
 	,	ItemList			( this, IDLC_ITEMS )
 	{
 		Container = NULL;
@@ -66,7 +66,7 @@ class WDlgMapCheck : public WDialog
 		check(himl);
 		ListView_SetImageList( ItemList.hWnd, himl, LVSIL_SMALL );
 
-		ItemList.DblClkDelegate = FDelegate(this, (TDelegate)OnItemListDblClk);
+		ItemList.DblClkDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnItemListDblClk);
 
 		Anchors.Set( (DWORD)ItemList.hWnd,			FWindowAnchor( hWnd, ItemList.hWnd,			ANCHOR_TL, 4, 4,																	ANCHOR_BR, -8-STANDARD_BUTTON_WIDTH, -STANDARD_BUTTON_HEIGHT-8 ) );
 		Anchors.Set( (DWORD)RefreshButton.hWnd,		FWindowAnchor( hWnd, RefreshButton.hWnd,

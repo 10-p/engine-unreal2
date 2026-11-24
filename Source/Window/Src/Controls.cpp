@@ -368,7 +368,7 @@ void WPropertySheet::OnCreate()
 
 	Tabs = new WTabControl( this, WPS_TABS );
 	Tabs->OpenWindow( 1, bMultiLine ? TCS_MULTILINE : 0 );
-	Tabs->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnTabsSelChange);
+	Tabs->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnTabsSelChange);
 
 	unguard;
 }

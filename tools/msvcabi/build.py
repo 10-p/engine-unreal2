@@ -7,7 +7,7 @@ shipped ones (the libraries that exist only as binaries) can load beside it.
 
   build.py [--llvm <bin dir>] [--out <dir>] [--jobs N] [package ...]
 
-Needs: an LLVM with the x86 target (clang, clang++, lld, llvm-ar) in --llvm, $U2_LLVM_BIN or PATH; wine's
+Needs: an LLVM with the x86 target (clang, clang++, lld, llvm-ar, llvm-rc) in --llvm, $U2_LLVM_BIN or PATH; wine's
 development files (the Windows and C runtime headers and the i386 import libraries; Ubuntu: libwine-dev).
 $U2_WINE_INCLUDE and $U2_WINE_LIB override where those are looked for. No Visual C++, no Windows SDK.
 
@@ -61,6 +61,32 @@ PACKAGES = {
                inc=['Source/U2/Inc', 'Source/U2/Src', 'Source/Core/Loki', 'Source/UI/Inc', 'Source/Legend/Inc', 'Source/ParticleSystems/Inc',
                     'Thirdparty/Feast/Inc'] + ENGINE_INC,
                deps=['Core', 'Engine', 'UI', 'Legend', 'ParticleSystems'], syslibs=[], static=[], base='0x10b00000'),
+    'Window': dict(vcproj='Source/Window/Src/Window.vcproj', inc=['Source/Window/Src', 'Source/Window/Inc'] + ENGINE_INC,
+                   defines=['_WIN32_IE=0x0200'], rc='Source/Window/Src/Res/WindowRes.rc',
+                   deps=['Core', 'Engine'], syslibs=['comctl32', 'comdlg32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32'],
+                   static=[], base='0x11000000'),
+    'Editor': dict(vcproj='Source/Editor/Src/Editor.vcproj',
+                   inc=['Source/Editor/Src', 'Source/Editor/Inc', 'Source/Window/Inc'] + ENGINE_INC,
+                   defines=['_EDITOR_', '_WIN32_IE=0x0200'],
+                   deps=['Core', 'Engine'], syslibs=['user32', 'gdi32'], static=[], droplibs=['Editor/Lib/libexpat.lib'],
+                   base='0x10200000'),
+    'WinDrv': dict(vcproj='Source/WinDrv/Src/WinDrv.vcproj',
+                   inc=['Source/WinDrv/Src', 'Source/WinDrv/Inc', 'Source/Window/Inc', 'Thirdparty/DirectX8/Inc'] + ENGINE_INC,
+                   defines=['_WIN32_IE=0x0200'], rc='Source/WinDrv/Src/Res/WinDrvRes.rc',
+                   deps=['Window', 'Core', 'Engine'], syslibs=['winmm', 'imm32', 'user32', 'gdi32', 'ole32'], static=[],
+                   droplibs=['DirectX8/Lib/dinput8.lib', 'DirectX8/Lib/dxguid.lib', 'DirectX8/Lib/dxerr8.lib'], base='0x11100000'),
+    'D3DDrv': dict(vcproj='Source/D3DDrv/Src/D3DDrv.vcproj',
+                   inc=['Source/D3DDrv/Src', 'Thirdparty/DirectX8/Inc', 'Thirdparty/RoQ/Inc'] + ENGINE_INC,
+                   defines=['_USRDLL', 'D3DDRV_EXPORTS', '_WIN32_IE=0x0200', 'DO_GUARD=1', 'DO_GUARD_SLOW=0', 'DO_CHECK=1',
+                            'DO_CHECK_SLOW=0', 'DO_STAT=1', 'DO_STAT_SLOW=0', 'DO_CLOCK=1', 'DO_CLOCK_SLOW=0'],
+                   deps=['Core', 'Engine'], syslibs=['user32', 'gdi32', 'winmm', 'advapi32', 'uuid'], static=[],
+                   droplibs=['DirectX8/Lib/dxguid.lib', 'DirectX8/Lib/d3d8.lib', 'DirectX8/Lib/dinput8.lib', 'DirectX8/Lib/d3dx8.lib',
+                             'RoQ/Lib/roq.lib'], base='0x11200000'),
+    'ALAudio': dict(vcproj='Source/ALAudio/Src/ALAudio.vcproj',
+                    inc=['Source/ALAudio/Src', 'Source/ALAudio/Inc', 'Thirdparty/OpenAL/Inc', 'Thirdparty/Vorbis/ogg/include',
+                         'Thirdparty/Vorbis/vorbis/include'] + ENGINE_INC,
+                    defines=['_USRDLL', 'ALAUDIO_EXPORTS', '_WIN32_IE=0x0200'],
+                    deps=['Core', 'Engine'], syslibs=['user32', 'winmm'], static=['vorbis'], base='0x11300000'),
 }
 STATIC = {
     'vorbis': dict(src=['Thirdparty/Vorbis/ogg/src/*.c', 'Thirdparty/Vorbis/vorbis/lib/*.c'],
@@ -84,6 +110,7 @@ class Build:
         llvm = o.llvm or os.environ.get('U2_LLVM_BIN')
         self.cc, self.cxx = find_tool('clang', llvm), find_tool('clang++', llvm)
         self.ar = find_tool('llvm-ar', llvm)
+        self.rc = find_tool('llvm-rc', llvm)
         # lld is one program that links COFF when it is called lld-link.
         lld = find_tool('lld', llvm)
         os.makedirs(os.path.join(self.out, 'tools'), exist_ok=True)
@@ -95,6 +122,7 @@ class Build:
         res = subprocess.check_output([self.cc, '-print-resource-dir'], text=True).strip()
         winc = os.environ.get('U2_WINE_INCLUDE', '/usr/include/wine/wine')
         self.wlib = os.environ.get('U2_WINE_LIB', '/usr/lib/x86_64-linux-gnu/wine/i386-windows')
+        self.winc = [os.path.join(winc, 'windows'), os.path.join(winc, 'msvcrt')]
         for d in (os.path.join(winc, 'windows'), self.wlib):
             if not os.path.isdir(d):
                 sys.exit(f'build.py: {d} not found (wine development files; U2_WINE_INCLUDE / U2_WINE_LIB)')
@@ -202,12 +230,23 @@ class Build:
     def package(self, name):
         spec = PACKAGES[name]
         defines = [f'{name.upper()}_API=__declspec(dllexport)'] + [f'{d.upper()}_API=__declspec(dllimport)' for d in spec['deps']]
+        defines += spec.get('defines', [])
         objs, n = self.compile(name, spec, defines)
         dll = os.path.join(self.out, name + '.dll')
         libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0')] + self.import_libs()
         libs += [os.path.join(self.out, d + '.lib') for d in spec['deps']]
         libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
+        if 'rc' in spec:
+            # The package's resources (dialogs, icons, strings), with wine's headers for the resource compiler.
+            res, rc = os.path.join(self.out, name + '.res'), S(spec['rc'])
+            if not os.path.exists(res) or os.path.getmtime(res) < os.path.getmtime(rc):
+                cmd = [self.rc, '/nologo', '/DUNICODE', '/D_WIN32'] + ['/I' + i for i in self.winc + [S('Source/MsvcRt/Inc'), os.path.dirname(rc)] + [S(i) for i in spec['inc']]]
+                r = subprocess.run(cmd + ['/fo' + res, rc], capture_output=True, text=True)
+                if r.returncode:
+                    sys.stderr.write((r.stdout + r.stderr)[-3000:])
+                    sys.exit(f'build.py: {name}: resources did not compile')
+            objs = objs + [res]
         if n or not os.path.exists(dll) or any(os.path.getmtime(l) > os.path.getmtime(dll) for l in libs):
             cmd = [self.link, '/dll', '/nologo', '/machine:x86', '/entry:_DllMainCRTStartup@12', '/base:' + spec['base'],
                    '/out:' + dll, '/implib:' + os.path.join(self.out, name + '.lib'), '/opt:ref',

@@ -24,8 +24,8 @@ class WDlgRename : public WDialog
 	// Constructor.
 	WDlgRename( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog				( TEXT("Rename"), IDDIALOG_RENAME, InOwnerWindow )
-	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)EndDialogFalse) )
-	,	OKButton			( this, IDOK, FDelegate(this,(TDelegate)OnOK) )
+	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
+	,	OKButton			( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::OnOK) )
 	,	NameEdit			( this, IDEC_NAME )
 	,	GroupEdit			( this, IDEC_NEWGROUP )
 	,	PackageEdit			( this, IDEC_NEWPACKAGE )

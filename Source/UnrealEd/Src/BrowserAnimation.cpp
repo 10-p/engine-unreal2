@@ -230,8 +230,8 @@ class WDlgNewMesh : public WDialog
 	// Constructor.
 	WDlgNewMesh( UObject* InContext, WBrowser* InOwnerWindow, UBOOL ImportAnimFlag, UBOOL AnimAppendFlag )
 		:	WDialog			( TEXT("New Mesh/Animation"), IDDIALOG_IMPORT_MESH, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	NameEdit		( this, IDEC_NAME )
 	,   MayaCheck       ( this, IDCK_MAYACOORDS )
@@ -369,7 +369,7 @@ class WDlgShowInfo : public WDialog
 	// Constructor.
 	WDlgShowInfo( UObject* InContext, WBrowser* InOwnerWindow, USkeletalMeshInstance* MInst, UMeshAnimation* Anim, FName SeqName )
 		:	WDialog			( TEXT("Mesh/Animation size info"), IDDIALOG_ANIM_INFO, InOwnerWindow )		
-	,	OkButton	   ( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
+	,	OkButton	   ( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
 	,	MeshName	   ( this, IDC_MESHNAME)
 	,	AnimName       ( this, IDC_CURANIMNAME)
 	,   LODRenderSize  ( this, IDC_CURRENTLODRENDSIZE)
@@ -680,19 +680,19 @@ void WBrowserAnimation::OnCreate()
 	//
 	ComboPackage = new WComboBox( this, IDCB_PACKAGE );
 	ComboPackage->OpenWindow( 1, 1 );
-	ComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnPackageSelectionChange);
+	ComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPackageSelectionChange);
 	
 	// Mesh selection
 	//
 	MeshCombo = new WComboBox( this, IDCB_MESH );
 	MeshCombo->OpenWindow( 1, 1 );  // Sorted listbox 
-	MeshCombo->SelectionChangeDelegate    = FDelegate(this,(TDelegate)OnMeshSelectionChange );
+	MeshCombo->SelectionChangeDelegate    = FDelegate(this,(TDelegate)&THIS_CLASS::OnMeshSelectionChange );
 	
 	// Animation combo
 	//
 	AnimCombo = new WComboBox( this, IDCB_ANIM );
 	AnimCombo->OpenWindow( 1, 0); // 2nd parameter = false: UNSORTED !
-	AnimCombo->SelectionChangeDelegate    = FDelegate(this,(TDelegate)OnAnimObjectSelectionChange);
+	AnimCombo->SelectionChangeDelegate    = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimObjectSelectionChange);
 
 	// Splitter
 	//
@@ -708,21 +708,21 @@ void WBrowserAnimation::OnCreate()
 	ViewportLabel->OpenWindow( 1, 0 );
 
 	// Play buttons.
-	ScrubButtonPlay = new WButton( SplitterContainer->Pane1, IDBT_SCRUBPLAY, FDelegate(this,(TDelegate)OnScrubPlay) );
+	ScrubButtonPlay = new WButton( SplitterContainer->Pane1, IDBT_SCRUBPLAY, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubPlay) );
 	ScrubButtonPlay->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
 	SetClassLongX( *ScrubButtonPlay, GCL_STYLE, GetClassLongX(*ScrubButtonPlay,GCL_STYLE) & ~CS_DBLCLKS);
-	ScrubButtonBegin = new WButton( SplitterContainer->Pane1, IDBT_SCRUBBEGIN, FDelegate(this,(TDelegate)OnScrubBegin) );
+	ScrubButtonBegin = new WButton( SplitterContainer->Pane1, IDBT_SCRUBBEGIN, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubBegin) );
 	ScrubButtonBegin->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
-	ScrubButtonEnd = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)OnScrubEnd) );
+	ScrubButtonEnd = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubEnd) );
 	ScrubButtonEnd->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
 
-	ScrubButtonForward = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)OnScrubForward) );
+	ScrubButtonForward = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubForward) );
 	ScrubButtonForward->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
 	SetClassLongX( *ScrubButtonForward, GCL_STYLE, GetClassLongX(*ScrubButtonForward,GCL_STYLE) & ~CS_DBLCLKS);
-	ScrubButtonBackward = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)OnScrubBackward) );
+	ScrubButtonBackward = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubBackward) );
 	ScrubButtonBackward->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
 	SetClassLongX( *ScrubButtonBackward, GCL_STYLE, GetClassLongX(*ScrubButtonBackward,GCL_STYLE) & ~CS_DBLCLKS);
-	ScrubButtonLoop = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)OnScrubLoop) );
+	ScrubButtonLoop = new WButton( SplitterContainer->Pane1, IDBT_SCRUBEND, FDelegate(this,(TDelegate)&THIS_CLASS::OnScrubLoop) );
 	ScrubButtonLoop->OpenWindow( 1, 0, 0, SBTSIZE, SBTSIZE, NULL, 0, BS_OWNERDRAW );
 	SetClassLongX( *ScrubButtonLoop, GCL_STYLE, GetClassLongX(*ScrubButtonLoop,GCL_STYLE) & ~CS_DBLCLKS);
 			
@@ -740,8 +740,8 @@ void WBrowserAnimation::OnCreate()
 	ScrubBar->ManualTicks = 1;
 	ScrubBar->OpenWindow( 1, 0 );
 	ScrubBar->SetRange( 0, SCRUBBARRANGE );
-	ScrubBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)OnSliderMove ); 
-	ScrubBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)OnSliderMove );    
+	ScrubBar->ThumbPositionDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSliderMove ); 
+	ScrubBar->ThumbTrackDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnSliderMove );    
 
 	// Create the mesh viewport
 	AnimBrowserLevel = new( UObject::GetTransientPackage(), TEXT("AnimBrowserLevel") )ULevel( GUnrealEd, 0 );
@@ -756,9 +756,9 @@ void WBrowserAnimation::OnCreate()
 	// Create the Animation Sequence List
 	AnimSeqList = new WListBox( this, IDLB_ANIMATIONS );
 	AnimSeqList->OpenWindow( 1, 0, 0, 0, 1, WS_VSCROLL );
-	AnimSeqList->SelectionChangeDelegate  = FDelegate(this,(TDelegate)OnAnimSequenceSelectionChange);
-	AnimSeqList->DoubleClickDelegate  = FDelegate(this,(TDelegate)OnAnimSequenceDoubleClick);		
-	AnimSeqList->RightClickDelegate  = FDelegate(this,(TDelegate)OnAnimSequenceRightClick);		
+	AnimSeqList->SelectionChangeDelegate  = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimSequenceSelectionChange);
+	AnimSeqList->DoubleClickDelegate  = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimSequenceDoubleClick);		
+	AnimSeqList->RightClickDelegate  = FDelegate(this,(TDelegate)&THIS_CLASS::OnAnimSequenceRightClick);		
 	//AnimSeqList->Root.Sorted = 0;
 	SendMessageX( AnimSeqList->hWnd, LB_SETCOLUMNWIDTH, 96, 0 );
 

@@ -29,8 +29,8 @@ class WDlgNewMaterial : public WDialog
 	// Constructor.
 	WDlgNewMaterial( UObject* InContext, WWindow* InOwnerWindow, FDelegate InOnNewMaterial )
 	:	WDialog		( TEXT("New Material"), IDDIALOG_NEW_MATERIAL, InOwnerWindow )
-	,	NewButton	( this, IDPB_NEWMATERIAL, FDelegate(this,(TDelegate)OnNew) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	NewButton	( this, IDPB_NEWMATERIAL, FDelegate(this,(TDelegate)&THIS_CLASS::OnNew) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	NameEdit		( this, IDEC_NAME )

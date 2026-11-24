@@ -85,9 +85,9 @@ class WDlgVideoDrivers : public WDialog
 	WDlgVideoDrivers( WWindow* InOwnerWindow )
 	:	WDialog				( TEXT("VideoDrivers"), IDDIALOG_VideoDrivers, InOwnerWindow )
 	,	TextLabel			( this, IDSC_TEXT )
-	,	UpgradeFromCDButton	( this, IDPB_UPGRADE_CD, FDelegate(this,(TDelegate)OnUpgradeFromCD) )
-	,	UpgradeFromWebButton( this, IDPB_UPGRADE_WEB, FDelegate(this,(TDelegate)OnUpgradeFromWeb) )
-	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	UpgradeFromCDButton	( this, IDPB_UPGRADE_CD, FDelegate(this,(TDelegate)&THIS_CLASS::OnUpgradeFromCD) )
+	,	UpgradeFromWebButton( this, IDPB_UPGRADE_WEB, FDelegate(this,(TDelegate)&THIS_CLASS::OnUpgradeFromWeb) )
+	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	{
 		Selection = VD_UPGRADE_NONE;
 	}

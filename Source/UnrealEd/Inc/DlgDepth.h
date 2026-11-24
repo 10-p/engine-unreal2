@@ -22,8 +22,8 @@ class WDlgDepth : public WDialog
 	// Constructor.
 	WDlgDepth( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog				( TEXT("Depth"), IDDIALOG_Depth, InOwnerWindow )
-	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)EndDialogFalse) )
-	,	OKButton			( this, IDOK, FDelegate(this,(TDelegate)OnOK) )
+	,	CancelButton		( this, IDCANCEL, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
+	,	OKButton			( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::OnOK) )
 	,	DepthEdit			( this, IDEC_DEPTH )
 	{
 	}

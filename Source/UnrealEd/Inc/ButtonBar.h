@@ -187,7 +187,7 @@ class WButtonGroup : public WWindow
 		ToolTipCtrl = new WToolTip(this);
 		ToolTipCtrl->OpenWindow();
 
-		pExpandButton = new WButton( this, IDPB_EXPAND, FDelegate(this, (TDelegate)OnExpandButton) );
+		pExpandButton = new WButton( this, IDPB_EXPAND, FDelegate(this, (TDelegate)&THIS_CLASS::OnExpandButton) );
 		pExpandButton->OpenWindow( 1, 0, 0, 19, 19, TEXT(""), 1, BS_OWNERDRAW );
 		UpdateButton();
 
@@ -1010,7 +1010,7 @@ class WButtonBar : public WWindow
 
 		ScrollBar = new WThinScrollBar( this, IDSB_SCROLLBAR2 );
 		ScrollBar->OpenWindow( 64, 0, 4, 500 );
-		ScrollBar->PosChangedDelegate = FDelegate(this, (TDelegate)OnScrollBarPosChanged);
+		ScrollBar->PosChangedDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnScrollBarPosChanged);
 
 		PositionChildControls();
 		UpdateButtons();

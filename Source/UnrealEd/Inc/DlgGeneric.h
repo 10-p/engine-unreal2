@@ -27,8 +27,8 @@ class WDlgGeneric : public WDialog
 	// Constructor.
 	WDlgGeneric( UObject* InContext, WWindow* InOwnerWindow, INT InProxyType, FString InDlgCaption, void* InData = NULL )
 	:	WDialog			( TEXT("Generic"), IDDIALOG_GENERIC, InOwnerWindow )
-	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)OnOK) )
-	,	CancelButton	( this, IDCANCEL, FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::OnOK) )
+	,	CancelButton	( this, IDCANCEL, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	CommentLabel	( this, IDSC_COMMENT )
 	{
 		DlgCaption = InDlgCaption;

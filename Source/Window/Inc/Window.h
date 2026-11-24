@@ -468,6 +468,13 @@ public:
 // Delegate function pointers.
 //
 typedef void(FCommandTarget::*TDelegate)();
+
+// The class of `this`, to name a member function of it as standard C++ wants it for a delegate:
+// (TDelegate)&THIS_CLASS::OnClick. (Visual C++ took the bare name: (TDelegate)&THIS_CLASS::OnClick.)
+template<class T> struct TThisClass;
+template<class T> struct TThisClass<T*> { typedef T Type; };
+template<class T> struct TThisClass<const T*> { typedef T Type; };
+#define THIS_CLASS TThisClass<decltype(this)>::Type
 typedef void(FCommandTarget::*TDelegateInt)(INT);
 
 //
@@ -1388,7 +1395,7 @@ class WINDOW_API WUrlButton : public WCoolButton
 	WUrlButton()
 	{}
 	WUrlButton( WWindow* InOwner, const TCHAR* InURL, INT InId=0 )
-	: WCoolButton( InOwner, InId, FDelegate(this,(TDelegate)OnClick) )
+	: WCoolButton( InOwner, InId, FDelegate(this,(TDelegate)&THIS_CLASS::OnClick) )
 	, URL( InURL )
 	{
 		FrameFlags = CBFF_ShowOver | CBFF_UrlStyle | CBFF_NoCenter;
@@ -1674,9 +1681,9 @@ class WINDOW_API WCrashBoxDialog : public WDialog
 	WCrashBoxDialog( const TCHAR* InCaption, const TCHAR* InMessage )
 	: WDialog	( TEXT("CrashBox"), IDDIALOG_CrashBox )
 	, TextEdit  ( this, IDEDIT_TextEdit )
-	, OkButton  ( this, IDOK, FDelegate(this,(TDelegate)EndDialogTrue) )
-	, CopyButton( this, IDC_Copy, FDelegate(this,(TDelegate)OnCopy) )
-	, BugReportButton( this, IDC_BugReport, FDelegate(this,(TDelegate)OnBugReport) )
+	, OkButton  ( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogTrue) )
+	, CopyButton( this, IDC_Copy, FDelegate(this,(TDelegate)&THIS_CLASS::OnCopy) )
+	, BugReportButton( this, IDC_BugReport, FDelegate(this,(TDelegate)&THIS_CLASS::OnBugReport) )
 	, Caption   ( InCaption )
 	, Message   ( InMessage )
 	{}
@@ -2303,8 +2310,8 @@ class WINDOW_API WProperties : public WPropertiesBase
 		if( PersistentName!=NAME_None )
 			GConfig->GetInt( TEXT("WindowPositions"), *(FString(*PersistentName)+TEXT(".Split")), DividerWidth );
 		PropertiesWindows.AddItem( this );
-		List.DoubleClickDelegate     = FDelegate(this,(TDelegate)OnListDoubleClick);
-		List.SelectionChangeDelegate = FDelegate(this,(TDelegate)OnListSelectionChange);
+		List.DoubleClickDelegate     = FDelegate(this,(TDelegate)&THIS_CLASS::OnListDoubleClick);
+		List.SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnListSelectionChange);
 		bAllowForceRefresh = 1;
 		unguard;
 	}
@@ -2598,10 +2605,10 @@ class WINDOW_API WWizardDialog : public WDialog
 	WWizardDialog()
 	: WDialog	    ( TEXT("WizardDialog"), IDDIALOG_WizardDialog )
 	, PageHolder    ( this, IDC_PageHolder )
-	, BackButton    ( this, IDC_Back,   FDelegate(this,(TDelegate)OnBack  ) )
-	, NextButton    ( this, IDC_Next,   FDelegate(this,(TDelegate)OnNext  ) )
-	, FinishButton  ( this, IDC_Finish, FDelegate(this,(TDelegate)OnFinish) )
-	, CancelButton  ( this, IDCANCEL,   FDelegate(this,(TDelegate)OnCancel) )
+	, BackButton    ( this, IDC_Back,   FDelegate(this,(TDelegate)&THIS_CLASS::OnBack  ) )
+	, NextButton    ( this, IDC_Next,   FDelegate(this,(TDelegate)&THIS_CLASS::OnNext  ) )
+	, FinishButton  ( this, IDC_Finish, FDelegate(this,(TDelegate)&THIS_CLASS::OnFinish) )
+	, CancelButton  ( this, IDCANCEL,   FDelegate(this,(TDelegate)&THIS_CLASS::OnCancel) )
 	, Pages         ()
 	, CurrentPage   ( NULL )
 	{}

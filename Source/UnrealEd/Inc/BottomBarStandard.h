@@ -225,7 +225,7 @@ class WBottomBarStandard : public WWindow
 		LogCommandCombo = new WComboBox( this, IDCB_LOG_COMMAND );
 		LogCommandCombo->OpenWindow( 1, 0, CBS_DROPDOWN );
 		LogCommandCombo->MoveWindow( 0, 0, 32, 32, 1);
-		LogCommandCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnLogCommandSelChange);
+		LogCommandCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnLogCommandSelChange);
 
 		// We subclass the edit control inside of the combobox so we can catch events that
 		// are normally invisible to us ... like the user pressing ENTER.
@@ -282,7 +282,7 @@ class WBottomBarStandard : public WWindow
 		DragGridSizeCombo->AddString( TEXT("1024") );
 		DragGridSizeCombo->AddString( TEXT("2048") );
 		DragGridSizeCombo->AddString( TEXT("4096") );
-		DragGridSizeCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)OnDragGridSizeSelChange);
+		DragGridSizeCombo->SelectionChangeDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnDragGridSizeSelChange);
 
 		new(PictureButtons)WPictureButton( this );
 		RotGridCheck = &(PictureButtons(PictureButtons.Num() - 1));	check(RotGridCheck);
@@ -309,15 +309,15 @@ class WBottomBarStandard : public WWindow
 
         DrawScale3DEdits[0] = new WEdit( this, IDEC_DRAW_SCALE_3D_X );
 		DrawScale3DEdits[0]->OpenWindow( 1, 0, 0 );
-		DrawScale3DEdits[0]->BlurDelegate = FDelegate(this,(TDelegate)ApplyDrawScale3D);
+		DrawScale3DEdits[0]->BlurDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::ApplyDrawScale3D);
 
         DrawScale3DEdits[1] = new WEdit( this, IDEC_DRAW_SCALE_3D_Y );
 		DrawScale3DEdits[1]->OpenWindow( 1, 0, 0 );
-		DrawScale3DEdits[1]->BlurDelegate = FDelegate(this,(TDelegate)ApplyDrawScale3D);
+		DrawScale3DEdits[1]->BlurDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::ApplyDrawScale3D);
 
         DrawScale3DEdits[2] = new WEdit( this, IDEC_DRAW_SCALE_3D_Z );
 		DrawScale3DEdits[2]->OpenWindow( 1, 0, 0 );
-		DrawScale3DEdits[2]->BlurDelegate = FDelegate(this,(TDelegate)ApplyDrawScale3D);
+		DrawScale3DEdits[2]->BlurDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::ApplyDrawScale3D);
 
 		lpfnEditWndProcDrawScale3D = (WNDPROC)SetWindowLongA(DrawScale3DEdits[0]->hWnd, GWL_WNDPROC, (LONG)DrawScale3DEdit_Proc);
 		check(lpfnEditWndProcDrawScale3D);

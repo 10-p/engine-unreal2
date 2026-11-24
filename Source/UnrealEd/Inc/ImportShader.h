@@ -43,8 +43,8 @@ class WDlgImportShader : public WDialog
 	// Constructor.
 	WDlgImportShader( UObject* InContext, WBrowser* InOwnerWindow )
 	:	WDialog			( TEXT("Import Shader"), IDDIALOG_IMPORT_SHADER, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	FilenameStatic	( this, IDSC_FILENAME )

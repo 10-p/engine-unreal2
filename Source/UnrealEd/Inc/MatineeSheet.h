@@ -79,17 +79,17 @@ class WPageScenes : public WPropertyPage
 		ScenesBox->OpenWindow( 1, 0 );
 		ScrollBar = new WScrollBar( this, IDSB_SCENES );
 		ScrollBar->OpenWindow( 1, 0, 0, 10, 10 );
-		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)OnNew) );
+		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnNew) );
 		NewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("N") );
-		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)OnDuplicate) );
+		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDuplicate) );
 		DuplicateButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("N") );
-		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)OnDelete) );
+		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDelete) );
 		DeleteButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
-		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)OnMoveUp) );
+		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveUp) );
 		MoveUpButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
-		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)OnMoveDown) );
+		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveDown) );
 		MoveDownButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
-		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)OnPreview) );
+		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnPreview) );
 		PreviewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
 
 		PlaceControl( ScenesBox );
@@ -500,17 +500,17 @@ class WPageActions : public WPropertyPage
 		ActionsBox->OpenWindow( 1, 0 );
 		ScrollBar = new WScrollBar( this, IDSB_ACTIONS );
 		ScrollBar->OpenWindow( 1, 0, 0, 10, 10 );
-		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)OnMoveUp) );
+		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveUp) );
 		MoveUpButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("+") );
-		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)OnMoveDown) );
+		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveDown) );
 		MoveDownButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("-") );
-		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)OnNew) );
+		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnNew) );
 		NewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("N") );
-		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)OnDuplicate) );
+		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDuplicate) );
 		DuplicateButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("D") );
-		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)OnDelete) );
+		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDelete) );
 		DeleteButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
-		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)OnPreview) );
+		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnPreview) );
 		PreviewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
 
 		PlaceControl( ActionsBox );
@@ -929,17 +929,17 @@ class WPageSubActions : public WPropertyPage
 		SubActionsBox->OpenWindow( 1, 0 );
 		ScrollBar = new WScrollBar( this, IDSB_SUBACTIONS );
 		ScrollBar->OpenWindow( 1, 0, 0, 10, 10 );
-		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)OnMoveUp) );
+		MoveUpButton = new WButton( this, IDPB_MOVE_UP, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveUp) );
 		MoveUpButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("+") );
-		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)OnMoveDown) );
+		MoveDownButton = new WButton( this, IDPB_MOVE_DOWN, FDelegate(this,(TDelegate)&THIS_CLASS::OnMoveDown) );
 		MoveDownButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("-") );
-		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)OnNew) );
+		NewButton = new WButton( this, IDPB_NEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnNew) );
 		NewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("N") );
-		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)OnDuplicate) );
+		DuplicateButton = new WButton( this, IDPB_DUPLICATE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDuplicate) );
 		DuplicateButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("D") );
-		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)OnDelete) );
+		DeleteButton = new WButton( this, IDPB_DELETE, FDelegate(this,(TDelegate)&THIS_CLASS::OnDelete) );
 		DeleteButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
-		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)OnPreview) );
+		PreviewButton = new WButton( this, IDPB_PREVIEW, FDelegate(this,(TDelegate)&THIS_CLASS::OnPreview) );
 		PreviewButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("X") );
 
 		PlaceControl( SubActionsBox );
@@ -1319,11 +1319,11 @@ class WPageMatTools : public WPropertyPage
 		// Create child controls and let the base class determine their proper positions.
 		MatToolsBox = new WGroupBox( this, IDGP_TOOLS );
 		MatToolsBox->OpenWindow( 1, 0 );
-		AddIPButton = new WButton( this, IDPB_ADD_IP, FDelegate(this,(TDelegate)OnAddIP) );
+		AddIPButton = new WButton( this, IDPB_ADD_IP, FDelegate(this,(TDelegate)&THIS_CLASS::OnAddIP) );
 		AddIPButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("") );
-		AddLookTargetButton = new WButton( this, IDPB_ADD_LOOKTARGET, FDelegate(this,(TDelegate)OnAddLookTarget) );
+		AddLookTargetButton = new WButton( this, IDPB_ADD_LOOKTARGET, FDelegate(this,(TDelegate)&THIS_CLASS::OnAddLookTarget) );
 		AddLookTargetButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("") );
-		AddIPAndActionButton = new WButton( this, IDPB_ADD_IP_AND_ACTION, FDelegate(this,(TDelegate)OnAddIPAndAction) );
+		AddIPAndActionButton = new WButton( this, IDPB_ADD_IP_AND_ACTION, FDelegate(this,(TDelegate)&THIS_CLASS::OnAddIPAndAction) );
 		AddIPAndActionButton->OpenWindow( 1, 0, 0, 10, 10, TEXT("") );
 
 		PlaceControl( MatToolsBox );

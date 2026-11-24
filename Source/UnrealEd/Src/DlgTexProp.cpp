@@ -27,15 +27,15 @@ INT GLastViewportNum = -1;
 
 WDlgTexProp::WDlgTexProp( UObject* InContext, WWindow* InOwnerWindow, UMaterial* InTexture )
 :	WDialog			( TEXT("Material Properties"), IDDIALOG_TEX_PROP, InOwnerWindow )
-,	ClearButton		( this, IDPB_CLEAR, FDelegate(this,(TDelegate)OnClear) )
-,	FillButton		( this, IDPB_FILL, FDelegate(this,(TDelegate)OnFill) )
-,	CubeButton		( this, IDPB_CUBE, FDelegate(this,(TDelegate)OnCube) )
-,	SphereButton	( this, IDPB_SPHERE, FDelegate(this,(TDelegate)OnSphere) )
+,	ClearButton		( this, IDPB_CLEAR, FDelegate(this,(TDelegate)&THIS_CLASS::OnClear) )
+,	FillButton		( this, IDPB_FILL, FDelegate(this,(TDelegate)&THIS_CLASS::OnFill) )
+,	CubeButton		( this, IDPB_CUBE, FDelegate(this,(TDelegate)&THIS_CLASS::OnCube) )
+,	SphereButton	( this, IDPB_SPHERE, FDelegate(this,(TDelegate)&THIS_CLASS::OnSphere) )
 ,	ScrollBar		( this, IDSB_TREE )
-,	ShowBackdrop	( this, IDCK_BACKDROP, FDelegate(this,(TDelegate)OnShowBackdrop) )
-,	ShowTopLevel	( this, IDCK_TOPLEVEL, FDelegate(this,(TDelegate)OnShowTopLevel) )
+,	ShowBackdrop	( this, IDCK_BACKDROP, FDelegate(this,(TDelegate)&THIS_CLASS::OnShowBackdrop) )
+,	ShowTopLevel	( this, IDCK_TOPLEVEL, FDelegate(this,(TDelegate)&THIS_CLASS::OnShowTopLevel) )
 ,	ErrorLabel		( this, IDC_MATERIALERROR )
-,	ErrorButton		( this, IDC_ERRORBUTTON, FDelegate(this,(TDelegate)OnError) )
+,	ErrorButton		( this, IDC_ERRORBUTTON, FDelegate(this,(TDelegate)&THIS_CLASS::OnError) )
 {
 	OldUSize = OldVSize = 0;
 	StaticMesh = NULL;

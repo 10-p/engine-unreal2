@@ -414,6 +414,13 @@ static void* GetDllHandleHelper( const TCHAR* Filename )
 }
 
 #pragma warning(disable:4700)
+// A library that is not one of the game's packages (OpenAL). The portable platform layer tells the two apart
+// (its packages are linked in); here both are DLLs.
+CORE_API void* appGetSystemDllHandle( const TCHAR* Filename )
+{
+	return appGetDllHandle( Filename );
+}
+
 CORE_API void* appGetDllHandle( const TCHAR* Filename )
 {
 	guard(appGetDllHandle);

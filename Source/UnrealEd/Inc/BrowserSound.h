@@ -42,10 +42,10 @@ class WDlgImportSound : public WDialog
 	// Constructor.
 	WDlgImportSound( UObject* InContext, WBrowser* InOwnerWindow )
 	:	WDialog			( TEXT("Import Sound"), IDDIALOG_IMPORT_SOUND, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)OnOkAll) )
-	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)OnSkip) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)&THIS_CLASS::OnOkAll) )
+	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)&THIS_CLASS::OnSkip) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	NameEdit		( this, IDEC_NAME )
@@ -255,24 +255,24 @@ class WBrowserSound : public WBrowser
 		//
 		pComboPackage = new WComboBox( this, IDCB_PACKAGE );
 		pComboPackage->OpenWindow( 1, 1 );
-		pComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnComboPackageSelChange);
+		pComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnComboPackageSelChange);
 
 		// GROUP
 		//
 		pComboGroup = new WComboBox( this, IDCB_GROUP );
 		pComboGroup->OpenWindow( 1, 1 );
-		pComboGroup->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnComboGroupSelChange);
+		pComboGroup->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnComboGroupSelChange);
 
 		// SOUND LIST
 		//
 		pListSounds = new WListBox( this, IDLB_SOUNDS );
 		pListSounds->OpenWindow( 1, 0, 0, 0, 1 );
-		pListSounds->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnListSoundsSelectionChange);
-		pListSounds->DoubleClickDelegate = FDelegate(this, (TDelegate)OnListSoundsDblClick);
+		pListSounds->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnListSoundsSelectionChange);
+		pListSounds->DoubleClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnListSoundsDblClick);
 
 		// CHECK BOXES
 		//
-		pCheckGroupAll = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)OnGroupAllClick) );
+		pCheckGroupAll = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupAllClick) );
 		pCheckGroupAll->OpenWindow( 1, 0, 0, 1, 1, TEXT("All"), 1, 0, BS_PUSHLIKE );
 
 		hWndToolBar = CreateToolbarEx( 

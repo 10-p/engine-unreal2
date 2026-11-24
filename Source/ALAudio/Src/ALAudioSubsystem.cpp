@@ -249,7 +249,7 @@ UBOOL UALAudioSubsystem::Init()
 
 	char *Device = NULL;
 	#if __WIN32__
-		Device = UseMMSYSTEM ? "MMSYSTEM" : Use3DSound ? "DirectSound3D" : "DirectSound";
+		Device = (char*)(UseMMSYSTEM ? "MMSYSTEM" : Use3DSound ? "DirectSound3D" : "DirectSound");
 	#endif
 	guard(alcOpenDevice);
 	SoundDevice = alcOpenDevice( (unsigned char *)Device );

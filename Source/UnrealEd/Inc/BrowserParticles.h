@@ -81,24 +81,24 @@ class WBrowserParticles : public WBrowser
 		//
 		pComboPackage = new WComboBox( this, IDCB_PACKAGE );
 		pComboPackage->OpenWindow( 1, 1 );
-		pComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnComboPackageSelChange);
+		pComboPackage->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnComboPackageSelChange);
 
 		// GROUP
 		//
 		pComboGroup = new WComboBox( this, IDCB_GROUP );
 		pComboGroup->OpenWindow( 1, 1 );
-		pComboGroup->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnComboGroupSelChange);
+		pComboGroup->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnComboGroupSelChange);
 
 		// PARTICLES LIST
 		//
 		pListParticles = new WListBox( this, IDLB_PARTICLES );
 		pListParticles->OpenWindow( 1, 0, 0, 0, 1 );
-		pListParticles->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnListParticlesSelectionChange);
-		pListParticles->DoubleClickDelegate = FDelegate(this, (TDelegate)OnListParticlesDblClick);
+		pListParticles->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnListParticlesSelectionChange);
+		pListParticles->DoubleClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnListParticlesDblClick);
 
 		// CHECK BOXES
 		//
-		pCheckGroupAll = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)OnGroupAllClick) );
+		pCheckGroupAll = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupAllClick) );
 		pCheckGroupAll->OpenWindow( 1, 0, 0, 1, 1, TEXT("All"), 1, 0, BS_PUSHLIKE );
 
 		hWndToolBar = CreateToolbarEx( 

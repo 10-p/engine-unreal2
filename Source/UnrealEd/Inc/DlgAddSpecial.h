@@ -22,8 +22,8 @@ class WDlgAddSpecial : public WDialog
 	WDlgAddSpecial( UObject* InContext, WWindow* InOwnerWindow )
 	:	WDialog			( TEXT("Add Special"), IDDIALOG_ADD_SPECIAL, InOwnerWindow )
 	,	PrefabCombo		( this, IDCB_PREFABS )
-	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)OnOK) )
-	,	CloseButton	( this, IDPB_CLOSE, FDelegate(this,(TDelegate)OnClose) )
+	,	OKButton		( this, IDOK, FDelegate(this,(TDelegate)&THIS_CLASS::OnOK) )
+	,	CloseButton	( this, IDPB_CLOSE, FDelegate(this,(TDelegate)&THIS_CLASS::OnClose) )
 	{
 	}
 
@@ -39,7 +39,7 @@ class WDlgAddSpecial : public WDialog
 		PrefabCombo.AddString(TEXT("Regular Brush"));
 		PrefabCombo.AddString(TEXT("Semi Solid Brush"));
 		PrefabCombo.AddString(TEXT("Non Solid Brush"));
-		PrefabCombo.SelectionChangeDelegate = FDelegate(this, (TDelegate)OnComboPrefabsSelChange);
+		PrefabCombo.SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnComboPrefabsSelChange);
 
 		PrefabCombo.SetCurrent( 3 );
 		OnComboPrefabsSelChange();

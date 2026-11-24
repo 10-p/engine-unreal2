@@ -110,14 +110,14 @@ void WPageFlags::OpenWindow( INT InDlgId, HMODULE InHMOD )
 	Finalize();
 
 	// Delegates.
-	InvisibleCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	FakeBackdropCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	TwoSidedCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	SpecialLitCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	UnlitCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	PortalCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
-	AntiPortalCheck->ClickDelegate = FDelegate(this, (TDelegate) OnButtonClicked);
-	MirrorCheck->ClickDelegate = FDelegate(this, (TDelegate)OnButtonClicked);
+	InvisibleCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	FakeBackdropCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	TwoSidedCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	SpecialLitCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	UnlitCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	PortalCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	AntiPortalCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
+	MirrorCheck->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnButtonClicked);
 
 	unguard;
 }
@@ -342,22 +342,22 @@ void WPagePanRotScale::OpenWindow( INT InDlgId, HMODULE InHMOD )
 	Finalize();
 
 	// Delegates.
-	PanU1Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanU1Clicked);
-	PanU4Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanU4Clicked);
-	PanU16Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanU16Clicked);
-	PanU64Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanU64Clicked);
-	PanV1Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanV1Clicked);
-	PanV4Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanV4Clicked);
-	PanV16Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanV16Clicked);
-	PanV64Button->ClickDelegate = FDelegate(this, (TDelegate)OnPanV64Clicked);
-	ApplyButton->ClickDelegate = FDelegate(this, (TDelegate)OnApplyClicked);
-	Apply2Button->ClickDelegate = FDelegate(this, (TDelegate)OnApply2Clicked);
-	FlipUButton->ClickDelegate = FDelegate(this, (TDelegate)OnFlipUClicked);
-	FlipVButton->ClickDelegate = FDelegate(this, (TDelegate)OnFlipVClicked);
-	Rot45Button->ClickDelegate = FDelegate(this, (TDelegate)OnRot45Clicked);
-	Rot90Button->ClickDelegate = FDelegate(this, (TDelegate)OnRot90Clicked);
+	PanU1Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanU1Clicked);
+	PanU4Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanU4Clicked);
+	PanU16Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanU16Clicked);
+	PanU64Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanU64Clicked);
+	PanV1Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanV1Clicked);
+	PanV4Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanV4Clicked);
+	PanV16Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanV16Clicked);
+	PanV64Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPanV64Clicked);
+	ApplyButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnApplyClicked);
+	Apply2Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnApply2Clicked);
+	FlipUButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnFlipUClicked);
+	FlipVButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnFlipVClicked);
+	Rot45Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnRot45Clicked);
+	Rot90Button->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnRot90Clicked);
 
-	LightMapScaleCombo->SelectionEndOkDelegate = FDelegate(this, (TDelegate)OnLightMapScaleChanged);
+	LightMapScaleCombo->SelectionEndOkDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnLightMapScaleChanged);
 
 	// Initialize controls.
 	SimpleScaleCombo->AddString( TEXT("0.0625" ) );
@@ -588,9 +588,9 @@ void WPageAlignment::OpenWindow( INT InDlgId, HMODULE InHMOD )
 	Finalize();
 
 	// Delegates.
-	AlignButton->ClickDelegate = FDelegate(this, (TDelegate)OnAlignClick);
-	AlignList->DoubleClickDelegate = FDelegate(this, (TDelegate)OnAlignClick);
-	AlignList->SelectionChangeDelegate = FDelegate(this, (TDelegate)AlignListSelectionChange);
+	AlignButton->ClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnAlignClick);
+	AlignList->DoubleClickDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnAlignClick);
+	AlignList->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::AlignListSelectionChange);
 
 	// Initialize controls.
 	for( INT x = 0 ; x < GTexAlignTools.Aligners.Num() ; ++x )

@@ -20,6 +20,21 @@ for path, where in sites.items():
     lines = open(path, encoding='latin-1').read().split('\n')
     for line, col in sorted(where, reverse=True):       # right to left, so earlier columns stay valid
         s = lines[line - 1]
+        # clang points at the member's name in "Object.Member": the argument starts after the comma before it.
+        depth = 0
+        while col > 1:
+            c = s[col - 2]
+            if c in ')]':
+                depth += 1
+            elif c in '([':
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == ',' and depth == 0:
+                break
+            col -= 1
+        while s[col - 1] in ' \t':
+            col += 1
         i, depth = col - 1, 0
         while i < len(s):
             c = s[i]

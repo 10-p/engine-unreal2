@@ -38,8 +38,8 @@ class WDlgNewPrefab : public WDialog
 	// Constructor.
 	WDlgNewPrefab( UObject* InContext, WBrowser* InOwnerWindow )
 		:	WDialog			( TEXT("New Prefab"), IDDIALOG_NEW_PREFAB, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	NameEdit		( this, IDEC_NAME )
@@ -127,10 +127,10 @@ class WDlgImportPrefab : public WDialog
 	// Constructor.
 	WDlgImportPrefab( UObject* InContext, WBrowser* InOwnerWindow )
 	:	WDialog			( TEXT("Import Prefab"), IDDIALOG_IMPORT_PREFAB, InOwnerWindow )
-	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)OnOk) )
-	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)OnOkAll) )
-	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)OnSkip) )
-	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)EndDialogFalse) )
+	,	OkButton		( this, IDOK,			FDelegate(this,(TDelegate)&THIS_CLASS::OnOk) )
+	,	OkAllButton		( this, IDPB_OKALL,		FDelegate(this,(TDelegate)&THIS_CLASS::OnOkAll) )
+	,	SkipButton		( this, IDPB_SKIP,		FDelegate(this,(TDelegate)&THIS_CLASS::OnSkip) )
+	,	CancelButton	( this, IDCANCEL,		FDelegate(this,(TDelegate)&THIS_CLASS::EndDialogFalse) )
 	,	PackageEdit		( this, IDEC_PACKAGE )
 	,	GroupEdit		( this, IDEC_GROUP )
 	,	NameEdit		( this, IDEC_NAME )
@@ -359,15 +359,15 @@ class WBrowserPrefab : public WBrowser
 		ViewportLabel->OpenWindow( 1, 0 );
 		PackageCombo = new WComboBox( this, IDCB_PACKAGE );
 		PackageCombo->OpenWindow( 1, 1 );
-		PackageCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnPackageComboSelChange);
+		PackageCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPackageComboSelChange);
 		GroupCombo = new WComboBox( this, IDCB_GROUP );
 		GroupCombo->OpenWindow( 1, 1 );
-		GroupCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnGroupComboSelChange);
-		GroupAllCheck = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)OnGroupAllClick) );
+		GroupCombo->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupComboSelChange);
+		GroupAllCheck = new WCheckBox( this, IDCK_GRP_ALL, FDelegate(this, (TDelegate)&THIS_CLASS::OnGroupAllClick) );
 		GroupAllCheck->OpenWindow( 1, 0, 0, 1, 1, TEXT("All"), 1, 0, BS_PUSHLIKE );
 		PrefabsList = new WListBox( this, IDLB_PREFABS );
 		PrefabsList->OpenWindow( 1, 0, 0, 0, 0, WS_VSCROLL );
-		PrefabsList->SelectionChangeDelegate = FDelegate(this, (TDelegate)OnPrefabSelChange);
+		PrefabsList->SelectionChangeDelegate = FDelegate(this, (TDelegate)&THIS_CLASS::OnPrefabSelChange);
 
 		RefreshLevel();
 

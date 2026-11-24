@@ -690,8 +690,8 @@ void FPropertyItem::OnItemSetFocus()
 			Rect.Min.X = 28+OwnerProperties->GetDividerWidth();
 			Rect.Min.Y--;
 			TrackControl = new WTrackBar( &OwnerProperties->List );
-			TrackControl->ThumbTrackDelegate    = FDelegate(this,(TDelegate)OnTrackBarThumbTrack);
-			TrackControl->ThumbPositionDelegate = FDelegate(this,(TDelegate)OnTrackBarThumbPosition);
+			TrackControl->ThumbTrackDelegate    = FDelegate(this,(TDelegate)&THIS_CLASS::OnTrackBarThumbTrack);
+			TrackControl->ThumbPositionDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::OnTrackBarThumbPosition);
 			TrackControl->OpenWindow( 0 );
 			TrackControl->SetTicFreq( 32 );
 			TrackControl->SetRange( 0, 255 );
@@ -705,7 +705,7 @@ void FPropertyItem::OnItemSetFocus()
 		{
 			if( GetCaption() == TEXT("ChangeClass") )
 			{
-				AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnExchangeParticleTemplateClass) );
+				AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnExchangeParticleTemplateClass) );
 				goto SkipTheRest;
 			}
 
@@ -723,8 +723,8 @@ void FPropertyItem::OnItemSetFocus()
 
 			ComboControl = new WComboBox( HolderControl );
 			ComboControl->Snoop = this;
-			ComboControl->SelectionEndOkDelegate     = FDelegate(this,(TDelegate)ComboSelectionEndOk);
-			ComboControl->SelectionEndCancelDelegate = FDelegate(this,(TDelegate)ComboSelectionEndCancel);
+			ComboControl->SelectionEndOkDelegate     = FDelegate(this,(TDelegate)&THIS_CLASS::ComboSelectionEndOk);
+			ComboControl->SelectionEndCancelDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::ComboSelectionEndCancel);
 			ComboControl->OpenWindow( 0, Cast<UClassProperty>(Property) ? 1 : 0 );
 			ComboControl->MoveWindow( Rect-HolderRect.Min, 1 );
 
@@ -779,37 +779,37 @@ void FPropertyItem::OnItemSetFocus()
 			{
 				if( GetCaption() == TEXT("Forces") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.Force"), FDelegate(this,(TDelegate)OnAddForce) );
-					AddButton( LocalizeGeneral("SortButton",TEXT("Window")), FDelegate(this,(TDelegate)OnSortArray) );
+					AddClassSelector( TEXT("ParticleSystems.Force"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddForce) );
+					AddButton( LocalizeGeneral("SortButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnSortArray) );
 				}
 				else if( GetCaption() == TEXT("ParticleTemplates") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnAddParticleTemplate) );
-					AddButton( LocalizeGeneral("SortButton",TEXT("Window")), FDelegate(this,(TDelegate)OnSortArray) );
+					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddParticleTemplate) );
+					AddButton( LocalizeGeneral("SortButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnSortArray) );
 				}
 				else if( GetCaption() == TEXT("ImpactEffects") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnAddImpactEffect) );
+					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddImpactEffect) );
 				}
 				else if( GetCaption() == TEXT("AttachedTemplates") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnAddAttachTemplate) );
+					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddAttachTemplate) );
 				}
 				else if( GetCaption() == TEXT("OnDestroyTemplates") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnAddDestroyTemplate) );
+					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddDestroyTemplate) );
 				}
 				else if( GetCaption() == TEXT("ForceTemplates") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)OnAddForceTemplate) );
+					AddClassSelector( TEXT("ParticleSystems.ParticleTemplate"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddForceTemplate) );
 				}
 				else if( GetCaption() == TEXT("AffectedTemplates") )
 				{
-					AddTemplateSelector( FDelegate(this,(TDelegate)OnAddAdditionalTemplate) );
+					AddTemplateSelector( FDelegate(this,(TDelegate)&THIS_CLASS::OnAddAdditionalTemplate) );
 				}
 				else
 				{
-					AddButton( LocalizeGeneral("AddButton",TEXT("Window")), FDelegate(this,(TDelegate)OnArrayAdd) );
+					AddButton( LocalizeGeneral("AddButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnArrayAdd) );
 				}
 				if	// don't add empty button.
 				(	GetCaption() != TEXT("Forces")
@@ -820,7 +820,7 @@ void FPropertyItem::OnItemSetFocus()
 				&&	GetCaption() != TEXT("AttachedTemplates")
 				&&	GetCaption() != TEXT("OnDestroyTemplates"))
 				{
-					AddButton( LocalizeGeneral("EmptyButton",TEXT("Window")), FDelegate(this,(TDelegate)OnArrayEmpty) );
+					AddButton( LocalizeGeneral("EmptyButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnArrayEmpty) );
 				}
 			}
 		}
@@ -830,39 +830,39 @@ void FPropertyItem::OnItemSetFocus()
 			{
 				if( GetCaption() == TEXT("Forces") )
 				{
-					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)OnDeleteForce) );
-					AddButton( LocalizeGeneral("DuplicateButton",TEXT("Window")), FDelegate(this,(TDelegate)OnDuplicateForce) );
-					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)OnBrowseButton) );
+					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnDeleteForce) );
+					AddButton( LocalizeGeneral("DuplicateButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnDuplicateForce) );
+					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnBrowseButton) );
 				}
 				else if( GetCaption() == TEXT("ParticleTemplates") )
 				{
-					AddClassSelector( TEXT("ParticleSystems.Force"), FDelegate(this,(TDelegate)OnAddSpecialForce) );
-					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)OnDeleteParticleTemplate) );
-					AddButton( LocalizeGeneral("DuplicateButton",TEXT("Window")), FDelegate(this,(TDelegate)OnDuplicateParticleTemplate) );
-					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)OnBrowseButton) );
+					AddClassSelector( TEXT("ParticleSystems.Force"), FDelegate(this,(TDelegate)&THIS_CLASS::OnAddSpecialForce) );
+					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnDeleteParticleTemplate) );
+					AddButton( LocalizeGeneral("DuplicateButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnDuplicateParticleTemplate) );
+					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnBrowseButton) );
 				}
 				else if( GetCaption() == TEXT("AffectedTemplates") )
 				{
-					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)OnDeleteAdditionalTemplate) );
-					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)OnBrowseButton) );
+					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnDeleteAdditionalTemplate) );
+					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnBrowseButton) );
 				}
 				else if( GetCaption() == TEXT("AffectingForces") )
 				{
-					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)OnArrayDelete) );
-					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)OnBrowseButton) );
+					AddButton( LocalizeGeneral("DeleteButton"   ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnArrayDelete) );
+					AddButton( LocalizeGeneral("EditButton"     ,TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnBrowseButton) );
 				}
 				else
 				{
-					AddButton( LocalizeGeneral("InsertButton",TEXT("Window")), FDelegate(this,(TDelegate)OnArrayInsert) );
-					AddButton( LocalizeGeneral("DeleteButton",TEXT("Window")), FDelegate(this,(TDelegate)OnArrayDelete) );
+					AddButton( LocalizeGeneral("InsertButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnArrayInsert) );
+					AddButton( LocalizeGeneral("DeleteButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnArrayDelete) );
 				}
 			}
 		}
 		if( Property->IsA(UStructProperty::StaticClass()) && appStricmp(Cast<UStructProperty>(Property)->Struct->GetName(),TEXT("Color"))==0 )
 		{
 			// Color.
-			AddButton( LocalizeGeneral("BrowseButton",TEXT("Window")), FDelegate(this,(TDelegate)OnChooseColorButton) );
-			AddButton( LocalizeGeneral("PickButton",TEXT("Window")), FDelegate(this,(TDelegate)OnPickColorButton) );
+			AddButton( LocalizeGeneral("BrowseButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnChooseColorButton) );
+			AddButton( LocalizeGeneral("PickButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnPickColorButton) );
 
 		}
 		if( Property->IsA(UObjectProperty::StaticClass()) )
@@ -876,17 +876,17 @@ void FPropertyItem::OnItemSetFocus()
 			{
 				if( EdFindable )
 				{
-					AddButton( LocalizeGeneral("ClearButton", TEXT("Window")), FDelegate(this,(TDelegate)OnClearButton) );
-					AddButton( LocalizeGeneral("FindButton",TEXT("Window")), FDelegate(this,(TDelegate)OnFindButton) );
-					AddButton( LocalizeGeneral("UseButton",   TEXT("Window")), FDelegate(this,(TDelegate)OnUseCurrentButton) );
+					AddButton( LocalizeGeneral("ClearButton", TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnClearButton) );
+					AddButton( LocalizeGeneral("FindButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnFindButton) );
+					AddButton( LocalizeGeneral("UseButton",   TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnUseCurrentButton) );
 				}
 				else
 				{
 					// Class.
-					AddButton( LocalizeGeneral("BrowseButton",TEXT("Window")), FDelegate(this,(TDelegate)OnBrowseButton) );
+					AddButton( LocalizeGeneral("BrowseButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnBrowseButton) );
 					if( !EditInline || EditInlineUse )
-						AddButton( LocalizeGeneral("UseButton",   TEXT("Window")), FDelegate(this,(TDelegate)OnUseCurrentButton) );
-					AddButton( LocalizeGeneral("ClearButton", TEXT("Window")), FDelegate(this,(TDelegate)OnClearButton) );
+						AddButton( LocalizeGeneral("UseButton",   TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnUseCurrentButton) );
+					AddButton( LocalizeGeneral("ClearButton", TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnClearButton) );
 				}
 			}
 		}
@@ -2001,8 +2001,8 @@ void FHeaderItem::OnItemSetFocus()
 	guard(FHeaderItem::OnItemSetFocus);
 	if( GetCaption() == TEXT("LightColor") )
 	{
-		AddButton( LocalizeGeneral("ColorButton",TEXT("Window")), FDelegate(this,(TDelegate)OnChooseHSLColorButton) );
-		AddButton( LocalizeGeneral("PickButton",TEXT("Window")), FDelegate(this,(TDelegate)OnPickColorButton) );
+		AddButton( LocalizeGeneral("ColorButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnChooseHSLColorButton) );
+		AddButton( LocalizeGeneral("PickButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnPickColorButton) );
 	}
 	unguard;
 }
@@ -2082,7 +2082,7 @@ void FNewObjectItem::OnItemSetFocus()
 	FHeaderItem::OnItemSetFocus();
 
 	// New button.
-	AddButton( LocalizeGeneral("New",TEXT("Window")), FDelegate(this,(TDelegate)OnNew) );
+	AddButton( LocalizeGeneral("New",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnNew) );
 
 	// Combo box.
 	FRect Rect = GetRect() + FRect(0,0,-ButtonWidth-1,-1);
@@ -2098,8 +2098,8 @@ void FNewObjectItem::OnItemSetFocus()
 
 	ComboControl = new WComboBox( HolderControl );
 	ComboControl->Snoop = this;
-	ComboControl->SelectionEndOkDelegate     = FDelegate(this,(TDelegate)ComboSelectionEndOk);
-	ComboControl->SelectionEndCancelDelegate = FDelegate(this,(TDelegate)ComboSelectionEndCancel);
+	ComboControl->SelectionEndOkDelegate     = FDelegate(this,(TDelegate)&THIS_CLASS::ComboSelectionEndOk);
+	ComboControl->SelectionEndCancelDelegate = FDelegate(this,(TDelegate)&THIS_CLASS::ComboSelectionEndCancel);
 	ComboControl->OpenWindow( 0, 1 );
 	ComboControl->MoveWindow( Rect-HolderRect.Min, 1 );
 
@@ -3215,7 +3215,7 @@ void FObjectConfigItem::OnResetToDefaultsButton()
 void FObjectConfigItem::OnItemSetFocus()
 {
 	FPropertyItemBase::OnItemSetFocus();
-	AddButton( LocalizeGeneral("DefaultsButton",TEXT("Window")), FDelegate(this,(TDelegate)OnResetToDefaultsButton) );
+	AddButton( LocalizeGeneral("DefaultsButton",TEXT("Window")), FDelegate(this,(TDelegate)&THIS_CLASS::OnResetToDefaultsButton) );
 }
 
 void FObjectConfigItem::Expand()
