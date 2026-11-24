@@ -393,10 +393,17 @@ CORE_API INT appSprintf( TCHAR* Dest, const TCHAR* Fmt, ... )
 }
 
 #if _MSC_VER
+// The caller's variable arguments, found behind the caller's own format parameter (Fmt refers to it). Visual C++
+// takes va_start of such a reference; clang only in a variadic function, so there the address is taken by hand.
+#if __clang__
+	#define VARARGS_BEHIND(ArgPtr,Fmt) ArgPtr = (va_list)((BYTE*)&Fmt + sizeof(Fmt))
+#else
+	#define VARARGS_BEHIND(ArgPtr,Fmt) va_start( ArgPtr, Fmt )
+#endif
 CORE_API INT appGetVarArgs( TCHAR* Dest, INT Count, const TCHAR*& Fmt )
 {
 	va_list ArgPtr;
-	va_start( ArgPtr, Fmt );
+	VARARGS_BEHIND( ArgPtr, Fmt );
 #if UNICODE
 	INT Result = _vsnwprintf( Dest, Count, Fmt, ArgPtr );
 #else
@@ -409,7 +416,7 @@ CORE_API INT appGetVarArgs( TCHAR* Dest, INT Count, const TCHAR*& Fmt )
 CORE_API INT appGetVarArgsAnsi( ANSICHAR* Dest, INT Count, const ANSICHAR*& Fmt )
 {
 	va_list ArgPtr;
-	va_start( ArgPtr, Fmt );
+	VARARGS_BEHIND( ArgPtr, Fmt );
 	INT Result = _vsnprintf( Dest, Count, Fmt, ArgPtr );
 	va_end( ArgPtr );
 	return Result;

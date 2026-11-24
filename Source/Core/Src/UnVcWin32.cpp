@@ -288,7 +288,7 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		appQsort( &Buffer[0], Count, sizeof(FString*), StringCompare );
 		// Display
 		for( INT x = 0 ; x < Count ; x++ )
-			Ar.Logf( TEXT("[%s]"), *Buffer[x] );
+			Ar.Logf( TEXT("[%s]"), **Buffer[x] );
 
 		//
 		// FILES
@@ -301,7 +301,7 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		appQsort( &Buffer[0], Count, sizeof(FString*), StringCompare );
 		// Display
 		for( INT x = 0 ; x < Count ; x++ )
-			Ar.Logf( TEXT("%s"), *Buffer[x] );
+			Ar.Logf( TEXT("%s"), **Buffer[x] );
 		return 1;
 	}
 	else return 0;
@@ -556,11 +556,11 @@ UBOOL appIsDebuggerPresent()
         HINSTANCE KernLib =  LoadLibraryEx( TEXT("kernel32.dll"), NULL, 0);
         if( KernLib )
         {
-            FARPROC lIsDebuggerPresent = GetProcAddress( KernLib, "IsDebuggerPresent" );
+            FARPROC lIsDebuggerPresent = GetProcAddress( (HMODULE)KernLib, "IsDebuggerPresent" );
             if( lIsDebuggerPresent && lIsDebuggerPresent() )
                 Result = 1;
 
-            FreeLibrary( KernLib );
+            FreeLibrary( (HMODULE)KernLib );
         }
     }
 	return Result;
@@ -1057,13 +1057,13 @@ CORE_API const TCHAR* appBaseDir()
 		if( GUnicode && !GUnicodeOS )
 		{
 			ANSICHAR ACh[256];
-			GetModuleFileNameA( hInstance, ACh, ARRAY_COUNT(ACh) );
+			GetModuleFileNameA( (HMODULE)hInstance, ACh, ARRAY_COUNT(ACh) );
 			MultiByteToWideChar( CP_ACP, 0, ACh, -1, Result, ARRAY_COUNT(Result) );
 		}
 		else
 #endif
 		{
-			GetModuleFileName( hInstance, Result, ARRAY_COUNT(Result) );
+			GetModuleFileName( (HMODULE)hInstance, Result, ARRAY_COUNT(Result) );
 		}
 		INT i;
 		for( i=appStrlen(Result)-1; i>0; i-- )

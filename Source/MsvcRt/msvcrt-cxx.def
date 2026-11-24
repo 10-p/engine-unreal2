@@ -1,0 +1,5 @@
+; The C++ runtime entries of msvcrt.dll that wine's libmsvcrt.a (the C runtime's import library the Visual C++
+; ABI build links against) leaves out, as an import library of their own.
+LIBRARY msvcrt.dll
+EXPORTS
+?terminate@@YAXXZ

@@ -2156,7 +2156,7 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		// a pointer to member function, say '&Object::execUndefined'
 		#if _MSC_VER
 		for( INT i=0; i<EX_Max; i++ )
-			if( GNatives[i] == &execUndefined )
+			if( GNatives[i] == &UObject::execUndefined )
 				debugf( TEXT("Native index %i is available"), i );
 		#endif
 		return 1;

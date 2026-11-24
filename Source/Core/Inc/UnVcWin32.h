@@ -56,8 +56,22 @@ enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 #define ZEROARRAY                           /* Zero-length arrays in structs */
 
 // Variable arguments.
+#if __clang__
+// appGetVarArgs finds the caller's arguments behind the caller's own format parameter, which Visual C++ always
+// keeps in its stack slot. clang may keep a copy elsewhere, so code built by clang reads its arguments itself.
+// (The DLLs Visual C++ built still call the exported appGetVarArgs.)
+#include <stdarg.h>
+#include <stdio.h>
+#ifdef UNICODE
+	#define GET_VARARGS(msg,len,lastarg,fmt) ({ va_list ArgPtr; va_start( ArgPtr, lastarg ); int VarArgsResult = _vsnwprintf( msg, len, fmt, ArgPtr ); va_end( ArgPtr ); VarArgsResult; })
+#else
+	#define GET_VARARGS(msg,len,lastarg,fmt) ({ va_list ArgPtr; va_start( ArgPtr, lastarg ); int VarArgsResult = _vsnprintf( msg, len, fmt, ArgPtr ); va_end( ArgPtr ); VarArgsResult; })
+#endif
+#define GET_VARARGS_ANSI(msg,len,lastarg,fmt) ({ va_list ArgPtr; va_start( ArgPtr, lastarg ); int VarArgsResult = _vsnprintf( msg, len, fmt, ArgPtr ); va_end( ArgPtr ); VarArgsResult; })
+#else
 #define GET_VARARGS(msg,len,lastarg,fmt) appGetVarArgs(msg,len,fmt)
 #define GET_VARARGS_ANSI(msg,len,lastarg,fmt) appGetVarArgsAnsi(msg,len,fmt)
+#endif
 
 // Compiler name.
 #ifdef _DEBUG
@@ -128,6 +142,15 @@ typedef unsigned long       BITFIELD;	// For bitfields.
 // Make sure characters are unsigned.
 #ifdef _CHAR_UNSIGNED
 	#error "Bad VC++ option: Characters must be signed"
+#endif
+
+// clang's Microsoft-style assembler reads a reference operand as the object referred to, where Visual C++ reads
+// the pointer. ASM_REFS guards the assembly blocks that take reference parameters (the transforms of UnMath.h):
+// clang gets their C paths.
+#if __clang__
+	#define ASM_REFS 0
+#else
+	#define ASM_REFS ASM
 #endif
 
 // No asm if not compiling for x86.
@@ -401,6 +424,13 @@ MEMCPY_AMD.CPP
 // getting maximum read bandwidth, especially in DDR memory systems.
 
 // Inline assembly syntax for use with Visual C++
+#if __clang__
+// clang (the Visual C++ ABI build) does not assemble the $labels of the block below.
+inline void appMemcpy( void* Dst, const void* Src, INT Count )
+{
+	__builtin_memcpy( Dst, Src, Count );
+}
+#else
 inline void appMemcpy( void* Dst, const void* Src, INT Count )
 {
 	if( GIsSSE )
@@ -618,6 +648,7 @@ inline void appMemcpy( void* Dst, const void* Src, INT Count )
 		rep     movsb
 	}
 }
+#endif
 #endif
 
 //

@@ -1712,7 +1712,7 @@ inline INT ReduceAngle( INT Angle )
 // Transformations in optimized assembler format.
 // An adaption of Michael Abrash' optimal transformation code.
 //
-#if ASM
+#if ASM_REFS
 inline void ASMTransformPoint(const FCoords &Coords, const FVector &InVector, FVector &OutVector)
 {
 	// FCoords is a structure of 4 vectors: Origin, X, Y, Z
@@ -1855,7 +1855,7 @@ inline void ASMTransformPoint(const FCoords &Coords, const FVector &InVector, FV
 }
 #endif
 
-#if ASM
+#if ASM_REFS
 inline void ASMTransformVector(const FCoords &Coords, const FVector &InVector, FVector &OutVector)
 {
 	__asm
@@ -1978,7 +1978,7 @@ inline void ASMTransformVector(const FCoords &Coords, const FVector &InVector, F
 //
 inline FVector FVector::TransformPointBy( const FCoords &Coords ) const
 {
-#if ASM
+#if ASM_REFS
 	FVector Temp;
 	ASMTransformPoint( Coords, *this, Temp);
 	return Temp;
@@ -1998,7 +1998,7 @@ inline FVector FVector::TransformPointBy( const FCoords &Coords ) const
 //
 inline FVector FVector::TransformVectorBy( const FCoords &Coords ) const
 {
-#if ASM
+#if ASM_REFS
 	FVector Temp;
 	ASMTransformVector( Coords, *this, Temp);
 	return Temp;
@@ -3339,7 +3339,7 @@ public:
 	{
 		FPlane Result;
 
-#if ASM && !_DEBUG
+#if ASM_REFS && !_DEBUG
 		__asm
 		{
 			// Setup.

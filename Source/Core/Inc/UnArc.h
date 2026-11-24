@@ -156,7 +156,7 @@ public:
 		Ar.Serialize( &C, 1 );
 		return Ar;
 	}
-#ifdef UNICODE
+#if defined(UNICODE) && !defined(__clang__)	// UNICHAR is _WORD: Visual C++ 7 takes the second definition below, clang takes neither
 	friend FArchive& operator<<( FArchive& Ar, UNICHAR& C )
 	{
 		Ar.Serialize( &C, sizeof(C) );
