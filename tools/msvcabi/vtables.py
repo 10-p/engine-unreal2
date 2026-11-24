@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""The virtual function tables of a DLL's exported classes, read from the binary.
+
+A class that a DLL exports has its table exported too ("??_7AActor@@6B@"), and nearly every virtual function of
+such a class is itself an export. So the table can be read slot by slot and each slot named: that is the class's
+virtual interface in its exact order, which is what another DLL built against the class must agree on.
+
+  vtables.py <dll> [Class ...]              print the tables (all classes, or the named ones)
+  vtables.py --compare <a.dll> <b.dll>      per class in both: same, or where the two tables first differ
+        [--show Class]                      the two tables of one class side by side
+
+A slot that is no export shows as "?" (an inline or private function, a pure virtual, a thunk). --compare takes
+"?" as equal to anything, and two slots as equal when they share a name (the linker folds functions with the same
+code, so a slot can have several): it reports differences it can prove, a function that moved, appeared or went
+away.
+Exit 1 from --compare when classes differ.
+"""
+import os, re, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from exports import PE
+
+
+def export_rvas(pe):
+    rva, _ = pe.dirs[0]
+    o = pe.off(rva)
+    nfunc, nnames, funcs, names, ords = struct.unpack_from('<IIIII', pe.d, o + 20)
+    out = {}
+    for i in range(nnames):
+        name = pe.cstr(struct.unpack_from('<I', pe.d, pe.off(names) + 4 * i)[0])
+        ordinal = struct.unpack_from('<H', pe.d, pe.off(ords) + 2 * i)[0]
+        out[name] = struct.unpack_from('<I', pe.d, pe.off(funcs) + 4 * ordinal)[0]
+    return out
+
+
+def tables(path):
+    pe = PE(path)
+    base = struct.unpack_from('<I', pe.d, struct.unpack_from('<I', pe.d, 0x3c)[0] + 24 + 28)[0]
+    exp = export_rvas(pe)
+    by_rva = {}
+    for name, rva in exp.items():
+        by_rva.setdefault(rva, []).append(name)
+    code = [(va, va + max(vs, rs)) for n, vs, va, rs, raw in pe.secs if n.rstrip(b'\0') == b'.text']
+    vft = {n: r for n, r in exp.items() if re.fullmatch(r'\?\?_7\w+@@6B@', n)}
+    starts = set(vft.values())
+    out = {}
+    for name, rva in vft.items():
+        cls = name[4:-5]
+        slots, r = [], rva
+        while True:
+            try:
+                target = struct.unpack_from('<I', pe.d, pe.off(r))[0] - base
+            except (ValueError, struct.error):
+                break
+            if not any(a <= target < b for a, b in code) or (r != rva and r in starts):
+                break
+            # Every export at the slot's address: the linker folds functions with the same code into one, so a
+            # slot may answer to several names.
+            names = [n for n in by_rva.get(target, []) if not n.startswith('??_7')]
+            slots.append(frozenset(names))
+            r += 4
+        out[cls] = slots
+    return out
+
+
+def short(sym):
+    # "?Tick@AActor@@UAEHMW4ELevelTick@@@Z" -> "AActor::Tick" plus the signature code, enough to tell overloads apart.
+    m = re.match(r'\?(\w+)@(\w+)@@(\w+)', sym)
+    if m:
+        return f'{m.group(2)}::{m.group(1)} [{m.group(3)[:14]}]'
+    m = re.match(r'\?\?([0-9A-Z_]\w*?)@?(\w+)@@(\w+)', sym)
+    return sym[:40] if not m else f'{m.group(2)}::operator?{m.group(1)}'
+
+
+def name(slot, cls):
+    # One name for a slot: the class's own function if it is among the folded ones, else the first.
+    if not slot:
+        return '?'
+    own = sorted(n for n in slot if f'@{cls}@@' in n)
+    return short((own or sorted(slot))[0]) + (f' (+{len(slot) - 1})' if len(slot) > 1 else '')
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(__doc__)
+    if a[0] == '--compare':
+        show = a[a.index('--show') + 1] if '--show' in a else None
+        ta, tb = tables(a[1]), tables(a[2])
+        if show:
+            sa, sb = ta.get(show, []), tb.get(show, [])
+            for i in range(max(len(sa), len(sb))):
+                x = name(sa[i], show) if i < len(sa) else '-'
+                y = name(sb[i], show) if i < len(sb) else '-'
+                both = i < len(sa) and i < len(sb)
+                differ = both and sa[i] and sb[i] and not (sa[i] & sb[i])
+                if both and (sa[i] & sb[i]):
+                    x = y = name(sa[i] & sb[i], show)
+                print(f'{i:3} {"!=" if differ or not both else "  "} {x:52} {y}')
+            return
+        same = diff = 0
+        for cls in sorted(set(ta) & set(tb)):
+            sa, sb = ta[cls], tb[cls]
+            first = next((i for i in range(min(len(sa), len(sb))) if sa[i] and sb[i] and not (sa[i] & sb[i])), None)
+            if first is None:
+                # (Where a table ends is a guess from what follows it, so two lengths alone prove nothing.)
+                same += 1
+                continue
+            diff += 1
+            if True:
+                print(f'{cls}: slot {first} of {len(sa)}/{len(sb)}: {name(sa[first], cls)}  |  {name(sb[first], cls)}')
+        print(f'{same} classes with the same table, {diff} that differ; only in the first: {len(set(ta) - set(tb))}, only in the second: {len(set(tb) - set(ta))}')
+        sys.exit(1 if diff else 0)
+    t = tables(a[0])
+    for cls in a[1:] or sorted(t):
+        print(f'{cls}: {len(t.get(cls, []))} slots')
+        for i, s in enumerate(t.get(cls, [])):
+            print(f'  {i:3} {name(s, cls)}')
+
+
+if __name__ == '__main__':
+    main()
