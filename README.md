@@ -108,15 +108,25 @@ made from the retail game's own DLLs. Everything retail does differently is unde
 it was found. The parts are brought over one at a time and each must leave the retail game working:
 
 ```bash
-tools/msvcabi/retail-swap-test.sh UCC.exe     # our UCC.exe in the retail game exports the level TutA as the stock one does
-tools/test/retail-goals.sh Unreal2.exe        # the game with our parts: from start to control of the character, against the stock run
+tools/msvcabi/retail-swap-test.sh UCC.exe Core   # the level TutA exported with our parts, byte for byte as the untouched game exports it
+tools/test/retail-goals.sh --reference           # once: the reference run (stock DLLs under our launcher)
+tools/test/retail-goals.sh Core Fire U2AI        # the game with our parts: from start to control of the character, against the reference
 ```
 
 `retail-goals.sh` drives the game with `tools/test/scenario.py` through `tools/test/scenarios/u2-goals.scn`
-(attract mode, main menu, first level, dialogue choice, control) and compares every picture with the stock
-game's (`tools/test/goals-compare.py`). The scenario runs in real time, so a picture counts as the same scene
-below a limit (8% mean difference), not at zero: two runs of the untouched game differ by up to 5% on the
-picture after walking, and a picture of another scene differs by 10% or more (`retail-goals.sh --stock`).
+(attract mode, main menu, first level, dialogue choice, control) and compares every picture with the reference's
+(`tools/test/goals-compare.py`). The scenario runs in real time, so a picture counts as the same scene below a
+limit (8% mean difference), not at zero. It always runs our launcher with `-FLUSHLOG`: the scenario waits for
+log lines, and the stock launcher writes its log in blocks, so when a line reaches the file would depend on how
+much the DLLs under test log.
+
+From the tag `xmp-and-retail-both-build` on, the tree follows the retail game where it differs from XMP: the
+retail build is `build.py --retail`, compiled for the x87 floating point unit as Visual C++ 7 compiled the game
+(with SSE, numbers the game computes come out a last digit off and exports no longer match byte for byte).
+
+Parts of the retail game built here so far: `Unreal2.exe`, `UCC.exe`, `Core.dll`, `Fire.dll`, and `U2AI.dll`,
+which the game ships without source: `Source/U2AI` is a rewrite from the stock DLL (`ucc u2sdump` has the stock
+DLL and ours load every AI script of the game, with the same result).
 
 Where the truth about the retail layout comes from:
 
@@ -126,6 +136,14 @@ Where the truth about the retail layout comes from:
   and struct as the running retail DLLs hold them; `layout.py --compare` lists what differs from the XMP layout.
 - Interfaces implemented in the programs (the config cache): read from the stock programs with `disasm.py`,
   which names the imported calls and the text a function refers to.
+- Ghidra, headless: `tools/re/ghidra.sh import <dll>` analyses a stock binary once, `tools/re/decomp.sh <dll>
+  <name | re:pattern | str:text | 0xaddress>...` prints functions as C. All of Ghidra's files stay inside the
+  work folder.
+- `build.py --retail --vtables <header> <stock dll> <package>` and `--layout <header> <layout dump> <package>`:
+  the function tables (with signatures) and the data layouts our headers give, against the stock DLL and the
+  running game, without linking anything.
+- `ucc nativedump` with `tools/re/natives.py`: which function the running DLLs have behind every number of the
+  script machine.
 
 `Source/Launch/Src/LaunchRetail.cpp` is the retail launcher: no log window, splash screen or configuration
 wizard yet (those are Window.dll classes), with the test run of `UnLaunchTest.h` and `-FLUSHLOG` (every log
