@@ -197,7 +197,12 @@ int main( int argc, char* argv[] )
 		#endif
 
 		// Init engine core.
+		// The game whose ini the commandlets read: Unreal2.ini for the retail game, U2XMP.ini for XMP.
+#if U2_RETAIL
+		appInit( TEXT("Unreal2"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
+#else
 		appInit( TEXT("U2XMP"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 ); //!!
+#endif
 
 		// Get the ucc stuff going.	
 		UObject::SetLanguage(TEXT("int"));

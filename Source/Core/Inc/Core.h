@@ -290,7 +290,9 @@ public:
 	virtual void SetFloat( const TCHAR* Section, const TCHAR* Key, FLOAT Value, const TCHAR* Filename=NULL )=0;
 	virtual void SetString( const TCHAR* Section, const TCHAR* Key, const TCHAR* Value, const TCHAR* Filename=NULL )=0;
 	virtual void Flush( UBOOL Read, const TCHAR* Filename=NULL )=0;
+#if !U2_RETAIL	// (the retail game's FConfigCache has nineteen virtual functions: this one came to the engine later)
 	virtual void UnloadFile( const TCHAR* Filename )=0;
+#endif
 	virtual void Detach( const TCHAR* Filename )=0;
 	virtual void Init( const TCHAR* InSystem, const TCHAR* InUser, UBOOL RequireConfig )=0;
 	virtual void Exit()=0;

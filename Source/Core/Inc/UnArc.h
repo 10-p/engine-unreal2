@@ -114,8 +114,32 @@ public:
 		return *this;
 	}
 
+#if U2_RETAIL
+	void ThisContainsCode()	{}
+#else
 	void ThisContainsCode()	{ArContainsCode=true;}	// Sets that this package contains code
+#endif
 	// Constructor.
+#if U2_RETAIL
+	// The retail game's FArchive, as its Core.dll constructs it: package version 110, net version 600, licensee
+	// version 20 with licensee flags 0x31 (a package's licensee word is version<<8 | flags), no critical error
+	// flag, no code flag and no size limit.
+	FArchive()
+	:	ArVer			(110)
+	,	ArNetVer		(600)
+	,	ArLicenseeVer	(20)
+	,	ArLicenseeFlags	(0x31)
+	,	ArIsLoading		(0)
+	,	ArIsSaving		(0)
+	,	ArIsTrans		(0)
+	,	ArIsPersistent	(0)
+	,	ArForEdit		(1)
+	,	ArForClient		(1)
+	,	ArForServer		(1)
+	,	ArIsError		(0)
+	,	Stopper			(INDEX_NONE)
+	{}
+#else
 	FArchive()
 	:	ArVer			(PACKAGE_FILE_VERSION)
 	,	ArNetVer		(ENGINE_NEGOTIATION_VERSION)
@@ -133,6 +157,7 @@ public:
 	,	Stopper			(INDEX_NONE)
 	,	ArMaxSerializeSize(0)
 	{}
+#endif
 
 	// Status accessors.
 	INT Ver()				{return ArVer;}
@@ -144,11 +169,20 @@ public:
 	UBOOL IsNet()			{return (ArNetVer&0x80000000)!=0;}
 	UBOOL IsPersistent()    {return ArIsPersistent;}
 	UBOOL IsError()         {return ArIsError;}
+#if U2_RETAIL
+	UBOOL IsCriticalError() {return 0;}
+#else
 	UBOOL IsCriticalError() {return ArIsCriticalError;}
+#endif
 	UBOOL ForEdit()			{return ArForEdit;}
 	UBOOL ForClient()		{return ArForClient;}
 	UBOOL ForServer()		{return ArForServer;}
+#if U2_RETAIL
+	UBOOL ContainsCode()	{return 0;}
+	INT LicenseeFlags()		{return ArLicenseeFlags;}
+#else
 	UBOOL ContainsCode()	{return ArContainsCode;}
+#endif
 
 	// Friend archivers.
 	friend FArchive& operator<<( FArchive& Ar, ANSICHAR& C )
@@ -220,6 +254,9 @@ protected:
 	INT ArVer;
 	INT ArNetVer;
 	INT ArLicenseeVer;
+#if U2_RETAIL
+	INT ArLicenseeFlags;
+#endif
 	UBOOL ArIsLoading;
 	UBOOL ArIsSaving;
 	UBOOL ArIsTrans;
@@ -228,9 +265,11 @@ protected:
 	UBOOL ArForClient;
 	UBOOL ArForServer;
 	UBOOL ArIsError;
+#if !U2_RETAIL
 	UBOOL ArIsCriticalError;
 	UBOOL ArContainsCode;			// Quickly tell if an archive contains script code
 	INT ArMaxSerializeSize;
+#endif
 
 	// Prevent archive passing a set stopper position
 	INT Stopper;
