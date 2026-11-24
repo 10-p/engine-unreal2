@@ -283,7 +283,10 @@ ULinkerLoad::ULinkerLoad( UObject* InParent, const TCHAR* InFilename, DWORD InLo
 	guard(LoadSummary);
 	*this << Summary;
 	ArVer = Summary.GetFileVersion();
-	ArLicenseeVer = Summary.GetFileVersionLicensee();
+	// The retail game's packages (read from the stock Core.dll's loader): the upper half of the version word holds
+	// Legend's own version in its upper nine bits and seven flag bits below. The shipped packages say 20 and 0x31.
+	ArLicenseeVer   = (Summary.GetFileVersionLicensee() >> 7) & 0x1ff;
+	ArLicenseeFlags = Summary.GetFileVersionLicensee() & 0x7f;
 	if( Cast<UPackage>(LinkerRoot) )
 		Cast<UPackage>(LinkerRoot)->PackageFlags = Summary.PackageFlags;
 	unguard;

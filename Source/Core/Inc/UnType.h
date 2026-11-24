@@ -52,12 +52,12 @@ class CORE_API UProperty : public UField
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	virtual void Link( FArchive& Ar, UProperty* Prev );
 	virtual UBOOL Identical( const void* A, const void* B ) const=0;
-	virtual void ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOOL IsEvent, UBOOL IsStruct ) const;
+	virtual void ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOOL IsEvent ) const;
 	virtual void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const=0;
-	virtual void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes=0 ) const=0;
+	virtual void SerializeItem( FArchive& Ar, void* Value ) const=0;
 	virtual UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	virtual void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const=0;
-	virtual const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const=0;
+	virtual const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const=0;
 	virtual UBOOL ExportText( INT ArrayElement, TCHAR* ValueStr, BYTE* Data, BYTE* Delta, INT PortFlags ) const;
 	virtual void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	virtual void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
@@ -119,11 +119,11 @@ class CORE_API UByteProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
@@ -157,11 +157,11 @@ class CORE_API UIntProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
@@ -194,11 +194,11 @@ class CORE_API UBoolProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
 
@@ -231,11 +231,11 @@ class CORE_API UFloatProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
@@ -270,11 +270,11 @@ class CORE_API UObjectProperty : public UProperty
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
@@ -305,7 +305,7 @@ class CORE_API UClassProperty : public UObjectProperty
 	void Serialize( FArchive& Ar );
 
 	// UProperty interface.
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	BYTE GetID() const
 	{
 		return NAME_ObjectProperty;
@@ -333,10 +333,10 @@ class CORE_API UNameProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };
@@ -365,10 +365,10 @@ class CORE_API UStrProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void DestroyValue( void* Dest ) const;
 };
@@ -403,11 +403,11 @@ class CORE_API UFixedArrayProperty : public UProperty
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void DestroyValue( void* Dest ) const;
 
@@ -445,11 +445,11 @@ class CORE_API UArrayProperty : public UProperty
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void DestroyValue( void* Dest ) const;
 
@@ -485,11 +485,11 @@ class CORE_API UMapProperty : public UProperty
 	// UProperty interface.
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void DestroyValue( void* Dest ) const;
 };
@@ -525,11 +525,11 @@ class CORE_API UStructProperty : public UProperty
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void DestroyValue( void* Dest ) const;
 };
@@ -562,11 +562,11 @@ class CORE_API UDelegateProperty : public UProperty
 	virtual UBOOL ValidateRefs( BYTE* Data ) const; //NEW (mdf) tbd: object refs validation
 	void Link( FArchive& Ar, UProperty* Prev );
 	UBOOL Identical( const void* A, const void* B ) const;
-	void SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const;
+	void SerializeItem( FArchive& Ar, void* Value ) const;
 	UBOOL NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const;
 	void ExportCppItem( FOutputDevice& Out, UBOOL IsEvent=0 ) const;
 	void ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* DefaultValue, INT PortFlags ) const;
-	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const;
+	const TCHAR* ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope=NULL ) const;
 	void CopySingleValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 	void CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject=NULL ) const;
 };

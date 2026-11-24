@@ -390,6 +390,9 @@ CORE_API INT appStrcpy( const TCHAR* String );
 CORE_API INT appStrlen( const TCHAR* String );
 CORE_API TCHAR* appStrstr( const TCHAR* String, const TCHAR* Find );
 CORE_API TCHAR* appStrchr( const TCHAR* String, INT c );
+CORE_API TCHAR* appStrrchr( const TCHAR* String, INT c );	// (retail)
+CORE_API void VARARGS appTracef( EName Type, const UObject* Context, const TCHAR* Fmt, ... );	// (retail: the script tracer's log)
+CORE_API void InitGNativeUFunctionPtrs();	// (retail)
 CORE_API TCHAR* appStrcat( TCHAR* Dest, const TCHAR* Src );
 CORE_API INT appStrcmp( const TCHAR* String1, const TCHAR* String2 );
 CORE_API INT appStricmp( const TCHAR* String1, const TCHAR* String2 );

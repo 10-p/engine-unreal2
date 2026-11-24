@@ -139,7 +139,7 @@ void UProperty::Serialize( FArchive& Ar )
 // Export this class property to an output
 // device as a C++ header file.
 //
-void UProperty::ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOOL IsEvent, UBOOL IsStruct ) const
+void UProperty::ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOOL IsEvent ) const
 {
 	guard(UProperty::ExportCpp)
 	TCHAR ArrayStr[80] = TEXT("");
@@ -148,7 +148,7 @@ void UProperty::ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOO
 	&&	IsA(UStrProperty::StaticClass())
 	&&	!(PropertyFlags & CPF_OutParm) )
 		Out.Log( TEXT("const ") );
-	ExportCppItem( Out, IsEvent || IsStruct );
+	ExportCppItem( Out, IsEvent );
 	if( ArrayDim != 1 )
 		appSprintf( ArrayStr, TEXT("[%i]"), ArrayDim );
 	if( IsA(UBoolProperty::StaticClass()) )
@@ -168,7 +168,7 @@ void UProperty::ExportCpp( FOutputDevice& Out, UBOOL IsLocal, UBOOL IsParm, UBOO
 			Out.Logf( TEXT("& %s"), GetName() );
 		else if( IsLocal )
 			Out.Logf( TEXT(" %s"), GetName() );
-		else if( IsStruct )
+		else if( 0 )	// (retail: ExportCpp has no IsStruct; strings in structs are declared NoInit too)
 			Out.Logf( TEXT(" %s%s"), GetName(), ArrayStr );
 		else
 			Out.Logf( TEXT("NoInit %s%s"), GetName(), ArrayStr );
@@ -236,7 +236,7 @@ void UProperty::DestroyValue( void* Dest ) const
 UBOOL UProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
 {
 	guardSlow(UProperty::NetSerializeItem);
-	SerializeItem( Ar, Data, 0 );
+	SerializeItem( Ar, Data );
 	return 1;
 	unguardobjSlow;
 }
@@ -312,7 +312,7 @@ UBOOL UByteProperty::Identical( const void* A, const void* B ) const
 	return *(BYTE*)A == (B ? *(BYTE*)B : 0);
 	unguardobjSlow;
 }
-void UByteProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UByteProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UByteProperty::SerializeItem);
 	Ar << *(BYTE*)Value;
@@ -347,7 +347,7 @@ void UByteProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 		appSprintf( ValueStr, TEXT("%i"), *PropertyValue );
 	unguardobj;
 }
-const TCHAR* UByteProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UByteProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UByteProperty::ImportText);
 	TCHAR Temp[1024];
@@ -425,7 +425,7 @@ UBOOL UIntProperty::Identical( const void* A, const void* B ) const
 	return *(INT*)A == (B ? *(INT*)B : 0);
 	unguardobjSlow;
 }
-void UIntProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UIntProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UIntProperty::SerializeItem);
 	Ar << *(INT*)Value;
@@ -460,7 +460,7 @@ void UIntProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* D
 	appSprintf( ValueStr, TEXT("%i"), *(INT *)PropertyValue );
 	unguardobj;
 }
-const TCHAR* UIntProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UIntProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UIntProperty::ImportText);
 	if( *Buffer=='-' || (*Buffer>='0' && *Buffer<='9') )
@@ -532,7 +532,7 @@ UBOOL UDelegateProperty::Identical( const void* A, const void* B ) const
 	return ( DA->Object == DB->Object && DA->FunctionName == DB->FunctionName );
 	unguardobjSlow;
 }
-void UDelegateProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UDelegateProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UDelegateProperty::SerializeItem);
 	Ar << *(FScriptDelegate*)Value;
@@ -557,7 +557,7 @@ void UDelegateProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BY
 	appSprintf( ValueStr, TEXT("%s.%s"), (*(FScriptDelegate*)PropertyValue).Object->GetName(), *(*(FScriptDelegate*)PropertyValue).FunctionName );
 	unguardobj;
 }
-const TCHAR* UDelegateProperty::ImportText( const TCHAR* Buffer, BYTE* PropertyValue, INT PortFlags ) const
+const TCHAR* UDelegateProperty::ImportText( const TCHAR* Buffer, BYTE* PropertyValue, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UDelegateProperty::ImportText);
 	TCHAR ObjName[NAME_SIZE];
@@ -721,7 +721,7 @@ void UBoolProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 	appSprintf( ValueStr, TEXT("%s"), Temp );
 	unguardobj;
 }
-const TCHAR* UBoolProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UBoolProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UBoolProperty::ImportText);
 	TCHAR Temp[1024];
@@ -750,7 +750,7 @@ UBOOL UBoolProperty::Identical( const void* A, const void* B ) const
 	return ((*(BITFIELD*)A ^ (B ? *(BITFIELD*)B : 0)) & BitMask) == 0;
 	unguardobjSlow;
 }
-void UBoolProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UBoolProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UBoolProperty::SerializeItem);
 	BYTE B = (*(BITFIELD*)Value & BitMask) ? 1 : 0;
@@ -821,7 +821,7 @@ UBOOL UFloatProperty::Identical( const void* A, const void* B ) const
 	return *(FLOAT*)A == (B ? *(FLOAT*)B : 0);
 	unguardobjSlow;
 }
-void UFloatProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UFloatProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UFloatProperty::SerializeItem);
 	Ar << *(FLOAT*)Value;
@@ -859,7 +859,7 @@ void UFloatProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE*
 	appSprintf( ValueStr, TEXT("%f"), *(FLOAT*)PropertyValue );
 	unguardobj;
 }
-const TCHAR* UFloatProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UFloatProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UFloatProperty::ImportText);
 	*(FLOAT*)Data = appAtof(Buffer);
@@ -932,17 +932,22 @@ void UObjectProperty::CopySingleValue( void* Dest, void* Src, UObject* SuperObje
 void UObjectProperty::CopyCompleteValue( void* Dest, void* Src, UObject* SuperObject ) const
 {
 	guardSlow(UObjectProperty::CopyCompleteValue);
-	if( !(GIsEditor&&GIsUCC) && (PropertyFlags & CPF_NeedCtorLink) && SuperObject )
+	// As the retail Core.dll does it (decompiled): an object variable that needs construction gets a new object
+	// of the source's class in the owner's package, initialised from the source object.
+	if( PropertyFlags & CPF_NeedCtorLink )
 	{
 		for( INT i=0; i<ArrayDim; i++ )
 		{
-			if( ((UObject**)Src)[i] )
+			UObject* Source = ((UObject**)Src)[i];
+			if( Source )
 			{
-				UClass* Cls = ((UObject**)Src)[i]->GetClass();
-				((UObject**)Dest)[i] = StaticConstructObject( Cls, SuperObject->GetOuter(), NAME_None, 0, ((UObject**)Src)[i], GError, SuperObject ); 
+				UClass*  Cls = Source->GetClass();
+				UObject* New = StaticConstructObject( Cls, SuperObject ? SuperObject->GetOuter() : (UObject*)GetTransientPackage(), NAME_None, 0, NULL, GError, 0 );
+				((UObject**)Dest)[i] = New;
+				InitProperties( (BYTE*)New, Cls->GetPropertiesSize(), Cls, (BYTE*)Source, Cls->GetPropertiesSize(), New, 1 );
 			}
 			else
-				((UObject**)Dest)[i] = ((UObject**)Src)[i];
+				((UObject**)Dest)[i] = NULL;
 		}
 	}
 	else
@@ -958,7 +963,7 @@ UBOOL UObjectProperty::Identical( const void* A, const void* B ) const
 	return *(UObject**)A == (B ? *(UObject**)B : NULL);
 	unguardobjSlow;
 }
-void UObjectProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UObjectProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UObjectProperty::SerializeItem);
 	Ar << *(UObject**)Value;
@@ -993,7 +998,7 @@ void UObjectProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE
 		appStrcpy( ValueStr, TEXT("None") );
 	unguardobj;
 }
-const TCHAR* UObjectProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UObjectProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UObjectProperty::ImportText);
     const TCHAR* Buffer = InBuffer;
@@ -1072,7 +1077,7 @@ void UClassProperty::Serialize( FArchive& Ar )
 	check(MetaClass);
 	unguardobj;
 }
-const TCHAR* UClassProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UClassProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UClassProperty::ImportText);
 	const TCHAR* Result = UObjectProperty::ImportText( Buffer, Data, PortFlags );
@@ -1122,7 +1127,7 @@ UBOOL UNameProperty::Identical( const void* A, const void* B ) const
 	return *(FName*)A == (B ? *(FName*)B : FName(NAME_None));
 	unguardobjSlow;
 }
-void UNameProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UNameProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UNameProperty::SerializeItem);
 	Ar << *(FName*)Value;
@@ -1144,7 +1149,7 @@ void UNameProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 		appSprintf( ValueStr, TEXT("\"%s\""), *Temp );
 	unguardobj;
 }
-const TCHAR* UNameProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UNameProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UNameProperty::ImportText);
 	TCHAR Temp[1024];
@@ -1177,7 +1182,7 @@ UBOOL UStrProperty::Identical( const void* A, const void* B ) const
 	return appStricmp( **(const FString*)A, B ? **(const FString*)B : TEXT("") )==0;
 	unguardobjSlow;
 }
-void UStrProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UStrProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UStrProperty::SerializeItem);
 	Ar << *(FString*)Value;
@@ -1204,7 +1209,7 @@ void UStrProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* D
 		appSprintf( ValueStr, TEXT("\"%s\""), **(FString*)PropertyValue );
 	unguardobj;
 }
-const TCHAR* UStrProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UStrProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UStrProperty::ImportText);
 	if( !(PortFlags & PPF_Delimited) )
@@ -1285,12 +1290,12 @@ UBOOL UFixedArrayProperty::Identical( const void* A, const void* B ) const
 	return 1;
 	unguardobjSlow;
 }
-void UFixedArrayProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UFixedArrayProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UFixedArrayProperty::SerializeItem);
 	checkSlow(Inner);
 	for( INT i=0; i<Count; i++ )
-		Inner->SerializeItem( Ar, (BYTE*)Value + i*Inner->ElementSize, MaxReadBytes>0?MaxReadBytes/Count:0 );
+		Inner->SerializeItem( Ar, (BYTE*)Value + i*Inner->ElementSize );
 	unguardobjSlow;
 }
 UBOOL UFixedArrayProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
@@ -1331,7 +1336,7 @@ void UFixedArrayProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, 
 	*ValueStr++ = 0;
 	unguardobj;
 }
-const TCHAR* UFixedArrayProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UFixedArrayProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UFixedArrayProperty::ImportText);
 	checkSlow(Inner);
@@ -1450,7 +1455,7 @@ UBOOL UArrayProperty::Identical( const void* A, const void* B ) const
 	return 1;
 	unguardobjSlow;
 }
-void UArrayProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UArrayProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UArrayProperty::SerializeItem);
 	checkSlow(Inner);
@@ -1464,7 +1469,7 @@ void UArrayProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes 
 	}
 	BYTE* p = (BYTE*)((FArray*)Value)->GetData();
 	for( INT i=0; i<n; i++ )
-		Inner->SerializeItem( Ar, p+i*c, MaxReadBytes>0?MaxReadBytes/n:0 );
+		Inner->SerializeItem( Ar, p+i*c );
 	unguardobjSlow;
 }
 UBOOL UArrayProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
@@ -1512,7 +1517,7 @@ void UArrayProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE*
 	*ValueStr++ = 0;
 	unguardobj;
 }
-const TCHAR* UArrayProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UArrayProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UArrayProperty::ImportText);
 	checkSlow(Inner);
@@ -1644,7 +1649,7 @@ UBOOL UMapProperty::Identical( const void* A, const void* B ) const
 	return 1;
 	unguardobjSlow;
 }
-void UMapProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UMapProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UMapProperty::SerializeItem);
 	checkSlow(Key);
@@ -1713,7 +1718,7 @@ void UMapProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* D
 	*/
 	unguardobj;
 }
-const TCHAR* UMapProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UMapProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UMapProperty::ImportText);
 	checkSlow(Key);
@@ -1831,7 +1836,7 @@ UBOOL UStructProperty::Identical( const void* A, const void* B ) const
 	return 1;
 	unguardobjSlow;
 }
-void UStructProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes ) const
+void UStructProperty::SerializeItem( FArchive& Ar, void* Value ) const
 {
 	guardSlow(UStructProperty::SerializeItem);
 	if( !(Ar.IsLoading() || Ar.IsSaving()) || 
@@ -1841,7 +1846,7 @@ void UStructProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes
 		Struct->GetFName()==NAME_Color )
 	{
 		Ar.Preload( Struct );
-		Struct->SerializeBin( Ar, (BYTE*)Value, MaxReadBytes );
+		Struct->SerializeBin( Ar, (BYTE*)Value );
 	}
 	else
 	{
@@ -1923,6 +1928,7 @@ UBOOL UStructProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* D
 		if( Ar.IsLoading() )
 			P = FPlane(X,Y,Z,W);
 	}
+#if !U2_RETAIL	// (No built-in CompressedPosition in the retail Core: the struct goes the general way.)
 	else if ( Struct->GetFName()==NAME_CompressedPosition )
 	{
 		FCompressedPosition& C = *(FCompressedPosition*)Data;
@@ -1965,6 +1971,7 @@ UBOOL UStructProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* D
 		if( Ar.IsLoading() )
 			C.Velocity = FVector((INT)DX-Bias,(INT)DY-Bias,(INT)DZ-Bias);
 	}
+#endif
 	else
 	{
 		for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
@@ -2030,7 +2037,7 @@ void UStructProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE
 	}
 	unguardobj;
 }
-const TCHAR* UStructProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags ) const
+const TCHAR* UStructProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
     const TCHAR* Buffer = InBuffer;
 

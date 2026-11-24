@@ -126,7 +126,11 @@ void UExporter::ExportToOutputDevice( UObject* Object, UExporter* InExporter, FO
 // to do the resoource-specific export work.  Returns 1
 // if success, 0 if failed.
 //
+#if U2_RETAIL
+UBOOL UExporter::ExportToFile( UObject* Object, UExporter* InExporter, const TCHAR* Filename, UBOOL NoReplaceIdentical, UBOOL Prompt, INT RetailUnknown )
+#else
 UBOOL UExporter::ExportToFile( UObject* Object, UExporter* InExporter, const TCHAR* Filename, UBOOL NoReplaceIdentical, UBOOL Prompt )
+#endif
 {
 	guard(UExporter::ExportToFile);
 	check(Object);

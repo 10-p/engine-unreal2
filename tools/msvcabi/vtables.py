@@ -15,7 +15,7 @@ code, so a slot can have several): it reports differences it can prove, a functi
 away.
 Exit 1 from --compare when classes differ.
 """
-import os, re, struct, sys
+import os, re, struct, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from exports import PE
@@ -107,6 +107,50 @@ def clang_tables(dump):
     return out
 
 
+def llvm_tables(ll):
+    """The tables of the RetailVt_<Class> classes in an LLVM text file (see build.py vtable_dump):
+    {class: [(table name, [mangled function names])]}; the RTTI entry is dropped."""
+    out = {}
+    if not os.path.exists(ll):
+        return out
+    for line in open(ll, errors='replace'):
+        m = re.search(r'comdat\(\$"(\?\?_7RetailVt_(\w+?)@@6B[^"]*)"\)', line)
+        if not m or ' constant ' not in line:
+            continue
+        body = line[line.index(' constant '):]
+        k = body.find('] [')
+        names = re.findall(r'ptr @"?([^",\] ]+)"?', body[k:] if k >= 0 else body)
+        names = [n for n in names if not n.startswith('??_R4')]
+        out.setdefault(m.group(2), []).append((m.group(1), names))
+    return out
+
+
+def undname(names):
+    names = sorted({n for n in names if n.startswith('?')})
+    out = {}
+    for i in range(0, len(names), 400):
+        part = names[i:i + 400]
+        r = subprocess.run(['llvm-undname', '--no-access-specifier', '--no-member-type'] + part, capture_output=True, text=True).stdout
+        cur = None
+        for line in r.split('\n'):
+            if line in part:
+                cur = line
+            elif cur and line.strip():
+                out[cur] = line.strip(); cur = None
+    return out
+
+
+def signature(text):
+    """A demangled member function without its class and without the words that depend on who implements it:
+    "void __thiscall AActor::SetBase(class AActor *, class FVector, int)" -> "void SetBase(AActor *, FVector, int)"."""
+    text = re.sub(r'\[thunk\]:\s*', '', text)
+    text = re.sub(r"`adjustor\{\d+\}'\s*", '', text)
+    text = re.sub(r'\b(class|struct|enum|union) ', '', text)
+    text = text.replace('__thiscall ', '').replace('__cdecl ', '').replace('__stdcall ', '')
+    m = re.match(r'(.*?)((?:\w+::)+)(~?\w+|operator[^(]*)(\(.*)$', text)
+    return (m.group(1) + m.group(3) + m.group(4)).strip() if m else text
+
+
 def methods(slot):
     """The function names a stock slot answers to (several when the linker folded functions of the same code)."""
     out = set()
@@ -121,7 +165,9 @@ def check(dump, stock, probed, asked, show=None):
     """Our headers' tables (a clang listing) against a stock DLL's, slot by slot. A slot differs when the stock
     slot has a name and ours is another function. Returns 1 when a class differs."""
     ours = clang_tables(dump)
-    same = bad = 0
+    exact = llvm_tables(os.path.splitext(dump)[0] + '.txt.ll' if not dump.endswith('.txt') else dump + '.ll')
+    dem = undname([n for t in exact.values() for _, names in t for n in names] + [n for t in stock.values() for sl in t for n in sl])
+    same = bad = sigs = 0
     unknown = []
     for key in sorted(stock):
         cls, _, base = key.partition(':')
@@ -134,17 +180,41 @@ def check(dump, stock, probed, asked, show=None):
             unknown.append(key)
             continue
         mine, theirs = cand[0][1], stock[key]
+        # The same table with full names, when the class could be derived from: slot -> signature.
+        full = None
+        for tname, names in exact.get(cls, []):
+            if (base and tname.endswith('6B' + base + '@@@')) or (not base and len(exact[cls]) == 1) or (not base and tname.endswith('@@6B@')):
+                if len(names) == len(mine):
+                    full = names
         if show:
             for i in range(max(len(mine), len(theirs))):
                 x = '%s::%s' % mine[i] if i < len(mine) else '-'
                 y = name(theirs[i], key) if i < len(theirs) else '-'
                 ok = i < len(mine) and i < len(theirs) and (not methods(theirs[i]) or mine[i][1] in methods(theirs[i]))
-                print(f'{i:3} {"  " if ok else "!="} {x:44} {y}')
+                note = ''
+                if ok and full and theirs[i] and full[i] in dem:
+                    want = {signature(dem[n]) for n in theirs[i] if n in dem}
+                    if signature(dem[full[i]]) not in want:
+                        same_name = sorted(w for w in want if re.search(r'\b' + re.escape(mine[i][1]) + r'\(', w))
+                        note = '   SIGNATURE: ours ' + signature(dem[full[i]]) + '  |  stock ' + (same_name[0] if same_name else '?')
+                print(f'{i:3} {"  " if ok else "!="} {x:44} {y}{note}')
             continue
         first = next((i for i in range(min(len(mine), len(theirs)))
                       if methods(theirs[i]) and not mine[i][1].startswith('~') and mine[i][1] not in methods(theirs[i])), None)
         if first is None and len(mine) > len(theirs):
             first = len(theirs)             # (the stock table cannot be longer than what was read)
+        if first is None and full:
+            # Order is right: now the signatures, slot by slot (a stock slot may answer to several names).
+            for i in range(min(len(full), len(theirs))):
+                if not theirs[i] or full[i] not in dem or full[i].startswith('??_'):
+                    continue
+                want = {signature(dem[n]) for n in theirs[i] if n in dem}
+                got = signature(dem[full[i]])
+                if want and got not in want:
+                    same_name = sorted(w for w in want if re.search(r'\b' + re.escape(mine[i][1]) + r'\(', w))
+                    if same_name:
+                        sigs += 1
+                        print(f'{key}: slot {i} signature: ours {got}  |  stock {same_name[0]}')
         if first is None:
             same += 1
         else:
@@ -155,8 +225,9 @@ def check(dump, stock, probed, asked, show=None):
     if show:
         return 0
     print(f'{same} classes whose table the headers give as the DLL has it, {bad} that differ, '
-          f'{len(unknown)} not compared (not declared by the header, or no virtual destructor to probe with)')
-    return 1 if bad else 0
+          f'{len(unknown)} not compared (not declared by the header, or no virtual destructor to probe with); '
+          f'{sigs} slots in the right place with another signature')
+    return 1 if bad or sigs else 0
 
 
 def main():

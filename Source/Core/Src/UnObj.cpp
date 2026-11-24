@@ -1202,7 +1202,8 @@ UObject* UObject::StaticFindObjectChecked( UClass* ObjectClass, UObject* ObjectP
 //
 // Binary initialize object properties to zero or defaults.
 //
-void UObject::InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, BYTE* Defaults, INT DefaultsCount, UObject* DestObject, UObject* SuperObject )
+// (From here on this file is the retail game's Core: see the tag xmp-and-retail-both-build for XMP's.)
+void UObject::InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, BYTE* Defaults, INT DefaultsCount, UObject* DestObject, INT bCopyTransientsFromClassDefaults )
 {
 	guard(UObject::InitProperties);
 	check(DataCount>=sizeof(UObject));
@@ -1236,9 +1237,8 @@ void UObject::InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, 
 	unguardSlow;
 
 	// This is a duplicate. Set all transients to their default value.
-	if( SuperObject )
+	if( bCopyTransientsFromClassDefaults && DestObject )
 	{
-		checkSlow(DestObject);
 		BYTE* ClassDefaults = &DefaultsClass->Defaults(0);
 		for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(DestObject->GetClass()); It; ++It )
 			if( It->PropertyFlags & CPF_Transient )
@@ -1251,10 +1251,11 @@ void UObject::InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, 
 	{
 		for( UProperty* P=DefaultsClass->ConstructorLink; P; P=P->ConstructorLinkNext )
 		{
+			P->PropertyFlags &= ~0x80000000;	// (as the stock Core.dll does here; the flag's name is not known)
 			if( P->Offset < DefaultsCount )
 			{
 				appMemzero( Data + P->Offset, P->GetSize() );//bad for bools, but not a real problem because they aren't constructed!!
-				P->CopyCompleteValue( Data + P->Offset, Defaults + P->Offset, SuperObject ? SuperObject : DestObject );
+				P->CopyCompleteValue( Data + P->Offset, Defaults + P->Offset, DestObject );
 			}
 		}
 	}
@@ -3643,7 +3644,7 @@ UObject* UObject::StaticAllocateObject
 	UObject*		InTemplate,
 	FOutputDevice*	Error,
 	UObject*		Ptr,
-	UObject*		SuperObject
+	INT				bCopyTransientsFromClassDefaults
 )
 {
 	guard(UObject::StaticAllocateObject);
@@ -3748,7 +3749,7 @@ UObject* UObject::StaticAllocateObject
 	// Init the properties.
 	if( InTemplate && InTemplate->GetClass()!=InClass )
 	{
-		InitProperties( (BYTE*)Obj, InClass->GetPropertiesSize(), InClass, NULL, 0, (InFlags&RF_NeedLoad) ? NULL : Obj, SuperObject );
+		InitProperties( (BYTE*)Obj, InClass->GetPropertiesSize(), InClass, NULL, 0, (InFlags&RF_NeedLoad) ? NULL : Obj, bCopyTransientsFromClassDefaults );
 
 		// Manually copy the changed common variables.
 		UClass* CommonBase = Cast<UClass>(InClass->GetCommonBase(InTemplate->GetClass()));	check(CommonBase);
@@ -3776,7 +3777,7 @@ UObject* UObject::StaticAllocateObject
 			//else debugf(TEXT("Skipping %s"),Property->GetName());
 		}
 	} else
-	InitProperties( (BYTE*)Obj, InClass->GetPropertiesSize(), InClass, (BYTE*)InTemplate, InClass->GetPropertiesSize(), (InFlags&RF_NeedLoad) ? NULL : Obj, SuperObject );
+	InitProperties( (BYTE*)Obj, InClass->GetPropertiesSize(), InClass, (BYTE*)InTemplate, InClass->GetPropertiesSize(), (InFlags&RF_NeedLoad) ? NULL : Obj, bCopyTransientsFromClassDefaults );
 
 	// Add to global table.
 	Obj->AddObject( Index );
@@ -3817,14 +3818,14 @@ UObject* UObject::StaticConstructObject
 	DWORD			InFlags,
 	UObject*		InTemplate,
 	FOutputDevice*	Error,
-	UObject*		SuperObject
+	INT				bCopyTransientsFromClassDefaults
 )
 {
 	guard(UObject::StaticConstructObject);
 	check(Error);
 
 	// Allocate the object.
-	UObject* Result = StaticAllocateObject( InClass, InOuter, InName, InFlags, InTemplate, Error, NULL, SuperObject );
+	UObject* Result = StaticAllocateObject( InClass, InOuter, InName, InFlags, InTemplate, Error, NULL, bCopyTransientsFromClassDefaults );
 	if( Result )
 		(*InClass->ClassConstructor)( Result );
 	return Result;

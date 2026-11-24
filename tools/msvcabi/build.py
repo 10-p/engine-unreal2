@@ -34,6 +34,7 @@ ENGINE_INC = ['Source/Core/Inc', 'Source/Engine/Inc', 'Thirdparty/metoolkit/incl
 PACKAGES = {
     'Core': dict(
         vcproj='Source/Core/Src/Core.vcproj',
+        retail_src=['Source/Core/Src/UnRetail.cpp'],
         inc=['Source/Core/Inc', 'Source/Core/Src', 'Thirdparty/Vorbis/ogg/include', 'Thirdparty/Vorbis/vorbis/include'],
         deps=[], syslibs=['winmm', 'shell32', 'ole32', 'advapi32', 'user32'], static=['vorbis'], base='0x10100000'),
     'Engine': dict(
@@ -185,7 +186,8 @@ class Build:
             missing = [f for f in files if not os.path.exists(f)]
             if missing:
                 sys.exit('build.py: in the project, not in the tree: ' + ' '.join(missing))
-            return files
+            # Files of the retail game's version that no XMP project lists.
+            return files + ([S(f) for f in spec.get('retail_src', [])] if self.retail else [])
         files = []
         for g in spec['src']:
             files += sorted(glob.glob(S(g)))
@@ -281,6 +283,25 @@ class Build:
                 break
             classes = [c for i, c in enumerate(classes) if i + 2 not in bad]
         open(out, 'w').write(r.stdout)
+        # A second file gives the tables with the functions' full (mangled) names, so signatures are compared too:
+        # a class derived from each class with a constructor of its own, whose table (the class's, as nothing is
+        # redefined) lands in the LLVM text. Classes that cannot be derived from this way keep the name-only check.
+        src2, ll = out + '.ctor.cpp', out + '.ll'
+        derived = list(classes)
+        for attempt in range(12):
+            open(src2, 'w').write(f'#include "{header}"\n' + ''.join(
+                f'struct RetailVt_{c} : {c} {{ RetailVt_{c}(); }}; RetailVt_{c}::RetailVt_{c}() {{}}\n' for c in derived))
+            cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + d for d in defines]
+            cmd += ['-S', '-emit-llvm', src2, '-o', ll, '-ferror-limit=0', '-O0']
+            r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+            bad = {int(m.group(1)) for m in re.finditer(re.escape(src2) + r':(\d+):\d+: error', r.stderr)}
+            if not bad:
+                if r.returncode:
+                    sys.stderr.write(r.stderr[-3000:]); print('build.py: no signature comparison (the second table file did not compile)')
+                    if os.path.exists(ll):
+                        os.remove(ll)
+                break
+            derived = [c for i, c in enumerate(derived) if i + 2 not in bad]
         return classes
 
     def layout_check(self, name, header, dump, only=None):

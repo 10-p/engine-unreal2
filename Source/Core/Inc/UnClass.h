@@ -220,6 +220,14 @@ protected:
 	UStruct.
 -----------------------------------------------------------------------------*/
 
+// What the retail UStruct::SerializeExprDisasm takes by value: twelve bytes (its "ret" says so). The members'
+// meaning is not worked out yet.
+class FDisasmInfo
+{
+public:
+	INT Unknown[3];
+};
+
 enum EStructFlags
 {
 	// State flags.
@@ -273,6 +281,7 @@ class CORE_API UStruct : public UField
 	virtual void Link( FArchive& Ar, UBOOL Props );
 #if U2_RETAIL	// (As the retail Core.dll exports it: no limit on the bytes read.)
 	virtual void SerializeBin( FArchive& Ar, BYTE* Data );
+	void SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes ) { SerializeBin( Ar, Data ); }	// (for this tree's callers)
 #else
 	virtual void SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes );
 #endif
@@ -281,7 +290,7 @@ class CORE_API UStruct : public UField
 	virtual UBOOL ValidateRefs( BYTE* Data ); //NEW (mdf) tbd: object refs validation
 	virtual EExprToken SerializeExpr( INT& iCode, FArchive& Ar );
 #if U2_RETAIL	// (A table slot of the retail UStruct: a script disassembler. FDisasmInfo, passed by value, is not known yet.)
-	virtual EExprToken SerializeExprDisasm( INT& iCode, FArchive& Ar, struct FDisasmInfo Info );
+	virtual EExprToken SerializeExprDisasm( INT& iCode, FArchive& Ar, class FDisasmInfo Info );
 #endif
 	INT GetPropertiesSize()
 	{

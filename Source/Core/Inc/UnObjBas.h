@@ -732,9 +732,10 @@ public:
 	static UObject* StaticLoadObject( UClass* Class, UObject* InOuter, const TCHAR* Name, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox );
 	static UClass* StaticLoadClass( UClass* BaseClass, UObject* InOuter, const TCHAR* Name, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox );
 #if U2_RETAIL
-	// (The retail game's last parameter is an INT whose meaning is not known yet; 0 is what its own callers pass.)
-	static UObject* StaticAllocateObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* Ptr=NULL, INT RetailUnknown=0 );
-	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, INT RetailUnknown=0 );
+	// (The retail game's last parameter: set every transient variable of the new object from the class defaults,
+	// as for a duplicate. Read from the stock Core.dll's InitProperties; XMP has a "super object" in its place.)
+	static UObject* StaticAllocateObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* Ptr=NULL, INT bCopyTransientsFromClassDefaults=0 );
+	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, INT bCopyTransientsFromClassDefaults=0 );
 #else
 	static UObject* StaticAllocateObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* Ptr=NULL, UObject* SuperObject=NULL );
 	static UObject* StaticConstructObject( UClass* Class, UObject* InOuter=(UObject*)GetTransientPackage(), FName Name=NAME_None, DWORD SetFlags=0, UObject* Template=NULL, FOutputDevice* Error=GError, UObject* SuperObject=NULL );
@@ -751,7 +752,11 @@ public:
 	static UBOOL AttemptDelete( UObject*& Res, DWORD KeepFlags, UBOOL IgnoreReference );
 	static void BeginLoad();
 	static void EndLoad();
+	#if U2_RETAIL
+	static void InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, BYTE* Defaults, INT DefaultsCount, UObject* DestObject=NULL, INT bCopyTransientsFromClassDefaults=0 );
+#else
 	static void InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, BYTE* Defaults, INT DefaultsCount, UObject* DestObject=NULL, UObject* SuperObject=NULL );
+#endif
 	static void ExitProperties( BYTE* Data, UClass* Class );
 	static void ResetLoaders( UObject* InOuter, UBOOL DynamicOnly, UBOOL ForceLazyLoad );
 	static UPackage* CreatePackage( UObject* InOuter, const TCHAR* PkgName );
@@ -808,6 +813,8 @@ public:
 	void SaveConfig( DWORD Flags=CPF_Config, const TCHAR* Filename=NULL );
 	void LoadConfig( UBOOL Propagate=0, UClass* Class=NULL, const TCHAR* Filename=NULL );
 	void LoadLocalized();
+	void LoadLocalized( UBOOL Propagate, UClass* Class=NULL );	// (the retail game's; see UnRetail.cpp)
+	static void SerializeDestroyObservers( FArchive& Ar );		// (retail; see UnRetail.cpp)
 	void InitClassDefaultObject( UClass* InClass, UBOOL SetOuter = 0 );
 	void ProcessInternal( FFrame& TheStack, void*const Result );
 	void ParseParms( const TCHAR* Parms );

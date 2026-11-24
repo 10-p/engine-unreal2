@@ -380,6 +380,45 @@ static INT NameDump( const TCHAR* Parms, FFeedbackContext& Warn )
 }
 
 
+#if _MSC_VER
+// "ucc nativedump <out file> [<package>...]": loads the packages and writes which function the running DLLs
+// have behind every number of the script machine (the byte code's tokens and the numbered native functions):
+// "<number> <dll> <offset in the dll>". tools/re/natives.py turns the offsets into the functions' exported names.
+static INT NativeDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutName, Package;
+	if( !ParseToken(Parms,OutName,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc nativedump <out file> [<package>...]") );
+		return 1;
+	}
+	while( ParseToken(Parms,Package,0) )
+		UObject::LoadPackage( NULL, *Package, LOAD_NoWarn );
+	FArchive* Ar = GFileManager->CreateFileWriter( *OutName );
+	if( !Ar )
+		return 1;
+	INT Count = 0;
+	for( INT i=0; i<EX_Max; i++ )
+	{
+		void* Address = *(void**)&GNatives[i];
+		HMODULE Module = NULL;
+		TCHAR Name[512] = TEXT("?");
+		if( GetModuleHandleExW( 4/*GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS*/|2/*UNCHANGED_REFCOUNT*/, (const TCHAR*)Address, &Module ) && Module )
+			GetModuleFileNameW( Module, Name, ARRAY_COUNT(Name) );
+		const TCHAR* Base = Name;
+		for( const TCHAR* C=Name; *C; C++ )
+			if( *C=='\\' || *C=='/' )
+				Base = C+1;
+		LayoutDumpLine( Ar, FString::Printf( TEXT("%d %s %08X"), i, Base, (DWORD)((BYTE*)Address-(BYTE*)Module) ) );
+		Count++;
+	}
+	delete Ar;
+	Warn.Logf( TEXT("%d numbers written to %s"), Count, *OutName );
+	return 0;
+}
+#endif
+
+
 int main( int argc, char* argv[] )
 {
     #if __LINUX__ || defined(__MINGW32__)
@@ -458,7 +497,7 @@ int main( int argc, char* argv[] )
 			ErrorLevel = Ok ? 0 : 1;
 		}
 #endif
-		else if( Token==TEXT("LAYOUTDUMP") || Token==TEXT("SCRIPTDUMP") || Token==TEXT("HEADERDUMP") || Token==TEXT("NAMEDUMP") )
+		else if( Token==TEXT("LAYOUTDUMP") || Token==TEXT("SCRIPTDUMP") || Token==TEXT("HEADERDUMP") || Token==TEXT("NAMEDUMP") || Token==TEXT("NATIVEDUMP") )
 		{
 			const TCHAR* Tmp = appCmdLine();
 			FString Skip;
@@ -466,7 +505,11 @@ int main( int argc, char* argv[] )
 			if( Skip!=Token )
 				Tmp = appCmdLine();
 			// (As the editor: a native class the DLLs do not have is then no error.)
-			ErrorLevel = Token==TEXT("LAYOUTDUMP") ? LayoutDump( Tmp, Warn ) : Token==TEXT("SCRIPTDUMP") ? ScriptDump( Tmp, Warn ) : Token==TEXT("HEADERDUMP") ? HeaderDump( Tmp, Warn ) : NameDump( Tmp, Warn );
+			ErrorLevel = Token==TEXT("LAYOUTDUMP") ? LayoutDump( Tmp, Warn ) : Token==TEXT("SCRIPTDUMP") ? ScriptDump( Tmp, Warn ) : Token==TEXT("HEADERDUMP") ? HeaderDump( Tmp, Warn )
+#if _MSC_VER
+				: Token==TEXT("NATIVEDUMP") ? NativeDump( Tmp, Warn )
+#endif
+				: NameDump( Tmp, Warn );
 		}
 		else if( Token==TEXT("HELP") )
 		{

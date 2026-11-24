@@ -195,7 +195,7 @@ struct FPropertyTag
 		}
 		else
 		{
-			Property->SerializeItem( Ar, Value, MaxReadBytes );
+			Property->SerializeItem( Ar, Value );
 		}
 		unguard;
 	}
@@ -476,8 +476,14 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 // Serialize all of the class's data that belongs in a particular
 // bin and resides in Data.
 //
+#if U2_RETAIL
+void UStruct::SerializeBin( FArchive& Ar, BYTE* Data )
+{
+	const INT MaxReadBytes = 0;
+#else
 void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 {
+#endif
 	FName PropertyName(NAME_None);
 	INT MaxReadPos = Ar.Tell() + MaxReadBytes;
 	INT Index=0;
@@ -501,7 +507,7 @@ void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 			for( Index=0; Index<It->ArrayDim; Index++ )
 			{	
 				if( Ar.Ver() >= 118 || !MaxReadBytes || !Ar.IsLoading() || Ar.Tell() < MaxReadPos )
-					It->SerializeItem( Ar, Data + It->Offset + Index*It->ElementSize, 0 );
+					It->SerializeItem( Ar, Data + It->Offset + Index*It->ElementSize );
 				else
 					debugf( NAME_Warning, TEXT("Binary-serialized struct property %s of %s does not exist on disk.  Skipping."), It->GetName(), GetName() );
 			}
@@ -691,6 +697,7 @@ void UStruct::Destroy()
 	unguard;
 }
 
+#if !U2_RETAIL	// (The retail UStruct keeps no digest of its code.)
 FString UStruct::FunctionMD5()
 {
 	int i;
@@ -701,6 +708,7 @@ FString UStruct::FunctionMD5()
 
 	return MD5;
 }
+#endif
 
 void UStruct::Serialize( FArchive& Ar )
 {
@@ -717,6 +725,8 @@ void UStruct::Serialize( FArchive& Ar )
 
 	// Compiler info.
 	Ar << Line << TextPos;
+	if( Ar.LicenseeVer() >= 2 )		// (retail; read from the stock Core.dll)
+		Ar << StructFlags;
 
 	// Script code.
 	INT ScriptSize = Script.Num();
@@ -734,12 +744,14 @@ void UStruct::Serialize( FArchive& Ar )
 
 	// Caculate the Code MD5 for this function
 
+#if !U2_RETAIL
 	FMD5Context PContext;
 	appMD5Init( &PContext );
 	appMD5Update( &PContext, (unsigned char*) Script.GetData(), Script.Num() );
 	appMD5Final( FunctionMD5Digest, &PContext );
 
 	Ar.ThisContainsCode();
+#endif
 	// Link the properties.
 	if( Ar.IsLoading() )
 		Link( Ar, 1 );
@@ -1046,10 +1058,9 @@ void UClass::Serialize( FArchive& Ar )
 {
 	guard(UClass::Serialize);
 
-#if NEWNET
 	//needs to go before Super::Serialize, so that when it calls Link, NetProperties will be available
-	Ar << NetProperties;
-#endif
+	if( Ar.LicenseeVer() >= 7 )		// (retail; read from the stock Core.dll. XMP has it under NEWNET.)
+		Ar << NetProperties;
 	Super::Serialize( Ar );
 
 	// Variables.
@@ -1262,6 +1273,13 @@ INT SerialPointerIndex(void *ptr)
 // Serialize an expression to an archive.
 // Returns expression token.
 //
+// The retail UStruct's script disassembler (a slot of its table, 5 KB in the stock Core.dll). Not written yet:
+// it serializes the expression as SerializeExpr does and prints nothing.
+EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo Info )
+{
+	return SerializeExpr( iCode, Ar );
+}
+
 EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 {
 	EExprToken Expr=(EExprToken)0;

@@ -214,12 +214,14 @@ CORE_API FArchive& operator<<( FArchive& Ar, FString& A )
 	if( Ar.IsLoading() )
 	{
 		// Protect against network packets allocating too much memory
+#if !U2_RETAIL	// (The retail FArchive has no size limit and no critical error flag.)
 		if( Ar.ArMaxSerializeSize && Abs(SaveNum) > Ar.ArMaxSerializeSize )
 		{
 			Ar.ArIsError = 1;
 			Ar.ArIsCriticalError = 1;
 			return Ar;
 		}
+#endif
 
 		A.ArrayMax = A.ArrayNum = Abs(SaveNum);
 		A.Realloc( sizeof(TCHAR) );
@@ -2114,24 +2116,20 @@ void appExit()
 -----------------------------------------------------------------------------*/
 
 // TCHAR to ANSICHAR.
-CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh )
+// As the retail Core.dll has it (decompiled): no caller's buffer; the text goes to one of the shared static
+// strings, and a character above 255 becomes 127.
+CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str )
 {
-#if UNICODE
 	guard(appToAnsi);
 	if( !Str )
 		return NULL;
-	ANSICHAR* InCh = ACh;
-	if( !ACh )
-		ACh = appAnsiStaticString1024();
+	ANSICHAR* ACh = (ANSICHAR*)appStaticString1024();
 	INT Count;
-	for( Count=0; (InCh || Count<1024-1) && Str[Count]; Count++ )
-		ACh[Count] = ToAnsi( Str[Count] );
+	for( Count=0; Count<1024-1 && Str[Count]; Count++ )
+		ACh[Count] = (_WORD)Str[Count]>0xff ? 0x7f : (ANSICHAR)Str[Count];
 	ACh[Count] = 0;
 	return ACh;
 	unguard;
-#else
-	return Str;
-#endif
 }
 
 // TCHAR to UNICHAR.
@@ -2154,24 +2152,19 @@ CORE_API const UNICHAR* appToUnicode( const TCHAR* Str )
 }
 
 // ANSICHAR to TCHAR.
-CORE_API const TCHAR* appFromAnsi( const ANSICHAR* ACh, TCHAR* Ch )
+// As the retail Core.dll has it (decompiled).
+CORE_API const TCHAR* appFromAnsi( const ANSICHAR* ACh )
 {
-#if UNICODE
 	guard(appFromAnsi);
 	if( !ACh )
 		return NULL;
-	TCHAR* InCh = Ch;
-	if( !Ch )
-		Ch = appStaticString1024();
+	TCHAR* Ch = appStaticString1024();
 	INT Count;
-	for( Count=0; (InCh || Count<1024-1) && ACh[Count]; Count++ )
-		Ch[Count] = FromAnsi( ACh[Count] );
+	for( Count=0; Count<1024-1 && ACh[Count]; Count++ )
+		Ch[Count] = (BYTE)ACh[Count];
 	Ch[Count] = 0;
 	return Ch;
 	unguard;
-#else
-	return ACh;
-#endif
 }
 
 // UNICHAR to TCHAR.
