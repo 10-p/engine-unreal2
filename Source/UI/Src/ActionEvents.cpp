@@ -25,34 +25,20 @@ FArchive& operator<<( FArchive &Ar, ActionEvent* &A )
 			case  4: A = new ScriptEvent				(); break;
 			case  5: A = new PlayerEvent				(); break;
 			case  6: A = new PlayerPawnEvent			(); break;
-			case  7: A = new WeaponEvent				(); break;
-			case  8: A = new PlayerIDEvent				(); break;
-			case  9: A = new KeyframeEvent				(); break;
+			case  7: A = new OwnerEvent					(); break;
+			case  8: A = new KeyframeEvent				(); break;
+			case  9: A = new CutsceneTimedEvent			(); break;
 			case 10: A = new ExpressionEvent			(); break;
 			case 11: A = new GameFlagEvent				(); break;
-			case 12: A = new GRIFlagEvent				(); break;
-			case 13: A = new PlayerCommandEvent			(); break;
-			case 14: A = new EventDisabler				(); break;
-			case 15: A = new EventEnabler				(); break;
-			case 16: A = new TriggerEvent				(); break;
+			case 12: A = new PlayerCommandEvent			(); break;
+			case 13: A = new EventDisabler				(); break;
+			case 14: A = new EventEnabler				(); break;
 			default: appErrorf(TEXT("ActionEvent serialization: Invalid Tag! '%d'"),Tag);
 			}
 		}
 		A->Serialize(Ar);
 	}
 	return Ar;
-}
-
-// Additional CachedEvent implementation.
-UBOOL CachedEvent::NeedsUpdate()
-{
-	FLOAT FrameIndex = GetGConsole()->FrameIndex;
-	if( FrameIndex != LastFrameIndex )
-	{
-		LastFrameIndex = FrameIndex;
-		return true;
-	}
-	return false;
 }
 
 // Additional EventSender implementation.
@@ -153,7 +139,7 @@ void PlayerEvent::OnEvent( void* Parms )
 	guard(PlayerEvent::OnEvent);
 	NOTE(debugf(TEXT("PlayerEvent::OnEvent -- FuncName='%s'"),*FuncName));
 	ActionEvent::OnEvent(Parms);
-	FInterfaceNotifyInfo(GetGConsole()->Viewport->Actor,FuncName).SendNotification(Parms);
+	FNotifyInfo(GetGConsole()->Viewport->Actor,FuncName).SendNotification(Parms);
 	unguard;
 }
 
@@ -164,53 +150,27 @@ void PlayerPawnEvent::OnEvent( void* Parms )
 	NOTE(debugf(TEXT("PlayerPawnEvent::OnEvent -- FuncName='%s'"),*FuncName));
 	ActionEvent::OnEvent(Parms);
 	if( GetGConsole() && GetGConsole()->Viewport->Actor->Pawn )
-		FInterfaceNotifyInfo(GetGConsole()->Viewport->Actor->Pawn,FuncName).SendNotification(Parms);
+		FNotifyInfo(GetGConsole()->Viewport->Actor->Pawn,FuncName).SendNotification(Parms);
 	unguard;
 }
 
-// Additional WeaponEvent implementation.
-void WeaponEvent::OnEvent( void* Parms )
+// Additional OwnerEvent implementation.
+void OwnerEvent::OnEvent( void* Parms )
 {
-	guard(WeaponEvent::OnEvent);
-	NOTE(debugf(TEXT("WeaponEvent::OnEvent -- FuncName='%s'"),*FuncName));
+	guard(OwnerEvent::OnEvent);
+	NOTE(debugf(TEXT("OwnerEvent::OnEvent -- FuncName='%s'"),*FuncName));
 	ActionEvent::OnEvent(Parms);
-	if (!GetGConsole()) return;
-	APawn* Pawn = GetGConsole()->Viewport->Actor->Pawn;
-	if (!Pawn) return;
-	AWeapon* Weapon = Pawn->Weapon;
-	if (!Weapon) return;
-	FInterfaceNotifyInfo(Weapon,FuncName).SendNotification(Parms);
+	UObject* Target = Owner->GetOwner();
+	if( Target )
+		FNotifyInfo(Target,FuncName).SendNotification(Parms);
 	unguard;
 }
 
-void WeaponEvent::Serialize( FArchive &Ar )
+void OwnerEvent::Serialize( FArchive &Ar )
 {
-	guard(WeaponEvent::Serialize);
+	guard(OwnerEvent::Serialize);
+	SERIALIZE_PATHED_COMPONENT(OwnerEvent,Owner);
 	Ar << FuncName;
-	ActionEvent::Serialize(Ar);
-	unguard;
-}
-
-// Additional PlayerIDEvent implementation.
-void PlayerIDEvent::OnEvent( void* Parms )
-{
-	guard(PlayerIDEvent::OnEvent);
-	NOTE(debugf(TEXT("PlayerIDEvent::OnEvent -- FuncName='%s'"),*FuncName));
-	ActionEvent::OnEvent(Parms);
-	if (!Owner) return;
-	UPlayerID* Parent = Owner->GetParentType<UPlayerID>();
-	if (!Parent) return;
-	APawn* Pawn = Parent->CurrentPawn;
-	if (!Pawn) return;
-	FInterfaceNotifyInfo(Pawn,FuncName).SendNotification(Parms);
-	unguard;
-}
-
-void PlayerIDEvent::Serialize( FArchive &Ar )
-{
-	guard(PlayerIDEvent::Serialize);
-	Ar << FuncName;
-	SERIALIZE_PATHED_COMPONENT(PlayerIDEvent,Owner);
 	ActionEvent::Serialize(Ar);
 	unguard;
 }
@@ -220,20 +180,73 @@ void KeyframeEvent::OnEvent( void* Parms )
 {
 	if(!Parms || Keyframes.Num()==0) return;
 
-	// Fix ARL: Optimize!
-	if( KeyframeDeltaSum < 0.f )
-		for( INT i=0; i<Keyframes.Num(); i++ )
-			KeyframeDeltaSum += Keyframes(i).Delta;
-	if( KeyframeDeltaSum < 0.f )
-		return;
-	// Note: GRealDeltaTime has been seen as high as 19 seconds just after level transitions
-	Delta += appFmod( GRealDeltaTime, KeyframeDeltaSum );	//can use GGameDeltaTime to test with slomo.
-	
-	#define NEXT_KEYFRAME ((iCurrent+1)%Keyframes.Num())
-	#define PREV_KEYFRAME ((iCurrent+Keyframes.Num()-1)%Keyframes.Num())
-	while(Delta>Keyframes(iCurrent).Delta)
-		{ Delta-=Keyframes(iCurrent).Delta; iCurrent=NEXT_KEYFRAME; }
-	*(FLOAT*)Parms=appBlend(Keyframes(PREV_KEYFRAME).Value,Keyframes(iCurrent).Value,((FLOAT)Delta)/Keyframes(iCurrent).Delta);
+	// Once a frame: however many accessors ask, the clock moves once.
+	INT FrameIndex = GetGConsole()->FrameIndex;
+	if( FrameIndex != LastFrameIndex )
+	{
+		// Fix ARL: Optimize!
+		if( KeyframeDeltaSum < 0.f )
+			for( INT i=0; i<Keyframes.Num(); i++ )
+				KeyframeDeltaSum += Keyframes(i).Delta;
+		if( KeyframeDeltaSum < 0.f )
+			return;
+		// Note: GRealDeltaTime has been seen as high as 19 seconds just after level transitions
+		Delta += appFmod( GRealDeltaTime, KeyframeDeltaSum );	//can use GGameDeltaTime to test with slomo.
+
+		#define NEXT_KEYFRAME ((iCurrent+1)%Keyframes.Num())
+		#define PREV_KEYFRAME ((iCurrent+Keyframes.Num()-1)%Keyframes.Num())
+		while(Delta>Keyframes(iCurrent).Delta)
+			{ Delta-=Keyframes(iCurrent).Delta; iCurrent=NEXT_KEYFRAME; }
+		Value=appBlend(Keyframes(PREV_KEYFRAME).Value,Keyframes(iCurrent).Value,((FLOAT)Delta)/Keyframes(iCurrent).Delta);
+		LastFrameIndex = FrameIndex;
+	}
+	*(FLOAT*)Parms=Value;
+}
+
+// CutsceneTimedEvent implementation.
+CutsceneTimedEvent::CutsceneTimedEvent( DWORD Type, FString Sound, FString Text, FLOAT MinDuration )
+: ActionEvent(Type), TimeLeft(0.f), Events(NULL)
+{
+	GetGConsole()->AddActionTickListener(this);
+
+	// Long enough to read the text...
+	Duration = Text.Len() * 0.05f + 1.f;
+
+	// ...and to hear the sound (a sound is named Package.Name).
+	FString Left=TEXT("");
+	FString Right=TEXT("");
+	Sound.Split(TEXT("."),&Left,&Right);
+	if( Right!=TEXT("") )
+	{
+		USound* S = Cast<USound>(UObject::StaticLoadObject( USound::StaticClass(), NULL, *Sound, NULL, LOAD_NoWarn, NULL ));
+		if( S )
+			Duration = Max<FLOAT>( S->GetDuration() + 1.5f, Duration );
+		else
+			debugf( NAME_Warning, TEXT("Failed to load sound %s"), *Sound );
+	}
+
+	Duration = Max( Duration, MinDuration );
+}
+
+CutsceneTimedEvent::~CutsceneTimedEvent()
+{
+	GetGConsole()->RemoveActionTickListener(this);
+}
+
+void CutsceneTimedEvent::Tick( float DeltaTime )
+{
+	if( TimeLeft > 0.f )
+	{
+		TimeLeft -= DeltaTime;
+		if( TimeLeft <= 0.f )
+		{
+			// (No sound: this stops what the player's interface slot was playing.)
+			GetGConsole()->Viewport->Actor->PlaySound( NULL, SLOT_None, 0.f, 1, -1.f, 1.f, 1, 1 );
+			TimeLeft = 0.f;
+			if( Events )
+				Events->OnEvent( NULL );
+		}
+	}
 }
 
 // ExpressionEvent implementation.
@@ -261,7 +274,7 @@ static FEAST::IPrsNode* ParseExpression( const char* Expression )
 }
 #endif
 ExpressionEvent::ExpressionEvent( DWORD Type, FString InExpression, UComponent* InOwner )
-: CachedEvent(Type), Owner(InOwner)
+: ActionEvent(Type), Owner(InOwner)
 {
 	strcpy(Expression,appToAnsi(*InExpression));
 	root = ParseExpression(Expression);
@@ -273,6 +286,16 @@ void ExpressionEvent::OnEvent( void* Parms )
 	if(Parms) EvaluateExpression( root, Result, Owner );
 	Result.AsFloat( *(FLOAT*)Parms );
 #endif
+}
+UBOOL ExpressionEvent::NeedsUpdate()
+{
+	FLOAT FrameIndex = GetGConsole()->FrameIndex;
+	if( FrameIndex != LastFrameIndex )
+	{
+		LastFrameIndex = FrameIndex;
+		return true;
+	}
+	return false;
 }
 void ExpressionEvent::Serialize( FArchive &Ar )
 {
@@ -294,73 +317,26 @@ void ExpressionEvent::Serialize( FArchive &Ar )
 // Additional GameFlagEvent implementation.
 void GameFlagEvent::OnEvent( void* Parms )
 {
+	// (The stock code never keeps the GameInfo it found in Game, so the flag is looked up at every call.)
 	if(!Game)
 	{
-		Game = GetGConsole()->GetLevel()->Game;
-		if(Game)
+		AGameInfo* G = GetGConsole()->Viewport->Actor->GetLevel()->GetLevelInfo()->Game;
+		UProperty* Property = G ? FindField<UProperty>( G->GetClass(), *FlagName ) : NULL;
+		if( Property && Property->IsA(UBoolProperty::StaticClass()) )
 		{
-			UBoolProperty* Property = Cast<UBoolProperty>(FindField<UProperty>( Game->GetClass(), *FlagName ));
-			if(Property)
-			{
-				FlagOffset = Property->Offset;
-				FlagMask = Property->BitMask;
-				NOTE(debugf(TEXT("GameFlagEvent: Property=%s Game=%s FlagOffset=%d FlagMask=%d"),Property->GetName(),Game->GetName(),FlagOffset,FlagMask));
-			}
-			else
-			{
-				//debugf(NAME_Warning,TEXT("GameFlagEvent: BoolProperty %s not found in %s!"),*FlagName,Game->GetName());
-				FlagOffset = -1;
-			}
+			FlagOffset = Property->Offset;
+			FlagMask = ((UBoolProperty*)Property)->BitMask;
 		}
 		else
 		{
-			//debugf(NAME_Warning,TEXT("GameFlagEvent: GameInfo not found!!"));
 			FlagOffset = -1;
 		}
 	}
 
 	if(FlagOffset>=0)
-		*(UBOOL*)Parms = *(BITFIELD*)((BYTE*)Game + FlagOffset) & FlagMask;
+		*(UBOOL*)Parms = *(BITFIELD*)((BYTE*)GetGConsole()->Viewport->Actor->GetLevel()->GetLevelInfo()->Game + FlagOffset) & FlagMask;
 	else
 		*(UBOOL*)Parms = Default;
-
-	NOTE(debugf(TEXT("GameFlagEvent: %s"),*(UBOOL*)Parms?TEXT("True"):TEXT("False")));
-}
-
-// Additional GRIFlagEvent implementation.
-void GRIFlagEvent::OnEvent( void* Parms )
-{
-	if(!GRI)
-	{
-		GRI = GetGConsole()->Viewport->Actor->GameReplicationInfo;
-		if(GRI)
-		{
-			UBoolProperty* Property = Cast<UBoolProperty>(FindField<UProperty>( GRI->GetClass(), *FlagName ));
-			if(Property)
-			{
-				FlagOffset = Property->Offset;
-				FlagMask = Property->BitMask;
-				NOTE(debugf(TEXT("GRIFlagEvent: Property=%s GRI=%s FlagOffset=%d FlagMask=%d"),Property->GetName(),GRI->GetName(),FlagOffset,FlagMask));
-			}
-			else
-			{
-				//debugf(NAME_Warning,TEXT("GRIFlagEvent: BoolProperty %s not found in %s!"),*FlagName,GRI->GetName());
-				FlagOffset = -1;
-			}
-		}
-		else
-		{
-			//debugf(NAME_Warning,TEXT("GRIFlagEvent: GameReplicationInfo not found!!"));
-			FlagOffset = -1;
-		}
-	}
-
-	if(FlagOffset>=0)
-		*(UBOOL*)Parms = *(BITFIELD*)((BYTE*)GRI + FlagOffset) & FlagMask;
-	else
-		*(UBOOL*)Parms = Default;
-
-	NOTE(debugf(TEXT("GRIFlagEvent: %s"),*(UBOOL*)Parms?TEXT("True"):TEXT("False")));
 }
 
 // Additional ConsoleCommandEvent implementation.
@@ -376,18 +352,6 @@ void PlayerCommandEvent::OnEvent( void* Parms )
 //	Player->Exec( *FullCommand, StrOut );
 	Player->Exec( *Command, StrOut );
 	if (Parms) *(FString*)Parms = *StrOut;
-	unguard;
-}
-
-// Additional TriggerEvent implementation.
-void TriggerEvent::OnEvent( void* Parms )
-{
-	guard(TriggerEvent::OnEvent);
-	NOTE(debugf(TEXT("TriggerEvent::OnEvent: %s"),*Name));
-	ActionEvent::OnEvent(Parms);
-	APlayerController* PlayerOwner = GetGConsole()->Viewport->Actor;
-	if (PlayerOwner)
-		PlayerOwner->eventTriggerEvent(Event, PlayerOwner, PlayerOwner->Pawn);
 	unguard;
 }
 

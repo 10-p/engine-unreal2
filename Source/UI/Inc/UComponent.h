@@ -252,6 +252,12 @@ UComponent*			GetRoot();
 UConsole*			GetConsole();
 UUIConsole*			GetUIConsole();
 APlayerController*	GetPlayerOwner();
+UObject*			GetOwner();		// (retail) the Owner of the component, or of the nearest container that has one
+
+// (retail) Textures by file name: found in GTextureCache, or imported from the file into the package of the
+// console's file ("TEXTURE IMPORT FILE=<Name> Package=<console's Filename>T").
+void				LoadAndSetTexture( FString Name, UTexture*& Texture );
+static void			StaticLoadAndSetTexture( UConsole* Console, FString Command, UTexture*& Texture );
 DOUBLE				GetTimeSeconds();
 UClient*			GetClient();
 
@@ -280,7 +286,6 @@ virtual void HandleEvent( uiEvent Event ){}	// Override to handle specific liste
 virtual void Tick( FLOAT DeltaTime ){}		// Time update (called once per Frame - must register with console to receive notifications).
 virtual void Update(UPDATE_DEF){}			// Updates this component.
 virtual void Reset();						// Called between level loads (used for resetting timers, etc.).
-virtual void Shrink(){}						// Interface for cleaning up TArray slack.
 virtual void SetTween( FLOAT Pct ){}		// Called while tweening between two states (0.0->1.0).  Used for animated images, etc.
 
 virtual void Precache(UPDATE_DEF){ Update(UPDATE_PARMS); }	// override to disable culling (like IsEnabled checks, etc.)

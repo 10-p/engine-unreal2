@@ -149,6 +149,8 @@
 	}
 	FVector GetCylinderExtent() const {return FVector(CollisionRadius,CollisionRadius,CollisionHeight);}
 	FBox GetCollisionBoundingBox();
+	// (exported by the stock Engine.dll; UI.dll's CutsceneTimedEvent calls it)
+	void PlaySound( class USound* Sound, ESoundSlot Slot, FLOAT Volume, UBOOL bNoOverride, FLOAT Radius, FLOAT Pitch, UBOOL Attenuate, UBOOL RetailUnknown8 );
 
 	AActor* GetTopOwner();
 	UBOOL IsPendingKill() {return bDeleteMe;}

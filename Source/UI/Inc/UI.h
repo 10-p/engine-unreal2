@@ -111,7 +111,6 @@ enum AccessorMasks
 #define MAX_BIT_TEXTCOMPONENTBASE			(MAX_BIT_REALCOMPONENT+0)
 
 	//MultiStateComponent
-	ACCESSOR_State						=BIT(MAX_BIT_CONTAINER+0),
 #define MAX_BIT_MULTISTATECOMPONENT			(MAX_BIT_CONTAINER+1)
 
 	//Button
@@ -142,8 +141,6 @@ enum AccessorMasks
 	ACCESSOR_FrameYPctModify			=BIT(MAX_BIT_CONTAINER+11),
 #define MAX_BIT_FRAME						(MAX_BIT_CONTAINER+12)
 /*
-	ACCESSOR_FrameXAbsPct				=BIT(MAX_BIT_CONTAINER+12),
-	ACCESSOR_FrameYAbsPct				=BIT(MAX_BIT_CONTAINER+13),
 #define MAX_BIT_FRAME						(MAX_BIT_CONTAINER+14)
 */
 	//ImageWedge
@@ -201,7 +198,6 @@ enum AccessorMasks
 	ACCESSOR_SelectorPostSelect			=BIT(MAX_BIT_CONTAINER+4),
 	ACCESSOR_SelectorLocked				=BIT(MAX_BIT_CONTAINER+5),
 	ACCESSOR_SelectorModify				=BIT(MAX_BIT_CONTAINER+6),	// note: this is shared by selectoritem, so if we add additional accessors to label this will start causing us problems.
-	ACCESSOR_SelectorModifyIndex		=BIT(MAX_BIT_CONTAINER+7),	// (same applies)
 #define MAX_BIT_SELECTOR					(MAX_BIT_CONTAINER+8)
 
 	//Slider

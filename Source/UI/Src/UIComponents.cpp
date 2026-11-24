@@ -922,6 +922,14 @@ FImage* UImageComponent::GetImage()
 */
 
 //------------------------------------------------------------------------------
+void UImage::SetTexture( FString Name )
+{
+	guard(UImage::SetTexture);
+	LoadAndSetTexture( Name, *(UTexture**)&Material );
+	unguardf(( TEXT("(%s)"), *GetFullName() ));
+}
+
+//------------------------------------------------------------------------------
 FImage* UImage::AddImage(FString Name,FLOAT X,FLOAT Y,FLOAT W,FLOAT H,UBOOL bTile)
 {
 	guard(UImage::AddImage);
@@ -1365,7 +1373,7 @@ void UInputSelector::Update(UPDATE_DEF)
 void UInputSelector::HandleEvent( uiEvent Event )
 {
 	guard(UInputSelector::HandleEvent);
-	NOTE(debugf(TEXT("(%s)UInputSelector::HandleEvent( %s )"), *GetFullName(), *LookupEventName(Event) ));
+	debugf(TEXT("(%s)UInputSelector::HandleEvent( %s )"), *GetFullName(), *LookupEventName(Event) );	// (the stock DLL logs this)
 
 	if( Event==UI_EVENT(Reset) )
 	{
@@ -1477,30 +1485,8 @@ void UKeyEvent::SetConsole( UUIConsole* C )
 	guard(UKeyEvent::SetConsole);
 	NOTE(debugf(TEXT("(%s)UKeyEvent::SetConsole"), *GetFullName() ));
 
-	TArray<EInputAction> Actions;
-	for( INT i=0; i<Events.Num(); i++ )
-		Actions.AddUniqueItem(Events(i).Action);
-	for( INT i=0; i<Actions.Num(); i++ )
-		C->AddInputActionListener( Actions(i), this, UI_NATIVE_CALLBACK(None,this,UKeyEvent,KeyEvent) );		// Fix ARL: Memory leak.
-
-	unguardf(( TEXT("(%s)"), *GetFullName() ));
-}
-
-//------------------------------------------------------------------------------
-void UKeyEvent::Destroy()
-{
-	guard(UKeyEvent::Destroy);
-	NOTE(debugf(TEXT("UKeyEvent::Destroy")));
-
-	UUIConsole* C = CastChecked<UUIConsole>(GetConsole());
-
-	TArray<EInputAction> Actions;
-	for( INT i=0; i<Events.Num(); i++ )
-		Actions.AddUniqueItem(Events(i).Action);
-	for( INT i=0; i<Actions.Num(); i++ )
-		C->RemoveInputActionListener( Actions(i), this, UI_NATIVE_CALLBACK(None,this,UKeyEvent,KeyEvent) );		// Fix ARL: Memory leak.
-
-	Super::Destroy();
+	// (Retail, from the stock UI.dll: one listener, for key presses.)
+	C->AddInputActionListener( IST_Press, this, UI_NATIVE_CALLBACK(None,this,UKeyEvent,KeyEvent) );		// Fix ARL: Memory leak.
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -1514,23 +1500,12 @@ void UKeyEvent::KeyEvent( void* Parms )
 	KeyEventParms* P = (KeyEventParms*)Parms;
 
 	EInputKey		Key		= P->Key;
-	EInputAction	Action	= P->Action;
-//	FLOAT			Delta	= P->Delta;
-
-	// NOTE[aleiby]:
-	// Send all events for the matching key, but only propogate to other KeyEvents if
-	// we are disabled, or there are no matching keys.  This prevents a cascading effect
-	// where the first keyevent enables the next, and then that one gets handled prematurely.
-	// (This prevents us having multiple keyevents that handle the same event simultaneously active,
-	// but that's generally a bad idea anyway -- just put multiple events in a single keyevent instead.)
 
 	if( !IsEnabled() ){ P->bHandled=false; return; }
 
-	NOTE(debugf(TEXT("KeyEvent is enabled: %s"), *GetFullName()));
-
 	for( INT i=0; i<Events.Num(); i++ )
 	{
-		if( Key==Events(i).Key && Action==Events(i).Action )
+		if( Key==Events(i).Key )
 		{
 			Events(i).Event->OnEvent();
 			P->bHandled=true;
@@ -1546,12 +1521,12 @@ void UKeyEvent::KeyEvent( void* Parms )
 ///////////////
 
 //------------------------------------------------------------------------------
-void UKeyEvent::AddEvent( EInputKey Key, EInputAction Action, ActionEvent* Event )
+void UKeyEvent::AddEvent( EInputKey Key, ActionEvent* Event )
 {
 	guard(UKeyEvent::AddEvent);
 	NOTE(debugf(TEXT("(%s)UKeyEvent::AddEvent"), *GetFullName() ));
 
-	new(Events)FKeyEvent(Key,Action,Event);
+	new(Events)FKeyEvent(Key,Event);
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -1819,8 +1794,6 @@ INT UMultiImageComponent::GetIndex()
 	// Fix ARL: This could use some smart caching.
 	SIMPLE_ACCESSORX(MultiImageComponent,&Index)
 
-	check(Index>=0);
-
 	return Index;
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
@@ -1841,18 +1814,6 @@ FDimension UMultiImageComponent::GetSizeI()
 	}
 
 	return Super::GetSizeI();
-
-	unguardf(( TEXT("(%s)"), *GetFullName() ));
-}
-
-//------------------------------------------------------------------------------
-void UMultiImageComponent::Init()
-{
-	guard(UMultiImageComponent::Init);
-	NOTE(debugf(TEXT("(%s)UMultiImageComponent::Init"), *GetFullName() ));
-
-	if( !bAutoResize )
-		Super::Init();
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -1927,58 +1888,6 @@ void UPlayerID::Update(UPDATE_DEF)
 	guard(UPlayerID::Update);
 	NOTE0(debugf(TEXT("(%s)UPlayerID::Update"),*GetFullName()));
 
-#if 1 
-
-	check(Frame);
-	check(Frame->Viewport);
-	check(GetPlayerOwner());
-
-	struct Local
-	{
-		static UBOOL GetPawnTeam( APawn* P, ATeamInfo*& PawnTeam )
-		{
-			PawnTeam = NULL;
-			if( P && P->PlayerReplicationInfo )
-				PawnTeam = P->PlayerReplicationInfo->Team;
-			return( PawnTeam != NULL );
-		}
-	};
-
-	ATeamInfo* OwnerTeam;
-	APawn*     OwnerPawn = GetPlayerOwner()->Pawn;
-
-	if( !Local::GetPawnTeam( OwnerPawn, OwnerTeam ) )
-		return;
-
-	FCanvasUtil CanvasUtil(&Frame->Viewport->RenderTarget, Frame->Viewport->RI);
-
-	ATeamInfo* CurrentTeam;
-
-	// Add new components for each of the known pawns.
-	for( int i=0; i < Frame->PawnList.Num(); i++ )
-	{
-		CurrentPawn = Frame->PawnList(i);
-
-		if( Local::GetPawnTeam( CurrentPawn, CurrentTeam ) &&
-			CurrentPawn != OwnerPawn &&
-			CurrentTeam == OwnerTeam )
-		{
-			FVector Loc = CurrentPawn->Location;
-			FBox box = CurrentPawn->GetCollisionBoundingBox();
-			Loc.Z += box.Max.Z - box.Min.Z;				// info on top of pawns bounding box
-			if( ((Loc - Frame->ViewOrigin) | Frame->CameraToWorld.TransformNormal(FVector(0,0,1))) > 0 )
-			{
-				FVector Screen = CanvasUtil.ScreenToCanvas.TransformFVector(Frame->Project(Loc));
-				SetLocationC( Screen.X, Screen.Y );
-				// TBI: Get pawn's bounding box size and scale height accordingly
-				//SetSizeC( NewSize.Width, NewSize.Height );
-				Super::Update(UPDATE_PARMS);
-			}
-		}
-	}
-
-#elif 1 //NEW: Caching
-
 	INT iComponent=0;
 	TArray<FPoint> OriginalLocs;
 
@@ -2004,14 +1913,13 @@ void UPlayerID::Update(UPDATE_DEF)
 				}
 				iComponent++;
 
-//!!			C->Owner = IterP->Pawn;
+				C->Owner = IterP->Pawn;
 				C->SetEnabled(1);
 				OriginalLocs.AddItem(C->GetLocation());
-/*!!MERGE
+
 				FCanvasUtil CanvasUtil(Frame->Viewport,Frame->Viewport->RI);
 				FVector Screen = CanvasUtil.ScreenToCanvas.TransformFVector(Frame->Project(Loc));
 				C->SetLocation( FPoint(Screen.X,Screen.Y) + C->GetLocation() - GetScreenCoords() );
-*/
 			}
 		}
 	}
@@ -2026,40 +1934,13 @@ void UPlayerID::Update(UPDATE_DEF)
 	for( INT i=0;i<OriginalLocs.Num();i++ )
 		Components(i)->SetLocation(OriginalLocs(i));
 
-#else
-
-	// Fix ARL: This seems like an awfully wasteful way of doing things.  We should be caching this stuff.
-
-	// Remove existing components.
-	while( Components.Num() )
-		Components(0)->DeleteUObject();	// This will cause it to remove itself from our list.
-
-	// Add new components for each of the known pawns.
-	AController* PlayerOwner = GetPlayerOwner();
-	for( AController* IterP=PlayerOwner->GetLevel()->GetLevelInfo()->ControllerList; IterP; IterP=IterP->nextController )
-	{
- 		if( IterP!=PlayerOwner && IterP->Pawn )
-		{
-			FVector Loc = IterP->Pawn->Location;
-			Loc.Z += AdditionalHeight;
-			if( ((Loc - Frame->ViewOrigin) | Frame->CameraToWorld.TransformNormal(FVector(0,0,1))) > 0 )
-			{
-				GetObjMap().Set( TEXT("Pawn"), IterP->Pawn );
-				UComponent* C = GetUIConsole()->LoadComponent( Filename, ComponentName );
-				AddComponent(C);
-				FCanvasUtil CanvasUtil(Frame->Viewport,Frame->Viewport->RI);
-				FVector Screen = CanvasUtil.ScreenToCanvas.TransformFVector(Frame->Project(Loc));
-				C->SetLocation( FPoint(Screen.X,Screen.Y) + C->GetLocation() - GetScreenCoords() );
-			}
-		}
-	}
-
-	Super::Update(UPDATE_PARMS);
-
-#endif
-
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
+}
 
+void UPlayerID::Serialize( FArchive &Ar )
+{
+	Super::Serialize(Ar);
+	Ar << Filename << ComponentName << AdditionalHeight;
 }
 
 
@@ -3361,7 +3242,7 @@ void USelector::Serialize( FArchive &Ar )
 
 //------------------------------------------------------------------------------
 // SelectorList
-void	USelector::AddItem( FString Item, ActionEvent* Action ){ List->AddItem( Item, Action ? Action : GetAccessorSafe(ACCESSOR_SelectorModify), GetAccessorSafe(ACCESSOR_SelectorModifyIndex) ); }
+void	USelector::AddItem( FString Item, ActionEvent* Action ){ List->AddItem( Item, Action ? Action : GetAccessorSafe(ACCESSOR_SelectorModify) ); }
 void	USelector::RemoveItem( FString Item )		{ List->RemoveItem( Item );			}
 FString	USelector::GetItem( INT i )					{ return List->GetItem(i);			}
 INT		USelector::NumItems()						{ return List->NumItems();			}
@@ -3370,7 +3251,6 @@ void	USelector::Select( INT i )					{ List->Select(i);					}
 void	USelector::SelectItem( FString Item )		{ List->SelectItem( Item );			}
 UBOOL	USelector::HasItem( FString Item )			{ return List->HasItem( Item );		}
 FString	USelector::GetCurrentItem()					{ return List->GetCurrentItem();	}
-INT		USelector::GetCurrentItemIndex()			{ return List->GetCurrentItemIndex();}
 void	USelector::SetHighlight( const FColor& C )	{ List->SetHighlight(C);			}
 void	USelector::SetUnHighlight( const FColor& C ){ List->SetUnHighlight(C);			}
 
@@ -3395,8 +3275,6 @@ void USelector::Init()
 	BottomFrameImage->Init();
 	BottomFrameImage->SetY(BottomFrameImage->GetHeight()-HalfHeight);
 //	BottomFrameImage->Lock(NAME_Height);	// Fix ARL
-
-	RegisterEvent( UI_EVENT(Refresh), this );
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -3437,8 +3315,7 @@ void USelector::Refresh()
 
 	SIMPLE_ACCESSOR_BEGIN(SelectorAccess)
 
-		//FString Current = GetCurrentItem();
-		INT iCurrent = GetCurrentItemIndex();
+		FString Current = GetCurrentItem();
 
 		Empty();
 
@@ -3447,8 +3324,7 @@ void USelector::Refresh()
 		for( INT i=0; i<List.Num(); i++ )
 			{ AddItem( List(i) ); NOTE(debugf(TEXT("SelectorAccess: %s"),*List(i))); }
 
-		//SelectItem( Current );
-		Select(iCurrent);
+		SelectItem( Current );
 
 	SIMPLE_ACCESSOR_END
 
@@ -3724,16 +3600,13 @@ void USelectorItem::MouseRelease( void* Parms )
 		ParentSelector->MouseRelease(Parms);
 
 		// Don't allow user to reselect the current item (this way if the user just quickly clicks on selector, nothing happens).
-		INT i=List->GetItemIndex(this);
-		if( ParentSelector->GetCurrentItemIndex()!=i )	// Fix ARL: Maybe make this optional?
+		if( ParentSelector->GetCurrentItem()!=GetText() )	// Fix ARL: Maybe make this optional?
 		{
 			ParentSelector->PreSelect();
 
-			//List->SelectItem( GetText() );	// Fix ARL: Store index so we can call Select directly instead (otherwise we'll run into problems with duplicate text) -- note: GetParent()->GetComponentIndex doesn't work due to mixin with other components (like Images).
-			List->Select(i);
+			List->SelectItem( GetText() );	// Fix ARL: Store index so we can call Select directly instead (otherwise we'll run into problems with duplicate text) -- note: GetParent()->GetComponentIndex doesn't work due to mixin with other components (like Images).
 
 			SIMPLE_ACCESSOR_SET(SelectorModify,FString,List->GetCurrentItem())
-			SIMPLE_ACCESSOR_SET(SelectorModifyIndex,INT,i)
 
 			ParentSelector->PostSelect();
 		}
@@ -3818,12 +3691,12 @@ void	USelectorList::SetFont( UFont* NewFont )			{ TextInfo->SetFont( NewFont );	
 UFont*	USelectorList::GetFont( UCanvas* C )				{ return TextInfo->GetFont(C);		}
 
 //------------------------------------------------------------------------------
-void USelectorList::AddItem( FString Text, ActionEvent* Action, ActionEvent* Action2 )
+void USelectorList::AddItem( FString Text, ActionEvent* Action )
 {
 	guard(USelectorList::AddItem);
 	NOTE(debugf(TEXT("(%s)USelectorList::AddItem( %s )"), *GetFullName(), *Text ));
 
-	AddSelectorItem( Text, OpenState      , OpenState      ->GetSize().Height, Action, Action2 );
+	AddSelectorItem( Text, OpenState      , OpenState      ->GetSize().Height, Action );
 	AddLabel       ( Text, ClosedState    , ClosedState    ->GetSize().Height );
 	AddLabel       ( Text, TransitionState, TransitionState->GetSize().Height );
 
@@ -3874,20 +3747,6 @@ FString USelectorList::GetItem( INT i )
 }
 
 //------------------------------------------------------------------------------
-INT USelectorList::GetItemIndex( USelectorItem* Item )
-{
-	guard(USelectorList::GetItemIndex);
-	NOTE(debugf(TEXT("(%s)USelectorList::GetItemIndex( %s )"), *GetFullName(), Item ? *Item->GetFullName() : TEXT("NA") ));
-
-	for( INT i=0; i<NumItems(); i++ )
-		if( DynamicCastChecked<USelectorItem>(DynamicCastChecked<UContainer>(OpenState->GetComponent(i))->Components(1))==Item )
-			return i;
-	return -1;
-
-	unguardf(( TEXT("(%s)"), *GetFullName() ));
-}
-
-//------------------------------------------------------------------------------
 INT USelectorList::NumItems()
 {
 	guard(USelectorList::NumItems);
@@ -3906,9 +3765,10 @@ void USelectorList::Empty()
 
 	while( NumItems() )
 	{
-		OpenState		->GetComponent(0)->DeleteUObject();
-		ClosedState		->GetComponent(0)->DeleteUObject();
-		TransitionState	->GetComponent(0)->DeleteUObject();
+		// (The stock code takes the items out of the lists and does not delete them.)
+		OpenState		->RemoveComponent( OpenState		->GetComponent(0) );
+		ClosedState		->RemoveComponent( ClosedState		->GetComponent(0) );
+		TransitionState	->RemoveComponent( TransitionState	->GetComponent(0) );
 	}
 
 	OpenState->SetFrameSize( OpenState->GetSize() );
@@ -3921,9 +3781,6 @@ void USelectorList::Select( INT i )
 {
 	guard(USelectorList::Select);
 	NOTE(debugf(TEXT("(%s)USelectorList::Select( %d )  NumItems=%d"), *GetFullName(), i, NumItems() ));
-
-	if( NumItems()<=i || i<0 )
-		return;
 
 	CurrentItem = i;
 	ClosedState->SetLocation( -ClosedState->GetComponent(i)->GetLocation() );
@@ -3983,17 +3840,6 @@ FString USelectorList::GetCurrentItem()
 	NOTE(debugf(TEXT("(%s)USelectorList::GetCurrentItem"), *GetFullName() ));
 
 	return GetItem( CurrentItem );
-
-	unguardf(( TEXT("(%s)"), *GetFullName() ));
-}
-
-//------------------------------------------------------------------------------
-INT USelectorList::GetCurrentItemIndex()
-{
-	guard(USelectorList::GetCurrentItemIndex);
-	NOTE(debugf(TEXT("(%s)USelectorList::GetCurrentItemIndex"), *GetFullName() ));
-
-	return CurrentItem;
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -4068,7 +3914,7 @@ void USelectorList::Close()
 /////////////
 
 //------------------------------------------------------------------------------
-void USelectorList::AddSelectorItem( FString Text, UContainer* C, FLOAT Y, ActionEvent* Action, ActionEvent* Action2 )
+void USelectorList::AddSelectorItem( FString Text, UContainer* C, FLOAT Y, ActionEvent* Action )
 {
 	guard(USelectorList::AddSelectorItem);
 	NOTE(debugf(TEXT("(%s)USelectorList::AddSelectorItem"), *GetFullName() ));
@@ -4087,7 +3933,7 @@ void USelectorList::AddSelectorItem( FString Text, UContainer* C, FLOAT Y, Actio
 	USelectorItem* Item = NEW_SUBCOMPONENT(USelectorItem);
 	Container->AddComponent( Item );
 	Item->SetMouse( Mouse );
-	Item->AddAccessor( Action );	if(Action2) Item->AddAccessor(Action2);
+	Item->AddAccessor( Action );
 	Item->Highlight = Highlight;
 	Item->UnHighlight = UnHighlight;
 	Item->SetFont( GetFont() );
@@ -5206,7 +5052,7 @@ void UTileContainer::Update(UPDATE_DEF)
 		for( INT i=Components.Num()-1; i>=0; --i )
 		{
 			UComponent* C=Components(i);
-			if(!C->IsEnabled()){ if(bShortCircuit) break; else continue; }
+			if(!C->IsEnabled()) continue;
 			if(bReverseJustify)	C->SetLocation(P - (bVertical ? FDimension(C->GetWidth(),0) : FDimension(0,C->GetHeight())));
 			else				C->SetLocation(P);
 			C->Update(UPDATE_PARMS);
@@ -5217,7 +5063,7 @@ void UTileContainer::Update(UPDATE_DEF)
 		for( INT i=0; i<Components.Num(); i++ )
 		{
 			UComponent* C=Components(i);
-			if(!C->IsEnabled()){ if(bShortCircuit) break; else continue; }
+			if(!C->IsEnabled()) continue;
 			if(bReverseJustify)	C->SetLocation(P - (bVertical ? FDimension(C->GetWidth(),0) : FDimension(0,C->GetHeight())));
 			else				C->SetLocation(P);
 			C->Update(UPDATE_PARMS);
@@ -6242,7 +6088,7 @@ void UCredits::HandleEvent( uiEvent Event )
 //
 // UTexUIhook
 //
-FMatrix* UTexUIhook::GetMatrix(FLOAT TimeSeconds)
+FMatrix* UTexUIhook::GetMatrix()
 {
 	NOTE(debugf(TEXT("UTexUIhook::GetMatrix: ComponentName=%s bRelative=%d bPan=%d bScale=%d C=%s"),*ComponentName,bRelative,bPan,bScale,C?*C->GetFullName():TEXT("na")));
 	FLOAT x=0.f,y=0.f;

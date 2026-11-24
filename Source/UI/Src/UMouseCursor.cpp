@@ -451,6 +451,8 @@ void UMouseCursor::SetConsole( UUIConsole* C )
 	guard(UMouseCursor::SetConsole);
 	NOTE(debugf(TEXT("(%s)UMouseCursor::SetConsole"), *GetFullName() ));
 
+	Client = C->Viewport->Actor->GetLevel()->Engine->Client;
+
 	C->AddInputActionListener( IST_Axis, this, UI_NATIVE_CALLBACK(None,this,UMouseCursor,MouseMove_Event) );			// Fix ARL: Memory leak.
 	C->AddInputActionListener( IST_Press, this, UI_NATIVE_CALLBACK(None,this,UMouseCursor,MousePress_Event) );			// Fix ARL: Memory leak.
 	C->AddInputActionListener( IST_Release, this, UI_NATIVE_CALLBACK(None,this,UMouseCursor,MouseRelease_Event) );		// Fix ARL: Memory leak.
@@ -564,12 +566,12 @@ void UMouseCursor::MouseMove_Event( void* Parms )
 		{
 		case IK_MouseX:
 			MouseAction();
-			MousePos.X += GetClient()->MouseSpeed * Delta;
+			MousePos.X += Client->MouseSpeed * Delta;
 			MousePos.X = Clamp( MousePos.X, MinX, MaxX );
 			P->bHandled = true; return;
 		case IK_MouseY:
 			MouseAction();
-			MousePos.Y -= GetClient()->MouseSpeed * Delta;
+			MousePos.Y -= Client->MouseSpeed * Delta;
 			MousePos.Y = Clamp( MousePos.Y, MinY, MaxY );
 			P->bHandled = true; return;
 		}

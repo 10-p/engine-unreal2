@@ -578,20 +578,6 @@ void UContainer::Reset()
 }
 
 //------------------------------------------------------------------------------
-void UContainer::Shrink()
-{
-	guard(UContainer::Shrink);
-	NOTE(debugf(TEXT("(%s)UContainer::Shrink"), *GetFullName() ));
-
-	Components.Shrink();
-
-	for( INT i=0; i<Components.Num(); i++ )
-		Components(i)->Shrink();
-
-	unguard;
-}
-
-//------------------------------------------------------------------------------
 void UContainer::SetTween( FLOAT Pct )
 {
 	guard(UContainer::SetTween);

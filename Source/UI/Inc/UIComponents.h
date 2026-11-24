@@ -114,6 +114,8 @@ public:
 	FLOAT DrawOrder;		// Larger numbers are drawn on top of smaller numbers.
 	uiName Name;			// Name key (use GetName to access in string format).
 	class UComponent* Parent;
+	class UObject* Owner;	// (Retail: the object a component belongs to, set from script with UIConsole.SetOwner and
+							// saved with the component. At offset 0x1c in the stock UI.dll; XMP has no such member.)
 
 	TArrayNoInit<class UObject*> Listeners;
 	TArrayNoInit<INT> DisabledEvents;
@@ -188,7 +190,6 @@ public:
 	void			Precache(UPDATE_DEF);
 	void			Update(UPDATE_DEF);
 	void			Reset();
-	void			Shrink();
 	void			SetTween( FLOAT Pct );
 	void			Tween( UMultiStateComponent* Source, UComponent* Start, UComponent* End, FLOAT Pct );
 	//
@@ -607,7 +608,6 @@ public:
 	BITFIELD bVertical:1 GCC_PACK(4);	// tile vertically or horizontally.
 	BITFIELD bReverseJustify:1;
 	BITFIELD bReverseOrder:1;
-	BITFIELD bShortCircuit;
 	DECLARE_UI_CLASS(UTileContainer,UContainer)
 	//overrides
 	void Update(UPDATE_DEF);
@@ -622,7 +622,6 @@ public:
 		SERIALIZE_BOOL(bVertical)
 		SERIALIZE_BOOL(bReverseJustify)
 		SERIALIZE_BOOL(bReverseOrder)
-		SERIALIZE_BOOL(bShortCircuit);
 	}
 
 	DEFAULT_PROPERTIES
@@ -689,14 +688,20 @@ public:
 
 //------------------------------------------------------------------------------
 
-class UI_API UPlayerID : public UFixedSizeContainer
+class UI_API UPlayerID : public UContainer
 {
 public:
-	APawn* CurrentPawn;					// transient
+	// (The retail class: one copy of the component ComponentName of the file Filename for every other
+	// controller's pawn in front of the camera, placed AdditionalHeight above the pawn.)
+	FStringNoInit Filename;
+	FStringNoInit ComponentName;
+	FLOAT AdditionalHeight;
 	DECLARE_UI_CLASS(UPlayerID,UContainer)
 	UBOOL IsEnabledI(){ return true; }	// override container nature.
 	//overrides
 	void Update(UPDATE_DEF);
+	void Import( SectionData Section );
+	void Serialize( FArchive &Ar );
 
 	DEFAULT_PROPERTIES
 	{
@@ -1046,17 +1051,16 @@ public:
 	void Constructed();
 	void Serialize( FArchive &Ar );
 	//interface
-	virtual void	AddItem( FString Text, ActionEvent* Action=NULL, ActionEvent* Action2=NULL );	// NOTE[aleiby]: This is the only method that should be used to add things to the Frames - otherwise they might get out of sync and wreak havoc.
+	virtual void	AddItem( FString Text, ActionEvent* Action=NULL );	// (retail: one action; XMP has a second)
+	// 	// NOTE[aleiby]: This is the only method that should be used to add things to the Frames - otherwise they might get out of sync and wreak havoc.
 	virtual void	RemoveItem( FString Text ); 													// NOTE[aleiby]: If you add something multiple times, you must remove it multiple times.
 	virtual FString GetItem( INT i );
-	virtual INT		GetItemIndex( class USelectorItem* Item );
 	virtual INT 	NumItems();
 	virtual void	Empty();
 	virtual void	Select( INT i );
 	virtual void	SelectItem( FString Text );
 	virtual UBOOL	HasItem( FString Item );
 	virtual FString GetCurrentItem();
-	virtual INT		GetCurrentItemIndex();
 	virtual void	SetMouse( UMouseCursor* M );
 	virtual void	SetHighlight( const FColor& C );
 	virtual void	SetUnHighlight( const FColor& C );
@@ -1075,7 +1079,7 @@ public:
 	void			SetColorI( const FColor& C )	{ UContainer::SetColorI(C); UnHighlight=C;	}
 protected:
 	//helpers
-	void AddSelectorItem( FString Text, UContainer* C, FLOAT Y=0.0f, ActionEvent* Action=NULL, ActionEvent* Action2=NULL );
+	void AddSelectorItem( FString Text, UContainer* C, FLOAT Y=0.0f, ActionEvent* Action=NULL );
 	void AddLabel( FString Text, UContainer* C, FLOAT Y=0.0f );
 
 	DEFAULT_PROPERTIES
@@ -1135,7 +1139,6 @@ public:
 	virtual void	SelectItem( FString Item );
 	virtual UBOOL	HasItem( FString Item );
 	virtual FString GetCurrentItem();
-	virtual INT		GetCurrentItemIndex();
 	virtual void	SetHighlight( const FColor& C );
 	virtual void	SetUnHighlight( const FColor& C );
 	//ImageComponent interface
@@ -1361,6 +1364,7 @@ public:
 	TArrayNoInit<FImage*> Images;
 	DECLARE_UI_CLASS(UImage,UComponent)
 	//interface
+	virtual void SetTexture( FString Name );	// (retail only: slot 59 of the stock UImage table)
 	virtual FImage* AddImage(FString Name,FLOAT X,FLOAT Y,FLOAT W,FLOAT H,UBOOL bTile=0);
 	virtual FImage* AddFullImage(FString Name,UBOOL bTile=0);
 	virtual FImage* FindImage(FString Name);
@@ -1671,7 +1675,6 @@ public:
 	void Import( SectionData Section );
 	FImage* GetImage();
 	FDimension GetSizeI();
-	void Init();
 	//interface
 	void SetImage( FImage* _Image );
 	INT GetIndex();
@@ -1742,28 +1745,28 @@ public:
 class UI_API UKeyEvent : public UComponent
 {
 public:
+	// (Retail: a key and its event; a key event component listens to key presses only. XMP adds the input action.
+	// From the stock UI.dll: 8 bytes an entry, serialized as the key's byte and the event.)
 	struct FKeyEvent
 	{
 		EInputKey Key;
-		EInputAction Action;
 		ActionEvent* Event;
 		FKeyEvent(){}
-		FKeyEvent(EInputKey _Key,EInputAction _Action,ActionEvent* _Event):Key(_Key),Action(_Action),Event(_Event){}
+		FKeyEvent(EInputKey _Key,ActionEvent* _Event):Key(_Key),Event(_Event){}
 		friend FArchive &operator<<( FArchive& Ar, FKeyEvent& E )
-			{ return Ar << *(BYTE*)&E.Key << *(BYTE*)&E.Action << E.Event; }
+			{ return Ar << *(BYTE*)&E.Key << E.Event; }
 	};
 	TArray<FKeyEvent> Events;
 	BITFIELD bEnabled:1 GCC_PACK(4);
 	DECLARE_UI_CLASS(UKeyEvent,UComponent)
-	//overrides
-	void Destroy();
+	//overrides (retail: no Destroy of its own)
 	void Import( SectionData Section );
 	//component overrides
 	void SetEnabledI( UBOOL bEnabled );
 	UBOOL IsEnabledI();
 	//interface
 	virtual void SetConsole( UUIConsole* C );
-	virtual void AddEvent( EInputKey Key, EInputAction Action, ActionEvent* Event );
+	virtual void AddEvent( EInputKey Key, ActionEvent* Event );	// (retail: no input action; XMP has one)
 	//key events
 	void UI_CALLBACK KeyEvent( void* Parms );
 

@@ -228,7 +228,8 @@ static inline INT StrToEnum( FString EnumTypeStr, FString EnumStr, FString PkgSt
 // Action=Event,Root.ShowMenu					(use Event to send uiEvents to any registered Component)
 // Action=Player,TraceToggleActors				(use Player to call UnrealScript functions on the local client Controller)
 // Action=PlayerPawn,GetHealth					(use PlayerPawn to call UnrealScript functions on the local client Controller's Pawn)
-// Action=Weapon,GetLabelText					(use Player's current weapon to call UnrealScript function on.)
+// Action=Owner,GetHealthPct					(use Owner to call UnrealScript functions on the owner of the component: see UComponent::GetOwner)
+// Action=CutsceneTimedEvent|Sound|Text|Time|Action;...	(sends the actions when the line of a cutscene is over)
 // Action=Keyframe|A1|B1|A2|B2...				(use Keyframe to easily tween between a set of floats over time.  An is the float value, Bn is how long it takes to tween to that value from the previous value.)
 // Action=Exp(Parent.Label.Width/2+8)			(use Exp for specifying regular expressions.  See UIFeastNodes.h for details on special cases.)
 // Action=NULL									(use NULL or None if you don't want to do anything.  Useful for Templates that don't always require Accessors.)
@@ -271,13 +272,9 @@ static inline ActionEvent* GetActionEvent( DWORD Type, FString* ParseText )
 	{
 		AEvent = new PlayerPawnEvent(Type,NEXT_TOKEN);
 	}
-	else if( SCaps==TEXT("WEAPON") )
+	else if( SCaps==TEXT("OWNER") )
 	{
-		AEvent = new WeaponEvent(Type,NEXT_TOKEN);
-	}
-	else if( SCaps==TEXT("PLAYERID") )
-	{
-		AEvent = new PlayerIDEvent(Type,NEXT_TOKEN,GetGComponent());
+		AEvent = new OwnerEvent(Type,GetGComponent(),NEXT_TOKEN);
 	}
 	else if( SCaps.InStr(TEXT("KEYFRAME"))==0 )
 	{
@@ -294,6 +291,30 @@ static inline ActionEvent* GetActionEvent( DWORD Type, FString* ParseText )
 		}
 		AEvent = Keyframe;
 	}
+	else if( SCaps.InStr(TEXT("CUTSCENETIMEDEVENT"))==0 )
+	{
+		// CutsceneTimedEvent|Sound|Text[|MinDuration][|Action;its;tokens]...: the parts are split at '|',
+		// and the tokens of each action at ';'.
+		GetGTokenSeparator() = TEXT("|");
+		debugf( TEXT("CUTSCENETIMEDEVENT=%s"), *S );
+		ParseText=&S; NEXT_TOKEN;	// hack off "CutsceneTimedEvent".
+		FString Sound=NEXT_TOKEN;
+		FString Text=NEXT_TOKEN;
+		FLOAT MinDuration=0.f;
+		if( *ParseText!=TEXT("") )
+			MinDuration=NEXT_TOKEN_FLOAT;
+		CutsceneTimedEvent* Cutscene = new CutsceneTimedEvent(Type,Sound,Text,MinDuration);
+		while( *ParseText!=TEXT("") )
+		{
+			FString Action=NEXT_TOKEN;
+			debugf( TEXT("  ActionEvent=%s"), *Action );
+			GetGTokenSeparator() = TEXT(";");
+			Cutscene->AddEvent( GetActionEvent(Type,&Action) );
+			GetGTokenSeparator() = TEXT("|");
+		}
+		GetGTokenSeparator() = TEXT(",");
+		AEvent = Cutscene;
+	}
 	else if( SCaps.InStr(TEXT("EXP"))==0 )
 	{
 		AEvent = new ExpressionEvent(Type,S.Mid(3),GetGComponent());
@@ -304,19 +325,9 @@ static inline ActionEvent* GetActionEvent( DWORD Type, FString* ParseText )
 		DECLARE_NEXT_TOKEN_BOOL_OPTX(Default,true);
 		AEvent = new GameFlagEvent(Type,FlagName,Default);
 	}
-	else if( SCaps==TEXT("GRIFLAG") )
-	{
-		FString FlagName=NEXT_TOKEN;
-		DECLARE_NEXT_TOKEN_BOOL_OPTX(Default,true);
-		AEvent = new GRIFlagEvent(Type,FlagName,Default);
-	}
 	else if( SCaps==TEXT("PLAYERCOMMAND") )
 	{
 		AEvent = new PlayerCommandEvent(Type,*ParseText);
-	}
-	else if( SCaps==TEXT("TRIGGER") )
-	{
-		AEvent = new TriggerEvent(Type,FName(**ParseText));
 	}
 	else if( SCaps==TEXT("NULL") || SCaps==TEXT("NONE") )
 	{

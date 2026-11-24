@@ -29,10 +29,19 @@ public:
 	DWORD	Particle_NumParticles;
 	DWORD	Particle_Flushes;
 
-	DWORD	Unknown040[79];
+	DWORD	Unknown040[72];
 
-	// 0x17c: UI (UUIConsole::PostRender).
+	// 0x160: UI. The first six are FDefaultUIRenderer's (UI's UnUIRender.h, where XMP's source still names
+	// them in comments); the last is the whole of UUIConsole::PostRender (its name is a guess, after XMP's
+	// UI_TotalCyclesA).
+	DWORD	UI_Triangles;
+	DWORD	UI_DrawQuadCycles;
+	DWORD	UI_DrawTileCycles;
+	DWORD	UI_DrawStringCycles;
+	DWORD	UI_NumFlushes;
 	DWORD	UI_RenderCycles;
+	DWORD	Unknown178;
+	DWORD	UI_TotalCycles;
 
 	DWORD	Unknown180[5];
 
@@ -59,7 +68,9 @@ public:
 
 #define RETAIL_STATS_AT(member,offset) static_assert( __builtin_offsetof(FStats,member)==offset, "the retail layout: FStats::" #member )
 RETAIL_STATS_AT( Particle_DrawCycles, 0x28 );
-RETAIL_STATS_AT( UI_RenderCycles, 0x17c );
+RETAIL_STATS_AT( UI_Triangles, 0x160 );
+RETAIL_STATS_AT( UI_RenderCycles, 0x174 );
+RETAIL_STATS_AT( UI_TotalCycles, 0x17c );
 RETAIL_STATS_AT( Mode, 0x194 );
 RETAIL_STATS_AT( Frames, 0x19c );
 RETAIL_STATS_AT( ClearCycles, 0x1a4 );

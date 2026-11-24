@@ -416,7 +416,7 @@ void UComponent::Serialize( FArchive &Ar )
 	NOTE(debugf(TEXT("(%s)UComponent::Serialize"), *GetFullName() ));
 
 	// Parent not serialized since that will be set when we are added to a container.
-	Ar << Location << Align << DrawOrder << Name << Listeners << DisabledEvents;
+	Ar << Location << Align << DrawOrder << Name << Owner << Listeners << DisabledEvents;	// (retail: with Owner)
 
 	NOTE(debugf(TEXT("%s %s..."),Ar.IsLoading()?TEXT("Loading"):Ar.IsSaving()?TEXT("Saving"):TEXT("Neither saving nor loading"),**Name));
 	
@@ -522,19 +522,6 @@ void UComponent::Destroy()
 		delete EventTable;
 		EventTable=NULL;
 	}
-
-#define REMOVE_MOUSE_LISTENERS(type) \
-	if( AccessFlags & (ACCESSOR_Mouse##type | ACCESSOR_MouseClick) ) \
-		for( INT i=0; i<GetGMouseList().Num(); i++ )	/* we don't keep pointers to our mice so we'll go through all of them just to be safe. */ \
-			if( GetGMouseList()(i) ) \
-				GetGMouseList()(i)->RemoveAllMouseActionListeners(MA_##type, this);
-
-	REMOVE_MOUSE_LISTENERS(Enter)
-	REMOVE_MOUSE_LISTENERS(Exit)
-	REMOVE_MOUSE_LISTENERS(Press)
-	REMOVE_MOUSE_LISTENERS(Release)
-
-#undef REMOVE_MOUSE_LISTENERS
 
 	Reset();
 
@@ -655,7 +642,7 @@ void UComponent::SendNotification( FString FuncName )
 	NOTE(debugf(TEXT("(%s)UComponent::SendNotification( %s )"), *GetFullName(), FuncName ));
 
 	for( INT i=0; i<Listeners.Num(); i++ )
-		FInterfaceNotifyInfo(Listeners(i),FuncName).SendNotification();
+		FNotifyInfo(Listeners(i),FuncName).SendNotification();
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }
@@ -1460,6 +1447,55 @@ APlayerController* UComponent::GetPlayerOwner()
 	NOTE(debugf(TEXT("(%s)UComponent::GetPlayerOwner"), *GetFullName()));
 
 	return GetConsole()->Viewport->Actor;
+
+	unguardf(( TEXT("(%s)"), *GetFullName() ));
+}
+
+//------------------------------------------------------------------------------
+UObject* UComponent::GetOwner()
+{
+	guard(UComponent::GetOwner);
+
+	if(Owner)	return Owner;
+	if(Parent)	return Parent->GetOwner();
+	return NULL;
+
+	unguard;
+}
+
+//------------------------------------------------------------------------------
+void UComponent::StaticLoadAndSetTexture( UConsole* Console, FString Command, UTexture*& Texture )
+{
+	guard(UComponent::StaticLoadAndSetTexture);
+
+	if( Console )
+	{
+		Texture = GTextureCache.FindRef( Command );
+		if( !Texture )
+		{
+			// The command gives the new texture to whoever GNewTexturePtr points at.
+			GNewTexturePtr = &Texture;
+			Console->ConsoleCommand( *Command );
+			GNewTexturePtr = NULL;
+			if( Texture )
+			{
+				GTextureCache.Set( Command, Texture );
+				GetGConsole()->CollectAsset( Texture );
+			}
+			else debugf( NAME_Warning, TEXT("failed to load texture: %s"), *Command );
+		}
+	}
+
+	unguard;
+}
+
+//------------------------------------------------------------------------------
+void UComponent::LoadAndSetTexture( FString Name, UTexture*& Texture )
+{
+	guard(UComponent::LoadAndSetTexture);
+
+	FString Command = FString::Printf( TEXT("TEXTURE IMPORT FILE=%s Package=%sT"), *Name, *GetGConsole()->Filename );
+	StaticLoadAndSetTexture( GetConsole(), Command, Texture );
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));
 }

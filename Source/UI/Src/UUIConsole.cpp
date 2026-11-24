@@ -94,13 +94,15 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 	guard(UUIConsole::PostRender);
 	NOTE(debugf(TEXT("UUIConsole::PostRender")));
 
-	clock( GStats.DWORDStats(GEngineStats.STATS_UI_RenderCycles) );
+	// (The retail engine counts the UI's cycles in its FStats object.)
+	DWORD& RenderCycles = Frame->Viewport->Actor->GetLevel()->Engine->Stats->UI_TotalCycles;
+	clock( RenderCycles );
 
 	Super::PostRender(Frame);
 
 	if(bHideUI) 
 	{
-		unclock( GStats.DWORDStats(GEngineStats.STATS_UI_RenderCycles) );
+		unclock( RenderCycles );
 		return;
 	}
 
@@ -132,22 +134,9 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 			bAnimate=1;
 		}
 		break;
-/*!!MERGE
-	case LEVACT_GameOver:
-		LevelAction = Localize(TEXT("StatusMessages"),TEXT("GameOver"),TEXT("UI"));
-		Info->Game->bDisplayHud=0;
-		bAnimate=1;
-		break;
-	case LEVACT_MissionFailed:
-		LevelAction = Localize(TEXT("StatusMessages"),TEXT("MissionFailed"),TEXT("UI"));
-		Info->Game->bDisplayHud=0;
-		bAnimate=1;
-		break;
-*/
 	case LEVACT_Loading:
 		LevelAction = Localize(TEXT("StatusMessages"),TEXT("LoadingMessage"),TEXT("UI"));
-/*!!ARL no GameInfo on client - use another method for hiding hud.
-		Info->Game->bDisplayHud=0;	*/
+		Info->Game->bDisplayHud=0;
 		break;
 	case LEVACT_Saving:
 		LevelAction = Localize(TEXT("StatusMessages"),TEXT("SavingMessage"),TEXT("UI"));
@@ -158,11 +147,19 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 	case LEVACT_Precaching:
 		LevelAction = Localize(TEXT("StatusMessages"),TEXT("PrecachingMessage"),TEXT("UI"));
 		break;
-/*!!MERGE
+	case LEVACT_GameOver:
+		LevelAction = Localize(TEXT("StatusMessages"),TEXT("GameOver"),TEXT("UI"));
+		Info->Game->bDisplayHud=0;
+		bAnimate=1;
+		break;
+	case LEVACT_MissionFailed:
+		LevelAction = Localize(TEXT("StatusMessages"),TEXT("MissionFailed"),TEXT("UI"));
+		Info->Game->bDisplayHud=0;
+		bAnimate=1;
+		break;
 	case LEVACT_Initializing:
 		LevelAction = Localize(TEXT("StatusMessages"),TEXT("InitializingMessage"),TEXT("UI"));
 		break;
-*/
 	};
 
 	if( LevelAction != LastLevelAction )
@@ -172,7 +169,7 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 		SendEvent( bOn ? bAnimate ? TEXT("LevelActionShow") : TEXT("LevelActionOn") : TEXT("LevelActionOff") );
 		if( Info->LevelAction==LEVACT_Loading )
 			SendEvent( TEXT("ShowLoadingBar") );
-//!!MERGE		LevelLoadingPct=0.f;
+		LevelLoadingPct=0.f;
 	}
 
 	// Draw remaining components.
@@ -194,7 +191,7 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 	// Delete incinerated components.
 	MaybeFlushIncinerator();
 
-	unclock( GStats.DWORDStats(GEngineStats.STATS_UI_RenderCycles) );
+	unclock( RenderCycles );
 	
 	unguard;
 }
@@ -249,53 +246,16 @@ void UUIConsole::_Init( UViewport* Viewport )
 
 	Super::_Init(Viewport);
 
-	debugf(NAME_Init,TEXT("Initializing UI subsystem..."));
-	
-	if( !GConfig->GetString(TEXT("Core.System"),TEXT("UIPath"),GetGUIPath()) )
-		appErrorf(TEXT("UIPath not specified!"));
-
-#if 0 //NEW
-	FString PackageName = Filename+TEXT(".uix");
-	if( GFileManager->FileSize(*PackageName)>=0 )
+	// The first console made is the one the UI works on, and scripts of the UI files know it as "Console".
+	if( !GetGConsole() )
 	{
-		// Load textures.
-		LoadPackage( NULL, *(Filename+TEXT("T")), LOAD_NoWarn );
-
-		// Load UI Tree.
-		LoadUI Ar(*PackageName);
-		Ar << Root;
-		Ar.Fixup();
+		GetGConsole() = this;
+		GetObjMap().Set( TEXT("Console"), this );
 	}
-	else
-	{
-		// Create UI Tree from UIScripts.
-		GetGTransient()=0;
-		Root = LoadComponent(Filename);
-		GetGTransient()=1;
 
-		// Save textures.
-		UPackage* Pkg = Cast<UPackage>(StaticFindObject( UPackage::StaticClass(), NULL, *(Filename+TEXT("T")) ));
-		if(Pkg) SavePackage( Pkg, NULL, RF_Standalone, *FString::Printf(TEXT("..\\Textures\\%sT.utx"),*Filename), NULL );
-
-		// Save UI Tree.
-		SaveUI Ar(*PackageName);
-		Ar << Root;
-		Ar.Fixup();
-	}
-#else
 	GetGTransient()=0;
 	Root = LoadComponent(Filename);
-	if(Root) Root->Shrink();
 	GetGTransient()=1;
-#endif
-
-	// Send any events that have queued up waiting for the UI to be loaded.
-	for(INT i=0;i<EventQueue.Num();i++)
-		SendEvent(EventQueue(i));
-	EventQueue.Empty();
-
-	// Not sure why this doesn't get called for the first level loaded.
-	LevelBegin();
 
 	unguard;
 }
@@ -322,39 +282,6 @@ UComponent* UUIConsole::LoadComponent( FString Filename, FString ComponentName, 
 }
 
 //------------------------------------------------------------------------------
-UComponent* UUIConsole::AddNewComponent( FString Name, FString Parent )
-{
-	guard(UUIConsole::AddNewComponent);
-	NOTE(debugf(TEXT("UUIConsole::AddNewComponent( %s::%s )"), *Name, *Parent ));
-
-	if( !Root )
-	{
-		debugf(NAME_Warning,TEXT("AddNewComponent: Root is NULL! Name='%s' Parent='%s'"),*Name,*Parent);
-		return NULL;
-	}
-
-	UContainer* P = DynamicCast<UContainer>(Root->FindLooseComponent( uiName(Parent) ));
-	if( !P )
-	{
-		debugf(NAME_Warning,TEXT("AddNewComponent: Parent container not found! Name='%s' Parent='%s'"),*Name,*Parent);
-		return NULL;
-	}
-
-	UComponent* C = ImportComponent( Name, this, NULL );
-	if( !C )
-	{
-		debugf(NAME_Warning,TEXT("AddNewComponent: Failed to load component! Name='%s' Parent='%s'"),*Name,*Parent);
-		return NULL;
-	}
-
-	P->AddComponent( C );
-
-	return C;
-
-	unguard;
-}
-
-//------------------------------------------------------------------------------
 void UUIConsole::SendEvent( FString EventName )
 {
 	guard(UUIConsole::SendEvent);
@@ -363,19 +290,12 @@ void UUIConsole::SendEvent( FString EventName )
 	if( GIsEditor )
 		return;
 
-	// Queue up events sent before the UI is loaded in _Init.
-	if( Root==NULL )
-	{
-		new(EventQueue)FString(EventName);
-		return;
-	}
-
 	NOTE(debugf(TEXT("Sending Event: %s"), *EventName));
 	FString ObjStr = FString(TEXT("Root"));
 	FString EventStr = EventName;
 	EventName.Split( TEXT("."), &ObjStr, &EventStr );
 	UComponent* C = GetEventScopeTable().FindRef(ObjStr);
-	if(!C){ debugf(TEXT("Warning! Send event failed.  '%s' is not a registered component.  Event='%s'"), *ObjStr, *EventName ); return; }
+	if(!C){ debugf(TEXT("Warning! Send event failed.  '%s' is not a registered component."), *ObjStr ); return; }
 	C->SendEvent( GetEvent(EventStr) );
 
 	unguard;
@@ -392,8 +312,7 @@ UUIConsole::UUIConsole()
 	guard(UIConsole::UUIConsole);
 	NOTE(debugf(TEXT("UUIConsole::UUIConsole")));
 
-	GetGConsole() = this;
-	GetObjMap().Set( TEXT("Console"), this );
+	// (The console the UI works on is set in _Init: the first one made.)
 
 	unguard;
 }
@@ -489,10 +408,6 @@ void UUIConsole::LevelBegin()
 
 	Root->Reset();
 
-	// Remove any previous level-specific UIComponents.
-	for( INT i=0; i<LevelComponents.Num(); i++ )
-		Incinerate( LevelComponents(i) );
-
 	// Destroy all render listeners since they may be pointing to Actors with will be garbage collected.
 	UContainer* RootC=DynamicCast<UContainer>(Root);
 	if( RootC )
@@ -519,21 +434,7 @@ void UUIConsole::LevelBegin()
 	GetEventScopeTable().Set( TEXT("Root"), Root );
 */
 
-	// Create level-specific UIComponents.
-	ALevelInfo* Level = Viewport->Actor->Level;
-	INT NumComponents = Level->UIComponents.Num();
-	LevelComponents.Empty(NumComponents);
-	if( NumComponents > 0 )
-	{
-		LevelComponents.Add(NumComponents);
-		for( INT i=0; i<NumComponents; i++ )
-			LevelComponents(i) = LoadComponent( TEXT("UI"), Level->UIComponents(i).Component );
-		for( INT i=0; i<NumComponents; i++ )
-		{
-			UContainer* Parent = DynamicCast<UContainer>(Root->FindLooseComponent( Level->UIComponents(i).Parent ));
-			Parent->AddComponent( LevelComponents(i) );
-		}
-	}
+	// (Retail stops here: the level's own UI components are XMP's. From the stock UI.dll.)
 
 	unguard;
 }
@@ -573,6 +474,10 @@ UBOOL UUIConsole::KeyType( EInputKey Key )
 		Parms.Key = Key;
 		Parms.bHandled = false;
 
+		// A cutscene takes the keys (see KeyEvent).
+		if( GetGConsole()->Viewport->Actor->GetLevel()->GetLevelInfo()->Game->bCutsceneInputHandling )
+			return true;
+
 		for( INT i=0; i<KeyListeners.Num(); i++ )
 		{
 			KeyListeners(i)->OnEvent(&Parms);
@@ -601,16 +506,34 @@ UBOOL UUIConsole::KeyEvent( EInputKey Key, EInputAction Action, FLOAT Delta )
 
 	if( !bHideUI )
 	{
+		// A cutscene takes the keys: Escape skips it, and nothing reaches the UI or the game's bindings.
+		if( GetGConsole()->Viewport->Actor->GetLevel()->GetLevelInfo()->Game->bCutsceneInputHandling )
+		{
+			if( Action==IST_Release )
+			{
+				if( Key==IK_Escape )
+					GetGConsole()->Viewport->Actor->GetLevel()->GetLevelInfo()->Game->eventNextLevel();
+				else if( Key==IK_1 )
+					{ if( bShift ) check(false); }		// (the stock code's way to stop in the debugger: Shift+1)
+				else if( Key==IK_X && bShift )
+					ConsoleCommand( TEXT("Exit") );
+			}
+			return true;
+		}
+
+		// (The key event listeners get the script's parameters, with bytes; the input action listeners below get
+		// UI.h's KeyEventParms, with the enums. The stock code fills two different blocks.)
+		struct ScriptKeyEventParms
+		{
+			BYTE Key;
+			BYTE Action;
+			FLOAT Delta;
+			UBOOL bHandled;
+		};
+
 		if( KeyEventListeners.Num() )
 		{
-			struct KeyEventParms
-			{
-				BYTE Key;
-				BYTE Action;
-				FLOAT Delta;
-				UBOOL bHandled;
-			};
-			KeyEventParms Parms;
+			ScriptKeyEventParms Parms;
 			Parms.Key = (BYTE)Key;
 			Parms.Action = (BYTE)Action;
 			Parms.Delta = Delta;
@@ -897,17 +820,18 @@ void UUIConsole::execLoadComponent( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
-//------------------------------------------------------------------------------
-void UUIConsole::execAddNewComponent( FFrame& Stack, RESULT_DECL )
-{
-	guard(UUIConsole::execAddNewComponent);
-	NOTE(debugf(TEXT("(%s)UUIConsole::execAddNewComponent"), GetFullName() ));
 
-	P_GET_STR(Name);
-	P_GET_STR_OPTX(Parent,TEXT("Root"));
+//------------------------------------------------------------------------------
+// static native function SetOwner( ComponentHandle Component, Object Owner ) (retail; from the stock UI.dll)
+void UUIConsole::execSetOwner( FFrame& Stack, RESULT_DECL )
+{
+	guard(UUIConsole::execSetOwner);
+
+	P_GET_STRUCT(FComponentHandle,Component);
+	P_GET_OBJECT(UObject,Owner);
 	P_FINISH;
 
-	*(FComponentHandle*)Result = GetGConsole()->AddNewComponent( Name, Parent );
+	Component->Owner = Owner;
 
 	unguardexec;
 }
@@ -1076,9 +1000,8 @@ void UUIConsole::execSendEvent( FFrame& Stack, RESULT_DECL )
 		C->SendEvent( GetEvent(EventName) );
 	else if( GetGConsole() )
 		GetGConsole()->SendEvent(EventName);
-	//NOTE (mdf): this is happening all the time on a dedicated server?
-	//else
-	//	debugf( NAME_Warning, TEXT( "Event '%s' not sent! (Console==NULL)"), *EventName );
+	else
+		debugf( NAME_DevSpam, TEXT("Warning: Event '%s' not sent! (Console==NULL)"), *EventName );
 
 	unguardexec;
 }
@@ -1218,7 +1141,6 @@ void UUIConsole::execTimedMessage( FFrame& Stack, RESULT_DECL )
 	P_GET_OBJECT_OPTX(UFont,Font,NULL);
 	P_GET_STRUCT_OPTX(FColor,Color,FColor(0,0,0,0));
 	P_GET_STR_OPTX(HolderStr,TEXT(""));
-	P_GET_STR_OPTX(LabelStr,TEXT(""));
 	P_GET_UBOOL_OPTX(bClearExisting,false);
 	P_GET_FLOAT_OPTX(WrapX,0.0f);
 	P_GET_UBOOL_OPTX(bReverseOrder,false);
@@ -1226,68 +1148,50 @@ void UUIConsole::execTimedMessage( FFrame& Stack, RESULT_DECL )
 
 	if(HolderStr==TEXT(""))
 		HolderStr=TEXT("ConsoleTimedLabelHolder");
-	if(LabelStr==TEXT(""))
-		LabelStr=TEXT("ConsoleTimedLabel");
 
-	UContainer* TimedLabelHolder=NULL;
-	UTimedLabel* TimedLabel=NULL;
-	UComponent* TopComponent=NULL;
-	UContainer* TimedLabelContainer=NULL;
-	uiName HolderName=0;
-
-	if(!GetGConsole() || !GetGConsole()->Root)	// Fix ARL: Remove once _Init is called before player is created.
-		goto Fail;
-
-	HolderName=uiName(HolderStr);
-	if( HolderName==uiName(0,0) )
-		goto Fail;
-
-	// Fix ARL: Cache found holders for faster lookup since we are most likely to look for the same ones over and over.
-	TimedLabelHolder = DynamicCast<UContainer>(GetGConsole()->Root->FindLooseComponent(HolderName));
-	if(!TimedLabelHolder)
-		goto Fail;
-
-	TopComponent = GetGConsole()->LoadComponent(TEXT("Console"),LabelStr);
-	TimedLabel = DynamicCast<UTimedLabel>(TopComponent);
-	if(!TimedLabel)
+	if( GetGConsole() && GetGConsole()->Root )	// Fix ARL: Remove once _Init is called before player is created.
 	{
-		TimedLabelContainer = DynamicCast<UContainer>(TopComponent);
-		if(!TimedLabelContainer)
-			goto Fail;
-		static uiName LabelName=uiName(TEXT("ConsoleTimedLabel"));
-		TimedLabel = DynamicCast<UTimedLabel>(TimedLabelContainer->FindLooseComponent(LabelName));	// Don't use cached since this is a newly loaded component.
-		if(!TimedLabel)
-			goto Fail;
+		uiName HolderName=uiName(HolderStr);
+		if( !(HolderName==uiName(0,0)) )
+		{
+			// Fix ARL: Cache found holders for faster lookup since we are most likely to look for the same ones over and over.
+			UContainer* TimedLabelHolder = DynamicCast<UContainer>(GetGConsole()->Root->FindLooseComponent(HolderName));
+			if( TimedLabelHolder )
+			{
+				UTimedLabel* TimedLabel = DynamicCast<UTimedLabel>(GetGConsole()->LoadComponent(TEXT("Console"),TEXT("ConsoleTimedLabel")));
+				if( TimedLabel )
+				{
+					if( bClearExisting )
+					{
+						for( INT i=0; i<TimedLabelHolder->Components.Num(); i++ )
+							GetGConsole()->Incinerate(TimedLabelHolder->Components(i));
+						MaybeFlushIncinerator();
+					}
+
+					if( bReverseOrder )
+						TimedLabel->DrawOrder = TimedLabelHolder->Components.Num() ? TimedLabelHolder->Components(0)->DrawOrder-1 : 0.0f;
+
+					TimedLabelHolder->AddComponent(TimedLabel);
+					TimedLabel->SetText( Msg );
+					if( Duration )
+						TimedLabel->SetLifespan( Duration );
+					if( Font )
+						TimedLabel->Font = Font;
+					if( Color.A )
+						TimedLabel->DrawColor = Color;
+					if( WrapX )
+					{
+						TimedLabel->bWrap = true;
+						TimedLabel->SetWidth( WrapX );
+					}
+					return;
+				}
+			}
+		}
 	}
 
-	if( bClearExisting )
-	{
-		for( INT i=0; i<TimedLabelHolder->Components.Num(); i++ )
-			GetGConsole()->Incinerate(TimedLabelHolder->Components(i));
-		MaybeFlushIncinerator();
-	}
+	debugf( NAME_DevSpam, TEXT("Warning: Failed to display timed message '%s.%s'"), *HolderStr, *Msg );
 
-	if( bReverseOrder )
-		TopComponent->DrawOrder = TimedLabelHolder->Components.Num() ? TimedLabelHolder->Components(0)->DrawOrder-1 : 0.0f;
-
-	TimedLabelHolder->AddComponent(TopComponent);
-	if( Font )
-		TimedLabel->Font = Font;
-	TimedLabel->SetText( Msg );
-	if( Duration )
-		TimedLabel->SetLifespan( Duration );
-	if( Color.A )
-		TimedLabel->DrawColor = Color;
-	if( WrapX )
-	{
-		TimedLabel->bWrap = true;
-		TimedLabel->SetWidth( WrapX );
-	}
-
-	return;
-
-Fail:
-	debugf(NAME_Warning,TEXT("Failed to display timed message: '%s' (Holder='%s' Label='%s')"),*Msg,*HolderStr,*LabelStr);
 	unguard;
 }
 
@@ -1356,31 +1260,6 @@ void UUIConsole::execGetClient( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
-//------------------------------------------------------------------------------
-void UUIConsole::execSecondsToTime( FFrame& Stack, RESULT_DECL )
-{
-	guard(UUIConsole::execSecondsToTime);
-
-	P_GET_FLOAT(TimeSeconds);
-	P_FINISH;
-
-	UBOOL bNegative = (TimeSeconds < 0.f);
-	if( bNegative )
-		TimeSeconds = -TimeSeconds;
-
-	INT	Seconds	= TimeSeconds;
-	INT	Minutes	= Seconds / 60;
-	INT	Hours	= Minutes / 60;
-		Seconds	= Seconds - (Minutes * 60);
-		Minutes	= Minutes - (Hours * 60);
-
-	if( bNegative )
-		*(FString*)Result = FString::Printf(TEXT("[-%02d:%02d:%02d]"),Hours,Minutes,Seconds);
-	else
-		*(FString*)Result = FString::Printf(TEXT("[%02d:%02d:%02d]"),Hours,Minutes,Seconds);
-
-	unguardexec;
-}
 
 //------------------------------------------------------------------------------
 void UUIConsole::execGetComponentSize( FFrame& Stack, RESULT_DECL )

@@ -28,7 +28,7 @@ class /*UI_API*/ FDefaultUIRenderer: public FUIRenderer
 public:
 	FDefaultUIRenderer(UViewport* InViewport)
 	:	Viewport(InViewport), RI(InViewport->RI)
-//!!MERGE	,	Stats(InViewport->Actor->GetLevel()->Engine->Stats)
+	,	Stats(InViewport->Actor->GetLevel()->Engine->Stats)
 	,	bNeedsRender(false), bReleased(false)
 	{
 		guard(FDefaultUIRenderer::FDefaultUIRenderer);
@@ -85,7 +85,7 @@ public:
 		guard(FDefaultUIRenderer::Flush);
 		NOTE(debugf(TEXT("FDefaultUIRenderer::Flush")));
 		
-//!!MERGE		Stats->UI_NumFlushes++;
+		Stats->UI_NumFlushes++;
 
 		Render();
 		Reset();
@@ -98,7 +98,7 @@ public:
 		guardSlow(FDefaultUIRenderer::DrawTile);
 		NOTE0(debugf(TEXT("FDefaultUIRenderer::DrawQuad( %s, %s, %f, %d, %s )"),Material?Material->GetFullName():TEXT("None"),*Quad.String(),Z,PolyFlags,*Color.String()));
 
-//!!MERGE		FClock Clock(Stats->UI_DrawQuadCycles);
+		FClock Clock(Stats->UI_DrawQuadCycles);
 
 		if(bReleased) return;
 
@@ -144,7 +144,7 @@ public:
 	// NOTE[aleiby]: Broken out so it can be timed separately from DrawString.
 	void DrawTile( FImage* Image, const FRectangle &Loc, FLOAT Z=0, DWORD PolyFlags=0, FColor Color=FColor(255,255,255,255) )
 	{
-//!!MERGE		FClock Clock(Stats->UI_DrawTileCycles);
+		FClock Clock(Stats->UI_DrawTileCycles);
 		DrawTileEx(Image,Loc,Z,PolyFlags,Color);
 	}
 	void DrawTileEx( FImage* Image, const FRectangle &Loc, FLOAT Z=0, DWORD PolyFlags=0, FColor Color=FColor(255,255,255,255) )
@@ -242,7 +242,7 @@ public:
 		guardSlow(FDefaultUIRenderer::DrawString);
 		NOTE(debugf(TEXT("FDefaultUIRenderer::DrawString( %s, %f, %f, %s, %d, %s, %s, %s )"),Text,DrawX,DrawY,Font?Font->GetFullName():TEXT("None"),PolyFlags,*Color.String(),bClip?TEXT("True"):TEXT("False"),bHandleApersand?TEXT("True"):TEXT("False")));
 
-//!!MERGE		FClock Clock(Stats->UI_DrawStringCycles);
+		FClock Clock(Stats->UI_DrawStringCycles);
 
 		if(bReleased) return 0;
 
@@ -336,7 +336,7 @@ private:
 		guard(FDefaultUIRenderer::Render);
 		NOTE(debugf(TEXT("FDefaultUIRenderer::Render")));
 
-//!!MERGE		FClock Clock(Stats->UI_RenderCycles);
+		FClock Clock(Stats->UI_RenderCycles);
 
 		if(!bNeedsRender) return;
 
@@ -414,7 +414,7 @@ private:
 			RI->DrawPrimitive(PT_TriangleList,BaseIndex,NumPrims,0,MaxIndex);
 			NOTE(debugf(TEXT("DrawPrim %d %d %d %d"),BaseIndex,NumPrims,0,MaxIndex));
 
-//!!MERGE			Stats->UI_Triangles += NumPrims;
+			Stats->UI_Triangles += NumPrims;
 
 			BaseIndex += VertexStreamChunk::INDICES;
 		}
@@ -465,7 +465,7 @@ private:
 
 	UViewport* Viewport;
 	FRenderInterface* RI;
-//!!MERGE	FStats* Stats;
+	FStats* Stats;		// (the engine's statistics: UEngine::Stats)
 
 	TArray<FRectangle> ClipStack;
 	FRectangle* Clip;

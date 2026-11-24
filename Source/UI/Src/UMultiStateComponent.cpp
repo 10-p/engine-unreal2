@@ -78,8 +78,6 @@ UComponent* UMultiStateComponent::Global_GetState()
 	guard(UMultiStateComponent::Global_GetState);
 	NOTE(debugf(TEXT("(%s)UMultiStateComponent::Global_GetState NumStates=%d"), *GetFullName(), States.Num()));
 
-	IMPLEMENT_ACCESSOR_ENABLED(State,INT)
-
 	return States(CurrentState);
 
 	unguardf(( TEXT("(%s)"), *GetFullName() ));

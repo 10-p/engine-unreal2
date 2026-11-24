@@ -12,6 +12,7 @@ friend FArchive& operator<<( FArchive& Ar, EMouseAction &A )
 }
 
 
+UClient* Client;		// (retail: the engine's client, kept by SetConsole for its MouseSpeed; at 0xac of the stock class)
 TMap<EMouseAction,NotifyList>* MouseActionListenerTable;
 TArray<UComponent*>* LastRelevantComponents;
 

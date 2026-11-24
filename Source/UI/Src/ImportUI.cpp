@@ -212,7 +212,7 @@ UComponent* ImportComponent( FString Name, UObject* Outer, FString* Overrides, U
 	}
 	ImportIndentLevel++;
 	SectionData Section = NULL;
-	FString Temp = FString::Printf( TEXT("%s") PATH_SEPARATOR TEXT("%s") UI_FILE_EXTENSION, *GetGUIPath(), *GetGFilename() );
+	FString Temp = GetGFilename() + UI_FILE_EXTENSION;	// (a bare file name: the retail config cache looks for it in the [Core.System] Paths)
 	SectionData OrigSection = GConfig->GetSectionPrivate(*Name,0,1,*Temp,bReload);
 	if( OrigSection )
 	{
@@ -224,7 +224,7 @@ UComponent* ImportComponent( FString Name, UObject* Outer, FString* Overrides, U
 		Section->Add( TEXT("Class"), *Name );
 	}
 #else
-	FString Temp = FString::Printf( TEXT("%s") PATH_SEPARATOR TEXT("%s") UI_FILE_EXTENSION, *GetGUIPath(), *GetGFilename() );
+	FString Temp = GetGFilename() + UI_FILE_EXTENSION;	// (a bare file name: the retail config cache looks for it in the [Core.System] Paths)
 	SectionData Section = GConfig->GetSectionPrivate(*Name,0,1,*Temp,bReload);
 	if(!Section){ debugf(NAME_Warning, TEXT("Section not found: %s"), *Name ); return NULL; }
 #endif
@@ -451,7 +451,6 @@ UComponent* ImportComponent( FString Name, UObject* Outer, FString* Overrides, U
 	BEGIN_PARSE
 
 		PARSE(Localize)		GetGLocalize()=NEXT_TOKEN_BOOL;
-		PARSE(Localized)	GetGLocalize()=NEXT_TOKEN_BOOL;
 
 	END_PARSE
 
@@ -648,7 +647,6 @@ void UTileContainer::Import( SectionData Section )
 
 		PARSE(ReverseOrder)		bReverseOrder = NEXT_TOKEN_BOOL;
 
-		PARSE(ShortCircuit)		bShortCircuit = NEXT_TOKEN_BOOL;
 
 		PARSE(FixedSpacing)		FixedSpacing = NEXT_TOKEN_FLOAT;
 
@@ -797,8 +795,6 @@ void UMultiStateComponent::Import( SectionData Section )
 		PARSE(TweenLinear)		bTweenLinear		= NEXT_TOKEN_BOOL;
 		PARSE(TweenReverseEase)	bTweenReverseEase	= NEXT_TOKEN_BOOL;
 
-		PARSE(StateAccess)		AddAccessor( NEXT_TOKEN_ACTIONEVENT(State) );
-
 	END_PARSE
 
 	Super::Import( Section );
@@ -813,7 +809,7 @@ void UImage::Import( SectionData Section )
 	
 	BEGIN_PARSE
 	
-		PARSE(Texture)		Material = NEXT_TOKEN_MATERIAL;
+		PARSE(Texture)		SetTexture( *ParseText );		// (retail: a texture file, imported when it is not loaded yet)
 		PARSE(Material)		Material = NEXT_TOKEN_MATERIAL;
 	
 	END_PARSE
@@ -1278,7 +1274,6 @@ void USelector::Import( SectionData Section )
 		PARSE(CurrentText)	AddAccessor( NEXT_TOKEN_ACTIONEVENT(SelectorText) );
 		PARSE(Locked)		AddAccessor( NEXT_TOKEN_ACTIONEVENT(SelectorLocked) );
 		PARSE(CurrentAccess)AddAccessor( NEXT_TOKEN_ACTIONEVENT(SelectorCurrent) );
-		PARSE(CurrentModify)AddAccessor( NEXT_TOKEN_ACTIONEVENT(SelectorModifyIndex) );
 
 	END_PARSE
 
@@ -1517,6 +1512,23 @@ void UTextField::Import( SectionData Section )
 }
 
 //------------------------------------------------------------------------------
+void UPlayerID::Import( SectionData Section )
+{
+	guard(UPlayerID::Import);
+
+	BEGIN_PARSE
+
+		PARSE(Filename)			Filename = NEXT_TOKEN;
+		PARSE(ComponentName)	ComponentName = NEXT_TOKEN;
+		PARSE(Height)			AdditionalHeight = NEXT_TOKEN_FLOAT;
+
+	END_PARSE
+
+	Super::Import( Section );
+
+	unguard;
+}
+
 void UImageWipe::Import( SectionData Section )
 {
 	guard(UImageWipe::Import);
@@ -1653,13 +1665,13 @@ void UKeyEvent::Import( SectionData Section )
 
 	Super::Import( Section );
 
-	PARSE_LIST_BEGIN(Key)
+	// (Retail: "KeyPress=<key>,<event>" lines; XMP's are "Key=<key>,<action>,<event>".)
+	PARSE_LIST_BEGIN(KeyPress)
 
 		DECLARE_NEXT_TOKEN_ENUM(EInputKey,Key);
-		DECLARE_NEXT_TOKEN_ENUM(EInputAction,Action);
 		DECLARE_NEXT_TOKEN_ACTIONEVENT(None,Event);
 
-		AddEvent(Key,Action,Event);
+		AddEvent(Key,Event);
 
 	PARSE_LIST_END
 
