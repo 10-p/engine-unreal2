@@ -88,6 +88,9 @@ class Build:
             # A destructor's last writes stay: the engine reads members of objects it has already destroyed
             # (an array's count after ~FArray, at the exit purge).
             '-fno-lifetime-dse',
+            # this may be NULL: the engine calls members through null pointers and tests this inside them
+            # (AActor::IsOwnedBy from the octree's line check).
+            '-fno-delete-null-pointer-checks',
             '-nostdinc', '-isystem', os.path.join(res, 'include'),
             '-isystem', os.path.join(winc, 'msvcrt'), '-isystem', os.path.join(winc, 'windows'),
             '-D_MSVCR_VER=0',                        # msvcrt.dll, not the universal C runtime
@@ -98,6 +101,7 @@ class Build:
         self.cxxflags = [
             '-std=gnu++14', '-Xclang', '-fno-wchar',  # wchar_t is unsigned short (no /Zc:wchar_t), Source/MsvcRt/Inc/Vc7.h
             '-fdelayed-template-parsing', '-fexceptions', '-fcxx-exceptions', '-fno-sized-deallocation',
+            '-fasync-exceptions',                    # /EHa: catch(...) takes access violations too, which is what unguard records
             '-include', S('Source/MsvcRt/Inc/Vc7.h'),
         ]
 

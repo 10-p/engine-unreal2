@@ -101,7 +101,9 @@ add_definitions(-DSUPPORTS_PRAGMA_PACK=1)
 # Compiler flags
 #-----------------------------------------------------------------------------
 
-add_compile_options(-pipe -fsigned-char -fno-strict-aliasing)
+# -fno-delete-null-pointer-checks: the engine calls member functions through null pointers and tests `this`
+# inside them (AActor::IsOwnedBy), which Visual C++ never optimised away.
+add_compile_options(-pipe -fsigned-char -fno-strict-aliasing -fno-delete-null-pointer-checks)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fpermissive> -fno-lifetime-dse)
   if(UE_PTR_BYTES EQUAL 8)
