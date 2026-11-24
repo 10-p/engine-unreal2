@@ -2,7 +2,7 @@
 # Makes a run tree for the XMP content of the source drop: <work>/run/<name>/System with the inis, the
 # shipped script packages and the built programs, and the content folders linked from the drop.
 #   mkrun-xmp.sh <name> native|windows|prebuilt
-# native:   ucc-bin from build-native (headless: the ini's viewport manager becomes Engine.Client)
+# native:   u2xmp-bin and ucc-bin from build-native (the ini names the SDL2 client and the OpenGL renderer)
 # windows:  U2XMP.exe and ucc.exe from build-windows, plus the drop's OpenAL DLL
 # prebuilt: the drop's own Windows binaries, the reference to compare against
 set -eu
@@ -24,8 +24,11 @@ fi
 rm -f My*.ini Running.ini
 case $kind in
   native)
-    sed -i 's/^ViewportManager=WinDrv.WindowsClient/ViewportManager=Engine.Client/' U2XMP.ini
+    # The portable client's drivers in place of the Win32 ones.
+    sed -i -e 's/^ViewportManager=WinDrv.WindowsClient/ViewportManager=SDL2Drv.SDL2Client/' \
+           -e 's/^RenderDevice=D3DDrv.D3DRenderDevice/RenderDevice=OpenGLDrv.OpenGLRenderDevice/' U2XMP.ini
     ln -sf "$repo/build-native/Source/UCC/ucc-bin" ucc-bin
+    ln -sf "$repo/build-native/Source/SDLLaunch/u2xmp-bin" u2xmp-bin
     # `ucc-bin make` reads <tree>/<Package>/Classes.
     for p in Core Engine Fire Editor UI ParticleSystems UnrealEd IpDrv UWeb Legend U2 Vehicles Weapons Deployables Pawns; do
       ln -sfn "$repo/Source/$p" "$tree/$p"

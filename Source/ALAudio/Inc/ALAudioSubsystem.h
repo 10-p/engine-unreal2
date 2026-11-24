@@ -61,8 +61,9 @@ typedef ALenum (*EAXGet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
 #define AL_DLL TEXT("OpenAL32.dll")
 #define AL_DEFAULT_DLL TEXT("DefOpenAL32.dll")
 #else
-#define AL_DLL TEXT("libopenal.so")
-#define AL_DEFAULT_DLL TEXT("openal.so")
+// The system's OpenAL (OpenAL Soft), by its soname.
+#define AL_DLL TEXT("libopenal.so.1")
+#define AL_DEFAULT_DLL TEXT("libopenal.so.1")
 #endif
 /*------------------------------------------------------------------------------------
 	UGenericAudioSubsystem.

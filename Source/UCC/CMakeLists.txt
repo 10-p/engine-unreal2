@@ -24,8 +24,9 @@ if(MINGW)
     roq zlib ${U2_EXPAT_LIBRARY}
     dinput8 dxguid dxerr8 imm32 winmm ws2_32 comctl32 comdlg32 shell32 ole32 gdi32 user32)
 else()
+  # SDL2Drv too: commandlets that load content ask the ini's viewport manager for its settings.
   target_link_libraries(${PROJECT_NAME} PRIVATE
-    -Wl,--whole-archive ${U2_LINK_PACKAGES} -Wl,--no-whole-archive
+    -Wl,--whole-archive SDL2Drv ${U2_LINK_PACKAGES} -Wl,--no-whole-archive
     roq zlib ${U2_EXPAT_LIBRARY} dl pthread m)
   # appGetDllHandle finds a linked-in package by looking up its G<Package>Package symbol in the program.
   target_link_options(${PROJECT_NAME} PRIVATE -Wl,-export-dynamic)

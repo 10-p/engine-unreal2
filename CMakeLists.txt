@@ -180,12 +180,45 @@ if(MINGW)
 endif()
 
 #-----------------------------------------------------------------------------
+# The portable client: SDL2 windowing and input, the OpenGL renderer and OpenAL audio.
+#-----------------------------------------------------------------------------
+
+if(NOT WIN32)
+  # The system's SDL2 and OpenAL of the target's word size.
+  if(UE_PTR_BYTES EQUAL 4)
+    set(_u2_libdirs PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH)
+  else()
+    set(_u2_libdirs)
+  endif()
+  find_library(U2_SDL2_LIBRARY NAMES SDL2 ${_u2_libdirs} REQUIRED)
+  find_path(U2_SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+  find_library(U2_OPENAL_LIBRARY NAMES openal ${_u2_libdirs} REQUIRED)
+  message(STATUS "SDL2: ${U2_SDL2_LIBRARY}; OpenAL: ${U2_OPENAL_LIBRARY}")
+  add_library(u2_sdl2 INTERFACE)
+  target_include_directories(u2_sdl2 INTERFACE ${U2_SDL2_INCLUDE_DIR})
+  target_link_libraries(u2_sdl2 INTERFACE ${U2_SDL2_LIBRARY})
+
+  u2_package(SDL2Drv DEPS Engine u2_sdl2)
+  target_compile_definitions(SDL2Drv PRIVATE SDL2DRV_API=)
+  # No GL library is linked: the driver binds every entry point through SDL_GL_GetProcAddress.
+  u2_package(OpenGLDrv DEPS Engine u2_sdl2 INCLUDES ${CMAKE_SOURCE_DIR}/Source/OpenGLDrv/Inc/linuxGL)
+  target_compile_definitions(OpenGLDrv PRIVATE OPENGLDRV_API=)
+  u2_package(ALAudio DEPS Engine vorbis ogg INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc)
+  target_compile_definitions(ALAudio PRIVATE ALAUDIO_API=)
+endif()
+
+#-----------------------------------------------------------------------------
 # Programs
 #-----------------------------------------------------------------------------
 
 # Static link: every package whole, so the class and native registrants survive.
 set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
 add_subdirectory(Source/UCC)
+
+if(NOT WIN32)
+  set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
+  add_subdirectory(Source/SDLLaunch)
+endif()
 
 if(MINGW)
   set(U2_CLIENT_PACKAGES D3DDrv ALAudio WinDrv Window U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)

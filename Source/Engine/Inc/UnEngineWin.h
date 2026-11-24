@@ -665,6 +665,9 @@ static UBOOL SaveDirtyPackages( UEngine* Engine )
 // somewhere below this function on the stack.
 //
 
+#include "UnLaunchTest.h"
+static FLaunchTestRun GLaunchTestRun;
+
 class CMainLoop
 {
 public:
@@ -740,6 +743,8 @@ inline CMainLoop::CMainLoop( UEngine* InEngine, UBOOL InIncludeMessaging )
 
 	// Movie recording.
 	RecordingMovie	= ParseParam(appCmdLine(),TEXT("RECORDMOVIE"));
+
+	GLaunchTestRun.Init();
 		
 	unguard;
 		}
@@ -782,9 +787,11 @@ inline void	CMainLoop::RunLoop(void)
 	else
 	{
 		//Update.
+		DeltaTime = GLaunchTestRun.DeltaTime( DeltaTime );
 		Engine->Tick( DeltaTime );
 		if( GWindowManager )
 			GWindowManager->Tick( DeltaTime );
+		GLaunchTestRun.Tick( Engine );
 	}
 
 	TickCount++;
@@ -800,7 +807,7 @@ inline void	CMainLoop::RunLoop(void)
 
 	// Enforce optional maximum tick rate.
 	guard(EnforceTickRate);
-	if( !GIsBenchmarking && IncludeMessaging )
+	if( !GIsBenchmarking && !GLaunchTestRun.Enabled && IncludeMessaging )
 	{		
 		FLOAT MaxTickRate = Engine->GetMaxTickRate();
 		if( MaxTickRate>0.0 )
