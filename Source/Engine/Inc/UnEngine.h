@@ -37,6 +37,9 @@ class ENGINE_API UEngine : public USubsystem
 
 	// Subsystems.
 	UClass*					AudioDeviceClass;
+#if U2_RETAIL
+	UClass*					ConsoleClass;		// the retail game's Engine.uc: var config class<Console> Console
+#endif
 	UClass*					NetworkDriverClass;
 	UClass*					LanguageClass;
 
@@ -47,7 +50,22 @@ class ENGINE_API UEngine : public USubsystem
 	class URenderDevice*	GRenDev;
 
 	// Stats.
-#if 1 //NEW (mdf) Legend stats
+#if U2_RETAIL
+	// The retail game's members, in the order of its Engine.uc (the class is noexport: the script mirrors C++).
+	class FStats*			Stats;
+	UBOOL					bShowFrameRate;
+	UBOOL					bShowRenderStats;
+	UBOOL					bShowQuickStats;
+	UBOOL					bShowHardwareStats;
+	UBOOL					bShowGameStats;
+	UBOOL					bShowAnimStats;
+	UBOOL					bShowNetStats;
+	UBOOL					bAccumulateStats;
+	UBOOL					bShowXboxMemStats;
+	UBOOL					bShowMatineeStats;
+	UBOOL					bShowAudioStats;
+	UBOOL					bStatLock;
+#elif 1 //NEW (mdf) Legend stats
 	DWORD					StatFlags;
 #else
 	UBOOL					bShowFrameRate;
@@ -71,7 +89,11 @@ class ENGINE_API UEngine : public USubsystem
 	BITFIELD				UseStaticMeshBatching:1;
 	FLOAT					CurrentTickRate GCC_PACK(4);
 
+#if U2_RETAIL
+	INT						IgnorePaths;
+#else
 	INT						ActiveControllerId;
+#endif
 
 	// Color preferences.
 	FColor
@@ -119,6 +141,9 @@ class ENGINE_API UEngine : public USubsystem
 
 	// UEngine interface.
 	virtual void Init();
+#if U2_RETAIL
+	virtual void Exit();		// the retail game's UEngine has it between Init and Flush
+#endif
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Out=*GLog );
 	virtual void Flush( UBOOL AllowPrecache );
 	virtual void UpdateGamma();

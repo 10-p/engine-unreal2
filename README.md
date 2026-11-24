@@ -80,7 +80,6 @@ of them.
 compares two DLLs class by class. This build's tables are the original XMP DLLs', slot for slot. The same
 comparison between the XMP DLLs and another version of the game (the retail Unreal II DLLs) lists, per class,
 which virtual functions were added, removed or moved: the differences a build for that version has to follow.
-(Classes with more than one base table are not read yet.)
 
 What clang needed where it is not Visual C++ (each is commented where it is):
 
@@ -99,6 +98,37 @@ What clang needed where it is not Visual C++ (each is commented where it is):
   pass on a thrown `const TCHAR*` as they do Visual C++ 7's `TCHAR*`, and wine's `windows.h` counts as windows.h.
 - FEAST's node headers: a specialization names its id as the primary template's parameter, which only Visual C++
   allows; for clang the id is the line number it stands for. `-ftemplate-depth` covers FEAST's walk over them.
+
+## The retail Unreal II layout
+
+The single-player game (retail Unreal II) is an older version of this engine: its DLLs keep their classes'
+functions and data in other places than the XMP DLLs this source builds. `tools/msvcabi/build.py --retail`
+builds the Visual C++ ABI build with `U2_RETAIL` defined, into `build-retail`, linking against import libraries
+made from the retail game's own DLLs. Everything retail does differently is under `#if U2_RETAIL` and says how
+it was found. The parts are brought over one at a time and each must leave the retail game working:
+
+```bash
+tools/msvcabi/retail-swap-test.sh UCC.exe     # our UCC.exe in the retail game exports the level TutA as the stock one does
+tools/test/retail-goals.sh Unreal2.exe        # the game with our parts: from start to control of the character, against the stock run
+```
+
+`retail-goals.sh` drives the game with `tools/test/scenario.py` through `tools/test/scenarios/u2-goals.scn`
+(attract mode, main menu, first level, dialogue choice, control) and compares every picture with the stock
+game's (`tools/test/goals-compare.py`). The scenario runs in real time, so a picture counts as the same scene
+below a limit, not at zero; `retail-goals.sh --stock` shows what two runs of the untouched game differ by.
+
+Where the truth about the retail layout comes from:
+
+- Exported names (`exports.py`) and virtual function tables (`vtables.py`) of the retail DLLs.
+- `accessors.py`: the offsets of the members behind exported one-instruction accessors.
+- `ucc layoutdump <out> <packages>` (ours, run inside the retail game): size and variable offsets of every class
+  and struct as the running retail DLLs hold them; `layout.py --compare` lists what differs from the XMP layout.
+- Interfaces implemented in the programs (the config cache): read from the stock programs with `disasm.py`,
+  which names the imported calls and the text a function refers to.
+
+`Source/Launch/Src/LaunchRetail.cpp` is the retail launcher: no log window, splash screen or configuration
+wizard yet (those are Window.dll classes), with the test run of `UnLaunchTest.h` and `-FLUSHLOG` (every log
+line reaches the file at once).
 
 ## Checks
 
@@ -161,4 +191,6 @@ lighting, lightmaps over static lighting, the light factors. Not followed: `UHar
 | `tools/msvcabi/build.py`, `exports.py`, `swap-test.sh` | the Visual C++ ABI build, its export comparison and its DLL swap check |
 | `tools/msvcabi/vtables.py` | the virtual function tables of a DLL's exported classes; two DLLs compared |
 | `tools/dev/fix-fstring-varargs.py` | puts the `*` on FString objects passed through variable arguments, from clang's diagnostics |
+| `tools/msvcabi/accessors.py`, `layout.py`, `disasm.py` | member offsets from exported accessors; layout dumps compared; a stock binary's function with its calls named |
+| `tools/msvcabi/retail-swap-test.sh`, `tools/test/retail-goals.sh`, `scenario.py`, `goals-compare.py` | the checks on the retail game with parts replaced |
 | `tools/dev/mkrun-xmp.sh`, `wine-shot.sh` | run trees; a wine run with a screenshot |

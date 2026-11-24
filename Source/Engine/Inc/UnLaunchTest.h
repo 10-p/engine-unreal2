@@ -78,8 +78,14 @@ struct FLaunchTestRun
 			appRandTrace( TCHAR_TO_ANSI(*RandTrace) );
 		}
 #endif
+#if U2_RETAIL
+		// (The retail game's Core has no GIni and GUserIni: the files are the program's name and User.)
+		GConfig->Detach( *(FString(appPackage())+TEXT(".ini")) );
+		GConfig->Detach( TEXT("User.ini") );
+#else
 		GConfig->Detach( GIni );
 		GConfig->Detach( GUserIni );
+#endif
 		appRandInit( 0 );
 		debugf( TEXT("TestRun: fixed 1/30 s ticks, exit at tick %i, %i shots"), ExitFrame, ShotFrames.Num() );
 	}

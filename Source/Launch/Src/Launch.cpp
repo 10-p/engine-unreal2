@@ -6,6 +6,11 @@ Revision history:
 	* Created by Tim Sweeney.
 =============================================================================*/
 
+#if U2_RETAIL
+// The retail Unreal II's launcher is a body of its own.
+#include "LaunchRetail.cpp"
+#else
+
 #include "LaunchPrivate.h"
 #include "UnEngineWin.h"
 
@@ -931,3 +936,5 @@ static void SetInitialConfiguration()
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+
+#endif // U2_RETAIL

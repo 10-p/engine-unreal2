@@ -91,7 +91,7 @@ PACKAGES = {
     'UCC': dict(vcproj='Source/UCC/Src/UCC.vcproj', exe='UCC.exe', subsystem='console',
                 inc=['Source/UCC/Src', 'Source/Engine/Src'] + ENGINE_INC, defines=['_CONSOLE', '_WIN32_IE=0x0200'],
                 deps=['Core'], syslibs=['user32', 'advapi32'], static=['zlib'], base='0x400000'),
-    'Launch': dict(vcproj='Source/Launch/Src/Launch.vcproj', exe='U2XMP.exe', subsystem='windows',
+    'Launch': dict(vcproj='Source/Launch/Src/Launch.vcproj', exe='U2XMP.exe', retail_exe='Unreal2.exe', subsystem='windows',
                    inc=['Source/Launch/Src', 'Source/Engine/Src', 'Source/Window/Inc', 'Thirdparty/DirectX8/Inc'] + ENGINE_INC,
                    defines=['_WIN32_IE=0x0200'], rc='Source/Launch/Src/Res/LaunchRes.rc',
                    deps=['Window', 'Core', 'Engine'], syslibs=['comdlg32', 'comctl32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32', 'winmm'],
@@ -264,6 +264,8 @@ class Build:
         defines += spec.get('defines', [])
         objs, n = self.compile(name, spec, defines)
         exe = spec.get('exe')
+        if exe and self.retail:
+            exe = spec.get('retail_exe', exe)       # the retail game's launcher is Unreal2.exe
         dll = os.path.join(self.out, exe or name + '.dll')
         libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0exe' if exe else 'msvcrt0')] + self.import_libs()
         for d in spec['deps']:
@@ -287,6 +289,10 @@ class Build:
             if exe:
                 kind = ['/subsystem:' + spec['subsystem'],
                         '/entry:' + ('mainCRTStartup' if spec['subsystem'] == 'console' else 'WinMainCRTStartup')]
+                if self.retail:
+                    # The retail game's programs have a 2 MB stack (XMP's have the default megabyte): loading a
+                    # level recurses deeper than one megabyte holds.
+                    kind.append('/stack:0x200000')
             else:
                 kind = ['/dll', '/entry:_DllMainCRTStartup@12', '/implib:' + os.path.join(self.out, name + '.lib')]
             cmd = [self.link, '/nologo', '/machine:x86', '/base:' + spec['base'], '/out:' + dll, '/opt:ref'] + kind + [

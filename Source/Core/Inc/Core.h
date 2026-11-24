@@ -333,12 +333,15 @@ public:
 	virtual void EndSlowTask()=0;
 	virtual UBOOL VARARGS StatusUpdatef( INT Numerator, INT Denominator, const TCHAR* Fmt, ... )=0;
 	virtual void SetContext( FContextSupplier* InSupplier )=0;
+#if U2_RETAIL
+	// The retail game's order (its Core.dll's table): Clear, Show, ShowConditionally, Add; there is no Hide.
+	virtual void MapCheck_Clear() {};
 	virtual void MapCheck_Show() {};
 	virtual void MapCheck_ShowConditionally() {};
-#if U2_RETAIL
-	void MapCheck_Hide() {};	// the retail game's FFeedbackContext has Show, ShowConditionally and Add only
-	void MapCheck_Clear() {};
+	void MapCheck_Hide() {};
 #else
+	virtual void MapCheck_Show() {};
+	virtual void MapCheck_ShowConditionally() {};
 	virtual void MapCheck_Hide() {};
 	virtual void MapCheck_Clear() {};
 #endif

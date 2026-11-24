@@ -41,11 +41,14 @@ def tables(path):
     for name, rva in exp.items():
         by_rva.setdefault(rva, []).append(name)
     code = [(va, va + max(vs, rs)) for n, vs, va, rs, raw in pe.secs if n.rstrip(b'\0') == b'.text']
-    vft = {n: r for n, r in exp.items() if re.fullmatch(r'\?\?_7\w+@@6B@', n)}
+    # "??_7AActor@@6B@" is a class's table; a class with several bases has one per base, "??_7UEngine@@6BUObject@@@"
+    # (named Class:Base here).
+    vft = {n: r for n, r in exp.items() if re.fullmatch(r'\?\?_7\w+@@6B(\w+@@)?@', n)}
     starts = set(vft.values())
     out = {}
     for name, rva in vft.items():
-        cls = name[4:-5]
+        m = re.fullmatch(r'\?\?_7(\w+)@@6B(?:(\w+)@@)?@', name)
+        cls = m.group(1) + (':' + m.group(2) if m.group(2) else '')
         slots, r = [], rva
         while True:
             try:
@@ -76,7 +79,7 @@ def name(slot, cls):
     # One name for a slot: the class's own function if it is among the folded ones, else the first.
     if not slot:
         return '?'
-    own = sorted(n for n in slot if f'@{cls}@@' in n)
+    own = sorted(n for n in slot if f'@{cls.split(":")[0]}@@' in n)
     return short((own or sorted(slot))[0]) + (f' (+{len(slot) - 1})' if len(slot) > 1 else '')
 
 

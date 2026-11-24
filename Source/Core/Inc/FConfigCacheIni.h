@@ -175,6 +175,35 @@ public:
 
 		// Get file.
 		FConfigFile* Result = ForceReload ?  NULL : TMap<FString,FConfigFile>::Find( Filename );
+#if U2_RETAIL
+		// The retail game's lookup (read from the stock programs): a file that is not where the name says is
+		// searched in the folders of [Core.System] Paths (the UI scripts are found this way, through
+		// "..\UIScripts\*.ui"), there are no My/Def override files, and a file found nowhere becomes an empty one.
+		if( !Result )
+		{
+			if( !CreateIfNotFound && GFileManager->FileSize(Filename)<0 )
+			{
+				for( INT i=0; i<GSys->Paths.Num(); i++ )
+				{
+					TCHAR Path[256];
+					appStrcpy( Path, *GSys->Paths(i) );
+					TCHAR* Star = appStrstr( Path, TEXT("*") );
+					if( Star )
+						*Star = 0;
+					appStrcat( Path, Filename );
+					if( GFileManager->FileSize(Path)>=0 )
+					{
+						Result = &Set( Filename, FConfigFile() );
+						Result->Read( Path );
+						return Result;
+					}
+				}
+			}
+			Result = &Set( Filename, FConfigFile() );
+			Result->Read( Filename );
+		}
+		return Result;
+#endif
 		if( !Result && (CreateIfNotFound || GFileManager->FileSize(Filename)>=0)  )
 		{
 			Result = &Set( Filename, FConfigFile() );

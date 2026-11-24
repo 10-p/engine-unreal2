@@ -148,6 +148,81 @@ static UBOOL VerifyNativeClasses()
 }
 #endif
 
+/*-----------------------------------------------------------------------------
+	Layout dump.
+-----------------------------------------------------------------------------*/
+
+// "ucc layoutdump <out file> <package> [<package>...]": loads the packages and writes where the running DLLs keep
+// the data of every class and struct, as the script system knows it: one "C" line per class and one "S" line per
+// struct (name, parent, size), each followed by a "P" line per variable of its own (name, kind, offset, element
+// size, array size, bit of a bool, what it refers to). Run inside the retail game this is the retail layout, the
+// truth our headers have to match; tools/msvcabi/layout.py compares two dumps.
+static void LayoutDumpLine( FArchive* Ar, const FString& Line )
+{
+	for( INT i=0; i<Line.Len(); i++ )
+	{
+		ANSICHAR Ch = (ANSICHAR)(*Line)[i];
+		Ar->Serialize( &Ch, 1 );
+	}
+	ANSICHAR Nl = '\n';
+	Ar->Serialize( &Nl, 1 );
+}
+static INT LayoutDump( const TCHAR* Parms, FFeedbackContext& Warn )
+{
+	FString OutName, Package;
+	if( !ParseToken(Parms,OutName,0) )
+	{
+		Warn.Logf( TEXT("Usage: ucc layoutdump <out file> <package> [<package>...]") );
+		return 1;
+	}
+	while( ParseToken(Parms,Package,0) )
+		UObject::LoadPackage( NULL, *Package, LOAD_NoWarn );
+	FArchive* Ar = GFileManager->CreateFileWriter( *OutName );
+	if( !Ar )
+	{
+		Warn.Logf( TEXT("Cannot write %s"), *OutName );
+		return 1;
+	}
+	INT Count = 0;
+	for( TObjectIterator<UStruct> It; It; ++It )
+	{
+		UStruct* Struct = *It;
+		UBOOL IsClass = Struct->GetClass()==UClass::StaticClass();
+		if( !IsClass && Struct->GetClass()!=UStruct::StaticClass() )
+			continue;
+		UStruct* Super = Struct->GetSuperStruct();
+		FString StructName = Struct->GetPathName();		// (GetPathName answers in one shared buffer.)
+		FString SuperName  = Super ? Super->GetPathName() : TEXT("None");
+		LayoutDumpLine( Ar, FString::Printf( TEXT("%s %s %s %d %s"), IsClass ? TEXT("C") : TEXT("S"), *StructName,
+			*SuperName, Struct->GetPropertiesSize(), (Struct->GetFlags() & RF_Native) ? TEXT("native") : TEXT("script") ) );
+		Count++;
+		for( UField* Field=Struct->Children; Field; Field=Field->Next )
+		{
+			UProperty* Prop = Cast<UProperty>( Field );
+			if( !Prop )
+				continue;
+			DWORD   Bit = 0;
+			FString Ref = TEXT("-");
+			if( Cast<UBoolProperty>(Prop) )
+				Bit = ((UBoolProperty*)Prop)->BitMask;
+			else if( Cast<UStructProperty>(Prop) && ((UStructProperty*)Prop)->Struct )
+				Ref = ((UStructProperty*)Prop)->Struct->GetPathName();
+			else if( Cast<UObjectProperty>(Prop) && ((UObjectProperty*)Prop)->PropertyClass )
+				Ref = ((UObjectProperty*)Prop)->PropertyClass->GetPathName();
+			else if( Cast<UByteProperty>(Prop) && ((UByteProperty*)Prop)->Enum )
+				Ref = ((UByteProperty*)Prop)->Enum->GetPathName();
+			else if( Cast<UArrayProperty>(Prop) && ((UArrayProperty*)Prop)->Inner )
+				Ref = ((UArrayProperty*)Prop)->Inner->GetClass()->GetName();
+			LayoutDumpLine( Ar, FString::Printf( TEXT("P %s %s %d %d %d %08X %s"), Prop->GetName(), Prop->GetClass()->GetName(),
+				Prop->Offset, Prop->ElementSize, Prop->ArrayDim, Bit, *Ref ) );
+		}
+	}
+	delete Ar;
+	Warn.Logf( TEXT("Layout of %d classes and structs written to %s"), Count, *OutName );
+	return 0;
+}
+
+
 int main( int argc, char* argv[] )
 {
     #if __LINUX__ || defined(__MINGW32__)
@@ -226,6 +301,16 @@ int main( int argc, char* argv[] )
 			ErrorLevel = Ok ? 0 : 1;
 		}
 #endif
+		else if( Token==TEXT("LAYOUTDUMP") )
+		{
+			const TCHAR* Tmp = appCmdLine();
+			FString Skip;
+			ParseToken( Tmp, Skip, 0 );
+			if( Skip!=TEXT("LAYOUTDUMP") )
+				Tmp = appCmdLine();
+			// (As the editor: a native class the DLLs do not have is then no error.)
+			ErrorLevel = LayoutDump( Tmp, Warn );
+		}
 		else if( Token==TEXT("HELP") )
 		{
 			ShowBanner( Warn );
