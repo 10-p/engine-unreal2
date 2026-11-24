@@ -45,7 +45,7 @@ public:
 	virtual void SetZBias(INT ZBias) {}
 	virtual void SetStencilOp(ECompareFunction Test,DWORD Ref,DWORD Mask,EStencilOp FailOp,EStencilOp ZFailOp,EStencilOp PassOp,DWORD WriteMask) {}
 	virtual void SetPrecacheMode( EPrecacheMode PrecacheMode ) {}
-	virtual void SetEmulationMode(EHardwareEmulationMode Mode) {}
+	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) {}
 	virtual INT SetVertexStreams(EVertexShader Shader,FVertexStream** Streams,INT NumStreams) { Streams = NULL; return 0; }
 	virtual INT  SetDynamicStream(EVertexShader Shader,FVertexStream* Stream);
 	virtual INT SetIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseVertexIndex) { return 0; }
@@ -115,9 +115,9 @@ public:
 
 	virtual UBOOL SupportsTextureFormat( ETextureFormat ) { return 1; }
 
-	virtual void SetEmulationMode(EHardwareEmulationMode Mode) {}
+	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) {}
 
-	virtual FRenderCaps* GetRenderCaps()
+	XMP_VIRTUAL FRenderCaps* GetRenderCaps()
 	{
 		return &RenderCaps;
 	}

@@ -341,7 +341,7 @@ class ENGINE_API UViewport : public UPlayer
 	virtual void Repaint( UBOOL Blit )=0;
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	virtual void TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen ) {}
-	virtual	TCHAR* GetLocalizedKeyName( EInputKey Key )=0;
+	XMP_VIRTUAL	TCHAR* GetLocalizedKeyName( EInputKey Key ) XMP_PURE;
 
 
 	// Functions.

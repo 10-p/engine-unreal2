@@ -355,13 +355,14 @@ class ENGINE_API ULevel : public ULevelBase
 	void PostLoad();
 
 	// ULevel interface.
+	// The retail ULevel's own virtual functions, slots 28 to 71 of the stock Engine.dll's table, in its order and
+	// with its signatures (tools/re/slots.py). What XMP has differently is noted; XMP's own follow as plain functions.
 	virtual void Modify( UBOOL DoTransArrays=0 );
 	virtual void SetActorCollision( UBOOL bCollision, UBOOL bFastClear = 0 );
-	virtual void ShowControllers(); //NEW (mdf)
 	virtual void Tick( ELevelTick TickType, FLOAT DeltaSeconds );
 	virtual void TickNetClient( FLOAT DeltaSeconds );
 	virtual void TickNetServer( FLOAT DeltaSeconds );
-	virtual INT ServerTickClients( FLOAT DeltaSeconds );
+	virtual INT ServerTickClient( UNetConnection* Conn, FLOAT DeltaSeconds );		// (XMP: ServerTickClients, all at once)
 	virtual void ReconcileActors();
 	virtual void RememberActors();
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
@@ -372,10 +373,11 @@ class ENGINE_API ULevel : public ULevelBase
 	virtual UBOOL MoveActor( AActor *Actor, FVector Delta, FRotator NewRotation, FCheckResult &Hit, UBOOL Test=0, UBOOL IgnorePawns=0, UBOOL bIgnoreBases=0, UBOOL bNoFail=0 );
 	virtual UBOOL FarMoveActor( AActor* Actor, FVector DestLocation, UBOOL Test=0, UBOOL bNoCheck=0, UBOOL bAttachedMove=0 );
 	virtual void ValidateRefs(); //NEW (mdf) tbd: object refs validation
-	UBOOL EditorDestroyActor( AActor* Actor );
-	virtual UBOOL DestroyActor( AActor* Actor, UBOOL bNetForce=0 );
+	virtual void CheckPathSizes();													// (retail only)
+	virtual UBOOL DestroyActor( AActor* Actor, UBOOL bNetForce=0, INT RetailUnknown=0 );	// (XMP: two parameters)
+	virtual UBOOL DestroyStaticActor( AActor* Actor, INT RetailUnknown=0 );			// (retail only)
 	virtual void CleanupDestroyed( UBOOL bForce );
-	virtual AActor* SpawnActor( UClass* Class, FName InName=NAME_None, FVector Location=FVector(0,0,0), FRotator Rotation=FRotator(0,0,0), AActor* Template=NULL, UBOOL bNoCollisionFail=0, UBOOL bRemoteOwned=0, AActor* Owner=NULL, APawn* Instigator=NULL );
+	virtual AActor* SpawnActor( UClass* Class, FName InName=NAME_None, FVector Location=FVector(0,0,0), FRotator Rotation=FRotator(0,0,0), AActor* Template=NULL, UBOOL bNoCollisionFail=0, UBOOL bRemoteOwned=0, AActor* Owner=NULL, APawn* Instigator=NULL, AActor* RetailUnknownActor=NULL, INT RetailUnknown=0 );	// (XMP: nine parameters)
 	virtual ABrush*	SpawnBrush();
 	virtual void SpawnViewActor( UViewport* Viewport );
 	virtual APlayerController* SpawnPlayActor( UPlayer* Viewport, ENetRole RemoteRole, const FURL& URL, FString& Error );
@@ -385,27 +387,26 @@ class ENGINE_API ULevel : public ULevelBase
 	virtual UBOOL SinglePointCheck( FCheckResult& Hit, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level, UBOOL bActors );
 	virtual UBOOL EncroachingWorldGeometry( FCheckResult& Hit, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level);
 	virtual UBOOL SingleLineCheck( FCheckResult& Hit, AActor* SourceActor, const FVector& End, const FVector& Start, DWORD TraceFlags, FVector Extent=FVector(0,0,0) );
-	virtual FCheckResult* MultiPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level, UBOOL bActors, UBOOL bOnlyWorldGeometry=0, UBOOL bSingleResult=0 );
+	virtual FCheckResult* MultiPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level, UBOOL bActors );	// (XMP: two more parameters)
 	virtual FCheckResult* MultiLineCheck( FMemStack& Mem, FVector End, FVector Start, FVector Size, ALevelInfo* LevelInfo, DWORD TraceFlags, AActor* SourceActor );
-#if U2_RETAIL	// (The retail table's slot is DetailChange(int): high detail or not; XMP has three modes.)
-	virtual void DetailChange( UBOOL NewDetail );
-#else
-	virtual void DetailChange( EDetailMode NewDetailMode );
-#endif
+	virtual FString GetStats( INT RetailUnknown, FLOAT RetailUnknownTime );			// (retail only)
+	virtual void ClearStats();														// (retail only)
+	virtual const struct FBspSurf* GetCoPlanarSurface( const FCheckResult& Hit );	// (retail only)
+	virtual void DetailChange( UBOOL NewDetail );									// (XMP: three detail modes)
 	virtual INT TickDemoRecord( FLOAT DeltaSeconds );
 	virtual INT TickDemoPlayback( FLOAT DeltaSeconds );
 	virtual void UpdateTime( ALevelInfo* Info );
 	virtual UBOOL IsPaused();
-	#if UNICODE
+	virtual void ShowControllers(); //NEW (mdf)
 	virtual void WelcomePlayer( UNetConnection* Connection, TCHAR* Optional=TEXT("") );
-	#else
-	virtual void WelcomePlayer( UNetConnection* Connection, char* Optional = "" );
-	#endif
-	virtual void BuildRenderData();
 
 	// Sound
 	virtual UBOOL IsAudibleAt( FVector SoundLocation, FVector ListenerLocation, AActor* SoundActor = NULL, ESoundOcclusion SoundOcclusion = OCCLUSION_Default );
 	virtual FLOAT CalculateRadiusMultiplier( INT Zone1, INT Zone2 );
+
+	// (XMP's; no slots in the retail table.)
+	INT ServerTickClients( FLOAT DeltaSeconds );
+	void BuildRenderData();
 
 	// FNetworkNotify interface.
 	EAcceptConnection NotifyAcceptingConnection();

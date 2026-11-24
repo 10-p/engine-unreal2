@@ -66,7 +66,7 @@ class ENGINE_API UInput : public USubsystem
 	virtual void ReadInput( FLOAT DeltaSeconds, FOutputDevice& Ar );
 	virtual void ResetInput();
 	virtual const TCHAR* GetKeyName( EInputKey Key ) const;
-	virtual const TCHAR* GetLocalizedKeyName( EInputKey Key ) const;
+	XMP_VIRTUAL const TCHAR* GetLocalizedKeyName( EInputKey Key ) const;
 	virtual int FindKeyName( const TCHAR* KeyName, EInputKey& iKey ) const;
 
 	// Accessors.

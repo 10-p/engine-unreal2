@@ -38,6 +38,8 @@ struct FProjectorRenderInfo;
 
 // Typedefs
 typedef void* HMeshAnim;
+typedef void* HMeshNode;		// (retail: a mesh node, as the mesh instance hands it out)
+enum EMeshNodeRelType;			// (retail, from Actor.uc: defined in EngineClasses.h)
 
 
 /*-----------------------------------------------------------------------------

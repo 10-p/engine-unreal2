@@ -267,12 +267,12 @@ class ENGINE_API URenderDevice : public USubsystem
 	virtual void Present( UViewport* Viewport ) = 0;
 
 	virtual void ReadPixels( UViewport* Viewport, FColor* Pixels )=0;
-	virtual void SetEmulationMode(EHardwareEmulationMode Mode) = 0;
-	virtual FRenderCaps* GetRenderCaps() = 0;
+	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) XMP_PURE
+	XMP_VIRTUAL FRenderCaps* GetRenderCaps() XMP_PURE
 
 	// Added by Demiurge Studios (Movie) - not pure virtual for integrating convenience
-	virtual void RenderMovie(UViewport* Viewport) {};
-	virtual class FMovie* GetNewMovie(ECodecType CodecType, FString Filename, UBOOL UseSound, INT FrameRate) { return NULL; };
+	XMP_VIRTUAL void RenderMovie(UViewport* Viewport) {};
+	XMP_VIRTUAL class FMovie* GetNewMovie(ECodecType CodecType, FString Filename, UBOOL UseSound, INT FrameRate) { return NULL; };
 	// End Demiurge Studios (Movie)
 };
 

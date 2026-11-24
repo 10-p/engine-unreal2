@@ -222,8 +222,10 @@ CORE_API extern class FOutputDevice* GNull;
 // the tables the headers give with the game's DLLs.)
 #if U2_RETAIL
 #define XMP_VIRTUAL
+#define XMP_PURE { throw TEXT("a function of XMP called in the retail build"); }	// (what "=0" becomes for such a function)
 #else
 #define XMP_VIRTUAL virtual
+#define XMP_PURE =0
 #endif
 
 #if U2_RETAIL

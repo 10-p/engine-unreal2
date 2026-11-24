@@ -162,8 +162,8 @@ public:
 
 	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels);
 
-	virtual void SetEmulationMode(EHardwareEmulationMode Mode){};
-	virtual FRenderCaps* GetRenderCaps();
+	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode){};
+	XMP_VIRTUAL FRenderCaps* GetRenderCaps();
 
 	// The lightmap filter in use, as the mode set logs it.
 	const TCHAR* LightmapFilterName();

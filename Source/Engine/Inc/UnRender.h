@@ -58,7 +58,7 @@ public:
 
 	// GetLodSceneNode - Determines the scenenode to use for determining LOD.
 
-	virtual FSceneNode* GetLodSceneNode() { return this; }
+	XMP_VIRTUAL FSceneNode* GetLodSceneNode() { return this; }
 
 	// Render
 	virtual void Render(FRenderInterface* RI) = 0;
@@ -187,6 +187,9 @@ public:
 	virtual FCameraSceneNode* GetCameraSceneNode() { return this; }
 
 	// Allows changing parameters on the fly.
+#if U2_RETAIL	// (Slot 12 of the retail FCameraSceneNode's table.)
+	virtual void SetFOV( FLOAT NewFOV );
+#endif
 	virtual void UpdateMatrices();
 
 	FRotator	ViewRotation;

@@ -177,7 +177,7 @@
 	void ReplicateAnim(INT channel, FName SequenceName, FLOAT Rate, FLOAT Frame, FLOAT TweenR, FLOAT Last, UBOOL bLoop);
 	void PlayReplicatedAnim();
 	virtual void StartAnimPoll();
-	virtual UBOOL CheckAnimFinished(int Channel);
+	XMP_VIRTUAL UBOOL CheckAnimFinished(int Channel);
 	void UpdateTimers(FLOAT DeltaSeconds);
 	virtual UBOOL CheckOwnerUpdated();
 	virtual void TickAuthoritative( FLOAT DeltaSeconds );

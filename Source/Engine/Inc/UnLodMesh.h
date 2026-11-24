@@ -570,7 +570,7 @@ class ENGINE_API ULodMesh : public UMesh
 	UClass* MeshGetInstanceClass() { return ULodMeshInstance::StaticClass(); }
 	
 	// Estimates memory footprint in bytes, for digested data.
-	virtual INT MemFootprint(UBOOL RenderDataOnly=0){ return 0; }	
+	XMP_VIRTUAL INT MemFootprint(UBOOL RenderDataOnly=0){ return 0; }	
 	
 };
 

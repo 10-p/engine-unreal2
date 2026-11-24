@@ -998,7 +998,7 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	// Internal blending playanim.
 	UBOOL BlendAnim(HMeshAnim InAnim, FLOAT InRate, FLOAT InTweenTime, UBOOL InLooping);
 
-	virtual void  ActualizeAnimLinkups();
+	XMP_VIRTUAL void  ActualizeAnimLinkups();
 
 	void  SetMesh(UMesh* InMesh );
 
@@ -1028,11 +1028,11 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	UAnimNotify* AnimGetNotifyObject(HMeshAnim InAnim, INT InNotifyIndex);
 	// change to void* => AnimGetNotifyObject() ? #debug
 
-	virtual UMeshAnimation* FindAnimObjectForSequence( FName SeqName );
-	virtual UBOOL AnimForcePose( FName SeqName, FLOAT AnimFrame, FLOAT Delta, INT Channel = 0 );
-	virtual void ForceBoneRefresh();
+	XMP_VIRTUAL UMeshAnimation* FindAnimObjectForSequence( FName SeqName );
+	XMP_VIRTUAL UBOOL AnimForcePose( FName SeqName, FLOAT AnimFrame, FLOAT Delta, INT Channel = 0 );
+	XMP_VIRTUAL void ForceBoneRefresh();
 
-	virtual UMeshAnimation* CurrentSkelAnim( INT channel );
+	XMP_VIRTUAL UMeshAnimation* CurrentSkelAnim( INT channel );
 
 	UBOOL IsAnimTweening( INT Channel=0);	
 	UBOOL IsAnimLooping( INT Channel=0);
@@ -1074,8 +1074,8 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	FMatrix MeshToWorld();
 	void Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,TList<FProjectorRenderInfo*>* Projectors,FRenderInterface* RI);
 	
-	virtual void MeshSkinVertsCallback( void* Dest );
-	virtual INT ActiveVertStreamSize();
+	XMP_VIRTUAL void MeshSkinVertsCallback( void* Dest );
+	XMP_VIRTUAL INT ActiveVertStreamSize();
 	
 	
 	void MeshBuildBounds();
@@ -1231,7 +1231,7 @@ class ENGINE_API USkeletalMesh : public ULodMesh
 	UBOOL ConformSkeletonTo( USkeletalMesh* SrcMesh );
     
 	// Reports memory footprint in bytes, for digested data.
-	virtual INT MemFootprint(UBOOL RenderDataOnly=0);	
+	XMP_VIRTUAL INT MemFootprint(UBOOL RenderDataOnly=0);	
 	INT LODFootprint( INT LODIndex, UBOOL RenderDataOnly );
 
 	INT		MatchRefBone( FName StartBoneName);
@@ -1345,18 +1345,18 @@ class ENGINE_API UMeshAnimation : public UObject
 	}
 
 	// Modify the root orientation/translation for a certain sequence in this UMeshAnimation
-	virtual UBOOL AdjustMovement( FName SeqName, FCoords AdjustCoords );	
+	XMP_VIRTUAL UBOOL AdjustMovement( FName SeqName, FCoords AdjustCoords );	
        
         // Conform bones from non-matching skeletons when merging PSA animation data in the editor.
-	virtual void ConformBones( UMeshAnimation* DestAnimObject, USkeletalMesh* ReferenceMesh );
+	XMP_VIRTUAL void ConformBones( UMeshAnimation* DestAnimObject, USkeletalMesh* ReferenceMesh );
 
 	// Estimates memory footprint in bytes, for digested data.
 	virtual INT MemFootprint();
-	virtual INT SequenceMemFootprint( FName SeqName);
+	XMP_VIRTUAL INT SequenceMemFootprint( FName SeqName);
 
 	// Sequence list order management. 
-	virtual INT SortSequencesByName();
-	virtual INT MoveSequenceByIndex( INT SourceIdx, INT DestIdx );
+	XMP_VIRTUAL INT SortSequencesByName();
+	XMP_VIRTUAL INT MoveSequenceByIndex( INT SourceIdx, INT DestIdx );
 
 };
 
