@@ -56,9 +56,14 @@ Both launchers take a test run (`Source/Engine/Inc/UnLaunchTest.h`): `-TESTRUN` 
 the random seed, `-TESTSHOTS=<ticks>` takes screenshots, `-TESTEXEC=<tick>:<command>` runs a console command,
 `-TESTEXIT=<tick>` ends the run and logs the generator's next number. `tools/test/ab.py` gives two builds the
 same test run on private Xvfb displays (`tools/test/xrun.sh`; a `.exe` under wine) and fails when a shot
-differs by more than a threshold or when the two runs end on different random numbers: the Windows build on
-Direct3D and the Linux build on OpenGL end on the same one. Runs are silent (`-nosound`): a sound's end is
-reported in real time and moves the script that waits for it to another tick.
+differs by more than a threshold or when the two runs end on different random numbers. The generator's state
+depends only on how many numbers were drawn, so the check says the two runs drew equally many by the exit tick.
+Runs are silent (`-nosound`): a sound's end is reported in real time and moves the script that waits for it to
+another tick.
+
+Known difference: on XMP-Garden the Windows build (Direct3D, under wine) and the Linux build (OpenGL) agree at
+tick 310 and not at tick 160, so one draw happens at different ticks in between. Its cause is not found yet (the
+x87 precision Direct3D sets on Windows is the first thing to rule out).
 
 When two runs that should match do not: `-TESTRANDTRACE=<file>` (Linux) writes the callers of every random
 number, and the first line where two traces differ names the code that ran differently.

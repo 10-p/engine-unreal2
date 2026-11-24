@@ -12,8 +12,8 @@ Each side runs through xrun.sh (a private Xvfb display, software GL, no sound de
 A shot's difference is measured on both pictures reduced four times (a renderer's own edge and filter choices
 average out, a missing or misplaced object does not): the mean absolute difference of the color channels, 0 to 1.
 The run fails (exit 1) when a shot is missing, a side did not reach its exit tick, a shot's difference is above
---max-diff, or the two sides end on different random numbers ("rand[...]" at the exit tick: equal only when
-nothing in the two simulations differed). --any-rand drops that last check (a side built without the test run's
+--max-diff, or the two sides end on different random numbers ("rand[...]" at the exit tick: equal when both
+sides drew the same count of random numbers by then). --any-rand drops that last check (a side built without the test run's
 generator, or a comparison across game versions).
 """
 import argparse, json, os, re, shutil, subprocess, sys
