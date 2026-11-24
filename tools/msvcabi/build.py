@@ -68,6 +68,9 @@ class Build:
             '--target=i686-pc-windows-msvc', '-fms-extensions', '-fms-compatibility', '-fms-compatibility-version=13.00',
             '-fpack-struct=4',                       # /Zp4
             '-fno-strict-aliasing', '-O2', '-w',
+            # A destructor's last writes stay: the engine reads members of objects it has already destroyed
+            # (an array's count after ~FArray, at the exit purge).
+            '-fno-lifetime-dse',
             '-nostdinc', '-isystem', os.path.join(res, 'include'),
             '-isystem', os.path.join(winc, 'msvcrt'), '-isystem', os.path.join(winc, 'windows'),
             '-D_MSVCR_VER=0',                        # msvcrt.dll, not the universal C runtime

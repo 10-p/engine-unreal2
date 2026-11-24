@@ -1400,12 +1400,16 @@ void appPlatformInit()
 							EndCycles;
 			volatile DOUBLE	DoubleDummy = 0.0;
 			volatile INT	IntDummy	= 0;
+#if __clang__
+			StartCycles.QuadPart = __builtin_ia32_rdtsc();
+#else
 			__asm
 			{
 				rdtsc
 				mov StartCycles.HighPart, edx
 				mov StartCycles.LowPart, eax
 	}
+#endif
 
 			DWORD	StartMsec	= timeGetTime(),
 					EndMsec		= StartMsec;
@@ -1416,12 +1420,16 @@ void appPlatformInit()
 				EndMsec = timeGetTime();
 			}
 			
+#if __clang__
+			EndCycles.QuadPart = __builtin_ia32_rdtsc();
+#else
 			__asm
 			{
 				rdtsc
 				mov EndCycles.HighPart, edx
 				mov EndCycles.LowPart, eax
 			}
+#endif
 			DOUBLE	C1	= (DOUBLE)(SQWORD)(((QWORD)StartCycles.LowPart) + ((QWORD)StartCycles.HighPart<<32)),
 					C2	= (DOUBLE)(SQWORD)(((QWORD)EndCycles.LowPart) + ((QWORD)EndCycles.HighPart<<32));
 

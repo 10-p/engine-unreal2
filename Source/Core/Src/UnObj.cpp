@@ -1750,11 +1750,16 @@ void UObject::BindPackage( UPackage* Pkg )
 			FStaticPackageInit* StaticInit = GFindStaticPackageInit( Pkg->GetName() );
 			PackageInit = StaticInit ? StaticInit->Func : NULL;
 #else
+			debugf( NAME_Progress, TEXT("Calling PackageInit") );
 			PackageInit = (void(*)())appGetDllExport(Pkg->DllHandle, TEXT("PackageInit"));
 #endif
 			if (PackageInit)
 			{
+#if __STATIC_LINK && !_MSC_VER
 				debugf( NAME_Progress, TEXT("Calling PackageInit of %s"), Pkg->GetName() );
+#else
+				debugf( NAME_Progress, TEXT("Found packageinit") );
+#endif
 				PackageInit();
 			}
 		}

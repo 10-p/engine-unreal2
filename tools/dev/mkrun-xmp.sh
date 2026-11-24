@@ -1,12 +1,13 @@
 #!/bin/sh
 # Makes a run tree for the XMP content of the source drop: <work>/run/<name>/System with the inis, the
 # shipped script packages and the built programs, and the content folders linked from the drop.
-#   mkrun-xmp.sh <name> native|windows|prebuilt
+#   mkrun-xmp.sh <name> native|windows|prebuilt|swap [Dll ...]
 # native:   u2xmp-bin and ucc-bin from build-native (the ini names the SDL2 client and the OpenGL renderer)
 # windows:  U2XMP.exe and ucc.exe from build-windows, plus the drop's OpenAL DLL
 # prebuilt: the drop's own Windows binaries, the reference to compare against
+# swap <Dll>...: the drop's binaries, with the named DLLs (Core Engine ...) taken from build-msvcabi
 set -eu
-name=$1; kind=$2
+name=$1; kind=$2; shift 2
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(cd "$repo/.." && pwd)
 drop=${U2_XMP_SOURCES:-$work/source-drops/U2XMP_all/depot}
@@ -16,7 +17,7 @@ for d in Maps Textures Animations StaticMeshes Sounds Music Particles Fonts UISc
   ln -sfn "$drop/$d" "$tree/$d"
 done
 cd "$tree/System"
-if [ "$kind" = prebuilt ]; then
+if [ "$kind" = prebuilt ] || [ "$kind" = swap ]; then
   cp -r "$drop/System/." .
 else
   cp "$drop"/System/*.u "$drop"/System/*.int "$drop"/System/*.ini "$drop"/System/Packages.md5 .
@@ -53,6 +54,11 @@ INI
     cp "$repo/build-windows/Source/Launch/U2XMP.exe" "$repo/build-windows/Source/UCC/ucc.exe" .
     cp "$drop/System/DefOpenAL32.dll" . ;;
   prebuilt) ;;
+  swap)
+    # The drop's binaries with the DLLs of the Visual C++ ABI build (tools/msvcabi/build.py) in their place.
+    for dll in "$@"; do
+      cp "$repo/build-msvcabi/$dll.dll" "$dll.dll"
+    done ;;
   *) echo "unknown kind: $kind" >&2; exit 2 ;;
 esac
 echo "run tree: $tree"

@@ -273,6 +273,14 @@ inline INT appFloor( FLOAT F )
 #pragma warning (push)
 #pragma warning (disable : 4035)
 #pragma warning (disable : 4715)
+#if __clang__
+// (An assembly block's EAX is not a return value to clang, nor does its assembler place the members of an
+// anonymous struct: the time stamp counter is read through the compiler's intrinsic here and below.)
+inline DWORD appCycles()
+{
+	return (DWORD)__builtin_ia32_rdtsc();
+}
+#else
 inline DWORD appCycles()
 {
 	__asm
@@ -281,6 +289,7 @@ inline DWORD appCycles()
 							// Use only 32 bits in EAX - a Ghz cpu has a 4+ sec period.
 	}
 }
+#endif
 #pragma warning (pop)
 #endif
 
@@ -301,6 +310,9 @@ struct FCycles
 	LARGEINT Value;
 	FORCEINLINE FCycles()
 	{
+#if __clang__
+		Value.Q = __builtin_ia32_rdtsc();
+#else
 		LARGEINT li;
 		__asm
 		{
@@ -309,6 +321,7 @@ struct FCycles
 			mov   [li.H],edx	// Save high value.
 		};
 		Value=li;
+#endif
 	}
 	FORCEINLINE FCycles(QWORD Q){ Value.Q=Q; }
 	FORCEINLINE FCycles(DWORD L,DWORD H){ Value.L=L; Value.H=H; }
