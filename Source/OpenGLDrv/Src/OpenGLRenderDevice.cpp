@@ -907,13 +907,9 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	glEnable( GL_BLEND );
 	glFogi( GL_FOG_MODE, GL_LINEAR );
 
-#if U2_RETAIL
-	// Normals as Direct3D lights them: transformed, not made unit length again (the stock D3DDrv never sets
-	// D3DRS_NORMALIZENORMALS), so a scaled mesh is lit as in the stock game.
-	glDisable( GL_NORMALIZE );
-#else
+	// Normals made unit length after the transform: the stock retail D3DDrv sets D3DRS_NORMALIZENORMALS in SetRes
+	// (0x1000e890), as XMP's.
 	glEnable( GL_NORMALIZE );
-#endif
 
 	glEnable( GL_POLYGON_OFFSET_FILL );
 	glDisable( GL_DITHER );

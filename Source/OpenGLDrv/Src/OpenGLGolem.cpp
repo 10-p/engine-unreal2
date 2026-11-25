@@ -604,6 +604,19 @@ void FOpenGLRenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT
 			ChosenIndex, LevelIndex, Chosen->LevelGetVertexCount(), Want, Model->ModelGetVertexCount(), NumBatches, MaxPass,
 			CullName(CurrentState->CullMode), CurrentState->IndexBufferBase, CurrentState->UseDynamicLighting, CurrentState->UseStaticLighting,
 			CurrentState->LightingModulate2X, CurrentState->AmbientLightColor.R, CurrentState->AmbientLightColor.G, CurrentState->AmbientLightColor.B );
+	if( Log )
+	{
+		debugf( TEXT("GolemDraw:  lit sphere %.1f %.1f %.1f radius %.1f"), CurrentState->LitSphere.X, CurrentState->LitSphere.Y, CurrentState->LitSphere.Z, CurrentState->LitSphere.W );
+		for( INT l=0; l<8; l++ )
+			if( CurrentState->Lights[l].Enabled )
+				debugf( TEXT("GolemDraw:  light %i position %.1f %.1f %.1f %.0f (%.1f from the sphere) direction %.3f %.3f %.3f spot %i cutoff %.2f exponent %.2f attenuation %g %g %g diffuse %.3f %.3f %.3f %.3f"),
+					l, CurrentState->Lights[l].Position.X, CurrentState->Lights[l].Position.Y, CurrentState->Lights[l].Position.Z, CurrentState->Lights[l].Position.W,
+					FVector(CurrentState->Lights[l].Position - CurrentState->LitSphere).Size(),
+					CurrentState->Lights[l].Direction.X, CurrentState->Lights[l].Direction.Y, CurrentState->Lights[l].Direction.Z, CurrentState->Lights[l].UseDirection,
+					CurrentState->Lights[l].SpotCutoff, CurrentState->Lights[l].SpotExponent, CurrentState->Lights[l].ConstantAttenuation,
+					CurrentState->Lights[l].LinearAttenuation, CurrentState->Lights[l].QuadraticAttenuation, CurrentState->Lights[l].Diffuse.X,
+					CurrentState->Lights[l].Diffuse.Y, CurrentState->Lights[l].Diffuse.Z, CurrentState->Lights[l].Diffuse.W );
+	}
 
 	// What the stock driver gets back by restoring its whole deferred state at the end (step 7): here the depth and
 	// alpha-test fields PopState compares, the cull mode, the fog colour, the lighting colours.
@@ -813,6 +826,16 @@ void FOpenGLRenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT
 						(Flags & 1) ? TEXT("the caller's material") : UMat->GetPathName(), NumPasses, CullName(SwappedCull),
 						CurrentState->MaterialPasses[0]->StagesUsed, CurrentState->MaterialPasses[0]->SrcBlend, CurrentState->MaterialPasses[0]->DestBlend,
 						CurrentState->MaterialPasses[0]->ZWrite, CurrentState->MaterialPasses[0]->TwoSided, Batch.NumCommands );
+				if( !GolemState )
+					for( INT p=0; p<NumPasses; p++ )
+						for( INT s=0; s<CurrentState->MaterialPasses[p]->StagesUsed; s++ )
+						{
+							FOpenGLMaterialStateStage& S = CurrentState->MaterialPasses[p]->Stages[s];
+							debugf( TEXT("GolemDraw:   pass %i stage %i tex %i%s coords %i texgen %i rgb %04x(%04x/%04x,%04x/%04x,%04x/%04x)x%g a %04x(%04x/%04x,%04x/%04x)x%g"),
+								p, s, S.Texture != NULL, S.IsLightmap ? TEXT(" lightmap") : TEXT(""), S.TexCoordIndex, S.TexGenMode,
+								S.ColorOp, S.ColorArg1, S.ColorMod1, S.ColorArg2, S.ColorMod2, S.ColorArg0, S.ColorMod0, S.ColorScale,
+								S.AlphaOp, S.AlphaArg1, S.AlphaMod1, S.AlphaArg2, S.AlphaMod2, S.AlphaScale );
+						}
 			}
 
 			// The index buffer: the level's, bound by the engine with the base vertex of the entity's vertices.
