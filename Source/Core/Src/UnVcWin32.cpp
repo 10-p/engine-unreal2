@@ -684,7 +684,7 @@ CORE_API DOUBLE appSecondsSlow()
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
 	guard(appLaunchURL);
-	 debugf( NAME_Log, appStrlen( URL ) > 256 ? TEXT("LaunchURL %253.253s...%s") : TEXT("LaunchURL %s %s"), URL, Parms?Parms:TEXT("") );
+	 debugf( NAME_Log, appStrlen( URL ) > 256 ? TEXT("LaunchURL %253.253s... %s") : TEXT("LaunchURL %s %s"), URL, Parms?Parms:TEXT("") );
 	INT Code = (INT)TCHAR_CALL_OS(ShellExecuteW(NULL,TEXT("open"),URL,Parms?Parms:TEXT(""),TEXT(""),SW_SHOWNORMAL),ShellExecuteA(NULL,"open",TCHAR_TO_ANSI(URL),Parms?TCHAR_TO_ANSI(Parms):"","",SW_SHOWNORMAL));
 	if( Error )
 		*Error = Code<=32 ? LocalizeError(TEXT("UrlFailed"),TEXT("Core")) : TEXT("");

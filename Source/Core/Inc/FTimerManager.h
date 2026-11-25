@@ -83,6 +83,25 @@ public:
 		unguard;
 	}
 
+#if U2_RETAIL
+	// (Stock Core.dll 0x101133a0; the Engine's ULevel::ValidateRefs calls it.)
+	UBOOL ValidateRefs()
+	{
+		guard(FTimerManager::ValidateRefs);
+		UBOOL bResult = true;
+		for( THeap<FTimerInfo>::TUnsortedIterator It(Timers); It; ++It )
+		{
+			if( !It->NotifyInfo.IsValid() || It->NotifyInfo.GetTarget()->IsPendingKill() )
+			{
+				debugf( TEXT("WARNING (ASSERT): FTimerManager had a reference to destroyed actor %s!"), It->NotifyInfo.IsValid() ? It->NotifyInfo.GetTarget()->GetName() : TEXT("NA") );
+				It.RemoveCurrent();
+				bResult = false;
+			}
+		}
+		return bResult;
+		unguard;
+	}
+#else
 	UBOOL ValidateRefs()
 	{
 		guard(FTimerManager::ValidateRefs);
@@ -108,6 +127,7 @@ public:
 		return bResult;
 		unguard;
 	}
+#endif
 
 	static INT FTimerCycles;		// mdf-tbd?
 	static INT FTimerScriptCycles;	// mdf-tbd?

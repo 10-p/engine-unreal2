@@ -625,9 +625,15 @@ public:
 	}
 	UBOOL operator!=( const TArray& Other ) const
 	{
+#if U2_RETAIL	// (the retail build guards this one: the stock Core.dll exports its guard name for TArray<TCHAR>)
+		guard(TArray::operator!=);
+		return !((*this)==Other);
+		unguard;
+#else
 		guardSlow(TArray::operator!=);
 		return !((*this)==Other);
 		unguardSlow;
+#endif
 	}
 
 	// Iterator.

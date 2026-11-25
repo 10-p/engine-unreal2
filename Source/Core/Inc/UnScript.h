@@ -151,6 +151,11 @@ FORCEINLINE void FFrame::Step( UObject* Context, RESULT_DECL )
 {
 	guardSlow(FFrame::Step);
 	INT B = *Code++;
+#if U2_RETAIL
+	// (The retail game's script tracer hooks in here: stock Core.dll 0x10102f10.)
+	if( GTraceFuncs )
+		MaybeDumpTraceInfo( Context, B );
+#endif
 	(Context->*GNatives[B])( *this, Result );
 	unguardfSlow(( TEXT("(%s @ %s : %04X)"), Object->GetFullName(), Node->GetFullName(), Code - &Node->Script(0) ));
 }
@@ -190,6 +195,17 @@ inline INT FFrame::ReadWord()
 	Code += sizeof(_WORD);
 	return Result;
 }
+#if U2_RETAIL
+// (retail) The name and the object at the code position, without moving on. (Stock 0x10102fa0, 0x10102fb0.)
+inline FName FFrame::ReadNamePassive() const
+{
+	return *(FName*)Code;
+}
+inline UObject* FFrame::ReadObjectPassive() const
+{
+	return *(UObject**)Code;
+}
+#endif
 inline FName FFrame::ReadName()
 {
 	FName Result;

@@ -148,6 +148,55 @@ UBOOL UExporter::ExportToFile( UObject* Object, UExporter* InExporter, const TCH
 	}
 	if( Exporter->bText )
 	{
+#if U2_RETAIL
+		// (The text branch of the stock function, Core.dll 0x10115910. The last parameter makes the comparison
+		// with the file that is there ignore case.)
+		FStringOutputDevice Buffer;
+		ExportToOutputDevice( Object, Exporter, Buffer, FileType, 0 );
+		if( NoReplaceIdentical )
+		{
+			FString FileBytes;
+			if
+			(	appLoadFileToString(FileBytes,Filename)
+			&&	(RetailUnknown ? appStricmp(*Buffer,*FileBytes)==0 : appStrcmp(*Buffer,*FileBytes)==0) )
+			{
+				debugf( TEXT("Not replacing %s because identical"), Filename );
+				Result = 1;
+				goto Done;
+			}
+			if( Prompt )
+			{
+				if( !GWarn->YesNof( LocalizeQuery(TEXT("Overwrite"),TEXT("Core")), Filename ) )
+				{
+					Result = 1;
+					goto Done;
+				}
+				if( ParseParam(appCmdLine(),TEXT("Silent")) && !ParseParam(appCmdLine(),TEXT("ReallySilent")) )
+				{
+					GWarn->Logf( TEXT("") );
+					GWarn->Logf( TEXT("===== WARNING updating: %s ====="), Filename );
+					GWarn->Logf( TEXT("") );
+				}
+			}
+			MakeWriteable( Filename );
+		}
+		if( !appSaveStringToFile( Buffer, Filename ) )
+		{
+			if( GWarn->YesNof( LocalizeQuery(TEXT("OverwriteReadOnly"),TEXT("Core")), Filename ) )
+			{
+				GFileManager->Delete( Filename, 0, 1 );
+				if( appSaveStringToFile( Buffer, Filename ) )
+				{
+					Result = 1;
+					goto Done;
+				}
+			}
+			GWarn->Logf( LocalizeError(TEXT("ExportOpen"),TEXT("Core")), Object->GetFullName(), Filename );
+			goto Done;
+		}
+		Result = 1;
+	}
+#else
 		FStringOutputDevice Buffer;
 		ExportToOutputDevice( Object, Exporter, Buffer, FileType, 0 );
 		if( NoReplaceIdentical )
@@ -205,6 +254,7 @@ UBOOL UExporter::ExportToFile( UObject* Object, UExporter* InExporter, const TCH
 		}
 		Result = 1;
 	}
+#endif
 	else
 	{
 		FBufferArchive Buffer;

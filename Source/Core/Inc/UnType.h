@@ -13,6 +13,9 @@ enum EPropertyPortFlags
 	PPF_Localized = 1,
 	PPF_Delimited = 2,
 	PPF_CheckReferences = 4, 
+#if U2_RETAIL
+	PPF_RetailWarn = 8,		// (retail) ImportText warns about text it cannot take ("Import: bad int for ...")
+#endif
 };
 
 //
@@ -64,6 +67,12 @@ class CORE_API UProperty : public UField
 	virtual void DestroyValue( void* Dest ) const;
 	virtual UBOOL Port() const;
 	virtual BYTE GetID() const;
+
+#if U2_RETAIL
+	// (retail) Numbers and named script constants in imported text (UnProp.cpp).
+	UBOOL MaybeRemapConst( TCHAR* Token, UStruct* Scope, TCHAR Quote ) const;
+	const TCHAR* ReadNum( const TCHAR* Buffer, TCHAR* Result, INT ResultSize, INT Min, INT Max, UBOOL bFloat, INT PortFlags, UStruct* Scope ) const;
+#endif
 
 	// Inlines.
 	UBOOL Matches( const void* A, const void* B, INT ArrayIndex ) const

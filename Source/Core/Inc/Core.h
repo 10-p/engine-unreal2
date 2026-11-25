@@ -578,6 +578,23 @@ CORE_API extern DWORD					GPageSize;
 CORE_API extern DWORD					GProcessorCount;
 CORE_API extern DWORD					GPhysicalMemory;
 CORE_API extern DWORD                   GUglyHackFlags;
+#if U2_RETAIL
+// The retail game's script tracer and log echo (Legend's debugging aids; UnRetail.cpp). The console commands
+// "TRACE ..." set them (UObject::StaticExec).
+CORE_API extern UBOOL					GTraceFuncs;			// log every script and native function call
+CORE_API extern UBOOL					GTraceGotos;			// log every GotoState and goto
+CORE_API extern UBOOL					GTraceShowFName;		// each trace line starts with its trace name
+CORE_API extern UBOOL					GTraceShowTime;			// ... and the time
+CORE_API extern UBOOL					GTraceShowFullName;		// the object's full name, not its name
+CORE_API extern INT						GTraceShowPadding;		// column width of the object's name
+CORE_API extern TCHAR					GTraceName[64];			// trace only the object of this name
+CORE_API extern TCHAR					GTraceClass[64];		// trace only objects of this class
+CORE_API extern FOutputDevice*			GTraceOutputDeviceHook;	// where trace lines go instead of the log
+CORE_API extern FOutputDevice*			GLogOutputDeviceHook;	// where every Logf goes instead of its device
+CORE_API extern DOUBLE					GProfileStartTime;
+CORE_API extern class UFunction*		GNativeUFunctionPtrs[];	// the script function of every native index
+CORE_API void appEnableFastMath( UBOOL Enable );
+#endif
 CORE_API extern UBOOL					GIsScriptable;
 CORE_API extern UBOOL					GIsEditor;
 CORE_API extern UBOOL					GIsUCC;
@@ -605,6 +622,9 @@ CORE_API extern TArray<FEdLoadError>	GEdLoadErrors;
 CORE_API extern	UDebugger*				GDebugger;
 CORE_API extern FExecDispatch*			GExecDisp;
 CORE_API extern UBOOL					GIsBenchmarking;
+#if U2_RETAIL
+CORE_API extern UBOOL					GIsLoadingLevel;		// (retail only; Src/UnRetail.cpp) a level's objects are being loaded: each actor moves the loading bar
+#endif
 CORE_API extern QWORD					GMakeCacheIDIndex;
 CORE_API extern TCHAR                   GBuildLabel[1024];
 CORE_API extern TCHAR                   GMachineOS[1024];

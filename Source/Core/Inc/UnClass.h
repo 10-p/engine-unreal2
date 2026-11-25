@@ -220,12 +220,23 @@ protected:
 	UStruct.
 -----------------------------------------------------------------------------*/
 
-// What the retail UStruct::SerializeExprDisasm takes by value: twelve bytes (its "ret" says so). The members'
-// meaning is not worked out yet.
-class FDisasmInfo
+// What the retail UStruct::SerializeExprDisasm takes by value: where its listing of the byte code goes
+// (stock Core.dll 0x10119930, 0x10119950, 0x1011c750).
+class CORE_API FDisasmInfo
 {
 public:
-	INT Unknown[3];
+	BYTE*		Code;		// the script the positions index
+	FArchive*	Ar;			// where the listing is written, as ANSI text; none: no listing
+	DWORD		Indent;		// spaces in front of a line
+
+	FDisasmInfo( BYTE* InCode, FArchive* InAr, DWORD InIndent )
+	:	Code( InCode ), Ar( InAr ), Indent( InIndent )
+	{}
+	// (The copy the disassembler passes down for a nested expression is indented by two more.)
+	FDisasmInfo( const FDisasmInfo& Other )
+	:	Code( Other.Code ), Ar( Other.Ar ), Indent( Other.Indent+2 )
+	{}
+	void VARARGS Logf( INT iCode, const TCHAR* Fmt, ... );
 };
 
 enum EStructFlags
@@ -697,7 +708,11 @@ private:
 		{
 			Function = Target->FindFunction( FuncName );
 			if( !Function )
+#if U2_RETAIL	// (The retail text. The stock code hands the state's name to the text as a number, which is why XMP dropped it; here it is the name.)
+				debugf( NAME_Warning, TEXT("Cannot find notify function %s in %s (state = '%s'."), *FuncName, Target->GetFullName(), *Target->GetStateName() );
+#else
 				debugf( NAME_Warning, TEXT("Cannot find notify function %s in %s."), *FuncName, Target->GetFullName() );  // (state = '%s') Target->GetStateName() -- this crashes sometimes.
+#endif
 		} else debugf( NAME_Warning, TEXT("Invalid Target: NULL (%s)"), *FuncName );
 		unguard;
 	}

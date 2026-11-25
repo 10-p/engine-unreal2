@@ -746,7 +746,7 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 	Stack.Step( Stack.Object, NULL ); // Evaluate variable.
 	if( !GPropAddr )
 	{
-		Stack.Logf( NAME_ScriptWarning, TEXT("Attempt to assign variable through None") );
+		Stack.Logf( NAME_ScriptWarning, TEXT("%0.3f Attempt to assign variable through None (line %d)"), appSeconds(), Stack.LineNum );	// (the retail text: stock Core.dll 0x10126680)
 		static BYTE Crud[1024];//!!temp
 		GPropAddr = Crud;
 		appMemzero( GPropAddr, sizeof(FString) );
@@ -1322,7 +1322,7 @@ void UObject::execFloatToString( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execFloatToString);
 	P_GET_FLOAT(F);
-	*(FString*)Result = FString::Printf(TEXT("%.2f"),F);
+	*(FString*)Result = FString::Printf(TEXT("%f"),F);	// (retail: the stock code prints "%f")
 	unguardexecSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_FloatToString, execFloatToString );
@@ -2850,7 +2850,7 @@ void UObject::execVectorToString( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execVectorToString);
 	P_GET_VECTOR(V);
-	*(FString*)Result = FString::Printf( TEXT("%.2f,%.2f,%.2f"), V.X, V.Y, V.Z );
+	*(FString*)Result = FString::Printf( TEXT("%f,%f,%f"), V.X, V.Y, V.Z );	// (retail: full precision, stock 0x1012c290)
 	unguardexecSlow;
 }
 IMPLEMENT_CAST_FUNCTION( UObject, CST_VectorToString, execVectorToString );
@@ -5040,12 +5040,23 @@ struct FOutParmRec
 //
 // Call a function.
 //
+// The retail game's call trace (see CallFunction and ProcessEvent).
+UBOOL        GRetailProfileTrace = 0;	// (not static: nothing sets it, and the compiler would drop the trace)
+static INT   GRetailProfileDepth = 0;
+
 void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 {
 	guardSlow(UObject::CallFunction);
 #if USCRIPT_PROFILE
 	DWORD Cycles=0; clock(Cycles);
 #endif
+	// (The retail game's call trace: a line for every script call, indented by its depth. Nothing in the
+	// stock Core.dll switches it on. Stock 0x10132ac0.)
+	if( GRetailProfileTrace )
+	{
+		GLog->Logf( NAME_None, TEXT("Pro: %*s %s: %s called from %s (line %d) (%d)"), GRetailProfileDepth*2, TEXT(""), GetFullName(), Function->GetName(), Stack.Node->GetFullName(), Stack.LineNum, GRetailProfileDepth );
+		GRetailProfileDepth++;
+	}
 	// Found it.
 	UBOOL SkipIt = ( Function->GetFName() == NAME_Replication && GetClass()->ClassFlags & CLASS_NativeReplication );
 	if( Function->iNative )
@@ -5117,6 +5128,8 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 	Function->Cycles += Cycles;
 	Function->Calls++;
 #endif
+	if( GRetailProfileTrace && --GRetailProfileDepth==0 )
+		GLog->Logf( NAME_None, TEXT("Pro:") );
 	unguardSlow;
 }
 
@@ -5167,6 +5180,12 @@ void UObject::ProcessInternal( FFrame& Stack, RESULT_DECL )
 void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult )
 {
 	guard(UObject::ProcessEvent);
+#if USCRIPT_PROFILE
+	DWORD Cycles=0; clock(Cycles);
+#endif
+	// (The retail game's call trace, a switch nothing in the stock Core.dll sets: see CallFunction.)
+	if( GRetailProfileTrace )
+		GLog->Logf( NAME_None, TEXT("Pro: %s: event %s called"), GetFullName(), Function->GetName() );
 
 	// Reject.
 	if
@@ -5179,9 +5198,10 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 	checkSlow(Function->ParmsSize==0 || Parms!=NULL);
 
 	// Start timer.
-	// SCRIPTTIME FLOAT StartTime = GScriptCycles;
+	// (The retail game clocks script time through two virtual functions, so that an actor can count its
+	// script time for its level: stock Core.dll 0x10125320.)
 	if( ++GScriptEntryTag == 1 )
-		clock(GScriptCycles);
+		ClockScriptCycles();
 
 	// Create a new local execution stack.
 	FFrame NewStack( this, Function, 0, appAlloca(Function->PropertiesSize), Function->Func!=&UObject::ProcessInternal );
@@ -5200,17 +5220,14 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 			P->DestroyValue( NewStack.Locals + P->Offset );
 
 	// Stop timer.
-	if( --GScriptEntryTag == 0 )
-	{
-		unclock(GScriptCycles);
-	/* SCRIPTTIME
-		FLOAT PT = (GScriptCycles - StartTime) * GSecondsPerCycle * 1000.0f;
-		if ( PT > 0.1f )
-			debugf(TEXT("*** %s processevent %s processing time %f"),GetName(), Function->GetName(),PT);
-		else
-			debugf(TEXT("    %s processevent %s processing time %f TOTAL %f"),GetName(), Function->GetName(),PT, GScriptCycles * GSecondsPerCycle * 1000.0f);
-	*/
-	}
+	if( GScriptEntryTag == 1 )
+		UnClockScriptCycles();
+	GScriptEntryTag--;
+#if USCRIPT_PROFILE
+	unclock(Cycles);
+	Function->Cycles += Cycles;
+	Function->Calls++;
+#endif
 	unguardf(( TEXT("(%s, %s)"), GetFullName(), Function->GetFullName() ));
 }
 

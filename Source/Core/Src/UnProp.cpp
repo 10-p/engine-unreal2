@@ -34,12 +34,14 @@ static INT HexDigit( TCHAR c )
 const TCHAR* ReadToken( const TCHAR* Buffer, TCHAR* String, INT MaxLength, UBOOL DottedNames=0 )
 {
 	guard(ReadToken);
+	// (As the stock Core.dll, 0x10154540: a string may be quoted with either quote character.)
 	INT Count=0;
-	if( *Buffer == 0x22 )
+	TCHAR Quote = *Buffer;
+	if( Quote==0x22 || Quote==0x27 )
 	{
 		// Get quoted string.
 		Buffer++;
-		while( *Buffer && *Buffer!=0x22 && *Buffer!=13 && *Buffer!=10 && Count<MaxLength-1 )
+		while( *Buffer && *Buffer!=Quote && *Buffer!=13 && *Buffer!=10 && Count<MaxLength-1 )
 		{
 			if( *Buffer != '\\' )
 			{
@@ -61,9 +63,9 @@ const TCHAR* ReadToken( const TCHAR* Buffer, TCHAR* String, INT MaxLength, UBOOL
 			debugf( NAME_Warning, TEXT("ReadToken: Quoted string too long") );
 			return NULL;
 		}
-		if( *Buffer++!=0x22 )
+		if( *Buffer++!=Quote )
 		{
-			GWarn->Logf( NAME_Warning, TEXT("ReadToken: Bad quoted string") );
+			GWarn->Logf( NAME_Warning, TEXT("ReadToken: Bad quoted string: '%s'"), Buffer );
 			return NULL;
 		}
 	}
@@ -86,6 +88,193 @@ const TCHAR* ReadToken( const TCHAR* Buffer, TCHAR* String, INT MaxLength, UBOOL
 		String[Count++] = *Buffer;
 	}
 	String[Count] = 0;
+	return Buffer;
+	unguard;
+}
+
+/*-----------------------------------------------------------------------------
+	Numbers and named constants in imported text (the retail game).
+-----------------------------------------------------------------------------*/
+
+// What the retail ImportText functions take for their text: where a number, a name, a string or an object is
+// expected, the name of a script constant (const X = ...; of the scope's class, its parents and its outers, or
+// Class.X) may stand, and numbers may be hexadecimal. All of it decompiled from the stock Core.dll.
+
+// Whether a number can start with this character. (Stock 0x101549b0.)
+static inline UBOOL RetailIsNumStart( TCHAR c, INT Min, UBOOL bFloat )
+{
+	if( c>='0' && c<='9' )
+		return 1;
+	if( Min>=0 && !bFloat )
+		return 0;
+	return c=='-' || c=='+' || (bFloat && c=='.');
+}
+
+// A hexadecimal number, "0x...", copied out as its decimal text. (Stock 0x10152930.)
+static const TCHAR* RetailCopyHexNum( const TCHAR* Src, INT Size, TCHAR* Dest )
+{
+	DWORD Value = 0;
+	Src += 2;
+	while( HexDigit(*Src)!=0 || *Src=='0' )
+	{
+		if( Size-1<=0 )
+			break;
+		Value = Value*16 + HexDigit(*Src);
+		Src++;
+	}
+	if( Size==1 )
+		debugf( NAME_Warning, TEXT("ProcessHexNum: numeric overflow") );
+	appSprintf( Dest, TEXT("%u"), Value );
+	return Src;
+}
+
+// The text of a number copied out: sign or first digit, digits, and for a float a fraction and an exponent.
+// (Stock 0x101549f0.)
+static const TCHAR* RetailCopyNum( TCHAR* Dest, INT Size, const TCHAR* Src, UBOOL bFloat )
+{
+	if( Src[0]=='0' && (Src[1]=='x' || Src[1]=='X') )
+		return RetailCopyHexNum( Src, Size, Dest );
+	INT Max = Size-1, Count = 0;
+	UBOOL bFull = 0;
+	if( Max>0 )
+		Dest[Count++] = *Src++;
+	for( ; ; )
+	{
+		while( *Src>='0' && *Src<='9' )
+		{
+			if( Count>=Max ) { bFull=1; break; }
+			Dest[Count++] = *Src++;
+		}
+		if( bFull || !bFloat )
+			break;
+		if( Count>=Max ) { bFull=1; break; }
+		if( *Src!='.' )
+			break;
+		Dest[Count++] = *Src++;
+		while( *Src>='0' && *Src<='9' )
+		{
+			if( Count>=Max ) { bFull=1; break; }
+			Dest[Count++] = *Src++;
+		}
+		if( bFull )
+			break;
+		if( Count>=Max ) { bFull=1; break; }
+		if( *Src=='e' || *Src=='E' )
+		{
+			do
+			{
+				Dest[Count++] = *Src++;
+				if( !(*Src>='0' && *Src<='9') && *Src!='-' && *Src!='+' )
+					break;
+				if( Count>=Max ) { bFull=1; break; }
+			} while( 1 );
+		}
+		break;
+	}
+	if( Count==Max )
+		debugf( NAME_Warning, TEXT("ProcessNum: numeric overflow") );
+	Dest[Count] = 0;
+	return Src;
+}
+
+//
+// If Token names a script constant, replace it by the constant's value: 1 if it did. The constant is looked for
+// in Scope (or, without one, in the struct this property is in), its parents and its outer structs; with a
+// Scope the token may also be Class.Constant. Quote, if not 0, is the quote character the value must be in,
+// which is taken off. (Stock 0x101565b0.)
+//
+UBOOL UProperty::MaybeRemapConst( TCHAR* Token, UStruct* Scope, TCHAR Quote ) const
+{
+	TCHAR*       Dot    = NULL;
+	const TCHAR* Name   = Token;
+	UStruct*     Struct = NULL;
+	if( !Scope )
+	{
+		Struct = Cast<UStruct>( GetOuter() );
+	}
+	else
+	{
+		Struct = Scope;
+		Dot    = appStrchr( Token, '.' );
+		if( Dot )
+		{
+			*Dot = 0;
+			UObject* Class = StaticFindObject( UClass::StaticClass(), ANY_PACKAGE, Token, 0 );
+			if( Class )
+			{
+				Struct = (UStruct*)Class;
+				Name   = Dot+1;
+			}
+			else
+			{
+				*Dot = '.';
+				Dot  = NULL;
+			}
+		}
+	}
+	while( Struct )
+	{
+		for( TFieldIterator<UConst> It(Struct); It; ++It )
+		{
+			if( appStricmp( It->GetName(), Name )==0 )
+			{
+				TCHAR  Temp[1024];
+				TCHAR* Value = Temp;
+				appStrcpy( Temp, *It->Value );
+				if( Quote )
+				{
+					INT Len = appStrlen( Temp );
+					if( Temp[0]==Quote && Temp[Len-1]==Quote )
+					{
+						Value       = Temp+1;
+						Temp[Len-1] = 0;
+					}
+					else GWarn->Logf( NAME_ExecWarning, TEXT("Import: const value is improperly quoted: %s"), Name );
+				}
+				appStrcpy( Token, Value );
+				return 1;
+			}
+		}
+		Struct = Cast<UStruct>( Struct->GetOuter() );
+	}
+	if( Dot )
+		*Dot = '.';
+	return 0;
+}
+
+//
+// Read a number, or the name of a constant that stands for one, into Result as text. Returns the text after
+// it, or NULL when there is no number. Min below 0 allows a sign; an integer outside Min..Max is warned about
+// when the port flags ask for warnings (8). (Stock 0x10156770.)
+//
+const TCHAR* UProperty::ReadNum( const TCHAR* Buffer, TCHAR* Result, INT ResultSize, INT Min, INT Max, UBOOL bFloat, INT PortFlags, UStruct* Scope ) const
+{
+	guard(ReadNum);
+	if( !RetailIsNumStart( *Buffer, Min, bFloat ) )
+	{
+		TCHAR Temp[128];
+		Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp), 0 );
+		if( !Buffer )
+			return NULL;
+		if( !Temp[0] )
+		{
+			*Result = 0;
+		}
+		else
+		{
+			MaybeRemapConst( Temp, Scope, 0 );
+			if( !RetailIsNumStart( Temp[0], Min, bFloat ) )
+				return NULL;
+			RetailCopyNum( Result, ResultSize, Temp, bFloat );
+		}
+	}
+	else Buffer = RetailCopyNum( Result, ResultSize, Buffer, bFloat );
+	if( !bFloat )
+	{
+		INT Value = appAtoi( Result );
+		if( (Value<Min || Value>Max) && (PortFlags & PPF_RetailWarn) )
+			GWarn->Logf( NAME_ExecWarning, TEXT("Import: value out of range: %s"), Result );
+	}
 	return Buffer;
 	unguard;
 }
@@ -356,11 +545,12 @@ void UByteProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 const TCHAR* UByteProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UByteProperty::ImportText);
+	// (Stock 0x101569d0.)
 	TCHAR Temp[1024];
 	if( Enum )
 	{
-		Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
-		if( !Buffer )
+		const TCHAR* Result = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
+		if( !Result )
 			return NULL;
 		FName EnumName = FName( Temp, FNAME_Find );
 		if( EnumName != NAME_None )
@@ -369,22 +559,19 @@ const TCHAR* UByteProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT Por
 			if( Enum->Names.FindItem( EnumName, EnumIndex ) )
 			{
 				*(BYTE*)Data = EnumIndex;
-				return Buffer;
+				return Result;
 			}
 		}
 	}
-	if( appIsDigit(*Buffer) )
+	const TCHAR* Result = ReadNum( Buffer, Temp, ARRAY_COUNT(Temp), 0, 255, 0, PortFlags, RetailScope );
+	if( !Result )
 	{
-		*(BYTE*)Data = appAtoi( Buffer );
-		while( *Buffer>='0' && *Buffer<='9' )
-			Buffer++;
-	}
-	else
-	{
-		//debugf( "Import: Missing byte" );
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("Import: bad byte for %s: %s"), GetName(), Buffer );
 		return NULL;
 	}
-	return Buffer;
+	*(BYTE*)Data = appAtoi( Temp );
+	return Result;
 	unguardobj;
 }
 IMPLEMENT_CLASS(UByteProperty);
@@ -469,11 +656,17 @@ void UIntProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* D
 const TCHAR* UIntProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UIntProperty::ImportText);
-	if( *Buffer=='-' || (*Buffer>='0' && *Buffer<='9') )
-		*(INT*)Data = appAtoi( Buffer );
-	while( *Buffer=='-' || (*Buffer>='0' && *Buffer<='9') )
-		Buffer++;
-	return Buffer;
+	// (Stock 0x10156b50.)
+	TCHAR Temp[128];
+	const TCHAR* Result = ReadNum( Buffer, Temp, ARRAY_COUNT(Temp), (INT)0x80000000, 0x7fffffff, 0, PortFlags, RetailScope );
+	if( !Result )
+	{
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("Import: bad int for %s: %s"), GetName(), Buffer );
+		return NULL;
+	}
+	*(INT*)Data = appAtoi( Temp );
+	return Result;
 	unguardobj;
 }
 IMPLEMENT_CLASS(UIntProperty);
@@ -730,21 +923,24 @@ void UBoolProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 const TCHAR* UBoolProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UBoolProperty::ImportText);
+	// (Stock 0x10156c70.)
 	TCHAR Temp[1024];
 	Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
 	if( !Buffer )
 		return NULL;
-	if( appStricmp(Temp,TEXT("1"))==0 || appStricmp(Temp,TEXT("True"))==0 || appStricmp(Temp,GTrue)==0 )
+	MaybeRemapConst( Temp, RetailScope, 0 );
+	if( !appStricmp(Temp,TEXT("1")) || !appStricmp(Temp,TEXT("True")) || !appStricmp(Temp,GTrue) )
 	{
 		*(BITFIELD*)Data |= BitMask;
 	}
-	else if( appStricmp(Temp,TEXT("0"))==0 || appStricmp(Temp,TEXT("False"))==0  || appStricmp(Temp,GFalse)==0 )
+	else if( !appStricmp(Temp,TEXT("0")) || !appStricmp(Temp,TEXT("False")) || !appStricmp(Temp,GFalse) )
 	{
 		*(BITFIELD*)Data &= ~BitMask;
 	}
 	else
 	{
-		//debugf( "Import: Failed to get bool" );
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("Import: bad bool for %s: %s"), GetName(), Temp );
 		return NULL;
 	}
 	return Buffer;
@@ -868,10 +1064,17 @@ void UFloatProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE*
 const TCHAR* UFloatProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UFloatProperty::ImportText);
-	*(FLOAT*)Data = appAtof(Buffer);
-	while( *Buffer && *Buffer!=',' && *Buffer!=')' && *Buffer!=13 && *Buffer!=10 )
-		Buffer++;
-	return Buffer;
+	// (Stock 0x10156e50.)
+	TCHAR Temp[128];
+	const TCHAR* Result = ReadNum( Buffer, Temp, ARRAY_COUNT(Temp), 0, 0, 1, PortFlags, RetailScope );
+	if( !Result )
+	{
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("Import: bad float for %s: %s"), GetName(), Buffer );
+		return NULL;
+	}
+	*(FLOAT*)Data = appAtof( Temp );
+	return Result;
 	unguardobj;
 }
 IMPLEMENT_CLASS(UFloatProperty);
@@ -1007,66 +1210,63 @@ void UObjectProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE
 const TCHAR* UObjectProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UObjectProperty::ImportText);
-    const TCHAR* Buffer = InBuffer;
+	// (Stock 0x10157170.)
+	const TCHAR* Buffer = InBuffer;
 	TCHAR Temp[1024], Other[1024];
 	Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp), 1 );
 	if( !Buffer )
-	{
 		return NULL;
+	while( *Buffer == ' ' )
+		Buffer++;
+	if( *Buffer!='\'' && MaybeRemapConst( Temp, RetailScope, 0 ) )
+	{
+		// A constant's value is read as the text in its place. (The stock code goes on in a copy of the value
+		// on its stack and returns a position in that copy; the copy is static here so the position stays valid.)
+		static TCHAR Value[2048];
+		appStrcpy( Value, Temp );
+		Buffer = ReadToken( Value, Temp, ARRAY_COUNT(Temp), 1 );
 	}
 	if( appStricmp( Temp, TEXT("None") )==0 )
 	{
 		*(UObject**)Data = NULL;
+		return Buffer;
 	}
-	else
+	if( *Buffer=='\'' )
 	{
-		while( *Buffer == ' ' )
-			Buffer++;
-		if( *Buffer++ != '\'' )
+		Buffer = ReadToken( Buffer+1, Other, ARRAY_COUNT(Other), 1 );
+		if( !Buffer )
+			return NULL;
+		if( *Buffer != '\'' )
+			return NULL;
+		UClass* ObjectClass = (UClass*)StaticFindObject( UClass::StaticClass(), ANY_PACKAGE, Temp, 0 );
+		if( !ObjectClass )
 		{
-			*(UObject**)Data = StaticFindObject( PropertyClass, ANY_PACKAGE, Temp );
-			if( !*(UObject**)Data )
-            {
-                if( PortFlags & PPF_CheckReferences )
-					GWarn->Logf( NAME_Error, TEXT("%s: unresolved reference to '%s'"), GetFullName(), InBuffer );
- 				return NULL;
-            }
+			if( PortFlags & PPF_RetailWarn )
+				GWarn->Logf( NAME_ExecWarning, TEXT("%s: Unknown object property class (%s)"), Temp, InBuffer );
+			return NULL;
 		}
-		else
-		{
-			Buffer = ReadToken( Buffer, Other, ARRAY_COUNT(Temp), 1 );
-			if( !Buffer )
-				return NULL;
-			if( *Buffer++ != '\'' )
-				return NULL;
-			UClass* ObjectClass = FindObject<UClass>( ANY_PACKAGE, Temp );
-			if( !ObjectClass )
-            {
-                if( PortFlags & PPF_CheckReferences )
-					GWarn->Logf( NAME_Error, TEXT("%s: unresolved cast in '%s'"), GetFullName(), InBuffer );
-				return NULL;
-            }
 
-			// Try the find the object.
-			*(UObject**)Data = StaticFindObject( ObjectClass, ANY_PACKAGE, Other );
+		// Try the find the object.
+		*(UObject**)Data = StaticFindObject( ObjectClass, ANY_PACKAGE, Other, 0 );
+		if( *(UObject**)Data )
+			return Buffer+1;
 
-			// If we can't find it, try to load it.
-			if( !*(UObject**)Data )
-				*(UObject**)Data = StaticLoadObject( ObjectClass, NULL, Other, NULL, LOAD_NoWarn, NULL );
+		// If we can't find it, try to load it.
+		*(UObject**)Data = StaticLoadObject( ObjectClass, NULL, Other, NULL, LOAD_NoWarn, NULL );
+		if( *(UObject**)Data )
+			return Buffer+1;
 
-            if( *(UObject**)Data && (PortFlags & PPF_CheckReferences) && !(*(UObject**)Data)->GetClass()->IsChildOf(PropertyClass) )
-				GWarn->Logf( NAME_Error, TEXT("%s: bad cast in '%s'"), GetFullName(), InBuffer );
-
-			// If we couldn't find it or load it, we'll have to do without it.
-			if( !*(UObject**)Data )
-            {
-                if( PortFlags & PPF_CheckReferences )
-					GWarn->Logf( NAME_Error, TEXT("%s: unresolved reference to '%s'"), GetFullName(), InBuffer );
-				return NULL;
-            }
-		}
+		// If we couldn't find it or load it, we'll have to do without it.
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("%s'%s': Unknown object property value (%s)"), ObjectClass->GetName(), Other, InBuffer );
+		return NULL;
 	}
-	return Buffer;
+	*(UObject**)Data = StaticFindObject( PropertyClass, ANY_PACKAGE, Temp, 0 );
+	if( *(UObject**)Data )
+		return Buffer+1;
+	if( PortFlags & PPF_RetailWarn )
+		GWarn->Logf( NAME_ExecWarning, TEXT("%s'%s': Unknown object property value (%s)"), PropertyClass->GetName(), Temp, InBuffer );
+	return NULL;
 	unguardobj;
 }
 IMPLEMENT_CLASS(UObjectProperty);
@@ -1086,13 +1286,19 @@ void UClassProperty::Serialize( FArchive& Ar )
 const TCHAR* UClassProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UClassProperty::ImportText);
-	const TCHAR* Result = UObjectProperty::ImportText( Buffer, Data, PortFlags );
+	// (Stock 0x10157420.)
+	const TCHAR* Result = UObjectProperty::ImportText( Buffer, Data, PortFlags, RetailScope );
 	if( Result )
 	{
 		// Validate metaclass.
 		UClass*& C = *(UClass**)Data;
-		if( C && C->GetClass()!=UClass::StaticClass() || !C->IsChildOf(MetaClass) )
-			C = NULL;
+		if( C && C->GetClass()==UClass::StaticClass() && C->IsChildOf(MetaClass) )
+		{
+			// (The stock code links the class it found, without its properties.)
+			FArchive Ar;
+			C->Link( Ar, 0 );
+		}
+		else C = NULL;
 	}
 	return Result;
 	unguard;
@@ -1151,7 +1357,7 @@ void UNameProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 	FName Temp = *(FName*)PropertyValue;
 	// (Retail, from the stock Core.dll: quotes only with both the delimited flag and flag 4.)
 	if( (PortFlags & PPF_Delimited) && (PortFlags & 4) )
-		appSprintf( ValueStr, TEXT("\"%s\""), *Temp );
+		appSprintf( ValueStr, TEXT("'%s'"), *Temp );	// (single quotes: stock 0x10157500)
 	else
 		appStrcpy( ValueStr, *Temp );
 	unguardobj;
@@ -1159,12 +1365,34 @@ void UNameProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* 
 const TCHAR* UNameProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UNameProperty::ImportText);
+	// (Stock 0x101575f0: an unquoted name is first taken as a constant's name, when there is a scope; a name
+	// is cut at its first character that is not a letter, a digit, an underscore or a space.)
 	TCHAR Temp[1024];
-	Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
-	if( !Buffer )
+	UBOOL bConst = RetailScope && *Buffer!=0x27;
+	const TCHAR* Result = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp), 1 );
+	if( !Result )
 		return NULL;
-	*(FName*)Data = FName(Temp);
-	return Buffer;
+	if( bConst && !MaybeRemapConst( Temp, RetailScope, 0x27 ) )
+	{
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_Warning, TEXT("Invalid name: %s"), Buffer );
+	}
+	else
+	{
+		for( INT i=0; i<appStrlen(Temp); i++ )
+		{
+			TCHAR c = Temp[i];
+			if( !((c>='A' && c<='Z') || (c>='a' && c<='z') || (c>='0' && c<='9') || c=='_' || c==' ') )
+			{
+				if( PortFlags & PPF_RetailWarn )
+					GWarn->Logf( NAME_Warning, TEXT("Invalid name: %s"), Buffer );
+				Temp[i] = 0;
+				break;
+			}
+		}
+	}
+	*(FName*)Data = FName( Temp, FNAME_Add );
+	return Result;
 	unguardobj;
 }
 IMPLEMENT_CLASS(UNameProperty);
@@ -1219,19 +1447,21 @@ void UStrProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE* D
 const TCHAR* UStrProperty::ImportText( const TCHAR* Buffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
 	guard(UStrProperty::ImportText);
+	// (Stock 0x101577a0: an unquoted text is first taken as a constant's name, when there is a scope.)
 	if( !(PortFlags & PPF_Delimited) )
 	{
 		*(FString*)Data = Buffer;
+		return Buffer;
 	}
-	else
-	{
-		TCHAR Temp[4096];//!!
-		Buffer = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
-		if( !Buffer )
-			return NULL;
-		*(FString*)Data = Temp;
-	}
-	return Buffer;
+	UBOOL bConst = *Buffer!=0x22 && RetailScope;
+	TCHAR Temp[4096];//!!
+	const TCHAR* Result = ReadToken( Buffer, Temp, ARRAY_COUNT(Temp) );
+	if( !Result )
+		return NULL;
+	if( bConst && !MaybeRemapConst( Temp, RetailScope, 0x22 ) && (PortFlags & PPF_RetailWarn) )
+		GWarn->Logf( NAME_Warning, TEXT("Invalid string: %s"), Buffer );
+	*(FString*)Data = Temp;
+	return Result;
 	unguardobj;
 }
 void UStrProperty::CopySingleValue( void* Dest, void* Src, UObject* SuperObject ) const
@@ -2046,163 +2276,152 @@ void UStructProperty::ExportTextItem( TCHAR* ValueStr, BYTE* PropertyValue, BYTE
 }
 const TCHAR* UStructProperty::ImportText( const TCHAR* InBuffer, BYTE* Data, INT PortFlags, UStruct* RetailScope ) const
 {
-    const TCHAR* Buffer = InBuffer;
+	const TCHAR* Buffer = InBuffer;
 
 	guard(UStructProperty::ImportText);
+	// (Stock 0x10158070. The retail function warns only when the port flags ask for it, skips a member it does
+	// not know without a word, and passes the scope for named constants on to the members.)
 	while( *Buffer == ' ' )
 		Buffer++;
-	if( *Buffer++ == '(' )
+	if( *Buffer != '(' )
 	{
-		while( *Buffer == ' ' )
-			Buffer++;
-		// Parse all properties.
-		while( *Buffer != ')' )
-		{
-			// Get key name.
-			TCHAR Name[NAME_SIZE];
-			int Count=0;
-			while( Count<NAME_SIZE-1 && *Buffer && *Buffer!='=' && *Buffer!='[' )
-				Name[Count++] = *Buffer++;
-			Name[Count++] = 0;
-
-			while( *Buffer == ' ' )
-				Buffer++;
-			// Get optional array element.
-			INT Element=0;
-			if( *Buffer=='[' )
-			{
-				const TCHAR* Start=++Buffer;
-				while( *Buffer>='0' && *Buffer<='9' )
-					Buffer++;
-				while( *Buffer == ' ' )
-					Buffer++;
-				if( *Buffer++ != ']' )
-				{
-					GWarn->Logf( NAME_Error, TEXT("ImportText: Illegal array element in: %s"), InBuffer );
-					return NULL;
-				}
-				while( *Buffer == ' ' )
-					Buffer++;
-				Element = appAtoi( Start );
-			}
-
-			// Verify format.
-			if( *Buffer++ != '=' )
-			{
-				GWarn->Logf( NAME_Error, TEXT("ImportText: Missing key name in: %s"), InBuffer );
-				return NULL;
-			}
-
-            if( Element < 0 )
-            {
-				GWarn->Logf( NAME_Error, TEXT("ImportText: Negative array index in: %s"), InBuffer );
-				return NULL;
-            }
-			while( *Buffer == ' ' )
-				Buffer++;
-
-			// See if the property exists in the struct.
-			FName GotName( Name, FNAME_Find );
-			UBOOL Parsed = 0;
-			if( GotName!=NAME_None )
-			{
-				for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
-				{
-					UProperty* Property = *It;
-
-					if(	Property->GetFName()!=GotName || 
-						Property->GetSize()==0 ||
-						!Property->Port() )
-                        continue;
-
-					if( Element >= Property->ArrayDim )
-					{
-				        GWarn->Logf( NAME_Error, TEXT("ImportText: Array index out of bounds in: %s"), InBuffer );
-				        return NULL;
-                    }
-					Buffer = Property->ImportText( Buffer, Data + Property->Offset + Element*Property->ElementSize, PortFlags|PPF_Delimited );
-					if( Buffer == NULL )
-                    {
-				        GWarn->Logf( NAME_Error, TEXT("ImportText failed in: %s"), InBuffer );
-						return NULL;
-                    }
-
-					Parsed = 1;
-                    break;
-				}
-			}
-
-			// If not parsed, skip this property in the stream.
-			if( !Parsed )
-			{
-			    GWarn->Logf( NAME_Error, TEXT("Unknown member %s in %s"), Name, GetName() );
-				while( *Buffer == ' ' )
-					Buffer++;
-				INT SubCount=0;
-				while
-				(	*Buffer
-				&&	*Buffer!=10
-				&&	*Buffer!=13 
-				&&	(SubCount>0 || *Buffer!=')')
-				&&	(SubCount>0 || *Buffer!=',') )
-				{
-					if( *Buffer == 0x22 )
-					{
-						while( *Buffer && *Buffer!=0x22 && *Buffer!=10 && *Buffer!=13 )
-							Buffer++;
-						if( *Buffer != 0x22 )
-						{
-							GWarn->Logf( NAME_Error, TEXT("ImportText: Bad quoted string in: %s"), InBuffer );
-							return NULL;
-						}
-					}
-					else if( *Buffer == '(' )
-					{
-						SubCount++;
-					}
-					else if( *Buffer == ')' )
-					{
-						SubCount--;
-						if( SubCount < 0 )
-						{
-							GWarn->Logf( NAME_Error, TEXT("ImportText: Bad parenthesised struct in: "), InBuffer );
-							return NULL;
-						}
-					}
-					Buffer++;
-				}
-				if( SubCount > 0 )
-				{
-					GWarn->Logf( NAME_Error, TEXT("ImportText: Incomplete parenthesised struct in: "), InBuffer );
-					return NULL;
-				}
-			}
-			while( *Buffer == ' ' )
-				Buffer++;
-
-			// Skip comma.
-			if( *Buffer==',' )
-			{
-				// Skip comma.
-				Buffer++;
-			}
-			else if( *Buffer!=')' )
-			{
-				GWarn->Logf( NAME_Error, TEXT("ImportText: Bad termination in: %s"), InBuffer );
-				return NULL;
-			}
-			while( *Buffer == ' ' )
-				Buffer++;
-		}
-
-		// Skip trailing ')'.
-		Buffer++;
-	}
-	else
-	{
-		debugf( NAME_Warning, TEXT("ImportText: Struct missing '(' in: %s"), InBuffer );
+		if( PortFlags & PPF_RetailWarn )
+			GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: Struct missing '(': %s"), InBuffer );
 		return NULL;
 	}
+	do Buffer++; while( *Buffer == ' ' );
+
+	// Parse all properties.
+	while( *Buffer != ')' )
+	{
+		// Get key name.
+		TCHAR Name[NAME_SIZE];
+		int Count=0;
+		while( Count<NAME_SIZE-1 && *Buffer && *Buffer!='=' && *Buffer!='[' )
+			Name[Count++] = *Buffer++;
+		Name[Count++] = 0;
+
+		while( *Buffer == ' ' )
+			Buffer++;
+
+		// Get optional array element.
+		INT Element=0;
+		if( *Buffer=='[' )
+		{
+			const TCHAR* Start=++Buffer;
+			while( *Buffer>='0' && *Buffer<='9' )
+				Buffer++;
+			while( *Buffer == ' ' )
+				Buffer++;
+			if( *Buffer != ']' )
+			{
+				if( PortFlags & PPF_RetailWarn )
+					GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: Illegal array element: %s"), InBuffer );
+				return NULL;
+			}
+			do Buffer++; while( *Buffer == ' ' );
+			Element = appAtoi( Start );
+		}
+
+		// Verify format.
+		if( *Buffer != '=' )
+		{
+			if( PortFlags & PPF_RetailWarn )
+				GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: Illegal or missing key name: %s"), InBuffer );
+			return NULL;
+		}
+		do Buffer++; while( *Buffer == ' ' );
+
+		// See if the property exists in the struct.
+		FName GotName( Name, FNAME_Find );
+		UBOOL Parsed = 0;
+		if( GotName!=NAME_None )
+		{
+			for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
+			{
+				UProperty* Property = *It;
+				if
+				(	Property->GetFName()==GotName
+				&&	Element>=0
+				&&	Element<Property->ArrayDim
+				&&	Property->GetSize()!=0
+				&&	Property->Port() )
+				{
+					Buffer = Property->ImportText( Buffer, Data + Property->Offset + Element*Property->ElementSize, PortFlags|PPF_Delimited, RetailScope );
+					if( Buffer == NULL )
+						return NULL;
+					Parsed = 1;
+				}
+			}
+		}
+
+		// If not parsed, skip this property in the stream.
+		if( !Parsed )
+		{
+			while( *Buffer == ' ' )
+				Buffer++;
+			INT SubCount=0;
+			while
+			(	*Buffer
+			&&	*Buffer!=10
+			&&	*Buffer!=13 
+			&&	(SubCount>0 || *Buffer!=')')
+			&&	(SubCount>0 || *Buffer!=',') )
+			{
+				if( *Buffer == 0x22 )
+				{
+					while( *Buffer && *Buffer!=0x22 && *Buffer!=10 && *Buffer!=13 )
+						Buffer++;
+					if( *Buffer != 0x22 )
+					{
+						GWarn->Logf( NAME_Warning, TEXT("ImportText: Bad quoted string") );
+						return NULL;
+					}
+				}
+				else if( *Buffer == '(' )
+				{
+					SubCount++;
+				}
+				else if( *Buffer == ')' )
+				{
+					SubCount--;
+					if( SubCount < 0 )
+					{
+						if( PortFlags & PPF_RetailWarn )
+							GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: Bad parenthesised struct: %s"), InBuffer );
+						return NULL;
+					}
+				}
+				Buffer++;
+			}
+			if( SubCount > 0 )
+			{
+				if( PortFlags & PPF_RetailWarn )
+					GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: Incomplete parenthesised struct: %s"), InBuffer );
+				return NULL;
+			}
+		}
+
+		// Skip comma.
+		while( *Buffer == ' ' )
+			Buffer++;
+		if( *Buffer==',' )
+		{
+			// Skip comma.
+			Buffer++;
+		}
+		else if( *Buffer!=')' )
+		{
+			if( PortFlags & PPF_RetailWarn )
+				GWarn->Logf( NAME_ExecWarning, TEXT("ImportText: ImportText: Bad termination: %s (%s)"), Buffer, InBuffer );
+			return NULL;
+		}
+		while( *Buffer == ' ' )
+			Buffer++;
+	}
+
+	// Skip trailing ')'.
+	Buffer++;
 	return Buffer;
 	unguardobj;
 }

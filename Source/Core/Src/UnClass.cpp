@@ -477,13 +477,27 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 // bin and resides in Data.
 //
 #if U2_RETAIL
+// (The retail function: stock Core.dll 0x1011aa80. A value is read only while the archive is not at its stopper:
+// the tagged property loader sets the stopper at the end of the struct in the file, so a struct that was saved
+// with fewer members is read as far as it goes.)
 void UStruct::SerializeBin( FArchive& Ar, BYTE* Data )
 {
-	const INT MaxReadBytes = 0;
+	FName PropertyName(NAME_None);
+	INT Index=0;
+	guard(UStruct::SerializeBin);
+	for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(this); It; ++It )
+	{
+		PropertyName = It->GetFName();
+		if( It->ShouldSerializeValue(Ar) )
+			for( Index=0; Index<It->ArrayDim; Index++ )
+				if( !Ar.AtStopper() )
+					It->SerializeItem( Ar, Data + It->Offset + Index*It->ElementSize );
+	}
+	unguardf(( TEXT("(%s %s[%i])"), GetFullName(), *PropertyName, Index ));
+}
 #else
 void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 {
-#endif
 	FName PropertyName(NAME_None);
 	INT MaxReadPos = Ar.Tell() + MaxReadBytes;
 	INT Index=0;
@@ -514,6 +528,7 @@ void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 	}
 	unguardf(( TEXT("(%s %s[%i])"), GetFullName(), *PropertyName, Index ));
 }
+#endif
 void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* DefaultsClass )
 {
 	FName PropertyName(NAME_None);
@@ -521,9 +536,9 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 	guard(UStruct::SerializeTaggedProperties);
 	check(Ar.IsLoading() || Ar.IsSaving());
 
-#if 0 //!!MERGE
+	// (The retail game renames properties as it loads them: [PropRemap] in the configuration, "Class.Old=New"
+	// or "Old=New". Stock Core.dll 0x1011b140 for the whole function.)
 	TMultiMap<FString,FString>* PropRemap = GConfig->GetSectionPrivate(TEXT("PropRemap"),0,1);
-#endif
 
 	// Find defaults.
 	BYTE* Defaults      = NULL;
@@ -550,7 +565,6 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 			if( Tag.Name == NAME_None )
 				break;
 			PropertyName = Tag.Name;
-#if 0 //!!MERGE
 			FString* Rename = PropRemap ? PropRemap->Find( FString::Printf(TEXT("%s.%s"),GetName(),*Tag.Name) ) : NULL;
 			if( Rename )
 			{
@@ -569,7 +583,6 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 					PropertyName = Tag.Name;
 				}
 			}
-#endif
 			UProperty* Property=NULL;
 #if VF_HASH_VARIABLES
 			if( C )
@@ -583,10 +596,34 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 #endif
 			if( !Property )
 			{
-				debugf( NAME_Warning, TEXT("Property %s of %s not found (%s)"), *Tag.Name, GetFullName(), DefaultsClass ? DefaultsClass->GetFullName() : TEXT("?") );
-#if 1 //NEW (mdf)				
-				check( !GIsStrict);
-#endif
+				debugf( NAME_DevLoad, TEXT("Property %s of %s not found"), *Tag.Name, GetFullName() );
+			}
+			else if( Tag.Type==NAME_StringProperty && Property->GetID()==NAME_StrProperty )
+			{
+				//oldver: Convert fixed-length strings: the characters up to a zero, at most Tag.Size of them.
+				TCHAR Temp[256];
+				INT   Max = Tag.Size ? Tag.Size+1 : 255, Num = 0;
+				while( Num<Max-1 )
+				{
+					BYTE B;
+					Ar << B;
+					Temp[Num] = B;
+					if( !B )
+						break;
+					Num++;
+				}
+				Temp[Num] = 0;
+				*(FString*)(Data + Property->Offset + Tag.ArrayIndex * Property->ElementSize ) = Temp;
+				continue;
+			}
+			else if( Tag.Type==NAME_ByteProperty && Property->GetID()==NAME_FloatProperty )
+			{
+				//oldver: Convert bytes to floats.
+				BYTE B;
+				Ar << B;
+				*(FLOAT*)(Data + Property->Offset + Tag.ArrayIndex * Property->ElementSize ) = (FLOAT) B;
+				debugf( NAME_Warning, TEXT("Converting BYTE to FLOAT for property %s of %s of value %f"), *Tag.Name, GetFullName(), (FLOAT)B );
+				continue;
 			}
 			else if( Cast<UArrayProperty>(Property) && Tag.Type!=NAME_ArrayProperty && Cast<UArrayProperty>(Property)->Inner->GetID()==Tag.Type )
 			{
@@ -597,14 +634,6 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 				if( Arr->Num() <= Tag.ArrayIndex )
 					Arr->AddZeroed( InnerProp->ElementSize, 1+Tag.ArrayIndex-Arr->Num() );
 				Tag.SerializeTaggedProperty( Ar, InnerProp, (BYTE*)Arr->GetData()+Tag.ArrayIndex * InnerProp->ElementSize, 0 );
-				continue;
-			}
-			else if( Tag.Type==NAME_ByteProperty && Property->GetID()==NAME_FloatProperty )
-			{
-				//oldver: Convert bytes to floats.
-				BYTE B;
-				Ar << B;
-				*(FLOAT*)(Data + Property->Offset + Tag.ArrayIndex * Property->ElementSize ) = (FLOAT) B;
 				continue;
 			}
 			else if( Tag.Type!=Property->GetID() )
@@ -626,35 +655,25 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 			}
 			else
 			{
-				// This property is ok.
-				INT StartPos = Ar.Tell();							
+				// This property is ok: it may read no further than the tag says, and what it leaves is skipped.
+				INT StartPos = Ar.Tell();
+				Ar.SetStopper( StartPos + Tag.Size );
 				Tag.SerializeTaggedProperty( Ar, Property, Data + Property->Offset + Tag.ArrayIndex*Property->ElementSize, Tag.Size );
-
-				if( Ar.Ver() < 118 )
+				Ar.SetStopper( INDEX_NONE );
+				INT BytesSerialized = Ar.Tell() - StartPos;
+				check(BytesSerialized <= Tag.Size);
+				if( BytesSerialized < Tag.Size )
 				{
-					// As of Ar.Ver()==118, structs are serialized as tagged properties, so this backwards compatible
-					// code only applies to content saved before this.
-
-					// Seek back to the correct location in the file due to a mismatch between the UStructProperty's layout and 
-					// what was serialized with UStruct::SerializeBin()
-					INT BytesSerialized = Ar.Tell() - StartPos;	
-					if( BytesSerialized != Tag.Size )
-					{
-						// This can happen if a struct has items removed from it.
-						debugf( NAME_Warning, TEXT("Tag %s of %s size mismatch.  Serialized %d but expected %d"), *Tag.Name, GetName(), BytesSerialized, Tag.Size );
-						Ar.Seek( StartPos + Tag.Size );
-					}
+					// This can happen if a struct has items removed from it.
+					debugf( NAME_Warning, TEXT("Tag %s of %s size mismatch.  Serialized %d but expected %d"), *Tag.Name, GetName(), BytesSerialized, Tag.Size );
+					Ar.Seek( StartPos + Tag.Size );
 				}
-
-//				if( !Cast<UClass>(this) )
-//					debugf(TEXT("Serializing property %s: of struct %s"), Property->GetName(), GetName() );
-
 				continue;
 			}
 
 			// Skip unknown or bad property.
 			if( appStricmp(*Tag.Name,TEXT("XLevel"))!=0 )
-				debugf( NAME_Warning, TEXT("Skipping %i bytes of type %i"), Tag.Size, Tag.Type );
+				debugf( NAME_DevLoad, TEXT("Skipping %i bytes of type %i"), Tag.Size, Tag.Type );
 			BYTE B;
 			for( INT i=0; i<Tag.Size; i++ )
 				Ar << B;
@@ -737,10 +756,38 @@ void UStruct::Serialize( FArchive& Ar )
 		Script.Add( ScriptSize );
 	}
 	INT iCode = 0;
-	while( iCode < ScriptSize )
-		SerializeExpr( iCode, Ar );
-	if( iCode != ScriptSize )
-		appErrorf( TEXT("Script serialization mismatch: Got %i, expected %i"), iCode, ScriptSize );
+	if( ScriptSize && Ar.IsSaving() && ParseParam( appCmdLine(), TEXT("disasm") ) )
+	{
+		// (retail) "-disasm": a listing of the code goes to ..\Disasm\<package>\<class>\<function>.ucd as the
+		// function is saved. (Stock Core.dll 0x1011ba90.)
+		FBufferArchive Listing;
+		while( iCode < ScriptSize )
+			SerializeExprDisasm( iCode, Ar, FDisasmInfo( &Script(0), &Listing, 0 ) );
+		if( iCode != ScriptSize )
+			appErrorf( TEXT("Script serialization mismatch: Got %i, expected %i"), iCode, ScriptSize );
+		TCHAR  Path[512], File[256];
+		TCHAR* Part = Path;
+		GetPathName( NULL, Path );
+		appStrcpy( File, TEXT("..\\Disasm") );
+		for( TCHAR* Dot; (Dot=appStrchr(Part,'.'))!=NULL; Part=Dot+1 )
+		{
+			*Dot = 0;
+			appStrcat( File, TEXT("\\") );
+			appStrcat( File, Part );
+		}
+		GFileManager->MakeDirectory( File, 1 );
+		appStrcat( File, TEXT("\\") );
+		appStrcat( File, Part );
+		appStrcat( File, TEXT(".ucd") );
+		appSaveArrayToFile( Listing, File );
+	}
+	else
+	{
+		while( iCode < ScriptSize )
+			SerializeExpr( iCode, Ar );
+		if( iCode != ScriptSize )
+			appErrorf( TEXT("Script serialization mismatch: Got %i, expected %i"), iCode, ScriptSize );
+	}
 
 	// Caculate the Code MD5 for this function
 
@@ -1273,11 +1320,449 @@ INT SerialPointerIndex(void *ptr)
 // Serialize an expression to an archive.
 // Returns expression token.
 //
-// The retail UStruct's script disassembler (a slot of its table, 5 KB in the stock Core.dll). Not written yet:
-// it serializes the expression as SerializeExpr does and prints nothing.
+// The retail UStruct's script disassembler: SerializeExpr that also writes a line per token to Info, with the
+// expressions inside an expression indented. "ucc make -disasm" lists every function it saves this way
+// (UStruct::Serialize). Written from the stock Core.dll (0x1011c8e0): its texts in its order, on the frame of
+// SerializeExpr below. As in the stock function, debug information tokens are not handled: they end the listing
+// with the error for a bad token.
 EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo Info )
 {
-	return SerializeExpr( iCode, Ar );
+	EExprToken Expr=(EExprToken)0;
+	guard(SerializeExprDisasm);
+	#define DXFER(T) {Ar << *(T*)&Script(iCode); iCode += sizeof(T); }
+	#define DSUB()   SerializeExprDisasm( iCode, Ar, Info )
+
+	// Get expr token.
+	DXFER(BYTE);
+	Expr = (EExprToken)Script(iCode-1);
+	if( Expr >= EX_FirstNative )
+	{
+		// Native final function with id 1-127.
+		UFunction* Function = NULL;
+		for( TObjectIterator<UFunction> It; It && !Function; ++It )
+			if( It->iNative==Expr )
+				Function = *It;
+		if( Function )
+			Info.Logf( iCode, TEXT("Native(%d) %s"), Expr, Function->GetPathName() );
+		else
+			Info.Logf( iCode, TEXT("Native(%d) (Unknown)"), Expr );
+		while( DSUB() != EX_EndFunctionParms );
+	}
+	else if( Expr >= EX_ExtendedNative )
+	{
+		// Native final function with id 256-16383.
+		INT iNative = (Expr - EX_ExtendedNative)*0x100 + Script(iCode);
+		UFunction* Function = NULL;
+		for( TObjectIterator<UFunction> It; It && !Function; ++It )
+			if( It->iNative==iNative )
+				Function = *It;
+		if( Function )
+			Info.Logf( iCode, TEXT("Native(%d) %s"), iNative, Function->GetPathName() );
+		else
+			Info.Logf( iCode, TEXT("Native(%d) (Unknown)"), iNative );
+		DXFER(BYTE);
+		while( DSUB() != EX_EndFunctionParms );
+	}
+	else switch( Expr )
+	{
+		case EX_PrimitiveCast:
+		{
+			// A type conversion.
+			DXFER(BYTE); //which kind of conversion
+			const TCHAR* What = NULL;
+			switch( Script(iCode-1) )
+			{
+				case CST_BoolToByte:		What = TEXT("Conversion Bool->Byte");		break;
+				case CST_BoolToInt:			What = TEXT("Conversion Bool->Int");		break;
+				case CST_BoolToFloat:		What = TEXT("Conversion Bool->Float");		break;
+				case CST_BoolToString:		What = TEXT("Conversion Bool->String");		break;
+				case CST_ByteToBool:		What = TEXT("Conversion Byte->Bool");		break;
+				case CST_ByteToInt:			What = TEXT("Conversion Byte->Int");		break;
+				case CST_ByteToFloat:		What = TEXT("Conversion Byte->Float");		break;
+				case CST_ByteToString:		What = TEXT("Conversion Byte->String");		break;
+				case CST_IntToBool:			What = TEXT("Conversion Int->Bool");		break;
+				case CST_IntToByte:			What = TEXT("Conversion Int->Byte");		break;
+				case CST_IntToFloat:		What = TEXT("Conversion Int->Float");		break;
+				case CST_IntToString:		What = TEXT("Conversion Int->String");		break;
+				case CST_FloatToBool:		What = TEXT("Conversion Float->Bool");		break;
+				case CST_FloatToByte:		What = TEXT("Conversion Float->Byte");		break;
+				case CST_FloatToInt:		What = TEXT("Conversion Float->Int");		break;
+				case CST_FloatToString:		What = TEXT("Conversion Float->String");	break;
+				case CST_ObjectToBool:		What = TEXT("Conversion Object->Bool");		break;
+				case CST_ObjectToString:	What = TEXT("Conversion Object->String");	break;
+				case CST_NameToBool:		What = TEXT("Conversion Name->Bool");		break;
+				case CST_NameToString:		What = TEXT("Conversion Name->String");		break;
+				case CST_VectorToBool:		What = TEXT("Conversion Vector->Bool");		break;
+				case CST_VectorToRotator:	What = TEXT("Conversion Vector->Rotation");	break;
+				case CST_VectorToString:	What = TEXT("Conversion Vector->String");	break;
+				case CST_RotatorToBool:		What = TEXT("Conversion Rotation->Bool");	break;
+				case CST_RotatorToVector:	What = TEXT("Conversion Rotation->Vector");	break;
+				case CST_RotatorToString:	What = TEXT("Conversion Rotation->String");	break;
+				case CST_StringToBool:		What = TEXT("Conversion String->Bool");		break;
+				case CST_StringToByte:		What = TEXT("Conversion String->Byte");		break;
+				case CST_StringToInt:		What = TEXT("Conversion String->Int");		break;
+				case CST_StringToFloat:		What = TEXT("Conversion String->Float");	break;
+				case CST_StringToVector:	What = TEXT("Conversion String->Vector");	break;
+				case CST_StringToRotator:	What = TEXT("Conversion String->Rotation");	break;
+			}
+			if( What )
+				Info.Logf( iCode, What );
+			else
+				Info.Logf( iCode, TEXT("Conversion Unknown(0x%02x)"), Script(iCode-1) );
+			DSUB();
+			break;
+		}
+		case EX_Let:
+		{
+			Info.Logf( iCode, TEXT("Let VariableExpr") );
+			DSUB(); // Variable expr.
+			Info.Logf( iCode, TEXT("Let AssignmentExpr") );
+			DSUB(); // Assignment expr.
+			break;
+		}
+		case EX_LetBool:
+		{
+			Info.Logf( iCode, TEXT("LetBool VariableExpr") );
+			DSUB(); // Variable expr.
+			Info.Logf( iCode, TEXT("LetBool AssignmentExpr") );
+			DSUB(); // Assignment expr.
+			break;
+		}
+		case EX_Jump:
+		{
+			Info.Logf( iCode, TEXT("Jump 0x%04X"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset.
+			break;
+		}
+		case EX_LocalVariable:
+		{
+			Info.Logf( iCode, TEXT("LocalVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UProperty*);
+			break;
+		}
+		case EX_InstanceVariable:
+		{
+			Info.Logf( iCode, TEXT("InstanceVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UProperty*);
+			break;
+		}
+		case EX_DefaultVariable:
+		{
+			Info.Logf( iCode, TEXT("DefaultVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UProperty*);
+			break;
+		}
+		case EX_BoolVariable:		Info.Logf( iCode, TEXT("BoolVariable") );		break;
+		case EX_Nothing:			Info.Logf( iCode, TEXT("Nothing") );			break;
+		case EX_EndFunctionParms:	Info.Logf( iCode, TEXT("EndFunctionParms") );	break;
+		case EX_IntZero:			Info.Logf( iCode, TEXT("IntZero") );			break;
+		case EX_IntOne:				Info.Logf( iCode, TEXT("IntOne") );				break;
+		case EX_True:				Info.Logf( iCode, TEXT("True") );				break;
+		case EX_False:				Info.Logf( iCode, TEXT("False") );				break;
+		case EX_NoObject:			Info.Logf( iCode, TEXT("NoObject") );			break;
+		case EX_Self:				Info.Logf( iCode, TEXT("Self") );				break;
+		case EX_IteratorPop:		Info.Logf( iCode, TEXT("IteratorPop") );		break;
+		case EX_Stop:				Info.Logf( iCode, TEXT("Stop") );				break;
+		case EX_IteratorNext:		Info.Logf( iCode, TEXT("IteratorNext") );		break;
+		case EX_EatString:
+		{
+			Info.Logf( iCode, TEXT("EatString") );
+			DSUB(); // String expression.
+			break;
+		}
+		case EX_Return:
+		{
+			Info.Logf( iCode, TEXT("Return") );
+			DSUB(); // Return expression.
+			break;
+		}
+		case EX_FinalFunction:
+		{
+			Info.Logf( iCode, TEXT("FinalFunction %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UStruct*); // Stack node.
+			while( DSUB() != EX_EndFunctionParms ); // Parms.
+			break;
+		}
+		case EX_VirtualFunction:
+		{
+			Info.Logf( iCode, TEXT("VirtualFunction %s"), **(FName*)&Script(iCode) );
+			DXFER(FName); // Virtual function name.
+			while( DSUB() != EX_EndFunctionParms ); // Parms.
+			break;
+		}
+		case EX_GlobalFunction:
+		{
+			Info.Logf( iCode, TEXT("GlobalFunction %s"), **(FName*)&Script(iCode) );
+			DXFER(FName); // Global function name.
+			while( DSUB() != EX_EndFunctionParms ); // Parms.
+			break;
+		}
+		case EX_NativeParm:
+		{
+			Info.Logf( iCode, TEXT("NativeParm %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UProperty*);
+			break;
+		}
+		case EX_ClassContext:
+		{
+			Info.Logf( iCode, TEXT("ClassContext ObjectExpression") );
+			DSUB(); // Object expression.
+			Info.Logf( iCode, TEXT("ClassContext NullExprOffset %d"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset for NULL expressions.
+			Info.Logf( iCode, TEXT("ClassContext ZeroFillSizeIfSkipped %d"), Script(iCode) );
+			DXFER(BYTE); // Zero-fill size if skipped.
+			Info.Logf( iCode, TEXT("ClassContext ContextExpression") );
+			DSUB(); // Context expression.
+			break;
+		}
+		case EX_Context:
+		{
+			Info.Logf( iCode, TEXT("Context ObjectExpression") );
+			DSUB(); // Object expression.
+			Info.Logf( iCode, TEXT("Context NullExprOffset %d"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset for NULL expressions.
+			Info.Logf( iCode, TEXT("Context ZeroFillSizeIfSkipped %d"), Script(iCode) );
+			DXFER(BYTE); // Zero-fill size if skipped.
+			Info.Logf( iCode, TEXT("Context ContextExpression") );
+			DSUB(); // Context expression.
+			break;
+		}
+		case EX_ArrayElement:
+		{
+			Info.Logf( iCode, TEXT("ArrayElement IndexExpression") );
+			DSUB(); // Index expression.
+			Info.Logf( iCode, TEXT("ArrayElement BaseExpression") );
+			DSUB(); // Base expression.
+			break;
+		}
+		case EX_DynArrayElement:
+		{
+			Info.Logf( iCode, TEXT("DynArrayElement IndexExpression") );
+			DSUB(); // Index expression.
+			Info.Logf( iCode, TEXT("DynArrayElement BaseExpression") );
+			DSUB(); // Base expression.
+			break;
+		}
+		case EX_DynArrayLength:
+		{
+			Info.Logf( iCode, TEXT("DynArrayElement BaseExpression") );
+			DSUB(); // Base expression.
+			break;
+		}
+		case EX_DynArrayInsert:
+		case EX_DynArrayRemove:
+		{
+			Info.Logf( iCode, TEXT("DynArrayElement BaseExpression") );
+			DSUB(); // Base expression
+			Info.Logf( iCode, TEXT("DynArrayElement IndexExpression") );
+			DSUB(); // Index
+			Info.Logf( iCode, TEXT("DynArrayElement AmountExpression") );
+			DSUB(); // Count
+			break;
+ 		}
+		case EX_New:
+		{
+			Info.Logf( iCode, TEXT("New ParentExpression") );
+			DSUB(); // Parent expression.
+			Info.Logf( iCode, TEXT("New NameExpression") );
+			DSUB(); // Name expression.
+			Info.Logf( iCode, TEXT("New FlagsExpression") );
+			DSUB(); // Flags expression.
+			Info.Logf( iCode, TEXT("New ClassExpression") );
+			DSUB(); // Class expression.
+			break;
+		}
+		case EX_IntConst:
+		{
+			Info.Logf( iCode, TEXT("IntConst %d"), *(INT*)&Script(iCode) );
+			DXFER(INT);
+			break;
+		}
+		case EX_FloatConst:
+		{
+			Info.Logf( iCode, TEXT("FloatConst %f"), *(FLOAT*)&Script(iCode) );
+			DXFER(FLOAT);
+			break;
+		}
+		case EX_StringConst:
+		{
+			Info.Logf( iCode, TEXT("StringConst \"%s\""), appFromAnsi( (ANSICHAR*)&Script(iCode) ) );
+			do DXFER(BYTE) while( Script(iCode-1) );
+			break;
+		}
+		case EX_UnicodeStringConst:
+		{
+			Info.Logf( iCode, TEXT("UnicodeStringConst \"%s\""), (TCHAR*)&Script(iCode) );
+			do DXFER(_WORD) while( Script(iCode-1) );
+			break;
+		}
+		case EX_ObjectConst:
+		{
+			Info.Logf( iCode, TEXT("ObjectConst %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UObject*);
+			break;
+		}
+		case EX_NameConst:
+		{
+			Info.Logf( iCode, TEXT("NameConst %s"), **(FName*)&Script(iCode) );
+			DXFER(FName);
+			break;
+		}
+		case EX_RotationConst:
+		{
+			Info.Logf( iCode, TEXT("RotationConst %d %d %d"), *(INT*)&Script(iCode), *(INT*)&Script(iCode+4), *(INT*)&Script(iCode+8) );
+			DXFER(INT); DXFER(INT); DXFER(INT);
+			break;
+		}
+		case EX_RangeConst:
+		{
+			Info.Logf( iCode, TEXT("RangeConst %f %f"), *(FLOAT*)&Script(iCode), *(FLOAT*)&Script(iCode+4) );
+			DXFER(FLOAT); DXFER(FLOAT);
+			break;
+		}
+		case EX_VectorConst:
+		{
+			Info.Logf( iCode, TEXT("VectorConst %f %f %f"), *(FLOAT*)&Script(iCode), *(FLOAT*)&Script(iCode+4), *(FLOAT*)&Script(iCode+8) );
+			DXFER(FLOAT); DXFER(FLOAT); DXFER(FLOAT);
+			break;
+		}
+		case EX_ByteConst:
+		{
+			Info.Logf( iCode, TEXT("ByteConst %d"), Script(iCode) );
+			DXFER(BYTE);
+			break;
+		}
+		case EX_IntConstByte:
+		{
+			Info.Logf( iCode, TEXT("IntConstByte %d"), Script(iCode) );
+			DXFER(BYTE);
+			break;
+		}
+		case EX_MetaCast:
+		{
+			Info.Logf( iCode, TEXT("Metacast %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UClass*);
+			DSUB();
+			break;
+		}
+		case EX_DynamicCast:
+		{
+			Info.Logf( iCode, TEXT("DynamicCast %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UClass*);
+			DSUB();
+			break;
+		}
+		case EX_JumpIfNot:
+		{
+			Info.Logf( iCode, TEXT("JumpIfNot 0x%04X"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset.
+			DSUB(); // Boolean expr.
+			break;
+		}
+		case EX_Iterator:
+		{
+			Info.Logf( iCode, TEXT("Iterator") );
+			DSUB(); // Iterator expr.
+			Info.Logf( iCode, TEXT("IteratorOffset 0x%04X"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset.
+			break;
+		}
+		case EX_Switch:
+		{
+			Info.Logf( iCode, TEXT("SwitchSize %d"), Script(iCode) );
+			DXFER(BYTE); // Value size.
+			DSUB(); // Switch expr.
+			break;
+		}
+		case EX_Assert:
+		{
+			Info.Logf( iCode, TEXT("AssertLine %d"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Line number.
+			DSUB(); // Assert expr.
+			break;
+		}
+		case EX_LineNumber:
+		{
+			Info.Logf( iCode, TEXT("LineNumber %d"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Line number.
+			DSUB();
+			break;
+		}
+		case EX_Case:
+		{
+			_WORD W;
+			Info.Logf( iCode, TEXT("CaseOffset 0x%04X"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Code offset.
+			appMemcpy(&W, &Script(iCode-sizeof(_WORD)), sizeof(_WORD));
+			if( W != MAXWORD )
+				DSUB(); // Boolean expr.
+			break;
+		}
+		case EX_LabelTable:
+		{
+			Info.Logf( iCode, TEXT("LabelTable") );
+			check((iCode&3)==0);
+			for( ; ; )
+			{
+				FLabelEntry* E = (FLabelEntry*)&Script(iCode);
+				Info.Logf( iCode, TEXT("  LabelEntry %s"), *E->Name );
+				DXFER(FLabelEntry);
+				if( E->Name == NAME_None )
+					break;
+			}
+			break;
+		}
+		case EX_GotoLabel:
+		{
+			Info.Logf( iCode, TEXT("GotoLabel") );
+			DSUB(); // Label name expr.
+			break;
+		}
+		case EX_Skip:
+		{
+			Info.Logf( iCode, TEXT("SkipSize %d"), *(_WORD*)&Script(iCode) );
+			DXFER(_WORD); // Skip size.
+			DSUB(); // Expression to possibly skip.
+			break;
+		}
+		case EX_StructCmpEq:
+		{
+			Info.Logf( iCode, TEXT("StructCmpEq %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UStruct*); // Struct.
+			Info.Logf( iCode, TEXT("StructCmpEq LeftExpression") );
+			DSUB(); // Left expr.
+			Info.Logf( iCode, TEXT("StructCmpEq RightExpression") );
+			DSUB(); // Right expr.
+			break;
+		}
+		case EX_StructCmpNe:
+		{
+			Info.Logf( iCode, TEXT("StructCmpNe %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UStruct*); // Struct.
+			Info.Logf( iCode, TEXT("StructCmpNe LeftExpression") );
+			DSUB(); // Left expr.
+			Info.Logf( iCode, TEXT("StructCmpNe RightExpression") );
+			DSUB(); // Right expr.
+			break;
+		}
+		case EX_StructMember:
+		{
+			Info.Logf( iCode, TEXT("StructMember %s"), (*(UObject**)&Script(iCode))->GetFullName() );
+			DXFER(UProperty*); // Property.
+			DSUB(); // Inner expr.
+			break;
+		}
+		default:
+		{
+			// This should never occur.
+			appErrorf( TEXT("Bad expr token %02x -- check for missing .u files"), Expr );
+			break;
+		}
+	}
+	return Expr;
+	#undef DXFER
+	#undef DSUB
+	unguardf(( TEXT("(%02X)"), Expr ));
 }
 
 EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )

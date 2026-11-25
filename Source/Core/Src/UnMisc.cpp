@@ -36,6 +36,54 @@ void FOutputDevice::Log( enum EName Type, const FString& S )
 	if( !FName::SafeSuppressed(Type) )
 		Serialize( *S, Type );
 }
+#if U2_RETAIL
+// (The retail game's log echo, "LOG ECHO": while GLogOutputDeviceHook is set, every formatted line goes to that
+// device instead of the one it was logged to. Stock Core.dll 0x1013d800 and 0x1013d8a0.)
+void FOutputDevice::Logf( EName Event, const TCHAR* Fmt, ... )
+{
+	if( !FName::SafeSuppressed(Event) )
+	{
+		TCHAR TempStr[4096];
+		GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
+		if( !GLogOutputDeviceHook )
+		{
+			Serialize( TempStr, Event );
+		}
+		else
+		{
+			static UBOOL bFree = 1;
+			if( bFree )
+			{
+				bFree = 0;
+				GLogOutputDeviceHook->Serialize( TempStr, Event );
+				bFree = 1;
+			}
+		}
+	}
+}
+void FOutputDevice::Logf( const TCHAR* Fmt, ... )
+{
+	if( !FName::SafeSuppressed(NAME_Log) )
+	{
+		TCHAR TempStr[4096];
+		GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
+		if( !GLogOutputDeviceHook )
+		{
+			Serialize( TempStr, NAME_Log );
+		}
+		else
+		{
+			static UBOOL bFree = 1;
+			if( bFree )
+			{
+				bFree = 0;
+				GLogOutputDeviceHook->Serialize( TempStr, NAME_Log );
+				bFree = 1;
+			}
+		}
+	}
+}
+#else
 void FOutputDevice::Logf( EName Event, const TCHAR* Fmt, ... )
 {
 	if( !FName::SafeSuppressed(Event) )
@@ -54,6 +102,7 @@ void FOutputDevice::Logf( const TCHAR* Fmt, ... )
 		Serialize( TempStr, NAME_Log );
 	}
 }
+#endif
 
 // rcg04262002 Not sure what the ramifications are for other platforms yet.
 #if ((defined __LINUX__) && (UNICODE))
@@ -2017,6 +2066,63 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 	// Parameters.
 	GIsStrict = ParseParam( appCmdLine(), TEXT("STRICT") );
 
+#if U2_RETAIL
+	// The configuration files, as the stock Core.dll makes them ready (0x10140580): a missing <game>.ini is
+	// made from Default.ini and a missing User.ini from DefUser.ini (when a configuration is required), and
+	// the player's own MyUnreal.ini and MyUser.ini are added to the end of them once.
+	struct Local
+	{
+		// Adds the text of the file Mine to the file Ini, after a line that marks it; not when the mark is
+		// there already. (Stock 0x10140400.)
+		static void AddMySettings( const TCHAR* Ini, const TCHAR* Mine )
+		{
+			FString Text;
+			if( !appLoadFileToString( Text, Ini ) )
+			{
+				debugf( TEXT("appInit: error loading %s"), Ini );
+			}
+			else if( Text.InStr( TEXT("//=== MY SETTINGS ===") )==-1 )
+			{
+				FString MyText;
+				if( !appLoadFileToString( MyText, Mine ) )
+					debugf( TEXT("appInit: error loading %s"), Mine );
+				else
+					appSaveStringToFile( Text + TEXT("//=== MY SETTINGS ===\r\n") + MyText, Ini );
+			}
+		}
+	};
+
+	// Ini.
+	if( !Parse( appCmdLine(), TEXT("INI="), GIni, 256 ) )
+		appSprintf( GIni, TEXT("%s.ini"), InPackage );
+	if( GFileManager->FileSize(GIni)<0 && RequireConfig )
+	{
+		FString S;
+		if( !appLoadFileToString( S, TEXT("Default.ini") ) )
+			appErrorf( LocalizeError(TEXT("MisingIni"),TEXT("Core")), TEXT("Default.ini") );
+		appSaveStringToFile( S, GIni );
+	}
+	else MakeWriteable( GIni );
+
+	// User Ini.
+	if( !Parse( appCmdLine(), TEXT("USERINI="), GUserIni, 256 ) )
+		appStrcpy( GUserIni, TEXT("User.ini") );
+	if( GFileManager->FileSize(GUserIni)<0 && RequireConfig )
+	{
+		FString S;
+		if( !appLoadFileToString( S, TEXT("DefUser.ini") ) )
+			appErrorf( LocalizeError(TEXT("MisingIni"),TEXT("Core")), TEXT("DefUser.ini") );
+		appSaveStringToFile( S, GUserIni );
+	}
+	else MakeWriteable( GUserIni );
+
+	// The player's own settings.
+	if( GFileManager->FileSize(TEXT("MyUser.ini"))>=0 && appStricmp( GUserIni, TEXT("User.ini") )==0 )
+		Local::AddMySettings( GUserIni, TEXT("MyUser.ini") );
+	if( GFileManager->FileSize(TEXT("MyUnreal.ini"))>=0 && !ParseParam( appCmdLine(), TEXT("INI=") ) )
+		Local::AddMySettings( GIni, TEXT("MyUnreal.ini") );
+
+#else
 	// Ini.
 	if( !Parse( appCmdLine(), TEXT("INI="), GIni, 1024 ) )
 		appSprintf( GIni, TEXT("%s.ini"), InPackage );
@@ -2039,6 +2145,7 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 	}
 	MakeWriteable( *MyUserIni );
 
+#endif
  	// Init config.
 	GConfig = ConfigFactory();
 	GConfig->Init( GIni, GUserIni, RequireConfig );
@@ -2076,6 +2183,10 @@ CORE_API void appPreExit()
 {
 	guard(appPreExit);
 
+#if U2_RETAIL	// (the devices the trace and the log are echoed to may be gone from here on: stock 0x1013f670)
+	GTraceOutputDeviceHook = NULL;
+	GLogOutputDeviceHook   = NULL;
+#endif
 	debugf( NAME_Exit, TEXT("Preparing to exit.") );
 	appPlatformPreExit();
 	GMem.Exit();

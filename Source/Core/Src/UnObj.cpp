@@ -1554,44 +1554,58 @@ static QSORT_RETURN CDECL CompareFunctions( const UFunction** A, const UFunction
 #endif
 }
 
+// A second order for the verbose profile: by time per call. (Stock 0x101450b0.)
+static QSORT_RETURN CDECL CompareFunctionsPerCall( const UFunction** A, const UFunction** B )
+{
+	DOUBLE PerA = (DOUBLE)(*A)->Cycles * GSecondsPerCycle * 1000.0 / (DOUBLE)(*A)->Calls;
+	DOUBLE PerB = (DOUBLE)(*B)->Cycles * GSecondsPerCycle * 1000.0 / (DOUBLE)(*B)->Calls;
+	return PerB>PerA ? 1 : PerB==PerA ? 0 : -1;
+}
+
+// The script profile, logged when the object manager shuts down with -PROFILE or -VERBOSEPROFILE on the command
+// line: every function that was called, by the time it took. (Stock Core.dll, in UObject::StaticExit 0x10149eb0.)
 static void DumpStats()
 {
-	if( ParseParam(appCmdLine(),TEXT("PROFILE")) && !GIsCriticalError )
+	if( ParseParam(appCmdLine(),TEXT("PROFILE")) || ParseParam(appCmdLine(),TEXT("VERBOSEPROFILE")) )
 	{
 		TArray<UFunction*> List;
 		for( TObjectIterator<UFunction> ItF; ItF; ++ItF )
 			if( ItF->Calls!=0 )
 				List.AddItem( *ItF );
 
-		debugf( TEXT("Profile of %i ticks (%i functions):"), (INT)GTicks, List.Num() );
-		debugf( TEXT("                                                                        Function     usec/tick        cyc/call    calls/tick         calls  %%Total") );
-		debugf( TEXT("--------------------------------------------------------------------------------  ------------    ------------  ------------  ------------  ------") );
-
-		appQsort( &List(0), List.Num(), sizeof(List(0)), (QSORT_COMPARE)CompareFunctions );
-
 		DOUBLE TotalCycles = 0.0;
 		for( INT i=0; i<List.Num(); i++ )
 			TotalCycles += List(i)->Cycles;
 
-		for( INT i=0; i<List.Num(); i++ )
-		{
-   			debugf
-   			(
-   				TEXT("%80s  %12.3f  %14.1f  %12.3f  %12.0f  %6.3f"),
-   
-   				List(i)->GetPathName(),
-   				1000.0*1000.0*GSecondsPerCycle*(DOUBLE)List(i)->Cycles/(DOUBLE)GTicks,
-   				(DOUBLE)List(i)->Cycles/(DOUBLE)List(i)->Calls,
-   				(DOUBLE)List(i)->Calls/(DOUBLE)GTicks,
-   				(DOUBLE)List(i)->Calls,
-				(DOUBLE)List(i)->Cycles / TotalCycles * 100
-   			);
-		}
+		GLog->Logf( NAME_None, TEXT("") );
+		GLog->Logf( NAME_None, TEXT("==> Profile of %i ticks over %0.3f seconds (%i functions, %0.3f cummulative ms profiled):"), (INT)GTicks, appSeconds()-GProfileStartTime, List.Num(), GSecondsPerCycle*TotalCycles*1000.0 );
 
-		// Reset stats.
-		for( TObjectIterator<UFunction> It; It; ++It )
-			It->Calls = It->Cycles=0;
-		GTicks=1;
+		for( INT Pass=0; Pass<2; Pass++ )
+		{
+			if( Pass==1 && !ParseParam(appCmdLine(),TEXT("VERBOSEPROFILE")) )
+				break;
+			if( List.Num() )
+				appQsort( &List(0), List.Num(), sizeof(List(0)), Pass==0 ? (QSORT_COMPARE)CompareFunctions : (QSORT_COMPARE)CompareFunctionsPerCall );
+			GLog->Logf( NAME_None, TEXT("") );
+			GLog->Logf( NAME_None, TEXT("  msec total   msec/call         calls   calls/tick   msec/tick  %%Total    Function") );
+			GLog->Logf( NAME_None, TEXT("------------  ----------  ------------  -----------  ----------  ------    --------") );
+			for( INT i=0; i<List.Num(); i++ )
+			{
+				DOUBLE Msec = (DOUBLE)List(i)->Cycles * GSecondsPerCycle * 1000.0;
+				GLog->Logf
+				(
+					NAME_None,
+					TEXT("%12.3f  %10.3f  %12.0f  %11.3f  %10.3f  %6.3f    %s"),
+					Msec,
+					Msec/(DOUBLE)List(i)->Calls,
+					(DOUBLE)List(i)->Calls,
+					(DOUBLE)List(i)->Calls/(DOUBLE)GTicks,
+					Msec/(DOUBLE)GTicks,
+					(DOUBLE)List(i)->Cycles / TotalCycles * 100.0,
+					List(i)->GetPathName()
+				);
+			}
+		}
 	}
 }
 #endif
@@ -1752,7 +1766,7 @@ void UObject::BindPackage( UPackage* Pkg )
 			FStaticPackageInit* StaticInit = GFindStaticPackageInit( Pkg->GetName() );
 			PackageInit = StaticInit ? StaticInit->Func : NULL;
 #else
-			debugf( NAME_Progress, TEXT("Calling PackageInit") );
+			debugf( NAME_Progress, TEXT("calling packageinit") );	// (the stock text)
 			PackageInit = (void(*)())appGetDllExport(Pkg->DllHandle, TEXT("PackageInit"));
 #endif
 			if (PackageInit)
@@ -2138,6 +2152,16 @@ static QSORT_RETURN CDECL CompareItems( const FItem* A, const FItem* B )
 	return B->Max - A->Max;
 }
 
+// "1": on, "0": off, anything else: the opposite of what it is now. (Stock Core.dll 0x10145250.)
+static UBOOL RetailParseOnOff( const TCHAR* Str, UBOOL bIsOn )
+{
+	if( ParseCommand(&Str,TEXT("1")) )
+		return 1;
+	if( ParseCommand(&Str,TEXT("0")) )
+		return 0;
+	return !bIsOn;
+}
+
 UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UObject::StaticExec);
@@ -2150,9 +2174,11 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 #if USCRIPT_PROFILE
 	else if( ParseCommand(&Str,TEXT("RESETPROFILE")) )
 	{
+		debugf( TEXT("profile reset at %0.3f"), appSeconds() );
 		for( TObjectIterator<UFunction> It; It; ++It )
 			It->Calls = It->Cycles=0;
 		GTicks=1;
+		GProfileStartTime = appSeconds();
 		return 1;
 	}
 #endif
@@ -2468,10 +2494,212 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		debugf( TEXT("GTime = %f"), GTempDouble );
 		return 1;
 	}
+	else if( ParseCommand(&Str,TEXT("TRACE")) )
+	{
+		// The retail game's script tracer (UnRetail.cpp): what it traces and how a line looks. Each command
+		// answers on the device that gave it and in the log. (Stock 0x1014e0e4.)
+		struct Local
+		{
+			// "1" and "0" set a switch, anything else flips it. (Stock 0x10145200.)
+			static void Switch( const TCHAR* Str, UBOOL& Flag )
+			{
+				if( ParseCommand(&Str,TEXT("1")) )
+					Flag = 1;
+				else if( ParseCommand(&Str,TEXT("0")) )
+					Flag = 0;
+				else
+					Flag = !Flag;
+			}
+			static void Answer( FOutputDevice& Ar, const TCHAR* What, const TCHAR* State )
+			{
+				Ar.Logf( TEXT("%s%s"), What, State );
+				debugf( TEXT("%s%s"), What, State );
+			}
+		};
+		FString Value;
+		if( Parse(Str,TEXT("Name="),Value) )
+		{
+			appStrcpy( GTraceName, *Value );
+			Local::Answer( Ar, TEXT("Trace Name set to"), GTraceName );
+		}
+		else if( Parse(Str,TEXT("CLASS="),Value) )
+		{
+			appStrcpy( GTraceClass, *Value );
+			Local::Answer( Ar, TEXT("GTraceClass set to "), GTraceClass );
+		}
+		else if( ParseCommand(&Str,TEXT("FNAME")) )
+		{
+			Local::Switch( Str, GTraceShowFName );
+			Local::Answer( Ar, TEXT("GTraceFName: "), GTraceShowFName ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else if( ParseCommand(&Str,TEXT("TIME")) )
+		{
+			Local::Switch( Str, GTraceShowTime );
+			Local::Answer( Ar, TEXT("GTraceShowTime: "), GTraceShowTime ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else if( ParseCommand(&Str,TEXT("FULL")) )
+		{
+			Local::Switch( Str, GTraceShowFullName );
+			Local::Answer( Ar, TEXT("GTraceShowFullName: "), GTraceShowFullName ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else if( Parse(Str,TEXT("PAD="),GTraceShowPadding) )
+		{
+			Ar.Logf( TEXT("%s%d"), TEXT("GTraceShowPadding: "), GTraceShowPadding );
+			debugf( TEXT("%s%d"), TEXT("GTraceShowPadding: "), GTraceShowPadding );
+		}
+		else if( ParseCommand(&Str,TEXT("FUNCS")) )
+		{
+			Local::Switch( Str, GTraceFuncs );
+			Local::Answer( Ar, TEXT("Trace Functions: "), GTraceFuncs ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else if( ParseCommand(&Str,TEXT("GOTOS")) )
+		{
+			Local::Switch( Str, GTraceGotos );
+			Local::Answer( Ar, TEXT("Trace Gotos: "), GTraceGotos ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else if( ParseCommand(&Str,TEXT("ECHO")) )
+		{
+			// Trace lines to the device that gave the command (the console) instead of the log.
+			if( RetailParseOnOff( Str, GTraceOutputDeviceHook!=NULL ) )
+				GTraceOutputDeviceHook = &Ar;
+			else
+				GTraceOutputDeviceHook = NULL;
+			Local::Answer( Ar, TEXT("Trace Echo: "), GTraceOutputDeviceHook ? TEXT("enabled") : TEXT("disabled") );
+		}
+		else return 0;
+		return 1;
+	}
+	else if( ParseCommand(&Str,TEXT("LOG")) )
+	{
+		if( ParseCommand(&Str,TEXT("ECHO")) )
+		{
+			// Everything logged goes to the device that gave the command instead of where it was logged to.
+			// (As in the stock code, the answer of the on/off test is taken the other way round here than for
+			// TRACE ECHO: "LOG ECHO 1" switches the echo off, "LOG ECHO 0" on.)
+			if( RetailParseOnOff( Str, GLogOutputDeviceHook!=NULL ) )
+				GLogOutputDeviceHook = NULL;
+			else
+				GLogOutputDeviceHook = &Ar;
+			const TCHAR* State = GLogOutputDeviceHook ? TEXT("enabled") : TEXT("disabled");
+			Ar.Logf( TEXT("%s%s"), TEXT("Trace Log: "), State );
+			debugf( TEXT("%s%s"), TEXT("Trace Log: "), State );
+			return 1;
+		}
+		return 0;
+	}
+	else if( ParseCommand(&Str,TEXT("EVENT")) )
+	{
+		// Log events (Log, Warning, DevLoad...) switched off and on by name.
+		ProcessEventType PE;
+		if( ParseCommand(&Str,TEXT("TOGGLE")) )
+			PE = PE_Toggle;
+		else if( ParseCommand(&Str,TEXT("SUPPRESS")) )
+			PE = PE_Suppress;
+		else if( ParseCommand(&Str,TEXT("ENABLE")) )
+			PE = PE_Enable;
+		else
+			return 0;
+		ProcessEventCommand( PE, Str, Ar );
+		return 1;
+	}
 	else return 0; // Not executed
 
 	unguard;
 }
+
+/*-----------------------------------------------------------------------------
+   Memory of the loaded objects against a mark (the retail Object's ObjListMemStats).
+-----------------------------------------------------------------------------*/
+
+// What "OBJ LIST" counts, for every object: per class, per object and in total. (Stock 0x10148fa0.)
+static void RetailCountObjects( TArray<FItem>& List, TArray<FSubItem>& Objects, FItem& Total )
+{
+	for( FObjectIterator It; It; ++It )
+	{
+		FArchiveCountMem Count( *It );
+		INT i;
+		for( i=0; i<List.Num(); i++ )
+			if( List(i).Class == It->GetClass() )
+				break;
+		if( i==List.Num() )
+			i = List.AddItem(FItem( It->GetClass() ));
+		new(Objects)FSubItem( *It, Count.GetNum(), Count.GetMax() );
+		List(i).Add( Count );
+		Total.Add( Count );
+	}
+}
+
+//
+// native static function ObjListMemStats( bool bClear ). With bClear it remembers every loaded object and the
+// memory of every class; without, it logs the objects that are new since then and the classes whose number of
+// objects changed, with the change of their memory. (Stock 0x1014a600.)
+//
+void UObject::execObjListMemStats( FFrame& Stack, RESULT_DECL )
+{
+	guard(UObject::execObjListMemStats);
+	P_GET_UBOOL(bClear);
+	P_FINISH;
+
+	static TArray<FSubItem> MarkObjects;
+	static TArray<FItem>    MarkList;
+	static FItem            MarkTotal;
+
+	if( !bClear )
+	{
+		TArray<FItem>    List;
+		TArray<FSubItem> Objects;
+		FItem            Total;
+		RetailCountObjects( List, Objects, Total );
+		if( Objects.Num() )
+		{
+			appQsort( &Objects(0), Objects.Num(), sizeof(Objects(0)), (QSORT_COMPARE)CompareSubItems );
+			debugf( TEXT(" ") );
+			debugf( TEXT("New Objects") );
+			debugf( TEXT(" ") );
+			debugf( TEXT("%10s %10s   %-100s "), TEXT("NumBytes"), TEXT("MaxBytes"), TEXT("Object") );
+			for( INT i=0; i<Objects.Num(); i++ )
+			{
+				INT j;
+				for( j=0; j<MarkObjects.Num(); j++ )
+					if( Objects(i).Object==MarkObjects(j).Object )
+						break;
+				if( j==MarkObjects.Num() )
+					debugf( TEXT("%10i %10i   %-100s"), Objects(i).Num, Objects(i).Max, Objects(i).Object->GetFullName() );
+			}
+		}
+		if( List.Num() )
+		{
+			debugf( TEXT(" ") );
+			debugf( TEXT("Class memory changes") );
+			debugf( TEXT(" ") );
+			appQsort( &List(0), List.Num(), sizeof(List(0)), (QSORT_COMPARE)CompareItems );
+			debugf( TEXT("%-30s %6s %10s %10s"), TEXT("Class"), TEXT("Count"), TEXT("NumKBytes"), TEXT("MaxKBytes") );
+			for( INT i=0; i<List.Num(); i++ )
+			{
+				for( INT j=0; j<MarkList.Num(); j++ )
+				{
+					if( List(i).Class==MarkList(j).Class && List(i).Count!=MarkList(j).Count )
+					{
+						debugf( TEXT("%-30s %6i %10.3f %10.3f"), List(i).Class->GetName(), List(i).Count-MarkList(j).Count,
+							(FLOAT)(DWORD)(List(i).Num-MarkList(j).Num)/1024.f, (FLOAT)(DWORD)(List(i).Max-MarkList(j).Max)/1024.f );
+						break;
+					}
+				}
+			}
+			debugf( TEXT(" ") );
+		}
+		debugf( TEXT("%i %.3f %.3f)"), Total.Count-MarkTotal.Count, (FLOAT)(DWORD)(Total.Num-MarkTotal.Num)/1024.f, (FLOAT)(DWORD)(Total.Max-MarkTotal.Max)/1024.f );
+	}
+	else
+	{
+		MarkObjects.Empty();
+		MarkList.Empty();
+		MarkTotal = FItem();
+		RetailCountObjects( MarkList, MarkObjects, MarkTotal );
+	}
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execObjListMemStats );
 
 /*-----------------------------------------------------------------------------
    File loading.
@@ -3457,11 +3685,15 @@ UBOOL UObject::SavePackage( UObject* InOuter, UObject* Base, DWORD TopLevelFlags
 		delete Linker;
 	}
 	unclock(Time);
+#if !U2_RETAIL	// (the stock retail Core.dll logs neither this nor the move below)
 	debugf( NAME_Log, TEXT("Save=%f"), GSecondsPerCycle*1000*Time );
+#endif
 	if( Success )
 	{
 		// Move the temporary file.
+#if !U2_RETAIL
 		debugf( NAME_Log, TEXT("Moving '%s' to '%s'"), TempFilename, Filename );
+#endif
 		if( !GFileManager->Move( Filename, TempFilename ) )
 		{
 			GFileManager->Delete( TempFilename );
@@ -3957,13 +4189,9 @@ void UObject::PurgeGarbage()
 		return;
 	}
 
-	// Dump all profile results.
-#if USCRIPT_PROFILE
-	if( !GExitPurge )
-		DumpStats();
-#endif
-
-	debugf( NAME_Log, TEXT("Purging garbage") );
+	// (As the stock Core.dll, 0x101482e0: the log lines carry the time; no profile dump and no check of the
+	// timers here.)
+	debugf( NAME_Log, TEXT("%1.1fms Purging garbage"), appSeconds()*1000.0 );
 
 	GObjPurgingGarbage=1;
 
@@ -3986,9 +4214,6 @@ void UObject::PurgeGarbage()
 	}
 
 	unguard;
-
-	if( !FTimerManager::GetInstance()->ValidateRefs() )
-		debugf( TEXT("WARNING (UObject::PurgeGarbage): FTimerManager had references to destroyed actor(s)!") );
 
 	// Purge all unreachable objects.
 	//warning: Can't use FObjectIterator here because classes may be destroyed before objects.
@@ -4037,7 +4262,7 @@ void UObject::PurgeGarbage()
 void UObject::CollectGarbage( DWORD KeepFlags )
 {
 	guard(UObject::CollectGarbage);
-	debugf( NAME_Log, TEXT("Collecting garbage") );
+	debugf( NAME_Log, TEXT("%1.1fms Collecting garbage"), appSeconds()*1000.0 );
 
 	// Tag and purge garbage.
 	FArchiveTagUsed TagUsedAr;
@@ -4045,6 +4270,7 @@ void UObject::CollectGarbage( DWORD KeepFlags )
 
 	// Purge it.
 	PurgeGarbage();
+	debugf( NAME_Log, TEXT("%1.1fms Finished garbage"), appSeconds()*1000.0 );
 
 	unguard;
 }
