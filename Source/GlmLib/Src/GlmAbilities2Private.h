@@ -17,7 +17,9 @@
 
 #include "GlmScriptsPrivate.h"
 
-extern "C" int __cdecl _finite( double X );		// (the C runtime's)
+#if defined(_WIN32)
+extern "C" int __cdecl _finite( double X );		// (the C runtime's; natively GlmPlatform.h's)
+#endif
 
 namespace GLM
 {
@@ -69,13 +71,22 @@ inline TDatTreeItem<REntNode>* Abil2Tree( REntNode* Node )
 #define ABIL2_TURN64K	0x1.921fb4p-14f
 #define ABIL2_DEG		0x1.6c16c2p-8f		// (1/180, the float 0x3bb60b61 at 0x1021a700)
 
-// The x87 instructions the stock code has inline (not the C runtime's functions).
+// The x87 instructions the stock code has inline (not the C runtime's functions; natively the C library's in
+// double, the same values but for rounding in the last places).
+#if U2_STOCK_ABI
 inline double Abil2Fsin( double X ) { double R; __asm__( "fsin" : "=t" (R) : "0" (X) ); return R; }
 inline double Abil2Fcos( double X ) { double R; __asm__( "fcos" : "=t" (R) : "0" (X) ); return R; }
 inline float Abil2Sqrt( float X ) { float R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
 inline double Abil2SqrtD( double X ) { double R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
 // fpatan: the angle of (X, Y), atan2( Y, X ).
 inline double Abil2Fpatan( double Y, double X ) { double R; __asm__( "fpatan" : "=t" (R) : "0" (X), "u" (Y) : "st(1)" ); return R; }
+#else
+inline double Abil2Fsin( double X ) { return __builtin_sin( X ); }
+inline double Abil2Fcos( double X ) { return __builtin_cos( X ); }
+inline float Abil2Sqrt( float X ) { return (float)__builtin_sqrt( (double)X ); }
+inline double Abil2SqrtD( double X ) { return __builtin_sqrt( X ); }
+inline double Abil2Fpatan( double Y, double X ) { return __builtin_atan2( Y, X ); }
+#endif
 // fabs as the stock does it: the float's sign bit cleared.
 inline float Abil2Abs( float X ) { union { float F; unsigned long U; } V; V.F = X; V.U &= 0x7fffffff; return V.F; }
 
@@ -83,6 +94,9 @@ inline float Abil2Abs( float X ) { union { float F; unsigned long U; } V; V.F = 
 // The C runtime's x87 arc cosine (_CIacos: argument and result on the x87 stack), as the stock code calls it: the
 // stock DLL's import (0x1017e2e6) in the hybrid build, so that the very same code runs; the C runtime's otherwise.
 //
+#if !U2_STOCK_ABI
+inline double Abil2Acos( double X ) { return __builtin_acos( X ); }
+#else
 #if !GLM_HYBRID
 extern "C" void _CIacos();
 #endif
@@ -98,6 +112,7 @@ inline double Abil2Acos( double X )
 		: "eax", "ecx", "edx", "memory", "cc", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" );
 	return R;
 }
+#endif
 
 //
 // The functions written from the x87 code below (ANodeReach, ABoneRotator2, the look abilities) compute in double:

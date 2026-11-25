@@ -101,11 +101,14 @@ public:
 	callee's `ret N`.
 -----------------------------------------------------------------------------*/
 
+#if GLM_HYBRID
+// (The hybrid build's only: the stock DLL's random generator, GlmAbilities1Private.h. Offsets are MSVC's.)
 template<class R, class... A> inline R GlmSlot( const void* Object, unsigned long Offset, A... Args )
 {
 	typedef R (__thiscall* FSlot)( const void*, A... );
 	return ((FSlot)(*(void* const* const*)Object)[Offset/4])( Object, Args... );
 }
+#endif
 
 /*-----------------------------------------------------------------------------
 	Reading a number from a file as the stock code does: into a variable of

@@ -232,6 +232,11 @@ RVssFile* RGemFile::GemFileCreateVssFile()
 		void* Database = Workspace->mVssDatabase;
 		if( !Database )
 			return 0;
+#if !U2_STOCK_ABI
+		// (Natively there is no source control: VSS_CreateDatabase, GlmTool.cpp, makes no database, so this is not
+		// reached. Its classes are the editor's, called by MSVC slot numbers below.)
+		return 0;
+#else
 		CDatString Root;
 		Root = *Workspace->mVssProjectRoot;
 		Path = *(Root + "/" + Path);
@@ -242,6 +247,7 @@ RVssFile* RGemFile::GemFileCreateVssFile()
 			return File;
 		((void* (__thiscall*)( void*, unsigned int ))(*(void***)VssItem)[2])( VssItem, 1 );
 		return 0;
+#endif
 	}
 	return 0;
 }
@@ -253,10 +259,14 @@ bool RGemFile::GemFileRequestModify()
 	RVssFile* File = GemFileCreateVssFile();
 	if( !File )
 		return true;
+#if !U2_STOCK_ABI
+	return true;	// (natively never reached: no source control, see GemFileCreateVssFile)
+#else
 	bool CheckedOut;
 	bool Result = ((bool (__thiscall*)( void*, bool* ))(*(void***)File)[9])( File, &CheckedOut );
 	((void* (__thiscall*)( void*, unsigned int ))(*(void***)File)[2])( File, 1 );
 	return Result ? CheckedOut : false;
+#endif
 }
 GLM_HOOK( 0x100aae10, RGemFile::GemFileRequestModify )
 

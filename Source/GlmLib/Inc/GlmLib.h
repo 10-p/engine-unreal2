@@ -25,8 +25,14 @@
 #ifndef _INC_GLMLIB
 #define _INC_GLMLIB
 
+#include "GlmPlatform.h"		// the system and the compiler (calling conventions, C runtime names)
+
 #ifndef GLMLIB_API
+#if defined(_WIN32)
 #define GLMLIB_API __declspec(dllimport)
+#else
+#define GLMLIB_API						// (natively Golem is linked into the program)
+#endif
 #endif
 
 #if GLM_HYBRID

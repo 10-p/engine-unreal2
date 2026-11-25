@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <string.h>
 
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllimport) int __stdcall MessageBoxA( void* Window, const char* Text, const char* Caption, unsigned int Type );
@@ -15,6 +16,14 @@ extern "C"
 	__declspec(dllimport) int __stdcall QueryPerformanceCounter( long long* Count );
 	__declspec(dllimport) unsigned long __stdcall timeGetTime();
 }
+#else
+// The Win32 calls of this file, natively: no message boxes (an alert line has gone to the log's targets already,
+// and the engine starts the log without the alert flag); the clock is the monotonic one, in nanoseconds.
+static inline int MessageBoxA( void* Window, const char* Text, const char* Caption, unsigned int Type ) { return 0; }
+static inline int QueryPerformanceFrequency( long long* Frequency ) { *Frequency = 1000000000LL; return 1; }
+static inline int QueryPerformanceCounter( long long* Count ) { *Count = GLM::PLAT_ClockNanoseconds(); return 1; }
+static inline unsigned long timeGetTime() { return (unsigned long)(GLM::PLAT_ClockNanoseconds() / 1000000); }
+#endif
 
 namespace GLM
 {
@@ -23,18 +32,7 @@ namespace GLM
 	The log: lines go to up to 32 targets, and the last 256 are kept.
 -----------------------------------------------------------------------------*/
 
-// Where log lines go (LOG_AddTarget). Names of the functions are mine.
-class ILogTarget
-{
-public:
-	virtual void LogOpen() = 0;						// 0: when the target is added
-	virtual void LogClose() = 0;					// 1: at LOG_Shutdown
-	virtual void LogWrite( const char* Line ) = 0;	// 2
-};
-
-// (ELogLevel, the line flags, LOG_Init, LOG_SetLevel, LOG_Write: GlmCore.h.)
-GLM_API void LOG_Shutdown();
-GLM_API unsigned long LOG_AddTarget( ILogTarget* Target );
+// (ILogTarget, ELogLevel, the line flags, LOG_Init, LOG_SetLevel, LOG_Write, LOG_Shutdown, LOG_AddTarget: GlmCore.h.)
 
 GLM_VAR( char,				GLogRecentWrapped,	0x10280bf0 )
 GLM_VAR( unsigned long,		GLogFlags,			0x10280bf4 )
@@ -194,9 +192,7 @@ GLM_HOOK( 0x1006c760, LOG_Logf )
 	The clock.
 -----------------------------------------------------------------------------*/
 
-GLM_API void TIME_Init();
-GLM_API void TIME_Shutdown();
-GLM_API float TIME_GetTimeRaw();
+// (TIME_Init, TIME_Shutdown, TIME_GetTimeRaw: GlmCore.h.)
 
 GLM_VAR( long long,		GTimeFrequency,		0x10294c90 )
 GLM_VAR( unsigned long,	GTimeStartMs,		0x10294c98 )

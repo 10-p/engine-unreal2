@@ -17,15 +17,18 @@
 namespace GLM
 {
 
+#if GLM_HYBRID
 //
 // A call through slot Slot of an object's table with the given arguments (thiscall): for interfaces nobody has
 // declared with their slots yet. Each use names the slot and what it is; argument counts are the callees' (`ret N`).
+// (The hybrid build's only: the stock DLL's random generator. Slot numbers are MSVC's.)
 //
 template<class R, class... A> inline R GlmSlot( const void* Object, unsigned long Slot, A... Args )
 {
 	typedef R (__thiscall* FSlot)( const void*, A... );
 	return ((FSlot)((*(void***)Object)[Slot]))( Object, Args... );
 }
+#endif
 
 // The buffer of a kind of an evaluation, or 0 (inline in the stock code, e.g. 0x100c3820).
 inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, unsigned long Kind )
@@ -57,21 +60,29 @@ inline float GlmSqrt( float X ) { return __builtin_sqrtf( X ); }
 inline unsigned long GlmRotl( unsigned long X, int N ) { return (X << N) | (X >> (32 - N)); }
 
 // The library's stock random generator (math_RandGen, an IMathRandGen: slot 0 is the C runtime's rand). Part 1
-// has not declared the interface; it is called by slot (in the final build, rand() itself).
+// has not declared the interface; it is called by slot (in the final build, rand() itself; natively the engine's
+// generator, LIB_Random).
 #if GLM_HYBRID
 GLM_VAR( void*, GMathRandGen, 0x1026e840 )
 inline unsigned long GlmRandom() { return GlmSlot<unsigned long>( GMathRandGen(), 0 ); }
-#else
+#elif U2_STOCK_ABI
 inline unsigned long GlmRandom() { return (unsigned long)rand(); }
+#else
+inline unsigned long GlmRandom() { return (unsigned long)LIB_Random(); }
 #endif
 
 // Degrees to radians as the stock code has it (its float constants pi, 0x10222824: 0x40490fda, one unit in the last
 // place below the float nearest pi; and 1/180, 0x1021a700).
 inline float GlmRadians( float Degrees ) { return Degrees * 3.1415925f * 0.0055555557f; }
 
-// The stock code's inline fsin/fcos (the x87 instructions, not the C runtime's).
+// The stock code's inline fsin/fcos (the x87 instructions, not the C runtime's; natively the C library's).
+#if U2_STOCK_ABI
 inline float GlmFsin( float X ) { float R; __asm__( "fsin" : "=t" (R) : "0" (X) ); return R; }
 inline float GlmFcos( float X ) { float R; __asm__( "fcos" : "=t" (R) : "0" (X) ); return R; }
+#else
+inline float GlmFsin( float X ) { return (float)__builtin_sin( (double)X ); }
+inline float GlmFcos( float X ) { return (float)__builtin_cos( (double)X ); }
+#endif
 
 // The identity frame, as the stock code's inline constructor writes it.
 inline void GlmCoordsIdentity( VCoords3& C )

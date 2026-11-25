@@ -11,7 +11,7 @@
 #include "GlmLib.h"
 #include "GlmGemPrivate.h"
 
-#if !GLM_HYBRID
+#if !GLM_HYBRID && defined(_WIN32)
 
 namespace GLM
 {

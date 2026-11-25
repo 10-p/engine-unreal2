@@ -54,6 +54,14 @@ namespace GLM
 	GLMLIB_API void GEM_Shutdown();
 	GLMLIB_API void ENT_Init();
 	GLMLIB_API void ENT_Shutdown();
+#if !U2_STOCK_ABI
+	// (Natively only: the generator Golem draws its random numbers from, the engine's, as the stock engine and Golem
+	// shared MSVCR70's rand; Source/GlmLib/Inc/GlmCore.h. ULegendMesh::StaticInit hands it appRand.)
+	GLMLIB_API void LIB_SetRandom( int (*Rand)() );
+	#define GLM_SET_ENGINE_RANDOM() GLM::LIB_SetRandom( appRand )
+#else
+	#define GLM_SET_ENGINE_RANDOM()
+#endif
 	// (ULegendMesh::StaticBuildPackages, stock 0x103abff0: the texture files of a folder, the name of one without
 	// its path and extension, and a text formatted from the arguments that follow Fmt where it lies.)
 	class CDatString;
@@ -494,18 +502,33 @@ namespace GLM
 		virtual const char* StageGetTextureName()=0;				// +0x04 (ULegendMeshInstance::GetTexture resolves it)
 		virtual void RetailSlot08()=0;
 		virtual DWORD StageGetFlags()=0;							// +0x0c bit 0: the stage is off (the material editor's "StageDisabled"?)
+		// (The render device's: stock D3DDrv.dll DrawGolemMesh 0x100141a0. Names as Source/GlmLib/Inc/GlmGemNode.h.)
+		virtual void RetailSlot10()=0;
+		virtual DWORD StageGetColorOp()=0;							// +0x14 operation and arguments (D3DDRV-GOLEM.md section 4)
+		virtual void RetailSlot18()=0;
+		virtual DWORD StageGetAlphaOp()=0;							// +0x1c
+		virtual void RetailSlot20()=0;
+		virtual bool StageGetTexCoordSrc( BYTE* Index, BYTE* AutoGen )=0;	// +0x24
 	};
+	enum EEntMaterialBlend : int;	// (as Source/GlmLib/Inc/GlmGemNode.h: 0 zero, 1 one, 2 source colour ... 0x8000 "one minus")
+	enum EEntMaterialColor : int;	// (0 diffuse, 1 specular, 2 ambient, 3 emissive, 4 constant)
 	// A material of an entity or model. The functions are named by RGemMaterialsMat's exported ones (stock GlmLib.dll
-	// table 0x1021fb48); only the slot Engine calls is declared with its parameters.
+	// table 0x1021fb48); only the slots Engine and the render device call are declared with their parameters.
 	class REntMaterial
 	{
 	public:
 		virtual void RetailSlot00()=0;	virtual void RetailSlot04()=0;	virtual void RetailSlot08()=0;	virtual void RetailSlot0c()=0;
 		virtual void RetailSlot10()=0;	virtual void RetailSlot14()=0;	virtual void RetailSlot18()=0;	virtual void RetailSlot1c()=0;
 		virtual void RetailSlot20()=0;	virtual void RetailSlot24()=0;	virtual void RetailSlot28()=0;
-		virtual DWORD MaterialGetBlendMode()=0;	// +0x2c (name?) 4: AActor::RequiresSorting (stock 0x10369250) sorts the actor
-		virtual void RetailSlot30()=0;	virtual void RetailSlot34()=0;	virtual void RetailSlot38()=0;	virtual void RetailSlot3c()=0;
-		virtual void RetailSlot40()=0;	virtual void RetailSlot44()=0;	virtual void RetailSlot48()=0;	virtual void RetailSlot4c()=0;
+		virtual DWORD MaterialGetBlendMode()=0;	// +0x2c (name?) 4: AActor::RequiresSorting (stock 0x10369250) sorts the actor (GlmGemNode.h: MaterialGetFlags)
+		virtual void RetailSlot30()=0;
+		virtual BYTE MaterialGetPriority()=0;							// +0x34 (the render device's pass)
+		virtual void RetailSlot38()=0;
+		virtual EEntMaterialBlend MaterialGetSrcBlend()=0;				// +0x3c
+		virtual EEntMaterialBlend MaterialGetDstBlend()=0;				// +0x40
+		virtual void RetailSlot44()=0;
+		virtual DWORD MaterialGetColor( EEntMaterialColor Which )=0;	// +0x48
+		virtual void RetailSlot4c()=0;
 		virtual void RetailSlot50()=0;	virtual void RetailSlot54()=0;	virtual void RetailSlot58()=0;
 		virtual DWORD MaterialGetStageCount()=0;					// +0x5c
 		virtual IEntMaterialStage* MaterialGetStage( DWORD Index )=0;	// +0x60 (NULL past stage 7)

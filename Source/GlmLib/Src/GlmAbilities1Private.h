@@ -10,7 +10,9 @@
 
 #include "GlmScriptsPrivate.h"
 
-extern "C" int __cdecl _finite( double X );		// (the C runtime's)
+#if defined(_WIN32)
+extern "C" int __cdecl _finite( double X );		// (the C runtime's; natively GlmPlatform.h's)
+#endif
 
 namespace GLM
 {
@@ -38,8 +40,17 @@ inline REntEntity* AbilEntity( IEntScriptThread* Thread )
 
 //
 // The x87 instructions the stock code has inline, on values as the x87 holds them: the game runs the x87 at 53 bits,
-// so a value the stock code keeps in a register is a double here, one it stores (fstps) a float.
+// so a value the stock code keeps in a register is a double here, one it stores (fstps) a float. (Natively, the C
+// library's functions in double: the same values but for rounding in the last places.)
 //
+#if !U2_STOCK_ABI
+inline double AbilFsqrt( double X ) { return __builtin_sqrt( X ); }
+inline double AbilFsin( double X ) { return __builtin_sin( X ); }
+inline double AbilFcos( double X ) { return __builtin_cos( X ); }
+inline double AbilFpatan( double Y, double X ) { return __builtin_atan2( Y, X ); }
+inline double AbilAcos( double X ) { return __builtin_acos( X ); }
+inline double AbilFmod( double X, double Y ) { return __builtin_fmod( X, Y ); }
+#else
 inline double AbilFsqrt( double X ) { double R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
 inline double AbilFsin( double X ) { double R; __asm__( "fsin" : "=t" (R) : "0" (X) ); return R; }
 inline double AbilFcos( double X ) { double R; __asm__( "fcos" : "=t" (R) : "0" (X) ); return R; }
@@ -83,6 +94,7 @@ inline double AbilFmod( double X, double Y )
 		: "eax", "ecx", "edx", "memory", "cc", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" );
 	return R;
 }
+#endif
 
 // A quaternion (x, y, z, w), as the stock code has them inline.
 struct FAbilQuat
@@ -312,7 +324,7 @@ inline unsigned long AbilRand()
 {
 	return GlmSlot<unsigned long>( GAbilRandGen(), 0 );
 }
-#else
+#elif U2_STOCK_ABI
 inline unsigned long AbilRand()
 {
 	return (unsigned long)rand();
@@ -320,6 +332,17 @@ inline unsigned long AbilRand()
 inline float AbilRandomUnit()
 {
 	unsigned long Rand = (unsigned long)rand();
+	return (float)(Rand & 0x7fff) / (float)0x7fff;
+}
+#else
+// (Natively the engine's generator, LIB_Random: the same range as the Visual C++ runtime's rand.)
+inline unsigned long AbilRand()
+{
+	return (unsigned long)LIB_Random();
+}
+inline float AbilRandomUnit()
+{
+	unsigned long Rand = (unsigned long)LIB_Random();
 	return (float)(Rand & 0x7fff) / (float)0x7fff;
 }
 #endif

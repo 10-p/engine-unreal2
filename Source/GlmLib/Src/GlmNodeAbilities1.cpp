@@ -22,8 +22,12 @@ namespace GLM
 static const float GAbilPi = 0x1.921fb4p+1f;
 static const float GAbilDegree = 0x1.6c16c2p-8f;
 
-// The x87's square root (clang calls the C runtime's sqrtf otherwise).
+// The x87's square root (clang calls the C runtime's sqrtf otherwise; natively the C library's).
+#if U2_STOCK_ABI
 inline float AbilSqrt( float X ) { float R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
+#else
+inline float AbilSqrt( float X ) { return (float)__builtin_sqrt( (double)X ); }
+#endif
 
 // A new object of a class whose constructor the stock StaticNew has inline: the memory cleared first.
 template<class T> static T* AbilNodeNew()
@@ -1145,6 +1149,11 @@ GLM_HOOK( 0x10164de0, ANodeLook2::StaticNodeDeltaAxes )
 
 // The x87's arc tangent of Y/X (fpatan), and the C runtime's x87 arc sine (_CIasin: the stock DLL's import of it in
 // the hybrid build, so that the very same code runs; argument and result on the x87 stack).
+#if !U2_STOCK_ABI
+// (Natively the C library's, in double.)
+inline double AbilAtan2( double Y, double X ) { return __builtin_atan2( Y, X ); }
+inline double AbilAsin( double X ) { return __builtin_asin( X ); }
+#else
 inline double AbilAtan2( double Y, double X )
 {
 	double R;
@@ -1165,6 +1174,7 @@ inline double AbilAsin( double X )
 	__asm__ volatile( "call *%2" : "=t" (R) : "0" (X), "S" (Function) : "eax", "ecx", "edx", "memory", "cc" );
 	return R;
 }
+#endif
 
 //
 // The yaw (0) and pitch of a direction, its roll from the sideways part (Roll when the direction is nearly up or

@@ -144,6 +144,13 @@ GLM_API unsigned long LIB_Argc();
 GLM_API char* LIB_Argv( unsigned long Index );
 GLM_API unsigned long LIB_ArgOption( const char* Name, unsigned long Reserve );
 GLM_API void LIB_SetProgress( unsigned long Percent, const char* Title, const char* Text );
+#if !U2_STOCK_ABI
+// The library's random numbers. The stock DLL and the stock engine drew from one generator, the C runtime's rand
+// (MSVCR70.dll's, one state for both). Natively the engine hands Golem its generator (appRand) at start-up; until
+// it does, Golem draws from its own copy of the Visual C++ runtime's (seed 1). 0 to 0x7fff, as rand there.
+GLM_API void LIB_SetRandom( int (*Rand)() );
+GLM_API int LIB_Random();
+#endif
 
 GLM_API void MEM_SetAlloc( IMemAlloc* Alloc );
 GLM_API IMemAlloc* MEM_GetAlloc();
@@ -186,6 +193,26 @@ enum
 GLM_API void LOG_Init( ELogLevel Level, unsigned long Flags );
 GLM_API void LOG_SetLevel( ELogLevel Level, unsigned long Flags );
 GLM_API void LOG_Write( ELogLevel Level, unsigned long Flags, const char* Text );
+GLM_API void LOG_Shutdown();
+
+// Where log lines go (LOG_AddTarget: up to 32; GlmLog.cpp). Names of the functions are mine.
+class ILogTarget
+{
+public:
+	virtual void LogOpen() = 0;						// 0: when the target is added
+	virtual void LogClose() = 0;					// 1: at LOG_Shutdown
+	virtual void LogWrite( const char* Line ) = 0;	// 2: a line, with its line end
+};
+GLM_API unsigned long LOG_AddTarget( ILogTarget* Target );
+
+// The clock (GlmLog.cpp): seconds since TIME_Init.
+GLM_API void TIME_Init();
+GLM_API void TIME_Shutdown();
+GLM_API float TIME_GetTimeRaw();
+
+// Plug-ins (GlmCore.cpp): DLLs named *.gpi below a folder (the editor's importers; none natively).
+GLM_API bool PLG_Init( const char* Folder );
+GLM_API bool PLG_Shutdown();
 
 /*-----------------------------------------------------------------------------
 	Containers.

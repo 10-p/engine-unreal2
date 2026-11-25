@@ -11,6 +11,7 @@
 
 #include "GlmGemPrivate.h"
 
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllimport) unsigned long __stdcall GetPrivateProfileStringA( const char* Section, const char* Key, const char* Default, char* Result, unsigned long Size, const char* File );
@@ -18,6 +19,16 @@ extern "C"
 	__declspec(dllimport) void __stdcall Sleep( unsigned long Milliseconds );
 	int __cdecl _stricmp( const char* A, const char* B );
 }
+#else
+// The Win32 calls of this file, natively (GlmPlatform.h): the .gws read by Golem's own .ini reader; every root is
+// on a local, writable drive (DRIVE_FIXED); Sleep( 0 ) only lets other threads run, and Golem's loading has none.
+static inline unsigned long GetPrivateProfileStringA( const char* Section, const char* Key, const char* Default, char* Result, unsigned long Size, const char* File )
+{
+	return GLM::PLAT_ReadIniString( Section, Key, Default, Result, Size, File );
+}
+static inline unsigned int GetDriveTypeA( const char* Root ) { return 3; }
+static inline void Sleep( unsigned long Milliseconds ) {}
+#endif
 
 namespace GLM
 {
@@ -29,6 +40,7 @@ public:
 };
 
 // A source control object's own table, as the stock code calls it (the classes stay the stock DLL's).
+#if U2_STOCK_ABI
 static inline void* VssCall( void* Object, int Slot, const char* Arg )
 {
 	return ((void* (__thiscall*)( void*, const char* ))(*(void***)Object)[Slot])( Object, Arg );
@@ -37,6 +49,12 @@ static inline void VssDelete( void* Object )
 {
 	((void* (__thiscall*)( void*, unsigned int ))(*(void***)Object)[2])( Object, 1 );
 }
+#else
+// (Natively there is no source control: VSS_CreateDatabase, GlmTool.cpp, makes no database, so these are not
+// reached; the slot numbers above are MSVC's.)
+static inline void* VssCall( void* Object, int Slot, const char* Arg ) { return 0; }
+static inline void VssDelete( void* Object ) {}
+#endif
 
 /*-----------------------------------------------------------------------------
 	Making and closing.

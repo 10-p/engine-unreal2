@@ -196,9 +196,15 @@ RGemImageList* RGemImageList::StaticGetInstance()
 	The classes, registered at load.
 -----------------------------------------------------------------------------*/
 
-// (Declared in GlmFrames.cpp only: called by their linker names, static functions without arguments.)
+// (Declared in GlmFrames.cpp only: called by their linker names, static functions without arguments. Natively
+// MSVC's names mean nothing: GlmFrames.cpp has a function for each.)
+#if U2_STOCK_ABI
 extern "C" RGemObjectClass* GlmStandalonePointFramesClass() __asm__( "?StaticGetClass@RGemPointFrames@GLM@@SAPAVRGemObjectClass@2@XZ" );
 extern "C" RGemObjectClass* GlmStandaloneQuantPointFramesClass() __asm__( "?StaticGetClass@RGemQuantPointFrames@GLM@@SAPAVRGemObjectClass@2@XZ" );
+#else
+RGemObjectClass* GlmStandalonePointFramesClass();
+RGemObjectClass* GlmStandaloneQuantPointFramesClass();
+#endif
 
 //
 // Every class registers itself when the stock DLL loads: 460 static initialisers (stock 0x1026e004-0x1026e730) call

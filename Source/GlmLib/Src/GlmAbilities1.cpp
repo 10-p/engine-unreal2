@@ -10,7 +10,16 @@
 
 #include "GlmAbilities1Private.h"
 
+#if defined(_WIN32)
 extern "C" __declspec(dllimport) int __stdcall PlaySoundA( const char* Sound, void* Module, unsigned long Flags );
+#else
+// (Natively Golem plays no sound files of its own: the Windows one played a .wav by name, asynchronously. Logged.)
+static int PlaySoundA( const char* Sound, void* Module, unsigned long Flags )
+{
+	GLM::LOG_Logf( (char*)"APlaySound: \"%s\" not played (no sound of Golem's own natively)", Sound ? Sound : "" );
+	return 0;
+}
+#endif
 
 namespace GLM
 {

@@ -35,7 +35,17 @@ namespace GLM
 	}
 
 // An object of the class, in zeroed memory of the class's size, made by its constructor (called by its linker
-// name: some of the generated declarations are abstract).
+// name: some of the generated declarations are abstract. Natively by C++: every class below is declared whole now,
+// and MSVC's linker names mean nothing there; the size is the compiler's, Size the stock's.)
+#if !U2_STOCK_ABI
+#define GEM_STATIC_NEW(Class,Size) \
+	Class* Class::StaticNew() \
+	{ \
+		void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(Class) ); \
+		memset( Memory, 0, sizeof(Class) ); \
+		return Memory ? ::new( Memory, GlmPlacement ) Class : 0; \
+	}
+#else
 #define GEM_STATIC_NEW(Class,Size) \
 	extern "C" char GemCtor_##Class __asm__( "??0" #Class "@GLM@@QAE@XZ" ); \
 	Class* Class::StaticNew() \
@@ -44,6 +54,7 @@ namespace GLM
 		memset( Memory, 0, Size ); \
 		return Memory ? (Class*)((void* (__thiscall*)( void* ))&GemCtor_##Class)( Memory ) : 0; \
 	}
+#endif
 
 /*-----------------------------------------------------------------------------
 	StaticGetClass.

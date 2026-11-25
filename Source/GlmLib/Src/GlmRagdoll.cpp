@@ -1013,9 +1013,13 @@ KARMA_FN( void, MdtBodyGetOrientation, 0x101cc250, (void* Body, float* Rows), (B
 // double), and acos (the stock calls its C runtime's _CIacos on a float).
 static inline double KarmaSin( double X )
 {
+#if U2_STOCK_ABI
 	double R;
 	__asm__( "fsin" : "=t"(R) : "0"(X) );
 	return R;
+#else
+	return __builtin_sin( X );
+#endif
 }
 
 // A quaternion (x, y, z, w) from the rows of a rotation (normalised), as the stock's inline code makes it (the

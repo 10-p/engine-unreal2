@@ -12,7 +12,13 @@
 #include <string.h>
 #include <ctype.h>
 
+#if defined(_WIN32)
 extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA( const char* Name );
+#else
+// (Natively there are no module handles: Golem is linked into the program. The handles are only passed on, to the
+// editor's image lists; 0 is "none".)
+static inline void* GetModuleHandleA( const char* Name ) { return 0; }
+#endif
 
 namespace GLM
 {
@@ -163,6 +169,28 @@ void LIB_SetProgress( unsigned long Percent, const char* Title, const char* Text
 }
 GLM_HOOK( 0x100018e0, LIB_SetProgress )
 
+#if !U2_STOCK_ABI
+//
+// The library's random numbers, natively (GlmCore.h): the engine's generator once it is set, so that Golem's
+// draws and the engine's interleave in one sequence as they did in the stock game (both used MSVCR70's rand);
+// before that, a copy of the Visual C++ runtime's own generator with its first seed, 1 (what a Windows build's
+// rand gives a program that never seeds it).
+//
+static int (*GLibRandom)() = 0;
+static unsigned int GLibRandomSeed = 1;
+void LIB_SetRandom( int (*Rand)() )
+{
+	GLibRandom = Rand;
+}
+int LIB_Random()
+{
+	if( GLibRandom )
+		return GLibRandom();
+	GLibRandomSeed = GLibRandomSeed * 214013 + 2531011;
+	return (int)((GLibRandomSeed >> 16) & 0x7fff);
+}
+#endif
+
 //
 // A state of progress (36 bytes: GProgressPercent, GProgressTitle, GProgressText above are one of them, made by a
 // static initialiser with the constructor 0x10001b10) and the stack LIB_PushProgress keeps them on (0x10276270,
@@ -203,6 +231,14 @@ GLM_HOOK_SYM( 0x10001c10, "??0?$TDatArray@USLibProgress@GLM@@@GLM@@QAE@K@Z" )
 -----------------------------------------------------------------------------*/
 
 #if !GLM_HYBRID
+#if !defined(_WIN32)
+} // namespace GLM
+#include <malloc.h>
+namespace GLM
+{
+// (Visual C++'s size of a block of malloc's, natively the C library's: at least what was asked for.)
+static inline unsigned long _msize( void* Memory ) { return (unsigned long)malloc_usable_size( Memory ); }
+#endif
 // The allocator of a program that gives none: the C runtime's, counted (stock "CMemStdAlloc", table 0x1021a580).
 // In the hybrid build the stock DLL's own is used (0x100024e0): memory it has handed out is freed through it.
 class CMemStdAlloc : public IMemAlloc
@@ -590,8 +626,14 @@ GLM_HOOK( 0x10004340, STR_FileExt )
 	whole classes, constructor and every function, before any of them is hooked.)
 -----------------------------------------------------------------------------*/
 
+#if defined(_WIN32)
 extern "C" char* _fullpath( char* Buffer, const char* Path, unsigned int Size );
 extern "C" char* _getcwd( char* Buffer, int Size );
+#else
+// (Natively the platform layer's, with backslashes in the names it gives, as Golem's own names have them.)
+static inline char* _fullpath( char* Buffer, const char* Path, unsigned int Size ) { return PLAT_FullPath( Buffer, Path, Size ); }
+static inline char* _getcwd( char* Buffer, int Size ) { return PLAT_CurrentFolder( Buffer, Size ); }
+#endif
 
 // (Stock 0x10072cf0.)
 const char* DISK_GetFullPath( const char* Name )
@@ -614,14 +656,23 @@ GLM_HOOK( 0x10072d10, DISK_GetCurrentFolder )
 	editor's importers), loaded at PLG_Init and let go at PLG_Shutdown.
 -----------------------------------------------------------------------------*/
 
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllimport) void* __stdcall LoadLibraryA( const char* Name );
 	__declspec(dllimport) int __stdcall FreeLibrary( void* Module );
 }
+#else
+// (Natively no plug-ins: the only one, Plugins/UnrImp.gpi, is a Windows DLL of the editor's. One is logged when found.)
+static inline void* LoadLibraryA( const char* Name )
+{
+	LOG_Logf( (char*)"PLG_Init: plug-in \"%s\" not loaded (no plug-ins natively)", Name );
+	return 0;
+}
+static inline int FreeLibrary( void* Module ) { return 0; }
+#endif
 
-GLM_API bool PLG_Init( const char* Folder );
-GLM_API bool PLG_Shutdown();
+// (PLG_Init, PLG_Shutdown: GlmCore.h.)
 
 GLM_VAR( TDatArray<void*>, GPlugins, 0x1029c174 )
 
@@ -687,6 +738,7 @@ struct SOsVersionInfo		// OSVERSIONINFOA
 	unsigned long	dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId;
 	char			szCSDVersion[128];
 };
+#if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllimport) int __stdcall GetVersionExA( SOsVersionInfo* Info );
@@ -696,6 +748,16 @@ extern "C"
 	__declspec(dllimport) int __stdcall CloseHandle( void* Handle );
 	__declspec(dllimport) unsigned long __stdcall GetCurrentProcessId();
 }
+#else
+// (Natively no module list: Golem is linked into the program, and the list served the editor's plug-ins. The
+// version query fails, so AddProcessModules adds none.)
+static inline int GetVersionExA( SOsVersionInfo* Info ) { return 0; }
+static inline void* CreateToolhelp32Snapshot( unsigned long Flags, unsigned long ProcessId ) { return (void*)-1; }
+static inline int Module32First( void* Snapshot, SToolModuleEntry* Entry ) { return 0; }
+static inline int Module32Next( void* Snapshot, SToolModuleEntry* Entry ) { return 0; }
+static inline int CloseHandle( void* Handle ) { return 0; }
+static inline unsigned long GetCurrentProcessId() { return 0; }
+#endif
 
 GLM_API unsigned long SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules );
 

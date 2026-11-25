@@ -902,8 +902,12 @@ static VCoords3* GemSkinFrames()
 #endif
 }
 
-// The x87's square root (clang calls the C runtime's sqrtf otherwise).
+// The x87's square root (clang calls the C runtime's sqrtf otherwise; natively the C library's).
+#if U2_STOCK_ABI
 static inline float GemSkinSqrt( float X ) { float R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
+#else
+static inline float GemSkinSqrt( float X ) { return (float)__builtin_sqrt( (double)X ); }
+#endif
 
 // A vector of a program (BONEOP_Point's three dwords).
 static inline VVec3 GemSkinOpVector( const unsigned long* Op )

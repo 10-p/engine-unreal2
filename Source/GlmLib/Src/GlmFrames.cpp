@@ -497,6 +497,28 @@ void RGemQuantPointFrames::StaticClassInit()
 }
 GLM_HOOK( 0x100ebab0, RGemQuantPointFrames::StaticClassInit )
 
+#if !U2_STOCK_ABI
+// The two registrations for GlmStandalone.cpp, which registers every class at load (the wine build calls them by
+// their MSVC linker names).
+RGemObjectClass* GlmStandalonePointFramesClass() { return RGemPointFrames::StaticGetClass(); }
+RGemObjectClass* GlmStandaloneQuantPointFramesClass() { return RGemQuantPointFrames::StaticGetClass(); }
+
+// What the DLL takes from the generated stubs (GlmNative.cpp says why): the class objects' storage, and StaticNew
+// (stock 0x1009b390, 0x1009b3f0: not written; the game makes neither class).
+RGemObjectClass* RGemPointFrames::sClass = 0;
+RGemObjectClass* RGemQuantPointFrames::sClass = 0;
+RGemPointFrames* RGemPointFrames::StaticNew()
+{
+	LOG_Logf( (char*)"!!NOT PORTED: %s", "RGemPointFrames::StaticNew" );
+	return 0;
+}
+RGemQuantPointFrames* RGemQuantPointFrames::StaticNew()
+{
+	LOG_Logf( (char*)"!!NOT PORTED: %s", "RGemQuantPointFrames::StaticNew" );
+	return 0;
+}
+#endif
+
 } // namespace GLM
 
 /*-----------------------------------------------------------------------------

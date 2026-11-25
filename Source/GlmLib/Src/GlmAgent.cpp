@@ -42,8 +42,10 @@ public:
 // The largest number the library's generator gives (its slot 2; the C runtime's RAND_MAX in the final build).
 #if GLM_HYBRID
 static inline unsigned long AgentRandomMax() { return GlmSlot<unsigned long>( GMathRandGen(), 2 ); }
-#else
+#elif U2_STOCK_ABI
 static inline unsigned long AgentRandomMax() { return RAND_MAX; }
+#else
+static inline unsigned long AgentRandomMax() { return 0x7fff; }		// (LIB_Random's, Visual C++'s RAND_MAX)
 #endif
 
 // A random number from 0 to 1: (rand & max) / max, the mask and the divisor asked for first. (Stock 0x100ae4f0, in

@@ -30,6 +30,7 @@ struct SFindData
 	unsigned long	Size;
 	char			Name[260];
 };
+#if defined(_WIN32)
 extern "C"
 {
 	long __cdecl _findfirst( const char* Pattern, SFindData* Data );
@@ -38,6 +39,31 @@ extern "C"
 	int __cdecl _chdir( const char* Path );
 	int* __cdecl _errno();
 }
+#else
+// The C runtime calls of this file, natively: names as Golem has them (backslashes, any case) through the platform
+// layer (GlmPlatform.h). Only what the code below reads of a find is filled: the name and the folder bit (0x10).
+#include <errno.h>
+static inline long _findfirst( const char* Pattern, SFindData* Data )
+{
+	bool Folder = false;
+	long Handle = GLM::PLAT_FindFirst( Pattern, Data->Name, sizeof(Data->Name), Folder );
+	Data->Attrib = Folder ? 0x10 : 0;
+	return Handle;
+}
+static inline int _findnext( long Handle, SFindData* Data )
+{
+	bool Folder = false;
+	if( !GLM::PLAT_FindNext( Handle, Data->Name, sizeof(Data->Name), Folder ) )
+		return -1;
+	Data->Attrib = Folder ? 0x10 : 0;
+	return 0;
+}
+static inline int _findclose( long Handle ) { GLM::PLAT_FindClose( Handle ); return 0; }
+static inline int _chdir( const char* Path ) { return GLM::PLAT_ChangeFolder( Path ); }
+static inline int* _errno() { return &errno; }
+static inline FILE* GlmOpenFile( const char* Name, const char* Mode ) { return GLM::PLAT_OpenFile( Name, Mode ); }
+#define fopen GlmOpenFile
+#endif
 
 namespace GLM
 {

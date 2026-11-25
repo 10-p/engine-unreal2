@@ -23,6 +23,9 @@ public:
 	virtual ~RGemImageList();
 	GLM_DATA static RGemImageList* sInstance;
 };
+#if !U2_STOCK_ABI && !GLM_HYBRID
+RGemImageList* RGemImageList::sInstance = 0;	// (natively never made: no editor; the DLL has it from its generated stubs)
+#endif
 
 /*-----------------------------------------------------------------------------
 	GEM_.

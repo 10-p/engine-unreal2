@@ -1336,7 +1336,7 @@ INT ULegendMesh::StaticInit()
 	GLM::LIB_SetApp( &App );
 	GLM::LOG_Init( GLM::LOGLEVEL_2, 0 );
 	GLM::LOG_AddTarget( &GLegendLogTarget );
-	GLM::TIME_Init();
+	GLM::TIME_Init();	GLM_SET_ENGINE_RANDOM();	// (natively Golem draws from appRand: Retail/GlmLib.h)
 	GLM::PLG_Init( "plugins" );
 	GLM::GEM_Init();
 	GLM::ENT_Init();
