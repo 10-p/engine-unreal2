@@ -6,7 +6,7 @@ comparison of their logs and of the screenshots they took at the same ticks.
         [--shots 60,150,300] [--exit 310] [--args "..."] [--exec "<tick>:<console command>"]
         [--max-diff 0.02] [--keep]
 
-Each side runs through xrun.sh (a private Xvfb display, software GL, no sound device; a .exe under wine).
+Each side runs through xrun.sh (a private display drawn by the GPU, or Xvfb with U2_DISPLAY=soft; no sound device; a .exe under wine).
 <out dir> gets, per shot, A, B and their difference side by side (shot-<tick>.png), both logs, and report.json.
 
 A shot's difference is measured on both pictures reduced four times (a renderer's own edge and filter choices

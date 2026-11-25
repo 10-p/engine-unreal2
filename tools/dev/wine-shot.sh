@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs a Windows program of a run tree under wine on a private Xvfb display, takes a screenshot after a
+# Runs a Windows program of a run tree under wine on a private display, takes a screenshot after a
 # delay, then stops it. The log is the program's own (<System>/<name>.log).
 #   wine-shot.sh <System dir> <exe> <seconds> <shot.png> [args...]
 # WINEPREFIX defaults to <work folder>/.cache/wine.
@@ -9,9 +9,10 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 export WINEPREFIX=${WINEPREFIX:-$here/../.cache/wine}
 export WINEDEBUG=${WINEDEBUG:--all}
 disp=:$((200 + $$ % 300))
-Xvfb "$disp" -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &
+# (drawn by the GPU unless U2_DISPLAY=soft: tools/test/private-display.sh)
+"$here/tools/test/private-display.sh" "$disp" 1024x768 >/dev/null 2>&1 &
 xvfb=$!
-sleep 1
+sleep 1.5
 cd "$sys" || exit 2
 DISPLAY=$disp wine "$exe" "$@" >/dev/null 2>&1 &
 sleep "$secs"
