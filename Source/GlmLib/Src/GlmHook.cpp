@@ -21,6 +21,9 @@ extern "C"
 	__declspec(dllimport) int __stdcall ReadFile( void* File, void* Buffer, unsigned long Size, unsigned long* Read, void* Overlapped );
 	__declspec(dllimport) int __stdcall WriteFile( void* File, const void* Buffer, unsigned long Size, unsigned long* Written, void* Overlapped );
 	__declspec(dllimport) int __stdcall CloseHandle( void* Handle );
+	__declspec(dllimport) void* __stdcall AddVectoredExceptionHandler( unsigned long First, long (__stdcall* Handler)( void* ) );
+	__declspec(dllimport) unsigned long __stdcall VirtualQuery( const void* Address, void* Info, unsigned long Size );
+	__declspec(dllimport) unsigned long __stdcall GetModuleFileNameA( void* Module, char* Name, unsigned long Size );
 }
 
 namespace GLM
@@ -88,8 +91,80 @@ static bool Wanted( const char* Name, const char* Filter )
 	return !AnyPositive || Hit;
 }
 
+// GLM_CRASHLOG=<file>: on the first access violation, the faulting address, the registers and every dword on
+// the stack that points into a loaded module's code are written to the file, as "module+offset", innermost
+// first: a call chain to read with analysis/engine-work/game/addr.py and the modules' map files.
+static char GCrashLog[512];
+static void CrashWrite( void* File, const char* Text )
+{
+	unsigned long n = 0, Written = 0;
+	while( Text[n] ) n++;
+	WriteFile( File, Text, n, &Written, 0 );
+}
+static void CrashHex( char* Out, unsigned long Value )
+{
+	const char* Hex = "0123456789abcdef";
+	for( int i=0; i<8; i++ )
+		Out[i] = Hex[(Value>>(28-4*i))&15];
+	Out[8] = 0;
+}
+static void CrashWhere( void* File, unsigned long Address )
+{
+	// The module the address is in: VirtualQuery's MEMORY_BASIC_INFORMATION.AllocationBase.
+	struct { void* Base; void* AllocationBase; unsigned long Protect; unsigned long Size; unsigned long State, Prot, Type; } Info;
+	char Name[260], Hex[9];
+	Name[0] = 0;
+	if( VirtualQuery( (void*)Address, &Info, sizeof(Info) ) && Info.AllocationBase )
+		GetModuleFileNameA( Info.AllocationBase, Name, sizeof(Name) );
+	const char* Short = Name;
+	for( const char* c = Name; *c; c++ )
+		if( *c=='\\' || *c=='/' ) Short = c+1;
+	CrashHex( Hex, Address ); CrashWrite( File, Hex ); CrashWrite( File, " " );
+	CrashWrite( File, Short[0] ? Short : "?" ); CrashWrite( File, "+" );
+	CrashHex( Hex, Address - (unsigned long)Info.AllocationBase ); CrashWrite( File, Hex ); CrashWrite( File, "\n" );
+}
+static long __stdcall CrashHandler( void* Pointers )
+{
+	unsigned long* Record = *(unsigned long**)Pointers;					// EXCEPTION_RECORD
+	unsigned char* Context = *((unsigned char**)Pointers + 1);			// CONTEXT (i386)
+	static int Done = 0;
+	if( Done || Record[0]!=0xC0000005 )
+		return 0;
+	Done = 1;
+	void* File = CreateFileA( GCrashLog, 0x40000000, 0, 0, 2, 0x80, 0 );
+	if( File==(void*)-1 )
+		return 0;
+	unsigned long Eip = *(unsigned long*)(Context+0xb8), Esp = *(unsigned long*)(Context+0xc4), Ebp = *(unsigned long*)(Context+0xb4);
+	CrashWrite( File, "fault " ); CrashWhere( File, Eip );
+	const char* Regs[] = { "edi","esi","ebx","edx","ecx","eax" };
+	for( int r=0; r<6; r++ )
+	{
+		char Hex[9];
+		CrashWrite( File, Regs[r] ); CrashWrite( File, "=" );
+		CrashHex( Hex, *(unsigned long*)(Context+0x9c+4*r) ); CrashWrite( File, Hex ); CrashWrite( File, " " );
+	}
+	char Hex[9];
+	CrashWrite( File, "ebp=" ); CrashHex( Hex, Ebp ); CrashWrite( File, Hex );
+	CrashWrite( File, " esp=" ); CrashHex( Hex, Esp ); CrashWrite( File, Hex ); CrashWrite( File, "\nstack:\n" );
+	for( int i=0; i<4096; i++ )
+	{
+		unsigned long Value;
+		struct { void* Base; void* AllocationBase; unsigned long Protect; unsigned long Size; unsigned long State, Prot, Type; } Info;
+		if( !VirtualQuery( (void*)(Esp+4*i), &Info, sizeof(Info) ) || Info.State!=0x1000 )
+			break;
+		Value = *(unsigned long*)(Esp+4*i);
+		if( VirtualQuery( (void*)Value, &Info, sizeof(Info) ) && Info.State==0x1000 && (Info.Prot & 0xf0) )	// executable
+			CrashWhere( File, Value );
+	}
+	CloseHandle( File );
+	return 0;
+}
+
 static void InstallHooks()
 {
+	if( GetEnvironmentVariableA( "GLM_CRASHLOG", GCrashLog, sizeof(GCrashLog) ) && GCrashLog[0] )
+		AddVectoredExceptionHandler( 1, CrashHandler );
+
 	GStockBase = (unsigned char*)GetModuleHandleA( "GlmStock.dll" );
 	if( !GStockBase )
 		GStockBase = (unsigned char*)LoadLibraryA( "GlmStock.dll" );

@@ -263,7 +263,12 @@ public:
 	// One element more, a copy of Item (stock 0x1007c2c0).
 	void AddItem( const T& Item )
 	{
+		// The new element is cleared before the assignment: for an element type with an operator= (a reference
+		// string, a reference pointer) the assignment first releases what the slot holds, which must be nothing.
+		// (The stock's add for TDatArray<CGemRefString>, 0x100a6c00 with 0x100a5260, clears the slot; an
+		// uncleared one released a garbage name and crashed RGemBlueprint::EntityFactoryNew in the game.)
 		unsigned long Index = AddUninitialized( 1 );	// (first: the array may move; see GlmScripts.cpp)
+		__builtin_memset( (void*)&mData[Index], 0, sizeof(T) );
 		mData[Index] = Item;
 	}
 	// Num elements more, cleared to zero bytes; the index of the first (stock 0x1007c2e0).
