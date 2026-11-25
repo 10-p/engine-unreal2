@@ -74,7 +74,12 @@ PACKAGES = {
                             deps=['Core', 'Engine'], syslibs=[], static=[], droplibs=['Feast/Lib/feast_mtdll.lib'], base='0x10900000'),
     'UI': dict(vcproj='Source/UI/Src/UI.vcproj', inc=['Source/UI/Inc', 'Source/UI/Src', 'Source/Core/Loki', 'Thirdparty/Feast/Inc'] + ENGINE_INC,
                deps=['Core', 'Engine'], syslibs=[], static=[], droplibs=['Feast/Lib/feast_mtdll.lib'], base='0x10a00000'),
+    # (Retail's U2.dll holds other classes than XMP's - its pawns and controllers are script: the retail build
+    # takes Source/U2/Src/Retail instead of the project's files.)
     'U2': dict(vcproj='Source/U2/Src/U2.vcproj',
+               retail_exclude=['ADeploymentPoint.cpp', 'AIconNode.cpp', 'AU2Pawn.cpp', 'AU2PlayerController.cpp', 'U2.cpp',
+                               'UWeaponPanel.cpp'],
+               retail_src=['Source/U2/Src/Retail/*.cpp'],
                inc=['Source/U2/Inc', 'Source/U2/Src', 'Source/Core/Loki', 'Source/UI/Inc', 'Source/Legend/Inc', 'Source/ParticleSystems/Inc',
                     'Thirdparty/Feast/Inc'] + ENGINE_INC,
                deps=['Core', 'Engine', 'UI', 'Legend', 'ParticleSystems'], syslibs=[], static=[], base='0x10b00000'),

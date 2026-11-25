@@ -32,7 +32,7 @@ class U2_API AU2Decal : public AProjector
 public:
     DECLARE_FUNCTION(execInit);
     DECLARE_CLASS(AU2Decal,AProjector,0,U2)
-    NO_DEFAULT_CONSTRUCTOR(AU2Decal)
+    #include "AU2Decal.h"
 };
 
 struct U2_API FDecoEffect
@@ -171,7 +171,7 @@ public:
     class AAmmunition* UpdateRangeAmmoType;
     class AU2PlayerController* U2PCOwner;
     DECLARE_CLASS(AU2Weapon,AWeapon,0|CLASS_Config,U2)
-    NO_DEFAULT_CONSTRUCTOR(AU2Weapon)
+    #include "AU2Weapon.h"
 };
 
 
@@ -262,18 +262,7 @@ public:
 };
 
 
-// >>> script structs declared from the retail layout (tools/msvcabi/retail-structs.py)
-// U2.SoundTable.SoundInfoT
-struct FSoundInfoT
-{
-    FString SoundString;
-    BYTE SoundTableSlot;
-    BITFIELD bPlayed:1;
-};
-RETAIL_LAYOUT( sizeof(FSoundInfoT)==20 );
-RETAIL_LAYOUT( __builtin_offsetof(FSoundInfoT,SoundString)==0 );
-RETAIL_LAYOUT( __builtin_offsetof(FSoundInfoT,SoundTableSlot)==12 );
-// <<<
+#include "U2Structs.h"
 class U2_API USoundTable : public UObject
 {
 public:
@@ -282,7 +271,7 @@ public:
     DECLARE_FUNCTION(execStringToSlot);
     DECLARE_FUNCTION(execInitialize);
     DECLARE_CLASS(USoundTable,UObject,0,U2)
-    NO_DEFAULT_CONSTRUCTOR(USoundTable)
+    #include "USoundTable.h"
 };
 
 struct U2_API FTMaterialEffects
@@ -319,7 +308,7 @@ public:
     DECLARE_FUNCTION(execHandleImpact);
     DECLARE_FUNCTION(execGetImpactSound);
     DECLARE_CLASS(UImpactHandler,UObject,0,U2)
-    NO_DEFAULT_CONSTRUCTOR(UImpactHandler)
+    #include "UImpactHandler.h"
 };
 
 #endif
