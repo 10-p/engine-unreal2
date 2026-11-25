@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives a game through a scripted session: starts it on a private Xvfb display (a .exe under wine), then
+"""Drives a game through a scripted session: starts it on a private display (a .exe under wine), then
 follows a scenario of waits, key presses, mouse actions and screenshots, and stops it.
 
   scenario.py <System dir> <program> <out dir> <scenario file | -> [-- program args...]
@@ -7,6 +7,7 @@ follows a scenario of waits, key presses, mouse actions and screenshots, and sto
 Scenario lines (blank lines and # comments are skipped):
   wait <seconds>             let the game run
   waitlog <seconds> <text>   wait until the game's log contains <text>, at most <seconds> (fails the run if not)
+  waitexit <seconds>         wait until the game has ended by itself, at most <seconds> (then it is stopped)
   shot <name>                screenshot of the display to <out dir>/<name>.png
   key <name> [name...]       press and release keys (xdotool names: Escape, Return, Up, Down, space, w, F1 ...)
   keydown <name> / keyup <name>
@@ -16,7 +17,8 @@ Scenario lines (blank lines and # comments are skipped):
   type <text>                type text
 
 <out dir> also gets the game's log (game.log) and its console output. WINEPREFIX defaults to
-<work folder>/.cache/wine; SCENARIO_SIZE (default 1024x768) is the display's size. Exit 1 when a waitlog fails
+<work folder>/.cache/wine; SCENARIO_SIZE (default 1024x768) is the display's size. The display is drawn by the
+GPU (a rootful Xwayland) unless U2_DISPLAY=soft asks for Xvfb (see private-display.sh). Exit 1 when a waitlog fails
 or the game ends before the scenario does.
 """
 import glob, os, shutil, signal, subprocess, sys, time
@@ -38,13 +40,19 @@ def main():
     env.setdefault('WINEPREFIX', os.path.abspath(os.path.join(HERE, '..', '..', '..', '.cache', 'wine')))
     env.setdefault('WINEDEBUG', '-all')
     env.setdefault('ALSOFT_DRIVERS', 'null')
-    env['LIBGL_ALWAYS_SOFTWARE'] = '1'
+    # The private display: on the GPU (Xwayland) unless U2_DISPLAY=soft (Xvfb, software GL); private-display.sh.
+    display_sh = os.path.join(HERE, 'private-display.sh')
+    if subprocess.check_output([display_sh, '--mode'], text=True).strip() == 'soft':
+        env['LIBGL_ALWAYS_SOFTWARE'] = '1'
     size = os.environ.get('SCENARIO_SIZE', '1024x768')
     disp = ':%d' % (500 + os.getpid() % 400)
     env['DISPLAY'] = disp
-    xvfb = subprocess.Popen(['Xvfb', disp, '-screen', '0', size + 'x24', '-nolisten', 'tcp'],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(1)
+    xvfb = subprocess.Popen([display_sh, disp, size], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(20):
+        if os.path.exists('/tmp/.X11-unix/X' + disp[1:]):
+            break
+        time.sleep(0.25)
+    time.sleep(0.5)
     stem = os.path.splitext(prog)[0]
     stem = stem[:-4] if stem.endswith('-bin') else stem
     for old in glob.glob(os.path.join(system, '*.log')):
@@ -67,6 +75,11 @@ def main():
     try:
         for step in steps:
             op, _, arg = step.partition(' ')
+            if op == 'waitexit':
+                end = time.time() + float(arg)
+                while game.poll() is None and time.time() < end:
+                    time.sleep(0.5)
+                continue
             if game.poll() is not None:
                 print(f'scenario: the game ended before "{step}"'); ok = False; break
             if op == 'wait':
