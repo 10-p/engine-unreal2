@@ -124,9 +124,23 @@ From the tag `xmp-and-retail-both-build` on, the tree follows the retail game wh
 retail build is `build.py --retail`, compiled for the x87 floating point unit as Visual C++ 7 compiled the game
 (with SSE, numbers the game computes come out a last digit off and exports no longer match byte for byte).
 
-Parts of the retail game built here so far: `Unreal2.exe`, `UCC.exe`, `Core.dll`, `Fire.dll`, and `U2AI.dll`,
-which the game ships without source: `Source/U2AI` is a rewrite from the stock DLL (`ucc u2sdump` has the stock
-DLL and ours load every AI script of the game, with the same result).
+Every part of the retail game the single-player game needs is built here, and the game runs through the five
+goals on them: `Unreal2.exe`, `UCC.exe`, `Core.dll`, `Engine.dll`, `Fire.dll`, `Legend.dll`,
+`ParticleSystems.dll`, `UI.dll`, `U2.dll`, and the parts the game ships without source, rewritten from the stock
+binaries: `U2AI.dll`, `U2Dialog.dll`, Golem (`Source/GlmLib`) and the FEAST parser (`Source/Feast`). Karma is
+linked from the SDK's libraries, never rewritten.
+
+```bash
+python3 tools/msvcabi/build.py --retail Core Engine Fire Legend ParticleSystems UI U2 U2AI U2Dialog UCC Launch GlmLibSA
+tools/test/retail-goals.sh Core Fire U2AI Legend U2Dialog ParticleSystems UI U2 Engine   # with build-retail/GlmLibSA.dll copied in as GlmLib.dll
+```
+
+Golem is built two ways. `GlmLib` is a hybrid: it forwards every export to the stock DLL renamed `GlmStock.dll`
+and jumps from the stock address of each function we have written to ours, so functions can be switched on
+one at a time (`GLM_HOOKS` by name, `GLM_HOOKS_FILE` by address, `GLM_HOOKS_LIST` to list them,
+`analysis/glmlib/work/bisect/hookbisect.py` to find the one that breaks the game, `GLM_CRASHLOG` for the code
+addresses on the stack at a crash). `GlmLibSA` is the standalone DLL, all ours. `analysis/glmlib/MAP.md` maps
+the stock DLL and the rewrite.
 
 Where the truth about the retail layout comes from:
 
