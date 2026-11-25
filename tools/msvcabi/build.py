@@ -42,7 +42,9 @@ PACKAGES = {
         # XMP's files for classes the retail game does not have (see analysis/layout: no SVehicle, MovieTexture,
         # camera effects, Security, FileLog, GameStats), and its collision octree: retail has the older hash.
         retail_exclude=['UnSVehicle.cpp', 'UnMovie.cpp', 'UnCameraEffects.cpp', 'UnSecurity.cpp', 'AFileLog.cpp',
-                        'AGameStats.cpp', 'UnOctree.cpp'],
+                        'AGameStats.cpp', 'UnOctree.cpp',
+                        # (no stat graphs and no MD5 package checks either: the stock DLL exports neither)
+                        'UnStatGraph.cpp', 'UnPackageCheckInfo.cpp'],
         # (Sources of what only the retail game has - render iterators, Golem meshes, the old terrain - are in Src/Retail.)
         retail_src=['Source/Engine/Src/Retail/*.cpp'],
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
@@ -83,6 +85,19 @@ PACKAGES = {
                inc=['Source/U2/Inc', 'Source/U2/Src', 'Source/Core/Loki', 'Source/UI/Inc', 'Source/Legend/Inc', 'Source/ParticleSystems/Inc',
                     'Thirdparty/Feast/Inc'] + ENGINE_INC,
                deps=['Core', 'Engine', 'UI', 'Legend', 'ParticleSystems'], syslibs=[], static=[], base='0x10b00000'),
+    # Golem, the retail game's mesh and animation library (GlmLib.dll; retail only). There is no source: it is being
+    # rewritten from the stock DLL (<work folder>/analysis/glmlib/MAP.md). Until every function the game reaches is
+    # written it is built as a hybrid (GLM_HYBRID): our GlmLib.dll forwards every export to the stock DLL, renamed
+    # GlmStock.dll, imports from it what it has not got itself, and at load puts a jump to each function it has
+    # written at that function's place in the stock code (Source/GlmLib/Src/GlmHook.cpp).
+    'GlmLib': dict(src=['Source/GlmLib/Src/*.cpp'], exclude=[],
+                   inc=['Source/GlmLib/Inc', 'Source/GlmLib/Src', 'Thirdparty/Feast/Inc', 'Thirdparty/metoolkit/include'],
+                   defines=['GLM_HYBRID=1'], stock_as={'GlmStock': 'GlmLib'},
+                   # Third-party code the stock DLL carries is not rewritten but linked: MathEngine Karma from the SDK's
+                   # libraries (the stock DLL has these very objects) and FEAST, the script parser. (In the hybrid
+                   # build nothing refers to them yet: the stock DLL's own copies run.)
+                   droplibs=[f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA] + ['Feast/Lib/feast_mtdll.lib'],
+                   deps=[], syslibs=['user32'], static=[], base='0x11000000'),
     'Window': dict(vcproj='Source/Window/Src/Window.vcproj', inc=['Source/Window/Src', 'Source/Window/Inc'] + ENGINE_INC,
                    defines=['_WIN32_IE=0x0200'], rc='Source/Window/Src/Res/WindowRes.rc',
                    deps=['Core', 'Engine'], syslibs=['comctl32', 'comdlg32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32'],
@@ -288,16 +303,17 @@ class Build:
             libs.append(lib)
         return libs
 
-    def stock_import_lib(self, name, lib):
-        # An import library for one of the retail game's own DLLs, from its export table.
+    def stock_import_lib(self, name, lib, as_name=None):
+        # An import library for one of the retail game's own DLLs, from its export table. (as_name: the file name
+        # the DLL is loaded under, when a package links against a renamed copy of it: 'stock_as' in its entry.)
         dll = os.path.join(self.game, 'System', name + '.dll')
         if os.path.exists(lib) and os.path.getmtime(lib) >= os.path.getmtime(dll):
             return
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import exports
         d = lib[:-4] + '.def'
-        open(d, 'w').write(f'LIBRARY {name}.dll\nEXPORTS\n' + ''.join(n + '\n' for n in sorted(exports.PE(dll).exports())))
-        subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', name + '.dll'])
+        open(d, 'w').write(f'LIBRARY {as_name or name}.dll\nEXPORTS\n' + ''.join(n + '\n' for n in sorted(exports.PE(dll).exports())))
+        subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', (as_name or name) + '.dll'])
 
     def vtable_dump(self, name, header, classes, out):
         asked_all = list(classes)
@@ -459,6 +475,10 @@ class Build:
             lib = os.path.join(self.out, d + '.lib')
             if self.retail and not os.path.exists(os.path.join(self.out, d + '.dll')):
                 self.stock_import_lib(d, lib)
+            libs.append(lib)
+        for alias, stock in spec.get('stock_as', {}).items():
+            lib = os.path.join(self.out, alias + '.lib')
+            self.stock_import_lib(stock, lib, alias)
             libs.append(lib)
         libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
