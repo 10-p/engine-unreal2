@@ -772,7 +772,12 @@ public:
 	The layouts, as the stock code has them.
 -----------------------------------------------------------------------------*/
 
+// (Checked where the stock binary layout is the build's own: U2_STOCK_ABI, Core's UnBuild.h.)
+#if U2_STOCK_ABI
 #define GLM_LAYOUT(x) static_assert( x, "the stock GlmLib layout: " #x )
+#else
+#define GLM_LAYOUT(x)
+#endif
 GLM_LAYOUT( sizeof(TDatArray<int>)==16 );
 GLM_LAYOUT( sizeof(CDatString)==16 );
 GLM_LAYOUT( sizeof(CRefPtrLink)==16 && __builtin_offsetof(CRefPtrLink,mObject)==8 );

@@ -12,13 +12,13 @@
 #include "Legend.h"
 
 IMPLEMENT_CLASS(ULineRI);
-
+#if U2_STOCK_ABI
 // The stock code reads the client's particle density by way of the level's engine: Engine at 0x40 of the level,
 // Client at 0x40 of the engine, ParticleDensity at 0x74 of the client.
 static_assert( __builtin_offsetof(ULevel,Engine)==0x40, "the stock ULevel" );
 static_assert( __builtin_offsetof(UEngine,Client)==0x40, "the stock UEngine" );
 static_assert( __builtin_offsetof(UClient,ParticleDensity)==0x74, "the stock UClient" );
-
+#endif
 // Decompiled (0x10005e30): the list ends at its last node, which is always a spare one, or at a hidden segment.
 bool ULineRI::IsDone()
 {

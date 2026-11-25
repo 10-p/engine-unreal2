@@ -234,7 +234,8 @@ class Build:
                           capture_output=True).returncode == 0:
             self.common.append('-fno-lifetime-dse')
         if self.retail:
-            self.common.append('-DU2_RETAIL=1')
+            # The retail game (U2_RETAIL), in the stock DLLs' binary layout and names (U2_STOCK_ABI: Core's UnBuild.h).
+            self.common += ['-DU2_RETAIL=1', '-DU2_STOCK_ABI=1']
             # Floating point on the x87 unit, as Visual C++ 7 compiled the retail game: with SSE a product or sum is
             # rounded at every step, and numbers the game computes (a terrain layer's matrix) come out a last digit
             # off the stock DLLs'. $U2_RETAIL_SSE=1 builds with SSE all the same.
@@ -586,7 +587,7 @@ def main():
     ap.add_argument('--llvm'); ap.add_argument('--out', default=S('build-msvcabi'))
     ap.add_argument('--jobs', type=int, default=os.cpu_count())
     ap.add_argument('--retail', action='store_true',
-                    help="the retail Unreal II layout (U2_RETAIL): out is build-retail, and a package that is not built "
+                    help="the retail Unreal II layout (U2_RETAIL, U2_STOCK_ABI): out is build-retail, and a package that is not built "
                          "here is linked from the retail game's own DLL ($U2_RETAIL_GAME or <work folder>/retail)")
     ap.add_argument('--vtables', nargs=2, metavar=('HEADER', 'DLL'),
                     help="no build: compare the virtual function tables the headers give (clang's layout of the classes "

@@ -34,6 +34,8 @@ struct U2DIALOG_API FStatusMapT
 	EDialogEnding Ending;
 };
 
+#if U2_STOCK_ABI
 static_assert( sizeof(FAbortMapT)==20 && __builtin_offsetof(FAbortMapT,Ending)==12 && __builtin_offsetof(FAbortMapT,AbortNodeName)==16, "the retail layout of AbortMapT" );
 static_assert( sizeof(FResumeMapT)==20 && __builtin_offsetof(FResumeMapT,Ending)==12 && __builtin_offsetof(FResumeMapT,ResumeNodeName)==16, "the retail layout of ResumeMapT" );
 static_assert( sizeof(FStatusMapT)==16 && __builtin_offsetof(FStatusMapT,Ending)==12, "the retail layout of StatusMapT" );
+#endif

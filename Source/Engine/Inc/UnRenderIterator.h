@@ -56,5 +56,7 @@ public:
 
 	AActor* GetActor() { return (AActor*)&ActorProxy; }
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(ActorBuffer)==0x3a0, "the stock AActor" );
 static_assert( sizeof(FActorNode)==0x3a4 && __builtin_offsetof(FActorNode,NextNode)==0x3a0, "the stock FActorNode" );
+#endif

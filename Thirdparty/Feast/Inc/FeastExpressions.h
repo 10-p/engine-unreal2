@@ -174,9 +174,20 @@ template<DWORD T> struct FeastNode
 static IPrsParser* parser = NULL;
 static ILexLexer* lexer = NULL;
 
+// The iterators below specialize a member template (NodeType) inside the class. Visual C++ and clang take an
+// explicit specialization there; GCC wants a partial one, so elsewhere NodeType has a second parameter that only
+// makes its specializations partial.
+#if defined(_MSC_VER)
+#define FEAST_NODETYPE				template< DWORD t > struct NodeType
+#define FEAST_NODETYPE_OF(Type)		template<> struct NodeType< Type >
+#else
+#define FEAST_NODETYPE				template< DWORD t, INT FeastPartial=0 > struct NodeType
+#define FEAST_NODETYPE_OF(Type)		template< INT FeastPartial > struct NodeType< Type, FeastPartial >
+#endif
+
 template< INT i > struct TokenIterator
 {
-	template< DWORD t > struct NodeType
+	FEAST_NODETYPE
 	{
 		static inline void Register()
 		{
@@ -185,7 +196,7 @@ template< INT i > struct TokenIterator
 			lexer->LexRegisterToken(FeastNode<i>::type == NT_Token ? 0 : FeastNode<i>::id,FeastNode<i>::GetRegex());		// register nodes which are *only* NT_Tokens as zero, so feast will ignore 'em .
 		}
 	};
-	template<> struct NodeType<0>{ static inline void Register(){} };
+	FEAST_NODETYPE_OF(0){ static inline void Register(){} };
 
 	static inline void Iterate()
 	{
@@ -197,7 +208,7 @@ template<> struct TokenIterator<MAX_UNIQUE_ID+1>{ static inline void Iterate(){}
 
 template< INT i > struct TerminalIterator
 {
-	template< DWORD t > struct NodeType
+	FEAST_NODETYPE
 	{
 		static inline void Register()
 		{
@@ -205,7 +216,7 @@ template< INT i > struct TerminalIterator
 			parser->PrsRegisterT(FeastNode<i>::GetProduction(),FeastNode<i>::id,FeastNode<i>::id);
 		}
 	};
-	template<> struct NodeType<0>{ static inline void Register(){} };
+	FEAST_NODETYPE_OF(0){ static inline void Register(){} };
 
 	static inline void Iterate()
 	{
@@ -217,8 +228,8 @@ template<> struct TerminalIterator<MAX_UNIQUE_ID+1>{ static inline void Iterate(
 
 template< INT i > struct NonTerminalIterator
 {
-	template< DWORD t > struct NodeType{ static inline void Register(){} };
-	template<> struct NodeType< NT_Terminal >
+	FEAST_NODETYPE{ static inline void Register(){} };
+	FEAST_NODETYPE_OF( NT_Terminal )
 	{
 		static inline void Register()
 		{
@@ -226,7 +237,7 @@ template< INT i > struct NonTerminalIterator
 			parser->PrsRegisterNT(FeastNode<i>::GetRule(),FeastNode<i>::GetProduction(),0);
 		}
 	};
-	template<> struct NodeType< NT_NonTerminal >
+	FEAST_NODETYPE_OF( NT_NonTerminal )
 	{
 		static inline void Register()
 		{
@@ -310,8 +321,8 @@ static struct
 
 template< INT i > struct NodeIterator
 {
-	template< DWORD t > struct NodeType{ static inline bool Evaluate(){ return NodeIterator<i+1>::Iterate(); } };
-	template<> struct NodeType< NT_Terminal >
+	FEAST_NODETYPE{ static inline bool Evaluate(){ return NodeIterator<i+1>::Iterate(); } };
+	FEAST_NODETYPE_OF( NT_Terminal )
 	{
 		static inline bool Evaluate()
 		{
@@ -321,7 +332,7 @@ template< INT i > struct NodeIterator
 				return NodeIterator<i+1>::Iterate();
 		}
 	};
-	template<> struct NodeType< NT_NonTerminal >
+	FEAST_NODETYPE_OF( NT_NonTerminal )
 	{
 		static inline bool Evaluate()
 		{

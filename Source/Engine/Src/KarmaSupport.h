@@ -51,34 +51,12 @@ typedef struct _KarmaGlobals
     MeBool bAutoEvolve;
 
 } KarmaGlobals;
-#if U2_RETAIL
+#if U2_STOCK_ABI
 static_assert( sizeof(KarmaGlobals)==0x12230 && __builtin_offsetof(KarmaGlobals,Framework)==0x12010 && __builtin_offsetof(KarmaGlobals,SectionName)==0x1201c
 	&& __builtin_offsetof(KarmaGlobals,DebugDrawOpt)==0x12224 && __builtin_offsetof(KarmaGlobals,bAutoEvolve)==0x1222c, "the retail KarmaGlobals" );
 #endif
 
 
-
-#if U2_RETAIL
-// A call of a function of one of Golem's interfaces by its place in the table, for the few that
-// Retail/GlmLib.h does not declare yet (REntEntity +0x34 the count of its channels, +0x38 set a channel's
-// process, +0x94 a property by name; slot 0 of a channel process ends it; +0x08 of a property
-// its object).
-template<class R> static inline R GlmEntityCall( void* Object, INT Offset )
-{
-	typedef R (__thiscall *F)( void* );
-	return ((F)(*(void***)Object)[Offset/4])( Object );
-}
-template<class R,class A> static inline R GlmEntityCall( void* Object, INT Offset, A a )
-{
-	typedef R (__thiscall *F)( void*, A );
-	return ((F)(*(void***)Object)[Offset/4])( Object, a );
-}
-template<class R,class A,class B,class C> static inline R GlmEntityCall( void* Object, INT Offset, A a, B b, C c )
-{
-	typedef R (__thiscall *F)( void*, A, B, C );
-	return ((F)(*(void***)Object)[Offset/4])( Object, a, b, c );
-}
-#endif
 
 // Useful in a few places...
 #define RTN_WITH_ERR_IF(test, error) {if(test) {debugf(TEXT(error)); return;}}

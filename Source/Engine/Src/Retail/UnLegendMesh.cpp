@@ -22,7 +22,9 @@
 #if U2_RETAIL
 
 // (Win32: the stock DLL imports it from KERNEL32 for the satellites' actor check.)
+#if U2_STOCK_ABI
 extern "C" __declspec(dllimport) int __stdcall IsBadReadPtr( const void* Pointer, unsigned int Size );
+#endif
 
 /*-----------------------------------------------------------------------------
 	Vertex streams.
@@ -1041,7 +1043,12 @@ void ULegendMeshInstance::FSatellite::SetActor( AActor* InActor )
 UBOOL ULegendMeshInstance::FSatellite::ActorIsValid()
 {
 	return Actor
+#if U2_STOCK_ABI
 		&& !IsBadReadPtr( Actor, 0x28 )
+#else
+		// (No Win32 call: the object table says whether Actor is still a live object, before Actor is read.)
+		&& UObject::GetIndexedObject( ActorIndex )==Actor
+#endif
 		&& Actor->GetIndex()==ActorIndex
 		&& Actor->GetFName()==ActorName
 		&& Actor->GetClass()==ActorClass

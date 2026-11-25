@@ -338,7 +338,10 @@ IMPLEMENT_CLASS(ABreakableGlass);
 // there), but Engine's AMover.h declares XMP's override, so AGlassMover's table asks for a function Engine.dll
 // does not have. It gets AActor's, as in the stock DLL.
 // !!Take this out when AMover.h leaves AddMyMarker out of the retail build.
+// (Retail/AMover.h, which the retail build reads, no longer declares it: the name is probably asked for by nothing.)
+#if U2_STOCK_ABI
 #pragma comment(linker, "/alternatename:?AddMyMarker@AMover@@UAEXPAVAActor@@@Z=?AddMyMarker@AActor@@UAEXPAV1@@Z")
+#endif
 IMPLEMENT_CLASS(AGlassMover);
 IMPLEMENT_CLASS(AGlassFog);
 IMPLEMENT_CLASS(UGlassCollider);

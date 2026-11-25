@@ -66,7 +66,7 @@ typedef struct _KarmaTriListData
 #endif
     int             num_norm;
 }KarmaTriListData;
-#if U2_RETAIL
+#if U2_STOCK_ABI
 static_assert( sizeof(KarmaTriListData)==0x1200c && __builtin_offsetof(KarmaTriListData,num_tri)==0x6000 && __builtin_offsetof(KarmaTriListData,num_vert)==0xf004, "the retail KarmaTriListData" );
 #endif
 

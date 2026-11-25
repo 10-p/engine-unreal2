@@ -74,10 +74,6 @@ ENGINE_API extern FLOAT				GGameDeltaTime;				/* Game-level DeltaTime between la
 #define UCONST_MINFLOORZ 0.7		/* (not in the retail scripts: XMP's value, confirmed at 4 sites of the stock physics code by part B) */
 #endif
 
-// Karma Includes
-// MathEngine's Karma comes as prebuilt MSVC libraries (metoolkit/lib.*/win32_single_msvcrt), so only an MSVC
-// build has it; the other builds compile the engine's no-Karma path, as Epic's Linux build did.
-#if defined(_MSC_VER)
 // What AActor::AddMyMarker returns: the count of markers in XMP, nothing in the retail game (its Engine.dll exports
 // "void AActor::AddMyMarker(AActor*)"). The classes that override it declare it with this.
 #if U2_RETAIL
@@ -86,6 +82,11 @@ ENGINE_API extern FLOAT				GGameDeltaTime;				/* Game-level DeltaTime between la
 #define ADDMYMARKER_RESULT INT
 #endif
 
+// Karma Includes
+// MathEngine's Karma comes as prebuilt MSVC libraries (metoolkit/lib.*/win32_single_msvcrt) and as the portable
+// source (metoolkit-karma-decomp). An MSVC build and the retail game (whose Golem meshes need it) have it; XMP's
+// other builds compile the engine's no-Karma path, as Epic's Linux build did.
+#if defined(_MSC_VER) || U2_RETAIL
 #ifndef WITH_KARMA
 #  define WITH_KARMA
 #endif

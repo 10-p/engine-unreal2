@@ -167,7 +167,9 @@ struct MeshAnimLinkup
 	UMeshAnimation* Anim;        // 0x0c: animation as was linked.
 	UMesh*          Mesh;        // 0x10: mesh as was linked.
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(MeshAnimLinkup)==0x14, "the retail MeshAnimLinkup" );
+#endif
 
 // Per smooth section, the faces Render draws at the current LOD level (USkeletalMeshInstance::SectionLODs):
 // 32 bytes. The stock serializer (0x10437fb0, garbage collection only) gives the order; Render the meaning.
@@ -185,7 +187,9 @@ struct FSkelSectionLOD
 		return Ar << S.NumFaces << S.NumVerts << S.IndexBuffer;
 	}
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(FSkelSectionLOD)==0x20, "the retail FSkelSectionLOD" );
+#endif
 #else
 struct MeshAnimLinkup
 {
@@ -275,7 +279,9 @@ struct MeshAnimChannel
 		return Ar;
 	}
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(MeshAnimChannel)==0x60 && __builtin_offsetof(MeshAnimChannel,bNotifyIgnore)==0x3c && __builtin_offsetof(MeshAnimChannel,StartBone)==0x54, "the retail MeshAnimChannel" );
+#endif
 #else
 struct MeshAnimChannel
 {	

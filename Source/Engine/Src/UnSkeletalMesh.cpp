@@ -2857,7 +2857,9 @@ void USkeletalMeshInstance::BlendToAlpha( INT Channel, FLOAT DestAlpha, FLOAT Ti
 
 // (Stock 0x10435c40.) Once per mesh: the normals (as points moved along them, for the skinning) and each smooth
 // section's vertex stream with the wedges' texture coordinates (the skinning fills in positions and normals).
+#if U2_STOCK_ABI
 static_assert( __builtin_offsetof(FLODMeshSection,VertexStream)+__builtin_offsetof(FAnimMeshVertexStream,Revision)==0x30, "the stock RenderPreProcess clears the stream's Revision (section +0x30)" );
+#endif
 INT USkeletalMesh::RenderPreProcess()
 {
 	guard(USkeletalMesh::RenderPreProcess);

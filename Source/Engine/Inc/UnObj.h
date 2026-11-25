@@ -39,7 +39,8 @@ struct FProjectorRenderInfo;
 // Typedefs
 typedef void* HMeshAnim;
 typedef void* HMeshNode;		// (retail: a mesh node, as the mesh instance hands it out)
-enum EMeshNodeRelType;			// (retail, from Actor.uc: defined in EngineClasses.h)
+// (EMeshNodeRelType, retail, from Actor.uc: Retail/EngineClasses.h defines it before any use. Not declared here: an
+// enum declared ahead of its definition needs a fixed type, `: int`, which the generated header does not write.)
 
 
 /*-----------------------------------------------------------------------------

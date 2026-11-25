@@ -1,5 +1,5 @@
 // DialogFeastNodes.h: the nodes dialog conditions add to FEAST's standard expressions (included by DialogCondition.cpp).
-#if __clang__
+#if __clang__ || !defined(_MSC_VER)
 #define T (__LINE__-2)
 #endif
 template<> struct FeastNode<UNIQUE_ID>
@@ -130,6 +130,6 @@ template<> struct FeastNode<UNIQUE_ID>
 	EVALUATE_NT_END
 };
 
-#if __clang__
+#if __clang__ || !defined(_MSC_VER)
 #undef T
 #endif

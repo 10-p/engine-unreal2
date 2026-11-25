@@ -23,6 +23,8 @@ private:
 	char* Expression;				// the text, ANSI, allocated.
 	FEAST::IPrsNode* Root;			// its syntax tree.
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(DialogCondition)==8, "the stock DLL allocates eight bytes for a DialogCondition" );
+#endif
 
 #endif

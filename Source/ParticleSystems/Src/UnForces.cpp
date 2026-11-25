@@ -1219,13 +1219,13 @@ IMPLEMENT_CLASS(UGeoCollideAndMerge);
 
 //------------------------------------------------------------------------------
 // AProjector::InitializeProjector(): the retail AProjector has three virtual functions after CalcMatrix
-// (UpdateParticleMaterial, AbandonProjector, InitializeProjector: slots 98 to 100 of the stock Engine.dll's table)
-// that Engine's AProjector.h does not declare yet, so the call goes through the table by hand.
-// !!Declare them in AProjector.h and call ProjActor->InitializeProjector().
+// (UpdateParticleMaterial, AbandonProjector, InitializeProjector: slots 98 to 100 of the stock Engine.dll's table),
+// which AProjector.h declares (build.py --vtables checks them against the stock table). A call by slot number
+// held only for Visual C++'s table layout: other ABIs number the slots otherwise.
 static void ProjectorInitialize( AProjector* Projector )
 {
-	typedef void (__thiscall *FInitializeProjector)( AProjector* );
-	(*(FInitializeProjector**)Projector)[100]( Projector );
+	// (stock: through slot 100)
+	Projector->InitializeProjector();
 }
 
 //------------------------------------------------------------------------------

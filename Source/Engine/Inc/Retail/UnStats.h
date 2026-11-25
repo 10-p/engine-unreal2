@@ -289,6 +289,7 @@ public:
 	void LogHitchStats();
 };
 
+#if U2_STOCK_ABI
 #define RETAIL_STATS_AT(member,offset) static_assert( __builtin_offsetof(FStats,member)==offset, "the retail layout: FStats::" #member )
 RETAIL_STATS_AT( Particle_DrawCycles, 0x28 );
 RETAIL_STATS_AT( Visibility_SetupCycles, 0x70 );
@@ -307,6 +308,7 @@ RETAIL_STATS_AT( Frame_FPSA, 0xbbc );
 RETAIL_STATS_AT( Game_TraceTerrainCyclesA, 0xd88 );
 static_assert( sizeof(FStats)==0xd9c, "the retail layout: FStats" );
 #undef RETAIL_STATS_AT
+#endif
 
 // The engine's statistics object as the stock module reaches it: through a pointer of its own (stock 0x1063cce8,
 // not exported), which UEngine::Init sets together with UEngine::Stats. Engine code counts through it, never

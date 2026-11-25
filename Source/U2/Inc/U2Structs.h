@@ -10,7 +10,7 @@ struct U2_API FSoundInfoT
 {
 	FString SoundString;		// name for actual sound to play
 	BYTE SoundTableSlot;		// sound category (can have multiple sounds per slot)
-	BITFIELD bPlayed:1;			// this sound has been already played (for LRU)
+	BITFIELD bPlayed:1 GCC_PACK(4);	// this sound has been already played (for LRU) (a unit of its own, as Visual C++ lays it out)
 
 	// Decompiled (0x100020c0).
 	FSoundInfoT()
@@ -26,4 +26,6 @@ struct U2_API FSoundInfoT
 		bPlayed = 0;
 	}
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(FSoundInfoT)==20 && __builtin_offsetof(FSoundInfoT,SoundTableSlot)==12, "the retail layout of SoundInfoT" );
+#endif

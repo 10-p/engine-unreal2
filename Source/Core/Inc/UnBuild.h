@@ -89,6 +89,28 @@
 #endif
 
 /*-----------------------------------------------------------------------------
+	The retail game, and the stock DLLs' binary layout.
+-----------------------------------------------------------------------------*/
+
+// U2_RETAIL: the retail Unreal II's data, scripts and behaviour, in every build of it. U2_STOCK_ABI, besides: the
+// binary layout and names of the stock Windows DLLs, so that a DLL built here stands in for a stock one
+// (tools/msvcabi/build.py --retail defines both). What exists only for that is under U2_STOCK_ABI: the checks of
+// the stock sizes and offsets, Win32 functions declared by hand, Visual C++ names in asm labels, /alternatename
+// and /export pragmas. A native build defines U2_RETAIL alone.
+#if U2_STOCK_ABI && !U2_RETAIL
+	#error U2_STOCK_ABI is the retail game's binary layout: it goes with U2_RETAIL
+#endif
+
+// A check of the stock layout (the retail class headers, Retail/<Package>Classes.h: their own definition of it,
+// written by tools/msvcabi/retail-structs.py, is a fallback this one leaves unused). Elsewhere the sizes are the
+// compiler's and the pointer width's.
+#if U2_STOCK_ABI
+	#define RETAIL_LAYOUT(x) static_assert( x, "the retail layout: " #x )
+#else
+	#define RETAIL_LAYOUT(x)
+#endif
+
+/*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
 

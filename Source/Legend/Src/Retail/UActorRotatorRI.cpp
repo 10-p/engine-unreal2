@@ -10,10 +10,10 @@
 #include "Legend.h"
 
 IMPLEMENT_CLASS(UActorRotatorRI);
-
+#if U2_STOCK_ABI
 // The stock code reads the level's time at 0xd0.
 static_assert( __builtin_offsetof(ULevel,TimeSeconds)==0xd0, "the stock ULevel" );
-
+#endif
 // Decompiled (0x10004820).
 UActorRotatorRI::UActorRotatorRI()
 :	LastTimeSeconds( 0.f )

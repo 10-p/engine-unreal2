@@ -71,7 +71,9 @@ struct FMeshAnimSeq
 		unguard;
 	}	
 };
+#if U2_STOCK_ABI
 static_assert( sizeof(FMeshAnimNotify)==8 && sizeof(FMeshAnimSeq)==0x3c && __builtin_offsetof(FMeshAnimSeq,Notifys)==0x30, "the retail layout" );
+#endif
 
 
 /*-----------------------------------------------------------------------------

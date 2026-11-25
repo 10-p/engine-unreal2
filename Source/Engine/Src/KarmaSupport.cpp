@@ -448,28 +448,28 @@ void MEAPI KTermLevelKarma( ULevel* level )
 		for( TObjectIterator<ULegendMeshInstance> It; It; ++It )
 		{
 			GLM::REntEntity* Entity = It->GetEntity( 1 );
-			if( Entity && GlmEntityCall<void*,const char*>( Entity, 0x94, "KarmaState" ) )
+			if( Entity && Entity->EntityGetProperty( "KarmaState" ) )		// REntEntity +0x94
 			{
 				DWORD Channels = It->AgentGetChannelCount();
 				for( DWORD i=0; i<Channels; i++ )
 					It->AgentResetChannel( i );
 				It->UpdateAnimation( 0.000001f );
 				It->RefreshScriptProcesses( 7 );
-				if( GlmEntityCall<void*,const char*>( Entity, 0x94, "KarmaState" ) )
+				if( Entity->EntityGetProperty( "KarmaState" ) )
 				{
-					DWORD EntityChannels = GlmEntityCall<DWORD>( Entity, 0x34 );
+					DWORD EntityChannels = Entity->EntityGetChannelCount();		// +0x34
 					for( DWORD i=0; i<EntityChannels; i++ )
 						for( DWORD Which=0; Which<2; Which++ )
 						{
-							void* Process = Entity->EntityGetChannelProcess( i, Which );
+							GLM::IEntScriptProcess* Process = Entity->EntityGetChannelProcess( i, Which );
 							if( Process )
 							{
-								GlmEntityCall<void>( Process, 0 );
-								GlmEntityCall<void,DWORD,void*,DWORD>( Entity, 0x38, i, NULL, Which );
+								Process->ProcessDestroy();							// IEntScriptProcess +0x00
+								Entity->EntitySetChannelProcess( i, NULL, Which );	// +0x38
 							}
 						}
 				}
-				check((GlmEntityCall<void*,const char*>( Entity, 0x94, "KarmaState" ))==NULL);	// (stock: Entity->EntityGetPropertyNamed("KarmaState")==NULL)
+				check(Entity->EntityGetProperty( "KarmaState" )==NULL);	// (stock: Entity->EntityGetPropertyNamed("KarmaState")==NULL)
 			}
 		}
 		unguard;

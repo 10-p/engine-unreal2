@@ -525,10 +525,10 @@ void AActor::execKAddImpulse( FFrame& Stack, RESULT_DECL )
 	GLM::REntEntity* Entity = ((ULegendMeshInstance*)Inst)->GetEntity( 0 );
 	if( !Entity || !Entity->EntityGetNodeCount() )
 		return;
-	void* Prop = GlmEntityCall<void*,const char*>( Entity, 0x94, "KarmaImpulse" );
+	GLM::IEntProperty* Prop = Entity->EntityGetProperty( "KarmaImpulse" );	// REntEntity +0x94
 	if( !Prop )
 		return;
-	GLM::RObject* PropObject = GlmEntityCall<GLM::RObject*>( Prop, 0x08 );
+	GLM::RObject* PropObject = Prop->PropertyGetObject();					// IEntProperty +0x08
 	BYTE* ImpulseProp = PropObject ? (BYTE*)PropObject->Cast( GlmKarmaImpulsePropStaticGetClass() ) : NULL;
 	if( !ImpulseProp )
 		return;

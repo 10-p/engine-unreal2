@@ -250,9 +250,9 @@ void CutsceneTimedEvent::Tick( float DeltaTime )
 }
 
 // ExpressionEvent implementation.
-// FEAST (Chris Hargrove's lexer/parser library) exists only as MSVC static libraries (feast*.lib), so
-// only an MSVC build has it. Elsewhere an expression parses to nothing and leaves its value unchanged.
-#if _MSC_VER
+// FEAST (Chris Hargrove's lexer/parser library): the drop's MSVC libraries (feast*.lib), or ours (Source/Feast,
+// portable) in the retail game. Elsewhere (XMP off MSVC) an expression parses to nothing and leaves its value unchanged.
+#if _MSC_VER || U2_RETAIL
 #define WITH_FEAST 1
 #else
 #define WITH_FEAST 0
