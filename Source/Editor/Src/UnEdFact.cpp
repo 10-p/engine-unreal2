@@ -334,7 +334,9 @@ UObject* UClassFactoryUC::FactoryCreateText
 	// Set class info.
 	ResultClass->ScriptText      = new( ResultClass, TEXT("ScriptText"),   RF_NotForClient|RF_NotForServer )UTextBuffer( *ScriptText );
 	ResultClass->DefaultPropText = DefaultPropText;
+#if !U2_RETAIL	// (the retail UClass has no DependentOn)
     ResultClass->DependentOn	 = DependentOn;
+#endif
 	if( CppText.Len() )
 		ResultClass->CppText     = new( ResultClass, TEXT("CppText"),      RF_NotForClient|RF_NotForServer )UTextBuffer( *CppText );
 
@@ -689,7 +691,11 @@ UObject* ULevelFactory::FactoryCreateText
 #if 1 //NEW: ParticleSystems
 			if( !Actor->IsA(TEXT("ParticleGenerator")) )
 #endif
+#if U2_EDITOR_EXPORT	// (the native export subset has no UnEditor.cpp, where ImportProperties is)
+				appErrorf( TEXT("!!NOT PORTED: importing a level as text needs the whole Editor (ImportProperties)") );
+#else
 				ImportProperties( Actor->GetClass(), (BYTE*)Actor, InLevel, **PropText, InParent, Warn, 0 );
+#endif
 				ActorChanged = 1;
 				unguard;
 			}
@@ -1749,6 +1755,7 @@ struct FDDSFileHeader
 	DDSURFACEDESC2  desc;
 };
 
+#if !U2_RETAIL	// (the retail game has the texture and font factories in Engine: Retail/UnRetailClasses.cpp)
 void UTextureFactory::StaticConstructor()
 {
 	guard(UTextureFactory::StaticConstructor);
@@ -2320,6 +2327,7 @@ UObject* UTextureFactory::FactoryCreateBinary
 	unguard;
 }
 IMPLEMENT_CLASS(UTextureFactory);
+#endif
 
 /*------------------------------------------------------------------------------
 	UTextureExporterPCX implementation.
@@ -2642,6 +2650,7 @@ static UBOOL ScanFontBox( UTexture* Texture, INT X, INT Y, INT& XL, INT& YL )
 	unguard;
 }
 
+#if !U2_RETAIL	// (Engine's in the retail game, as UTextureFactory above)
 void UFontFactory::StaticConstructor()
 {
 	guard(UFontFactory::StaticConstructor);
@@ -2736,6 +2745,7 @@ UObject* UFontFactory::FactoryCreateBinary
 	unguard;
 }
 IMPLEMENT_CLASS(UFontFactory);
+#endif
 
 /*------------------------------------------------------------------------------
 	UMaterialFactory.

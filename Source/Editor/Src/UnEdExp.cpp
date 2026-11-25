@@ -5,6 +5,10 @@
 
 #include "EditorPrivate.h"
 
+#if U2_RETAIL	// (the retail UProperty::ExportCpp has no fifth argument)
+#define ExportCpp( Out, IsLocal, IsParm, IsEvent, Fifth ) ExportCpp( Out, IsLocal, IsParm, IsEvent )
+#endif
+
 /*------------------------------------------------------------------------------
 	UTextBufferExporterTXT implementation.
 ------------------------------------------------------------------------------*/

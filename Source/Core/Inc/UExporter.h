@@ -46,7 +46,7 @@ class CORE_API UExporter : public UObject
 
 class CORE_API UObjectExporterT3D : public UExporter
 {
-	DECLARE_CLASS(UObjectExporterT3D,UExporter,0,Editor)
+	DECLARE_CLASS(UObjectExporterT3D,UExporter,0,Core)
 	void StaticConstructor();
 	UBOOL ExportText( UObject* Object, const TCHAR* Type, FOutputDevice& Ar, FFeedbackContext* Warn );
 };

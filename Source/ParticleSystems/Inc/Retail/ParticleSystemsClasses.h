@@ -932,7 +932,7 @@ public:
 class PARTICLESYSTEMS_API UStreakParticleTemplate : public UParticleTemplate
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     FRange InitialAlpha;
     BITFIELD bFadeAlphaOnly:1 GCC_PACK(4);
     FRange Length GCC_PACK(4);
@@ -944,7 +944,7 @@ public:
 class PARTICLESYSTEMS_API UStrandParticleTemplate : public UParticleTemplate
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     FLOAT ColorVariation;
     FLOAT Shinyness;
     DECLARE_CLASS(UStrandParticleTemplate,UParticleTemplate,0,ParticleSystems)
@@ -968,7 +968,7 @@ public:
 class PARTICLESYSTEMS_API UPointParticleTemplate : public UParticleTemplate
 {
 public:
-    BYTE Style;
+    BYTE Style GCC_PACK(4);
     FColor Color;
     FRange InitialAlpha;
     BITFIELD bFadeAlphaOnly:1 GCC_PACK(4);

@@ -5251,15 +5251,20 @@ void UObject::ProcessDelegate( FName DelegateName, FScriptDelegate* Delegate, vo
 //
 // The retail UObject's script timing (two slots of its table), as the stock Core.dll has them: the cycle counter
 // goes into GScriptCycles while script runs.
+#if defined(__i386__) || defined(__x86_64__)
+#define SCRIPT_CYCLES() __builtin_ia32_rdtsc()
+#else
+#define SCRIPT_CYCLES() appCycles()	// (no time-stamp counter: the platform's cycle counter)
+#endif
 void UObject::ClockScriptCycles()
 {
 	if( GScriptEntryTag>0 )
-		GScriptCycles -= (INT)__builtin_ia32_rdtsc();
+		GScriptCycles -= (INT)SCRIPT_CYCLES();
 }
 void UObject::UnClockScriptCycles()
 {
 	if( GScriptEntryTag>0 )
-		GScriptCycles += (INT)__builtin_ia32_rdtsc() - 11;
+		GScriptCycles += (INT)SCRIPT_CYCLES() - 11;
 }
 
 void UObject::ProcessState( FLOAT DeltaSeconds )

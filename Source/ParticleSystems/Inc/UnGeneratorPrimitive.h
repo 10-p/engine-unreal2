@@ -1,6 +1,6 @@
 class PARTICLESYSTEMS_API UGeneratorPrimitive : public UPrimitive
 {
-	DECLARE_CLASS(UGeneratorPrimitive,UPrimitive,0,Engine);
+	DECLARE_CLASS(UGeneratorPrimitive,UPrimitive,0,ParticleSystems);
 
 	// UPrimitive interface
 	virtual UBOOL PointCheck

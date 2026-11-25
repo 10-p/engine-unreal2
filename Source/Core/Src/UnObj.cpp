@@ -2802,17 +2802,17 @@ ULinkerLoad* UObject::GetPackageLinker
 			if( !appFindPackageFile( InFilename, CompatibleGuid, NewFilename ) )
 				appThrowf( LocalizeError(TEXT("FileNotFound"),TEXT("Core")), InFilename );
 
-			// Resolve package name from filename.
-			TCHAR Tmp[256], *T=Tmp;
+			TCHAR Tmp[256], *T=Tmp;	// Resolve package name from filename.
 			appStrncpy( Tmp, InFilename, ARRAY_COUNT(Tmp) );
 			while( 1 )
 			{
 				if( appStrstr(T,PATH_SEPARATOR) )
 					T = appStrstr(T,PATH_SEPARATOR)+appStrlen(PATH_SEPARATOR);
-				else if( appStrstr(T,TEXT("/")) )
-					T = appStrstr(T,TEXT("/"))+1;
-				else if( appStrstr(T,TEXT(":")) )
-					T = appStrstr(T,TEXT(":"))+1;
+#if !_MSC_VER	// (the separator here is '/', and the game names files the Windows way: ..\Maps\TutA.un2)
+				else if( appStrchr(T,'\\') ) T = appStrchr(T,'\\')+1;
+#endif
+				else if( appStrstr(T,TEXT("/")) ) T = appStrstr(T,TEXT("/"))+1;
+				else if( appStrstr(T,TEXT(":")) ) T = appStrstr(T,TEXT(":"))+1;
 				else
 					break;
 			}

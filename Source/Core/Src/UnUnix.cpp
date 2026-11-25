@@ -33,9 +33,6 @@
 #include <signal.h>
 #include <process.h>	// _spawnv
 #include <unistd.h>
-#if defined(__ANDROID__)
-#include <sys/system_properties.h>   // __system_property_get for debug.ut2004.nofault
-#endif
 #include <dirent.h>
 #include <utime.h>
 #include <sys/time.h>
@@ -45,6 +42,9 @@
 #else
 #include <sys/param.h>
 #include <unistd.h>
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>   // __system_property_get for debug.unreal2.nofault
+#endif
 #include <dirent.h>
 #include <utime.h>
 #include <sys/time.h>
@@ -1144,11 +1144,18 @@ USystem::USystem()
 ,	CacheExt	( E_NoInit )
 ,	Paths		( E_NoInit )
 ,	Suppress	( E_NoInit )
+#if U2_RETAIL
+,	LicenseeMode( 1 )
+#endif
 {}
 void USystem::StaticConstructor()
 {
 	guard(USystem::StaticConstructor);
 
+#if U2_RETAIL
+	// The retail Core reads [Core.System] LicenseeMode (stock 0x1015a620): ULinker::SetFileVersions saves packages with it.
+	new(GetClass(),TEXT("LicenseeMode"),        RF_Public)UIntProperty   (CPP_PROPERTY(LicenseeMode      ), TEXT("Options"), CPF_Config );
+#endif
 	new(GetClass(),TEXT("PurgeCacheDays"),      RF_Public)UIntProperty   (CPP_PROPERTY(PurgeCacheDays    ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("SavePath"),            RF_Public)UStrProperty   (CPP_PROPERTY(SavePath          ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("CachePath"),           RF_Public)UStrProperty   (CPP_PROPERTY(CachePath         ), TEXT("Options"), CPF_Config );
@@ -2378,11 +2385,11 @@ CORE_API const TCHAR* appBaseDir()
 	if( !BaseDir[0] )
 	{
 #if defined(__ANDROID__)
-		// Android: the app shell's JNI bridge sets UT2004_ANDROID_BASEDIR to the on-storage
-		// System dir (and chdir's there) so the engine reads the game tree IN PLACE via its
-		// unchanged POSIX fopen layer (no copy). Re-chdir here defensively in case cwd moved
-		// during SDL/thread startup, then let getcwd below seed BaseDir. Falls through if unset.
-		const ANSICHAR* AndroidBaseDir = getenv("UT2004_ANDROID_BASEDIR");
+		// Android: the app's JNI bridge (Android/app/src/main/cpp/android_bridge.cpp) sets U2_ANDROID_BASEDIR to the
+		// game folder's System dir (and chdir's there), so the engine reads the game folder in place through its
+		// POSIX file layer. Changing directory again here covers a cwd moved during SDL's start-up; getcwd below
+		// then gives BaseDir. Unset: the cwd as it is.
+		const ANSICHAR* AndroidBaseDir = getenv("U2_ANDROID_BASEDIR");
 		if( AndroidBaseDir && AndroidBaseDir[0] )
 			chdir( AndroidBaseDir );
 #endif
@@ -3089,10 +3096,10 @@ void appPlatformInit()
 	// runs in a different process and the launcher is Java, so the variable that
 	// works everywhere else is unreachable exactly where this is needed. The
 	// system property is the idiomatic equivalent and `debug.*` is settable on a
-	// stock user build without root: `adb shell setprop debug.ut2004.nofault 1`.
+	// stock user build without root: `adb shell setprop debug.unreal2.nofault 1`.
 #if defined(__ANDROID__)
 	char NoFaultProp[128] = { 0 };   /* bionic's PROP_VALUE_MAX is 92 */
-	__system_property_get( "debug.ut2004.nofault", NoFaultProp );
+	__system_property_get( "debug.unreal2.nofault", NoFaultProp );
 	const UBOOL bNoFaultHandler = (NoFaultProp[0] != 0 && NoFaultProp[0] != '0');
 #else
 	const UBOOL bNoFaultHandler = (getenv("UT_NO_FAULT_HANDLER") != NULL);
@@ -3549,13 +3556,14 @@ DWORD appGetLocalIP( void )
 	String functions.
 -----------------------------------------------------------------------------*/
 
+// Ordered as Windows' _stricmp/_wcsicmp order: by the characters lowered (A-Z), as unsigned values.
 int stricmp( const char* s, const char* t )
 {
 	int	i;
-	for( i = 0; tolower(s[i]) == tolower(t[i]); i++ )
+	for( i = 0; tolower((unsigned char)s[i]) == tolower((unsigned char)t[i]); i++ )
 		if( s[i] == '\0' )
 			return 0;
-	return s[i] - t[i];
+	return tolower((unsigned char)s[i]) - tolower((unsigned char)t[i]);
 }
 
 int strnicmp( const char* s, const char* t, int n )
@@ -3563,10 +3571,10 @@ int strnicmp( const char* s, const char* t, int n )
 	int	i;
 	if( n <= 0 )
 		return 0;
-	for( i = 0; tolower(s[i]) == tolower(t[i]); i++ )
+	for( i = 0; tolower((unsigned char)s[i]) == tolower((unsigned char)t[i]); i++ )
 		if( (s[i] == '\0') || (i == n - 1) )
 			return 0;
-	return s[i] - t[i];
+	return tolower((unsigned char)s[i]) - tolower((unsigned char)t[i]);
 }
 
 char* strupr( char* s )

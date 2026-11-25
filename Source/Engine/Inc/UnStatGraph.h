@@ -67,7 +67,7 @@ public:
 	void Render(UViewport* viewport, FRenderInterface* RI);
 
  	// added by Demiurge Studios (StatGraph)
- 	void FStatGraph::RemoveStat(FString StatName);
+ 	void RemoveStat(FString StatName);
  
  	UBOOL					bShowBarGraphs;
  	TArray<INT>				BarStats; // index to grab from GStat and graph.

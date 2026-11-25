@@ -6,6 +6,10 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+#if defined(__ANDROID__)
+#include <android/log.h>	// every line to logcat as well (WriteLogcat)
+#endif
+
 //
 // ANSI file output device.
 //
@@ -124,6 +128,10 @@ public:
 #endif
 #endif
 				}
+#if defined(__ANDROID__)
+				if( Event!=NAME_Title )
+					WriteLogcat( FName::SafeString(Event), Data );
+#endif
 				if( GLogHook )
 					GLogHook->Serialize( Data, Event );
 			}
@@ -149,6 +157,31 @@ private:
 	{
 		LogAr->Serialize( const_cast<TCHAR*>(C), appStrlen(C)*sizeof(TCHAR) );
 	}
+#if defined(__ANDROID__)
+	// "Event: Data" as logcat entries of tag Unreal2 (adb logcat -s Unreal2); a line longer than an entry continues in
+	// the next one.
+	static void WriteLogcat( const TCHAR* Event, const TCHAR* Data )
+	{
+		ANSICHAR Entry[1024];
+		INT Len = 0;
+		const TCHAR* Parts[] = { Event, TEXT(": "), Data };
+		for( INT p=0; p<ARRAY_COUNT(Parts); p++ )
+		{
+			for( const TCHAR* C=Parts[p]; *C; C++ )
+			{
+				if( Len == ARRAY_COUNT(Entry)-1 )
+				{
+					Entry[Len] = 0;
+					__android_log_write( ANDROID_LOG_INFO, "Unreal2", Entry );
+					Len = 0;
+				}
+				Entry[Len++] = ToAnsi( *C );
+			}
+		}
+		Entry[Len] = 0;
+		__android_log_write( ANDROID_LOG_INFO, "Unreal2", Entry );
+	}
+#endif
 };
 
 /*-----------------------------------------------------------------------------

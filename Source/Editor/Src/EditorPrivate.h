@@ -176,6 +176,7 @@ class EDITOR_API UPrefabFactory : public UFactory
 	UObject* FactoryCreateBinary( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, const TCHAR* Type, const BYTE*& Buffer, const BYTE* BufferEnd, FFeedbackContext* Warn );
 };
 
+#if !U2_RETAIL	// (the retail game declares these three in Engine: Retail/UnRetailClasses.h)
 class EDITOR_API UTextureFactory : public UFactory
 {
 	DECLARE_CLASS(UTextureFactory,UFactory,0,Editor)
@@ -224,6 +225,7 @@ class EDITOR_API UTrueTypeFontFactory : public UFontFactory
 	UObject* FactoryCreateNew( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, FFeedbackContext* Warn );
 	UTexture* CreateTextureFromDC( UFont* Font, DWORD dc, INT RowHeight, INT TextureNum );
 };
+#endif
 
 /*-----------------------------------------------------------------------------
 	Exporters.

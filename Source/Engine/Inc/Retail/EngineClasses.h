@@ -574,7 +574,7 @@ struct AActor_eventReplication_Parms
 class ENGINE_API AActor : public UObject
 {
 public:
-    BYTE LightType;
+    BYTE LightType GCC_PACK(4);
     BYTE LightEffect;
     BYTE LightBrightness;
     BYTE LightHue;
@@ -1369,7 +1369,7 @@ enum ETriggerType
 class ENGINE_API ATrigger : public ATriggers
 {
 public:
-    BYTE TriggerType;
+    BYTE TriggerType GCC_PACK(4);
     FStringNoInit Description;
     class UClass* TriggerDamageType;
     FName InstigatorTag;
@@ -2107,7 +2107,7 @@ struct AGameInfo_eventNotifyLevelChange_Parms
 class ENGINE_API AGameInfo : public AInfo
 {
 public:
-    BYTE Difficulty;
+    BYTE Difficulty GCC_PACK(4);
     BYTE MaxDifficulty;
     BITFIELD bRestartLevel:1 GCC_PACK(4);
     BITFIELD bPauseable:1;
@@ -2410,7 +2410,7 @@ struct AProjector_eventPreRender_Parms
 class ENGINE_API AProjector : public AActor
 {
 public:
-    BYTE MaterialBlendingOp;
+    BYTE MaterialBlendingOp GCC_PACK(4);
     BYTE FrameBufferBlendingOp;
     class UMaterial* ProjTexture;
     INT FOV;
@@ -2946,7 +2946,7 @@ struct AMover_eventKeyFrameReached_Parms
 class ENGINE_API AMover : public AActor
 {
 public:
-    BYTE MoverEncroachType;
+    BYTE MoverEncroachType GCC_PACK(4);
     BYTE MoverGlideType;
     BYTE BumpType;
     FName DoorEvent;
@@ -4065,7 +4065,7 @@ public:
 class ENGINE_API APlayerStart : public ANavigationPoint
 {
 public:
-    BYTE TeamNumber;
+    BYTE TeamNumber GCC_PACK(4);
     BITFIELD bSinglePlayerStart:1 GCC_PACK(4);
     BITFIELD bCoopStart:1;
     BITFIELD bEnabled:1;
@@ -4142,7 +4142,7 @@ struct AWeaponAttachment_eventThirdPersonEffects_Parms
 class ENGINE_API AWeaponAttachment : public AInventoryAttachment
 {
 public:
-    BYTE FlashCount;
+    BYTE FlashCount GCC_PACK(4);
     FName FiringMode;
     FLOAT FiringSpeed;
     void eventThirdPersonEffects()
@@ -4166,7 +4166,7 @@ enum ECsgOper
 class ENGINE_API ABrush : public AActor
 {
 public:
-    BYTE CsgOper;
+    BYTE CsgOper GCC_PACK(4);
     class UObject* UnusedLightMesh;
     FVector PostPivot;
     FScale MainScale;
@@ -4358,7 +4358,7 @@ struct AInventory_eventRenderOverlays_Parms
 class ENGINE_API AInventory : public AActor
 {
 public:
-    BYTE InventoryGroup;
+    BYTE InventoryGroup GCC_PACK(4);
     BYTE GroupOffset;
     BITFIELD bDisplayableInv:1 GCC_PACK(4);
     BITFIELD bTossedOut:1;
@@ -4637,7 +4637,7 @@ public:
 class ENGINE_API ALight : public AActor
 {
 public:
-    BYTE InitialBrightness;
+    BYTE InitialBrightness GCC_PACK(4);
     FLOAT InitialScaleGlow;
     DECLARE_CLASS(ALight,AActor,0,Engine)
     #include "ALight.h"
@@ -4786,7 +4786,7 @@ enum EHingeType
 class ENGINE_API AKHinge : public AKConstraint
 {
 public:
-    BYTE KHingeType;
+    BYTE KHingeType GCC_PACK(4);
     FLOAT KStiffness;
     FLOAT KDamping;
     FLOAT KDesiredAngVel;
@@ -5087,7 +5087,7 @@ enum EColorFadeType
 class ENGINE_API UFadeColor : public UConstantMaterial
 {
 public:
-    FColor Color1;
+    FColor Color1 GCC_PACK(4);
     FColor Color2;
     FLOAT FadePeriod;
     FLOAT FadePhase;
@@ -5100,7 +5100,7 @@ public:
 class ENGINE_API UConstantColor : public UConstantMaterial
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     DECLARE_CLASS(UConstantColor,UConstantMaterial,0,Engine)
     #include "UConstantColor.h"
 };
@@ -5141,7 +5141,7 @@ enum EFrameBufferBlending
 class ENGINE_API UFinalBlend : public UModifier
 {
 public:
-    BYTE FrameBufferBlending;
+    BYTE FrameBufferBlending GCC_PACK(4);
     BITFIELD ZWrite:1 GCC_PACK(4);
     BITFIELD ZTest:1;
     BITFIELD AlphaTest:1;
@@ -5180,7 +5180,7 @@ enum ETexCoordSrc
 class ENGINE_API UTexModifier : public UModifier
 {
 public:
-    BYTE TexCoordSource;
+    BYTE TexCoordSource GCC_PACK(4);
     BYTE TexCoordCount;
     BITFIELD TexCoordProjected:1 GCC_PACK(4);
     FLOAT ModifyTimer GCC_PACK(4);
@@ -5207,7 +5207,7 @@ enum ETexEnvMapType
 class ENGINE_API UTexEnvMap : public UTexModifier
 {
 public:
-    BYTE EnvMapType;
+    BYTE EnvMapType GCC_PACK(4);
     DECLARE_CLASS(UTexEnvMap,UTexModifier,0,Engine)
     #include "UTexEnvMap.h"
 };
@@ -5274,7 +5274,7 @@ public:
 class ENGINE_API UColorModifier : public UModifier
 {
 public:
-    FColor Color;
+    FColor Color GCC_PACK(4);
     BITFIELD RenderTwoSided:1 GCC_PACK(4);
     BITFIELD AlphaBlend:1;
     DECLARE_CLASS(UColorModifier,UModifier,0,Engine)
@@ -5306,7 +5306,7 @@ enum EColorOperation
 class ENGINE_API UCombiner : public UMaterial
 {
 public:
-    BYTE CombineOperation;
+    BYTE CombineOperation GCC_PACK(4);
     BYTE AlphaOperation;
     class UMaterial* Material1;
     class UMaterial* Material2;
@@ -5563,7 +5563,7 @@ enum EParticleDirectionUsage
 class ENGINE_API USpriteEmitter : public UParticleEmitter
 {
 public:
-    BYTE UseDirectionAs;
+    BYTE UseDirectionAs GCC_PACK(4);
     FVector ProjectionNormal;
     FVector RealProjectionNormal;
     DECLARE_CLASS(USpriteEmitter,UParticleEmitter,0,Engine)
@@ -5799,7 +5799,7 @@ public:
 class ENGINE_API USubActionFade : public UMatSubAction
 {
 public:
-    FColor FadeColor;
+    FColor FadeColor GCC_PACK(4);
     BITFIELD bFadeOut:1 GCC_PACK(4);
     DECLARE_CLASS(USubActionFade,UMatSubAction,0,Engine)
     #include "USubActionFade.h"
@@ -5845,7 +5845,7 @@ enum EPathStyle
 class ENGINE_API UActionMoveCamera : public UMatAction
 {
 public:
-    BYTE PathStyle;
+    BYTE PathStyle GCC_PACK(4);
     DECLARE_CLASS(UActionMoveCamera,UMatAction,0|CLASS_Config,Engine)
     NO_DEFAULT_CONSTRUCTOR(UActionMoveCamera)
 };

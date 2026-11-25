@@ -49,7 +49,7 @@
 	#define ioctlsocket			ioctl
 	#define WSAGetLastError()	errno
 
-	#define GCC_OPT_INT_CAST	(DWORD*)
+	#define GCC_OPT_INT_CAST	(SOCKLEN*)
 #endif
 
 // IP address macros.

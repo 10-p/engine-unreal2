@@ -118,12 +118,12 @@ extern "C"
     int mcheck(void *feh);
 }
 #endif
-
-#if __STATIC_LINK && !defined(_MSC_VER)
-// "ucc verifyclasses": compare the script layout of every native class with the C++ layout, using the lists the
-// generated class headers carry for the check in UGameEngine::LoadMap. That check only runs once a map has
-// loaded, which is too late to diagnose a layout problem that breaks loading itself. Returns the mismatch count
-// as seen in the log ("VERIFY: ..." lines).
+#include "UCCNative.h"	// (the native ucc-bin's additions; empty elsewhere)
+#if __STATIC_LINK && !defined(_MSC_VER) && U2_RETAIL
+static UBOOL VerifyNativeClasses() { return VerifyRetailClasses(); }	// (UCCNative.h: the retail headers carry no member lists)
+#elif __STATIC_LINK && !defined(_MSC_VER)
+// "ucc verifyclasses" (XMP): compare the script layout of every native class with the C++ layout, using the lists
+// the generated class headers carry for the check in UGameEngine::LoadMap (too late for a layout that breaks loading).
 static UBOOL VerifyNativeClasses()
 {
 	static const TCHAR* Packages[] = { TEXT("Engine"), TEXT("IpDrv"), TEXT("Legend"), TEXT("ParticleSystems"), TEXT("UI"), TEXT("U2") };
@@ -536,7 +536,7 @@ int main( int argc, char* argv[] )
 #endif
 
 		// Get the ucc stuff going.	
-		UObject::SetLanguage(TEXT("int"));
+		UObject::SetLanguage(TEXT("int")); UCC_NATIVE_STARTUP();
 		FString Token = argc>1 ? appFromAnsi(argv[1]) : TEXT("");
 		TArray<FRegistryObjectInfo> List;
 		UObject::GetRegistryObjects( List, UClass::StaticClass(), UCommandlet::StaticClass(), 0 );
@@ -567,7 +567,7 @@ int main( int argc, char* argv[] )
 			// (As the editor: a native class the DLLs do not have is then no error.)
 			ErrorLevel = Token==TEXT("LAYOUTDUMP") ? LayoutDump( Tmp, Warn ) : Token==TEXT("SCRIPTDUMP") ? ScriptDump( Tmp, Warn ) : Token==TEXT("HEADERDUMP") ? HeaderDump( Tmp, Warn )
 				: Token==TEXT("U2SDUMP") ? U2SDump( Tmp, Warn )
-#if _MSC_VER
+#if _MSC_VER || U2_UCC_NATIVEDUMP
 				: Token==TEXT("NATIVEDUMP") ? NativeDump( Tmp, Warn )
 #endif
 				: NameDump( Tmp, Warn );

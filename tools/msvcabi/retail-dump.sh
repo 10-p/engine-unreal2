@@ -46,6 +46,8 @@ for what in "$@"; do
           mkdir -p "$repo/Source/$p/Inc/Retail"; cp "$h" "$repo/Source/$p/Inc/Retail/"
           # The script structs the exporter leaves to hand-written headers, declared from the layout.
           [ -f "$work/analysis/layout/layout-retail.txt" ] && python3 "$repo/tools/msvcabi/retail-structs.py" "$work/analysis/layout/layout-retail.txt" "$repo/Source/$p/Inc/Retail/${p}Classes.h" "$repo/Source"
+          # A class's narrow first member outside the base class's tail bytes under GCC, as in script.
+          python3 "$repo/tools/msvcabi/retail-gccpack.py" "$repo/Source/$p/Inc/Retail/${p}Classes.h"
         else mkdir -p "$work/analysis/retail-headers"; cp "$h" "$work/analysis/retail-headers/"; fi
       done ;;
     *) echo "unknown: $what"; exit 2 ;;

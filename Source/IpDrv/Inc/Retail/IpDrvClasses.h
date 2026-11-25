@@ -54,7 +54,7 @@ struct AInternetLink_eventResolved_Parms
 class IPDRV_API AInternetLink : public AInternetInfo
 {
 public:
-    BYTE LinkMode;
+    BYTE LinkMode GCC_PACK(4);
     INT Socket;
     INT Port;
     INT RemoteSocket;
@@ -174,7 +174,7 @@ struct ATcpLink_eventAccepted_Parms
 class IPDRV_API ATcpLink : public AInternetLink
 {
 public:
-    BYTE LinkState;
+    BYTE LinkState GCC_PACK(4);
     FIpAddr RemoteAddr;
     class UClass* AcceptClass;
     TArrayNoInit<BYTE> SendFIFO;

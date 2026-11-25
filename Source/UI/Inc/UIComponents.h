@@ -881,7 +881,7 @@ public:
 class UI_API UTextComponentBase : public URealComponent
 {
 public:
-	BYTE FontSize;
+	BYTE FontSize GCC_PACK(4);
 	class UFont* Font;	// If None then font is dynamically loaded (and thus scaled) based on FontSize and current screen resolution.
 	DECLARE_UI_CLASS(UTextComponentBase,URealComponent)
 	//overrides

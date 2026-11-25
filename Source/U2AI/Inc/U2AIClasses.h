@@ -414,7 +414,7 @@ struct U2AI_API FCommandInfoT
 class U2AI_API UScriptControllerBase : public UScriptControllerInterf
 {
 public:
-    BYTE ArgsByte[5];
+    BYTE ArgsByte[5] GCC_PACK(4);
     FLOAT ArgsFloat[5];
     INT ArgsInt[5];
     FName ArgsName[5];

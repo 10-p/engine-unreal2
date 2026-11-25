@@ -167,7 +167,7 @@ static DWORD GRandSeed = 1;
 
 // -TESTRANDTRACE=<file> (UnLaunchTest.h): one line per random number, with the callers that asked for it. Two runs
 // that should be the same game differ first where their traces do (tools/test/randtrace.py).
-#if __linux__ && !__EMSCRIPTEN__
+#if __linux__ && !__EMSCRIPTEN__ && !defined(__ANDROID__)	// (bionic has backtrace() from API 33 only)
 #include <execinfo.h>
 static FILE* GRandTraceFile = NULL;
 CORE_API void appRandTrace( const ANSICHAR* Filename )
@@ -490,7 +490,7 @@ CORE_API TCHAR* appStrcpy( TCHAR* Dest, const TCHAR* Src )
 #if UNICODE
 	return wcscpy( Dest, Src );
 #else
-	return strcpy( Dest, Src );
+	return (TCHAR*)memmove( Dest, Src, strlen(Src)+1 );	// (copies forward over itself as MSVC's does: AUtil::StripSpaces relies on it)
 #endif
 }
 

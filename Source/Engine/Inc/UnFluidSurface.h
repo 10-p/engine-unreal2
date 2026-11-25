@@ -50,7 +50,7 @@ public:
     DECLARE_CLASS(AFluidSurfaceInfo,AInfo,0,Engine)
 	NO_DEFAULT_CONSTRUCTOR(AFluidSurfaceInfo)
 
-	BYTE FluidGridType;
+	BYTE FluidGridType GCC_PACK(4);
 	FLOAT FluidGridSpacing;
     INT FluidXSize;
     INT FluidYSize;

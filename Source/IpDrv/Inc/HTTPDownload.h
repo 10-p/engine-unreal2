@@ -21,7 +21,7 @@ enum EHTTPState
 
 class UHTTPDownload : public UDownload
 {
-	DECLARE_CLASS(UHTTPDownload,UDownload,CLASS_Transient|CLASS_Config,Engine);
+	DECLARE_CLASS(UHTTPDownload,UDownload,CLASS_Transient|CLASS_Config,IpDrv);
     	
 	// Config.
 	FStringNoInit	ProxyServerHost;

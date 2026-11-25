@@ -18,7 +18,7 @@
 //
 class EDITOR_API UPrefab : public UObject
 {
-	DECLARE_CLASS(UPrefab,UObject,CLASS_SafeReplace,Engine)
+	DECLARE_CLASS(UPrefab,UObject,CLASS_SafeReplace,Editor)
 
 	// Variables.
 	FName		FileType;

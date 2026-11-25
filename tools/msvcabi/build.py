@@ -199,6 +199,16 @@ NATIVE = {
     'OpenGLDrv': dict(src=['Source/OpenGLDrv/Src/*.cpp'], exclude=[],
                       inc=['Source/OpenGLDrv/Inc', 'Source/OpenGLDrv/Src', 'Source/OpenGLDrv/Inc/linuxGL'] + ENGINE_INC),
     'SDLLaunch': dict(src=['Source/SDLLaunch/Src/*.cpp'], exclude=[], inc=['Source/SDLLaunch/Src', 'Source/Engine/Src'] + ENGINE_INC),
+    # The Editor package's batchexport and exporters (and what loading Editor.u needs: TransBuffer, the BrushBuilder
+    # and MaterialFactory natives), for ucc-bin's level export; the rest of the Editor is not built natively.
+    'EditorExport': dict(src=['Source/Editor/Src/' + f for f in ('Editor.cpp', 'UBatchExportCommandlet.cpp', 'UnEdExp.cpp',
+                                                                 'UnEdTran.cpp', 'UBrushBuilder.cpp', 'UnEdFact.cpp',
+                                                                 'UnParams.cpp', 'UnPrefab.cpp', 'UnEdCnst.cpp',
+                                                                 'UnEditorExport.cpp')],
+                         exclude=[], inc=['Source/Editor/Src', 'Source/Editor/Inc'] + ENGINE_INC),
+    # The GL4ES binding of OpenGLDrv (Android).
+    'GL4ESDrv': dict(src=['Source/GL4ESDrv/Src/*.cpp'], exclude=[],
+                     inc=['Source/GL4ESDrv/Inc', 'Source/OpenGLDrv/Inc', 'Source/OpenGLDrv/Inc/linuxGL'] + ENGINE_INC),
 }
 
 

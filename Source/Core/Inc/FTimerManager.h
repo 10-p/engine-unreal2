@@ -60,7 +60,7 @@ class CORE_API FTimerManager
 public:
 	virtual void AddTimer( FNotifyInfo NotifyInfo, FLOAT Frequency, UBOOL bRepeat=false, FLOAT RandomSpread=0.0f, UBOOL bForceUpdate=false );
 	//virtual INT  RemoveTimer( FNotifyInfo NotifyInfo );
-	virtual INT FTimerManager::RemoveTimer( UObject* Target, FName FunctionName );
+	virtual INT RemoveTimer( UObject* Target, FName FunctionName );
 	virtual INT  RemoveAllTimers( UObject* Target );
 	virtual FLOAT TimeRemaining( FNotifyInfo NotifyInfo );
 	virtual void Tick( FLOAT DeltaSeconds );

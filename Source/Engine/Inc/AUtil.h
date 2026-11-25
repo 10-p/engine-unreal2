@@ -21,7 +21,7 @@ static INT ParseByte( FString& S, BYTE& BOut, BYTE BDefault );
 static INT ParseBool( FString& S, BYTE& BOut, BYTE BDefault );
 static INT ParseVector( FString& S, FVector& VOut, FVector VDefault );
 
-static AActor* AUtil::TraceRecursive
+static AActor* TraceRecursive
 (	AActor&			Instance,
 	FVector&		HitLocation,
 	FVector&		HitNormal,
@@ -35,7 +35,7 @@ static AActor* AUtil::TraceRecursive
 	UBOOL			bTraceVisibleNonColliding
 );
 
-static UBOOL AUtil::RSLC
+static UBOOL RSLC
 (
 	FCheckResult&	Hit,
 	AActor&			Source,

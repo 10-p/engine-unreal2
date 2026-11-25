@@ -18,6 +18,18 @@
 
 using namespace FEAST;
 
+#if defined(__STATIC_LINK) && !U2_STOCK_ABI && defined(ThisPackage)
+// One program holds the nodes of every package that parses expressions (UI's, U2Dialog's): the node and iterator
+// templates take the package's name, so that each package keeps its own instances.
+#define FEAST_PACKAGE_NAME2(Name,Package)	Name##_##Package
+#define FEAST_PACKAGE_NAME(Name,Package)	FEAST_PACKAGE_NAME2(Name,Package)
+#define FeastNode							FEAST_PACKAGE_NAME(FeastNode,ThisPackage)
+#define TokenIterator						FEAST_PACKAGE_NAME(TokenIterator,ThisPackage)
+#define TerminalIterator					FEAST_PACKAGE_NAME(TerminalIterator,ThisPackage)
+#define NonTerminalIterator					FEAST_PACKAGE_NAME(NonTerminalIterator,ThisPackage)
+#define NodeIterator						FEAST_PACKAGE_NAME(NodeIterator,ThisPackage)
+#endif
+
 
 /*----------------------------------------------------------------------------
 	Public Interfaces.

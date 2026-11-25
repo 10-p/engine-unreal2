@@ -6,6 +6,7 @@ compares two dumps.
   natives.py --compare <dump a> <System a> <dump b> <System b> [--dll Core.dll]
         numbers behind which the two games have different functions (by exported name), and numbers only one has.
         With --dll, only the numbers that dump a has in that DLL (to check one DLL of b against a).
+A native ucc-bin's dump already names its functions: give any System dir (or -) for it.
 """
 import os, re, sys
 
@@ -21,7 +22,12 @@ def load(dump, system):
         f = line.split()
         if len(f) != 3:
             continue
-        n, dll, off = int(f[0]), f[1], int(f[2], 16)
+        try:
+            n, dll, off = int(f[0]), f[1], int(f[2], 16)
+        except ValueError:
+            # A native ucc-bin's dump names the function itself ("12 ucc-bin UObject::execLet").
+            out[int(f[0])] = (f[1], [f[2]])
+            continue
         if dll not in by:
             path = next((os.path.join(system, e) for e in os.listdir(system) if e.lower() == dll.lower()), None)
             by[dll] = {}

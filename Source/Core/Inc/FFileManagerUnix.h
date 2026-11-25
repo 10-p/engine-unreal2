@@ -611,6 +611,10 @@ public:
 
 		appStrcpy( tmp, BaseDir );
 		TCHAR* Path = appStrcat( tmp, FakePath );
+		// The game's paths are Windows' ("..\Save"): the tree is made at either separator.
+		for( TCHAR* Ch=tmp; *Ch; Ch++ )
+			if( *Ch=='\\' )
+				*Ch = '/';
 		if( Tree )
 			return FFileManagerGeneric::MakeDirectory( Path, Tree );
 
