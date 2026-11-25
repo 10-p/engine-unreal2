@@ -1,0 +1,278 @@
+# Building engine-u2
+
+The engine of the retail Unreal II single-player game, built two ways from one source:
+
+- **the native build** (CMake): `unreal2-bin` and `ucc-bin` for Linux (32 and 64 bits), and `libUnreal2.so` for
+  Android through the Gradle project in `Android/`. Every package is a static library linked into one program.
+- **the stock-ABI build** (`tools/msvcabi/build.py --retail`): each package as its own DLL in the retail game's
+  binary layout (clang as Visual C++ 7, 32 bits), to stand in for the game's stock DLLs under wine.
+
+Game content is never in the tree; a run reads the game folder it starts in (the retail game: `<repo>/../retail` in
+the work folder).
+
+## Prerequisites
+
+Package names are Ubuntu's.
+
+```bash
+# compilers and tools (CMake >= 3.21; Python 3 runs at configure time: the file lists come from build.py)
+sudo apt install gcc g++ cmake make git python3
+
+# the 32-bit presets (native, native-sse): an i386 multiarch sysroot
+sudo dpkg --add-architecture i386 && sudo apt update
+sudo apt install gcc-multilib g++-multilib
+sudo apt install libc6-dev:i386 linux-libc-dev:i386 \
+                 libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
+                 libxinerama-dev:i386 libxss-dev:i386 libxxf86vm-dev:i386 libxkbcommon-dev:i386 \
+                 libgl1-mesa-dev:i386 libegl1-mesa-dev:i386 libgles2-mesa-dev:i386 \
+                 libasound2-dev:i386 libpulse-dev:i386 libdbus-1-dev:i386 libudev-dev:i386
+#   SDL2 and OpenAL Soft are built from source and probe for these; a missing one drops a backend.
+#   native64: the same packages without :i386.
+
+# the stock-ABI build: LLVM with the x86 target, and wine's Windows headers and i386 import libraries
+sudo apt install clang lld llvm libwine-dev
+
+# the checks: wine, a private X display, input and screen capture, picture comparison
+sudo apt install wine xvfb xdotool ffmpeg python3-pil
+
+# Android (BUILD.md "Android")
+sudo apt install openjdk-17-jdk cmake ninja-build adb google-android-cmdline-tools-19.0-installer \
+  google-android-platform-36-installer google-android-build-tools-36.0.0-installer google-android-ndk-r28c-installer
+```
+
+`tools/re` needs Ghidra (`$GHIDRA_HOME`, or the flatpak `org.ghidra_sre.Ghidra`).
+
+## The native build
+
+```bash
+cmake --preset native && cmake --build --preset native -j4
+#   -> build-native/unreal2-bin, build-native/ucc-bin, build-native/libopenal.so (+ libopenal.so.1)
+```
+
+| Preset | Build folder | What |
+|---|---|---|
+| `native` | `build-native/` | Linux x86, 32-bit (`-m32`), float math on the x87 unit as the retail DLLs: the default |
+| `native-sse` | `build-native-sse/` | `native` with SSE2 float math (`UE_FPMATH_SSE`): differs from `native64` only in the pointer width, the control arm of a 32/64 A/B |
+| `native64` | `build-native64/` | Linux x86_64 (`UE_ALLOW_64BIT`) |
+
+Every preset is `RelWithDebInfo` with the Unix Makefiles generator; `cmake --list-presets` lists them. The programs
+are at the top of the build folder: `unreal2-bin` (the game: SDL2Drv, OpenGLDrv, ALAudio) and `ucc-bin` (the
+commandlets, headless). They carry the RUNPATH `.` and nothing else, and find `libopenal.so.1` beside them in
+`System/`.
+
+What the build compiles: `U2_RETAIL` for every file and never `U2_STOCK_ABI` (README.md); the packages Feast, GlmLib
+(Golem's standalone set), Core, Engine (with `Src/Retail`), Fire, IpDrv, UWeb, Legend, ParticleSystems, UI, U2, U2AI,
+U2Dialog, the client SDL2Drv, OpenGLDrv, ALAudio (and GL4ESDrv on Android), with U2Music (`Thirdparty/U2Music`) in
+place of DirectMusic. Each package's sources are `tools/msvcabi/build.py --list <Package>` (`cmake/U2Package.cmake`):
+the stock-ABI build's list without what only the stock layout needs, plus the native platform files. A change to
+build.py or to a project file makes CMake read the lists again. Every package is linked whole
+(`-Wl,--whole-archive`) and the program exports its symbols (`-Wl,-export-dynamic`): classes register themselves,
+and a package is found by its `GLoaded<Package>` symbol.
+
+### Options
+
+| Option | Default | Effect |
+|---|---|---|
+| `UE_ALLOW_64BIT` | OFF | x86 builds x86_64 instead of `-m32` (`native64`). `UE_PTR_BYTES` is the width the build produces. |
+| `UE_FPMATH_SSE` | OFF | 32-bit x86: `-msse2 -mfpmath=sse` (`native-sse`). |
+| `UE_BUNDLED_OPENAL` | ON | Linux: build OpenAL Soft (EAX on) and put `libopenal.so` and `libopenal.so.1` beside the programs; OFF loads the system's. |
+| `UE_ANDROID_ARM64_NOSIMD` | OFF (ON from Gradle) | Android arm64-v8a: `-march=armv8-a+nosimd` for every module ("Android"). |
+| `U2_DEPS_DIR` | `<repo>/../deps` | local checkouts of the fetched libraries (below). |
+| `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, `main` | the recovered Karma. |
+| `OPENALSOFT_GIT_REPOSITORY`, `OPENALSOFT_GIT_TAG` | `10-p/openal-soft-web`, `ufront/web` | OpenAL Soft. |
+| `GL4ES_GIT_REPOSITORY`, `GL4ES_GIT_TAG` | `10-p/gl4es`, `ufront` | gl4es. |
+
+### Fetched libraries
+
+SDL2 (`libsdl-org/SDL`, `release-2.32.x`; static on Linux, `libSDL2.so` on Android), OpenAL Soft (shared, loaded by
+ALAudio at run time, never linked), gl4es (static; linked only by GL4ESDrv, so only on Android) and the recovered
+Karma (`metoolkit_decomp::all`) are FetchContent'd into `build-*/_deps/`. A library with a checkout in `U2_DEPS_DIR`
+(folders `SDL2`, `openal-soft-web`, `gl4es`, `metoolkit-karma-decomp`, and gl4es's own `astc-encoder`, `etcpak`) is
+taken from there, so a configure needs no network when the folder is complete;
+`-DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir>` names one checkout explicitly.
+
+### Karma
+
+The retail game's physics (Golem's ragdolls, the engine's Karma actors) is MathEngine's Karma 1.2. The native build
+links the recovered portable C (`10-p/metoolkit-karma-decomp`), with `WITH_KARMA=1` and `ME_FORCE_CDECL=1` for every
+module and the fetched repository's `metoolkit/include` as the SDK headers; the recovered C is compiled at `-O0`
+natively (GCC's `-O2` miscompiles two of its matrix loops). Engine and Golem share one copy. The stock-ABI build links
+the SDK's Visual C++ libraries from `Thirdparty/metoolkit`.
+
+### Audio and music
+
+ALAudio plays through OpenAL Soft (`10-p/openal-soft-web`): on Linux `libopenal.so.1` beside the program, on Android
+`libopenal.so` in the APK (OpenSL ES). It is loaded when the audio device starts, after the engine's allocator
+exists. The game's DirectMusic music (`Music/*.con`) plays through U2Music (`Thirdparty/U2Music`), a portable player
+of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_PORTABLE_MUSIC=1` on Engine).
+
+### Render devices
+
+| Device | Built | What |
+|---|---|---|
+| `OpenGLDrv.OpenGLRenderDevice` | Linux | OpenGL 1.3 fixed function plus extensions, on the retail render interface (Golem meshes drawn as the stock D3DDrv draws them) |
+| `GL4ESDrv.GL4ESRenderDevice` | Android | the same renderer on OpenGL ES 2.0 through gl4es: a subclass of OpenGLDrv's device that binds only the context and the entry points (`Source/GL4ESDrv`) |
+
+### The launcher
+
+`unreal2-bin` (`Source/SDLLaunch`) reads `Unreal2.ini` and `User.ini` and writes `Unreal2.log` in its folder, as
+`Unreal2.exe` does. With the game's own inis it replaces the Windows devices they name: `WinDrv.*` by
+`SDL2Drv.SDL2Client`, a `D3DDrv.*` render device by `OpenGLDrv.OpenGLRenderDevice`, and writes that back to
+`Unreal2.ini` (`-NoReplaceViewport`, `-NoReplaceRenderDevice` keep the ini's). `-ini:<File>:[<Section>]:<Key>=<Value>`
+sets a config value at start; `-FLUSHLOG` writes every log line at once. The test run of `Source/Engine/Inc/UnLaunchTest.h`
+(`-TESTRUN` with `-TESTSHOTS=`, `-TESTEXEC=`, `-TESTEXIT=`, `-TESTPAWN=`, `-TESTRANDCHECK`, `-TESTRANDTRACE=`) runs
+the same in both launchers. The default inis the engine starts from are in `Engine/Config`
+([Engine/Config/README.md](Engine/Config/README.md)).
+
+### Run trees
+
+```bash
+tools/dev/mkrun-u2.sh build-native native         # <repo>/../run/native: content linked, System copied, programs beside it
+cd ../run/native/System && ./unreal2-bin TutA -windowed
+./ucc-bin verifyclasses
+```
+
+`mkrun-u2.sh <build dir> <name> [--link]` links the retail game's content folders (`<repo>/../retail`, or
+`$U2_RETAIL_GAME`), copies its `System/` and puts the build's programs and `libopenal.so.1` beside it (`--link` links
+them instead). Its header says which ini values it changes for comparable pictures.
+
+## The stock-ABI build
+
+```bash
+python3 tools/msvcabi/build.py --retail --out build-retail-<name> Core Engine Fire Legend ParticleSystems UI U2 U2AI U2Dialog UCC Launch GlmLibSA
+#   -> build-retail-<name>/<Package>.dll, UCC.exe, Unreal2.exe
+```
+
+clang compiles as Visual C++ 7 (the Microsoft C++ ABI, UNICODE, 4-byte packing, x87 math), lld links against import
+libraries made from the retail game's own DLLs and the source drop's Visual C++ libraries (Karma, ...), each package
+a DLL with the stock DLL's exported names. `--retail` defines `U2_RETAIL` and `U2_STOCK_ABI`. Golem is built twice:
+`GlmLib` (a hybrid that forwards every export to the stock DLL and jumps from the stock address of each function
+written to ours, `GLM_HYBRID`) and `GlmLibSA` (standalone). `U2_PORTABLE_MUSIC=1` in the environment links U2Music into
+Engine.dll in place of DirectMusic. Always give `--out` a folder of your own.
+
+| Command | What |
+|---|---|
+| `build.py --retail --out <dir> --files 'A.cpp,B*.cpp' <Package>` | compile only those sources, link nothing |
+| `build.py --list <Package>` | the native build's sources and include folders of one package (what CMake reads) |
+| `build.py --retail --vtables <header> <stock dll> <Package>` | the virtual tables and signatures our headers give, against the stock DLL (`--namespace GLM` for Golem) |
+| `build.py --retail --layout <header> <layout dump> <Package>` | the data layouts against the running retail game's dump (`ucc layoutdump`) |
+| `build.py --retail --record <header> <Class> <Package>` | where the headers put one class's members |
+| `tools/msvcabi/exports.py <ours.dll> <stock.dll> [--list]` | stock exports ours lacks |
+| `tools/msvcabi/objexports.py <obj dir> <stock.dll> [--match RE]` | the same before a DLL can link |
+| `tools/msvcabi/vtables.py`, `accessors.py`, `layout.py`, `disasm.py` | virtual tables read from a DLL; member offsets from exported accessors; layout dumps compared; a stock function disassembled with its calls named |
+| `tools/msvcabi/retail-dump.sh` | the retail game's own exporter writes `Source/<Package>/Inc/Retail/<Package>Classes.h`, the layout dump and the script source |
+| `tools/msvcabi/retail-swap-test.sh <part>...` | our parts in a copy of the game: UCC exports a level as text, byte for byte the stock game's |
+| `tools/re/ghidra.sh`, `decomp.sh <dll> <name\|re:regex\|str:text\|0xaddr>` | Ghidra's headless analysis of a stock binary; its functions as C |
+| `tools/re/slots.py <dll> <Class>`, `facts.py`, `natives.py`, `libnames.py` | a stock class's virtual table with signatures; stock vs our functions compared; script natives named; Karma's functions named inside a stock DLL |
+| `tools/dist/package-windows.sh [<commit>]` | the retail game with our DLLs, for Windows |
+
+## Checks
+
+| Check | What |
+|---|---|
+| `tools/test/retail-goals.sh <part>...` (`--reference` once) | the five goals (attract mode, main menu, first level, dialogue choice, control) on the retail game with our parts under wine, every picture against the reference run (`goals-compare.py`, limit 8 %) |
+| `tools/test/scenario.py <System> <program> <out> tools/test/scenarios/u2-goals.scn -- <args>` | the same scenario on any run tree; natively `unreal2-bin` with `-windowed -nosound -FLUSHLOG` |
+| `tools/test/ab.py <out> <map> --a <System>:<program> --b <System>:<program>` | two builds in the same test run, pictures and the final random number compared |
+| `tools/test/map-ab.sh <Map>...`, `save-ab.sh`, `maps-export.sh` | stock DLLs against ours: maps at fixed ticks, saving and loading, every map exported |
+| `tools/test/pkg-diff.py <a> <b>` | two packages (save games) compared table by table |
+| `ucc-bin verifyclasses` | the C++ layouts of the native classes against the game's script packages |
+| `tools/dev/sync-android-ini.py --check` | `Engine/Config/android/` is the native set with its Android differences |
+
+`tools/test/xrun.sh <System> <seconds> <program> [args]` runs anything on a private Xvfb display (a `.exe` under
+wine, `WINEPREFIX` default `<repo>/../.cache/wine`).
+
+## Android
+
+`Android/` is a Gradle/NDK project (Android Gradle plugin 9.4.0, Gradle 9.6.0 through the wrapper) whose
+`externalNativeBuild` is this repository's root `CMakeLists.txt` (`targets SDLLaunch u2_android_bridge OpenAL`), built
+for `armeabi-v7a`, `arm64-v8a` and `x86_64` in one APK. The APK holds the engine (`libUnreal2.so`, `SDL_main` in
+`Source/SDLLaunch/Src/SDLLaunchAndroid.cpp`), `libSDL2.so`, `libopenal.so`, the process set-up bridge
+(`libu2_android_bridge.so`), `libc++_shared.so` and the Android inis; the game folder stays on the device's storage.
+It needs platform 36 (`compileSdk`; `targetSdk` 34, `minSdk` 24), build-tools 36.0.0, NDK 28.2.13676358 and CMake
+4.1.2 or newer; Ubuntu's packages (Prerequisites) install the SDK parts into `/usr/lib/android-sdk`, and
+`local.properties` names it and the distribution's CMake:
+
+```bash
+printf 'sdk.dir=/usr/lib/android-sdk\ncmake.dir=/usr\n' > Android/local.properties
+cd Android
+./gradlew :app:assembleRelease     # -> app/build/outputs/apk/release/app-release.apk (assembleDebug: debuggable)
+#   -PabiOnly=<abi>[,<abi>]  only those ABIs (each ABI's native build is the whole engine)
+#   -Px86abi                 also 32-bit x86 (a pointer-width control on an x86_64 emulator image; not for shipping)
+#   -Parm64Simd              arm64-v8a with NEON (UE_ANDROID_ARM64_NOSIMD off): for a real phone
+#   -PnativeJobs=<n>         at most n compiles at a time in each ABI's native build (a Ninja job pool)
+#   -PnativeDebug            the engine at the Gradle variant's own build type (-O0 for debug)
+#   -Psdl2Dir=<dir>          a local SDL2 checkout (or SDL2_SOURCE_DIR)
+#   -PkarmaDir=<dir>         a local metoolkit-karma-decomp checkout (or KARMA_DECOMP_DIR)
+#   -Pgl4esDir=<dir>         a local gl4es checkout (or GL4ES_SOURCE_DIR)
+```
+
+- Signing: every variant is signed with the key the Gradle property `ueAndroidSigning` names, a properties file kept
+  outside the repository (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), set in the Gradle home's
+  `gradle.properties` or as `UE_ANDROID_SIGNING`. One key signs every release of the owner's ports, so each APK
+  installs over the last; without the property the build uses the debug key.
+- The Gradle daemon runs on an installed JDK 17 (`gradle/gradle-daemon-jvm.properties`). `GRADLE_USER_HOME` and
+  `ANDROID_USER_HOME` say where Gradle and the Android plugin keep their files; the work folder keeps them in
+  `<repo>/../.cache/gradle` and `.cache/android-user`, so the build writes nothing outside it. The SDK in
+  `/usr/lib/android-sdk` is read-only: a part the plugin would download fails the build with its name.
+- SDL2: one checkout for SDL's C library (handed to the root CMakeLists as `FETCHCONTENT_SOURCE_DIR_SDL2`) and SDL's
+  Java classes (`SDLActivity`, compiled from its `android-project` sources), so the two always match: `-Psdl2Dir`, else
+  `U2_DEPS_DIR`'s `SDL2` (`<repo>/../deps/SDL2`), else `release-2.32.x` cloned once into `Android/build/SDL2`.
+- The engine is built `RelWithDebInfo` in every variant, with the NDK's clang and engine-ut2004's leniency
+  (`-fdelayed-template-parsing -Wno-writable-strings -Wno-reserved-user-defined-literal
+  -Wno-incompatible-pointer-types`). No `ucc-bin`. clang refuses a cast of a pointer to a smaller integer, which
+  GCC's `-fpermissive` only warns about: arm64-v8a and x86_64 build once the LP64 work has removed the engine's
+  pointer-to-integer truncations and Engine's declarations of Golem's functions (`Engine/Inc/Retail/GlmLib.h`) take
+  Golem's 32-bit integer type (`docs/porting-record.md`, "64-bit"); armeabi-v7a builds as it is.
+- arm64-v8a is built with `-march=armv8-a+nosimd` (`UE_ANDROID_ARM64_NOSIMD`, on from Gradle unless `-Parm64Simd`):
+  the emulator's ARM translation (`libndk_translation`) has no AdvSIMD scalar float-to-integer conversion
+  (`fcvtzs Sd, Sn`), which clang emits for float round trips. The check: every `.so` of the APK has none,
+  `llvm-objdump -d <so> | grep -cE 'fcvt[zmnpa][su]\s+[sd][0-9]+, [sd][0-9]+'` is 0. armeabi-v7a needs nothing.
+- The Android inis (`Engine/Config/android/`, generated by `tools/dev/sync-android-ini.py`) are in the APK (task
+  `u2SystemOverlay`) and installed into the game folder's `System/` before every start, each only where it differs.
+- The game folder is a folder `Unreal2` with the retail game's tree (`System/`, `Maps/`, `textures/`, `Sounds/`,
+  `Music/`, `Voice/`, ...; `directx9c/` is not needed). The engine reads it in place: the JNI bridge
+  (`Android/app/src/main/cpp/android_bridge.cpp`) sets `U2_ANDROID_BASEDIR` to its `System/` and changes directory
+  there, and `appBaseDir()` (`Source/Core/Src/UnUnix.cpp`) reads it. The launcher (`MainActivity`) offers the app's
+  internal copy (`/data/data/com.unreal2.android/files/Unreal2`, made from a folder chosen with Android's folder
+  picker) or the folder in place (`Android/data/com.unreal2.android/files/Unreal2` without permission, `/sdcard/Unreal2`
+  or an SD card's `Unreal2` with All files access). "Copy settings and saves" writes `System/Unreal2.ini`,
+  `System/User.ini` and `Save/` back to the chosen folder. Its renderer selection, "The game's choice" or GL4ES, adds
+  `-ini:System:[Engine.Engine]:RenderDevice=GL4ESDrv.GL4ESRenderDevice` for the second. `GameActivity` runs in the
+  process `:game`, landscape, and passes `CPUSPEED=3000` (ARM has no time-stamp counter).
+- The log goes to logcat (tag `Unreal2`; stdout and stderr as `Unreal2-stdio`, the bridge as `Unreal2Bridge`) and to
+  `System/Unreal2.log`: `adb logcat -s Unreal2 Unreal2-stdio Unreal2Bridge SDL`. `adb shell setprop
+  debug.unreal2.nofault 1` leaves hardware faults to Android's crash reporter (a tombstone, `adb logcat -s DEBUG`).
+- An engine command line from adb goes to the launcher (`GameActivity` is not exported), whose countdown then starts
+  the game:
+
+  ```bash
+  adb shell am start -n com.unreal2.android/.MainActivity --es com.unreal2.android.ARGS 'TutA -FLUSHLOG'
+  ```
+
+- `tools/test/android-emu-test.sh <game folder> <abi> [seconds] [map] [switches]` installs the APK on a running
+  emulator as one ABI, pushes the game folder once to `/sdcard/Unreal2`, starts a map and judges the log (its header
+  says how).
+
+The touch overlay (`GameActivity.java`) and the gyro aiming (`GyroAim.java`) are engine-ut2004's: a move stick on the
+left half, drag-look on the right, FIRE, ALTFIRE, JUMP, CROUCH, NEXTWEAPON and MENU; a touch in a menu is a mouse
+click. They talk to the engine through natives SDL2Drv does not define yet (`nativeIsMenuVisible`,
+`nativeTouchAxis`, `nativeTouchLook`, `nativeTouchButton`, `nativeGyroLook`). A game folder whose `Unreal2.ini` names
+`D3DDrv` gets `OpenGLDrv.OpenGLRenderDevice` from the launcher's device replacement, which Android does not have:
+choose GL4ES in the launcher, or start without that `Unreal2.ini` (the engine then makes it from the Android
+`Default.ini`).
+
+## Layout
+
+| Dir | What |
+|---|---|
+| `Source/` | the engine C++: the source drop's packages, the retail parts written from the stock DLLs (U2AI, U2Dialog, `GlmLib` = Golem, `Feast`), the native client (SDL2Drv, OpenGLDrv, GL4ESDrv, ALAudio), the launchers (`SDLLaunch`, `UCC`, the Windows `Launch`), `MsvcRt` (what the stock-ABI build brings of Visual C++'s runtime); XMP's Windows client, editor and game packages are kept, not built |
+| `Thirdparty/` | zlib, Vorbis, the OpenAL headers, U2Music, FEAST's headers, and the source drop's SDKs and Visual C++ libraries the stock-ABI build links (`metoolkit`, `RoQ`, `IFC`, `nvTriStrip`, `nvDXT`, `DirectX8`, `expat`) |
+| `Engine/Config/` | the default inis: the native set and `android/` ([Engine/Config/README.md](Engine/Config/README.md)) |
+| `Engine/UIScripts/` | the source drop's UI scripts |
+| `Android/` | the Gradle/NDK project |
+| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
+| `tools/msvcabi/` | the stock-ABI build and its checks |
+| `tools/re/` | Ghidra and the stock binaries |
+| `tools/test/` | the run checks and scenarios |
+| `tools/dev/` | run trees (`mkrun-u2.sh`), `sync-android-ini.py`, the source-fixing scripts of the import and merges; each header says what it does |
+| `docs/` | the index and the porting record ([docs/README.md](docs/README.md)) |

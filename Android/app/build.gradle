@@ -1,0 +1,177 @@
+plugins { id 'com.android.application' }
+
+// SDL2: one checkout for both halves of SDL, the C library the root CMakeLists builds (handed to it as
+// FETCHCONTENT_SOURCE_DIR_SDL2) and the Java classes of SDLActivity (its android-project sources), so the two always
+// match. -Psdl2Dir=<dir> (or SDL2_SOURCE_DIR) takes a local checkout; without one, the deps folder beside the
+// repository (the root CMakeLists' U2_DEPS_DIR default) if it holds SDL2, else the branch the root CMakeLists fetches
+// for the native builds, cloned once into Android/build/SDL2.
+def sdl2Branch = 'release-2.32.x'
+def sdl2Given = project.findProperty('sdl2Dir') ?: System.getenv('SDL2_SOURCE_DIR')
+def sdl2Deps = file("${rootDir}/../../deps/SDL2")
+def sdl2Dir = file(sdl2Given ?: (new File(sdl2Deps, 'android-project/app/src/main/java/org/libsdl/app/SDLActivity.java').isFile()
+                                 ? sdl2Deps.path : "${rootDir}/build/SDL2"))
+def sdl2Java = new File(sdl2Dir, 'android-project/app/src/main/java')
+if (!new File(sdl2Java, 'org/libsdl/app/SDLActivity.java').isFile()) {
+    if (sdl2Given)
+        throw new GradleException("sdl2Dir=${sdl2Dir} is not an SDL2 checkout (no android-project/app/src/main/java)")
+    logger.lifecycle("Fetching SDL2 (${sdl2Branch}) into ${sdl2Dir}")
+    sdl2Dir.parentFile.mkdirs()
+    def git = ['git', 'clone', '--depth', '1', '-b', sdl2Branch, 'https://github.com/libsdl-org/SDL.git', sdl2Dir.path].execute()
+    git.waitForProcessOutput(System.out, System.err)
+    if (git.exitValue() != 0)
+        throw new GradleException("could not clone SDL2 into ${sdl2Dir}")
+}
+
+// The ABIs of every APK: 32-bit and 64-bit ARM devices, and x86_64 (x86 Chromebooks, the emulator). `-Px86abi` adds
+// a 32-bit x86, which is not for shipping: on an x86_64 emulator image that lists x86 it runs the same APK at 32 bits,
+// a pointer-width control for the x86_64 one. `-PabiOnly=<abi>[,<abi>...]` builds only those (the native build of
+// each ABI is the whole engine).
+def u2Abis = ['armeabi-v7a', 'arm64-v8a', 'x86_64']
+if (project.hasProperty('x86abi')) { u2Abis += 'x86' }
+def abiOnly = project.findProperty('abiOnly')
+if (abiOnly) {
+    def wanted = abiOnly.toString().split(',').collect { it.trim() }.findAll { it }
+    def unknown = wanted - (u2Abis + 'x86')
+    if (unknown)
+        throw new GradleException("abiOnly: unknown ABI ${unknown}; the ABIs are ${u2Abis + 'x86'}")
+    u2Abis = wanted
+}
+
+// What the APK installs into the game folder's System/ before each start (GameActivity): the Android Default.ini and
+// DefUser.ini (Engine/Config/android, BUILD.md "Android").
+abstract class U2SystemOverlay extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getConfigDir()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @TaskAction void run() {
+        def out = new File(outputDir.get().asFile, 'system')
+        out.deleteDir()
+        out.mkdirs()
+        ['Default.ini', 'DefUser.ini'].each { name ->
+            java.nio.file.Files.copy(new File(configDir.get().asFile, name).toPath(), new File(out, name).toPath())
+        }
+    }
+}
+def u2SystemOverlay = tasks.register('u2SystemOverlay', U2SystemOverlay) {
+    configDir.set(file("${rootDir}/../Engine/Config/android"))
+    outputDir.set(layout.buildDirectory.dir('generated/unreal2/assets'))
+}
+
+// Signing: ueAndroidSigning (a Gradle property, e.g. in ~/.gradle/gradle.properties) or UE_ANDROID_SIGNING names a
+// properties file kept outside the repository with storeFile, storePassword, keyAlias and keyPassword. With it every
+// variant is signed with that key, so each new APK installs over the last; without it, with the debug key.
+def ueSigningPath = project.findProperty('ueAndroidSigning') ?: System.getenv('UE_ANDROID_SIGNING')
+def ueSigning = null
+if (ueSigningPath) {
+    def signingFile = file(ueSigningPath)
+    if (!signingFile.isFile())
+        throw new GradleException("ueAndroidSigning=${ueSigningPath} is not a file")
+    ueSigning = new Properties()
+    signingFile.withInputStream { ueSigning.load(it) }
+}
+
+android {
+    namespace = 'com.unreal2.android'
+    // Android 16 (platform 36); the app keeps Android 14's behaviour (targetSdk).
+    compileSdk = 36
+    // Ubuntu's google-android-ndk-r28c-installer (BUILD.md, "Android").
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'com.unreal2.android'
+        // Android 7: All files access is asked for from Android 11, the storage permission before.
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 100
+        versionName = '0.1.0'
+        ndk { abiFilters.addAll(u2Abis) }
+        externalNativeBuild {
+            cmake {
+                abiFilters.addAll(u2Abis)
+                def cmakeArgs = [
+                    '-DANDROID_STL=c++_shared',
+                    "-DFETCHCONTENT_SOURCE_DIR_SDL2=${sdl2Dir}".toString(),
+                ]
+                // The engine optimised in every variant (the Gradle debug variant would build it at -O0);
+                // -PnativeDebug keeps the variant's own CMAKE_BUILD_TYPE.
+                if (!project.hasProperty('nativeDebug'))
+                    cmakeArgs += '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
+                // arm64-v8a without AdvSIMD (-march=armv8-a+nosimd, the root CMakeLists' UE_ANDROID_ARM64_NOSIMD): the
+                // emulator's ARM translation has no scalar SIMD float-to-integer conversions (fcvtzs Sd, Sn), which
+                // clang emits for float round trips. On by default, as every APK is tested on the emulator;
+                // -Parm64Simd builds arm64 with NEON (a real phone).
+                cmakeArgs += project.hasProperty('arm64Simd') ? '-DUE_ANDROID_ARM64_NOSIMD=OFF' : '-DUE_ANDROID_ARM64_NOSIMD=ON'
+                // -PkarmaDir=<dir> (or KARMA_DECOMP_DIR) builds a local metoolkit-karma-decomp checkout
+                // (FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP), so a change to the recovered sources can be tested on a
+                // device before it is pushed.
+                def karmaDir = project.findProperty('karmaDir') ?: System.getenv('KARMA_DECOMP_DIR')
+                if (karmaDir) {
+                    if (!file(karmaDir).isDirectory())
+                        throw new GradleException("karmaDir=${karmaDir} is not a directory")
+                    cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP=${karmaDir}".toString()
+                }
+                // -Pgl4esDir=<dir> (or GL4ES_SOURCE_DIR) builds a local gl4es checkout instead of the fork's branch.
+                def gl4esDir = project.findProperty('gl4esDir') ?: System.getenv('GL4ES_SOURCE_DIR')
+                if (gl4esDir) {
+                    if (!file(gl4esDir).isDirectory())
+                        throw new GradleException("gl4esDir=${gl4esDir} is not a directory")
+                    cmakeArgs += "-DFETCHCONTENT_SOURCE_DIR_GL4ES=${gl4esDir}".toString()
+                }
+                // -PnativeJobs=<n>: at most n compiles at a time in each ABI's native build (a Ninja job pool; links one
+                // at a time), for a machine that runs several builds at once.
+                def nativeJobs = project.findProperty('nativeJobs')
+                if (nativeJobs) {
+                    if (!(nativeJobs.toString() ==~ /[1-9][0-9]*/))
+                        throw new GradleException("nativeJobs=${nativeJobs} is not a positive number")
+                    cmakeArgs += ["-DCMAKE_JOB_POOLS=u2compile=${nativeJobs};u2link=1".toString(),
+                                  '-DCMAKE_JOB_POOL_COMPILE=u2compile', '-DCMAKE_JOB_POOL_LINK=u2link']
+                }
+                arguments.addAll(cmakeArgs)
+                // libUnreal2.so (SDLLaunch) with libSDL2.so, the process set-up bridge, and libopenal.so, which is
+                // packaged but not linked: ALAudio dlopens it when the audio device starts.
+                targets.addAll(['SDLLaunch', 'u2_android_bridge', 'OpenAL'])
+            }
+        }
+    }
+
+    // The engine's own root CMakeLists: its if(ANDROID) branches build the game as libUnreal2.so.
+    externalNativeBuild {
+        cmake {
+            path = file('../../CMakeLists.txt')
+            version = '4.1.2+'
+        }
+    }
+
+    sourceSets {
+        main { java.srcDir(sdl2Java) }
+    }
+
+    // The libraries extracted to the file system at install, as dlopen of libopenal.so by name expects.
+    packaging { jniLibs { useLegacyPackaging = true } }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // targetSdk 34 is below what the Play store asks for; the APK is for testing on a device.
+    lint { disable.add('ExpiredTargetSdkVersion') }
+
+    signingConfigs {
+        if (ueSigning) {
+            release {
+                storeFile = file(ueSigning.getProperty('storeFile'))
+                storePassword = ueSigning.getProperty('storePassword')
+                keyAlias = ueSigning.getProperty('keyAlias')
+                keyPassword = ueSigning.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig = ueSigning ? signingConfigs.release : signingConfigs.debug }
+        debug { if (ueSigning) signingConfig = signingConfigs.release }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(u2SystemOverlay, { it.outputDir })
+    }
+}

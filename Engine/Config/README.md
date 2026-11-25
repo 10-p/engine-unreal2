@@ -1,0 +1,46 @@
+# Engine/Config: the default inis
+
+| File | What |
+|---|---|
+| `Default.ini`, `DefUser.ini` | the native set: the retail game's own `System/Default.ini` and `DefUser.ini` with the native devices (below), LF line endings |
+| `android/Default.ini`, `android/DefUser.ini` | the Android set, generated from the native set by `tools/dev/sync-android-ini.py` (`--check` fails when they are not what it writes): the render device is `GL4ESDrv.GL4ESRenderDevice` |
+| the rest (`U2XMP.ini`, `User.ini`, `UnrealEd.ini`, `UDNHelpTopics.ini`, `UnrealEdTips.ini`, the `.int` files) | the XMP source drop's, as imported; no build of the retail game reads them |
+
+## How a game gets them
+
+The engine makes a missing `Unreal2.ini` from `Default.ini` and a missing `User.ini` from `DefUser.ini`, both read
+from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
+
+- **Android:** the APK carries `android/` (`Android/app/build.gradle`, task `u2SystemOverlay`) and installs both files
+  into the game folder's `System/` before every start, each only where it differs (`Storage.installSystemFiles`).
+  `Unreal2.ini` and `User.ini` are never installed: on a folder without them the engine derives them from these, and
+  ones that exist keep the player's settings.
+- **Native:** a run tree takes the game's own `System/` (`tools/dev/mkrun-u2.sh`), and the launcher replaces the
+  Windows devices its inis name (`Source/SDLLaunch/Src/SDLLaunch.cpp`: `WinDrv.*` becomes `SDL2Drv.SDL2Client`,
+  `D3DDrv.*` `OpenGLDrv.OpenGLRenderDevice`; `-NoReplaceViewport`, `-NoReplaceRenderDevice` keep the ini's).
+  `Default.ini` here is that replacement written out: copied into a game's `System/` with `Unreal2.ini` removed, the
+  engine starts from it.
+
+## What differs from the retail game's files
+
+`Default.ini`:
+
+- `[Engine.Engine]`: `RenderDevice`, `GameRenderDevice`, `WindowedRenderDevice` and `Editor3DRenderDevice` are
+  `OpenGLDrv.OpenGLRenderDevice` (Android: the first three `GL4ESDrv.GL4ESRenderDevice`); `ViewportManager` is
+  `SDL2Drv.SDL2Client`.
+- `[WinDrv.WindowsClient]` is `[SDL2Drv.SDL2Client]`, without the DirectInput joystick settings (`UseJoystick`,
+  `DeadZoneXYZ`, `DeadZoneRUV`, `InvertVertical`, `ScaleXYZ`, `ScaleRUV`), which SDL2Drv does not have.
+  `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` and `WebGLVersion` (compiled defaults True and 1;
+  `Source/SDL2Drv/Src/SDL2Client.cpp`).
+- `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
+  `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
+  (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
+  `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
+  (GL4ESDrv 0); `UsePixelShaders`, `ForceCompression`, `UseVSync`, `ReduceMouseLag`, `UseHardwareGamma` False.
+
+`DefUser.ini` is the retail game's file unchanged (LF line endings).
+
+## Changing them
+
+Edit the native files, then run `tools/dev/sync-android-ini.py`; a difference the Android set needs beyond the render
+device goes into the script's `DELTAS`. Keep LF line endings (the script refuses a CR) and the files' Latin-1 bytes.

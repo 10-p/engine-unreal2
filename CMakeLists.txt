@@ -6,7 +6,8 @@
 # which only tools/msvcabi/build.py, the wine build, defines). The file lists are build.py's (cmake/U2Package.cmake).
 # XMP, the multiplayer game this source started from, is not built here any more; it will be ported later.
 #
-# Linux (32 and 64 bits) now; the Android arms of engine-ut2004 follow (S7); the MinGW presets may come later.
+# Linux (32 and 64 bits, the presets) and Android (the Gradle project in Android/, through the if(ANDROID) arms of
+# engine-ut2004); the MinGW presets may come later.
 #=============================================================================
 
 cmake_minimum_required(VERSION 3.21)
@@ -34,6 +35,7 @@ endif()
 
 option(UE_ALLOW_64BIT "Build x86_64 instead of demoting to -m32 (32-bit is the default)" OFF)
 option(UE_FPMATH_SSE "32-bit x86 only: -msse2 -mfpmath=sse, the control arm for 64-bit comparisons (the native-sse preset)" OFF)
+option(UE_ANDROID_ARM64_NOSIMD "Android arm64-v8a only: -march=armv8-a+nosimd for every module (the emulator's ARM translation lacks the scalar SIMD float-to-integer conversions); the Gradle build turns it on" OFF)
 
 #-----------------------------------------------------------------------------
 # Architecture
@@ -142,6 +144,22 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=int-to-pointer-cast>)
   endif()
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-register>)
+elseif(ANDROID)
+  # The NDK's clang, with the GCC-like leniency engine-ut2004 gives it (in CMAKE_CXX_FLAGS, where openal-soft's
+  # block below takes -fdelayed-template-parsing out again): template bodies parsed at instantiation, char* from
+  # string literals, the old string-concatenation macros, the engine's loose pointer conversions.
+  string(APPEND CMAKE_CXX_FLAGS " -fdelayed-template-parsing -Wno-writable-strings -Wno-reserved-user-defined-literal -Wno-incompatible-pointer-types -Wno-register")
+endif()
+
+# Android arm64-v8a without AdvSIMD: the emulator's ARM translation (libndk_translation) has no AdvSIMD scalar
+# float-to-integer conversion (fcvtzs Sd, Sn), which clang emits for float round trips; +nosimd keeps the FP unit and
+# the ABI. In CMAKE_<LANG>_FLAGS before the fetched libraries, so SDL2, OpenAL Soft and gl4es get it too.
+if(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a" AND UE_ANDROID_ARM64_NOSIMD)
+  string(APPEND CMAKE_C_FLAGS " -march=armv8-a+nosimd")
+  # (Two fetched libraries pick their NEON code by __aarch64__ rather than __ARM_NEON: astc-encoder, gl4es's texture
+  # transcoder, and OpenAL Soft's pffft. Their scalar code instead.)
+  string(APPEND CMAKE_CXX_FLAGS " -march=armv8-a+nosimd -DASTCENC_NEON=0 -DPFFFT_SIMD_DISABLE")
+  message(STATUS "UE_ANDROID_ARM64_NOSIMD: arm64-v8a without AdvSIMD (-march=armv8-a+nosimd)")
 endif()
 
 # Floating point: a 32-bit x86 build computes on the x87 unit, as Visual C++ 7 compiled the retail game (the wine
@@ -201,16 +219,35 @@ u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
 # ---------------------------------------------------------------------------
 # Karma: the recovered MathEngine Karma 1.2 (portable C), the physics of the retail game (Golem's ragdolls and the
 # engine's Karma actors). Declared here, made available just before the packages, so it is compiled with the global
-# options above. Unpinned (`main`) as in engine-ut2004: -DKARMA_DECOMP_GIT_TAG=<sha> pins a revision.
+# options above. Pinned to a revision with the recovered code's LP64 repairs, the 64-bit capsule line checks
+# (IxSphylLineSegment: shooting a ragdoll) among them; -DKARMA_DECOMP_GIT_TAG=main follows the branch as
+# engine-ut2004 does. A local checkout (U2_DEPS_DIR) at another revision is reported.
 set(KARMA_DECOMP_GIT_REPOSITORY "https://github.com/10-p/metoolkit-karma-decomp.git"
     CACHE STRING "metoolkit-karma-decomp git remote (the recovered Karma + its SDK)")
-set(KARMA_DECOMP_GIT_TAG "main" CACHE STRING "metoolkit-karma-decomp git ref (a branch: UNPINNED, deliberately)")
+set(KARMA_DECOMP_GIT_TAG "69ec365c7752ef40cec3f75634b8ebc5b5dea444"
+    CACHE STRING "metoolkit-karma-decomp git ref (a commit: pinned; a branch name follows it)")
+if(KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
+  set(_karma_shallow FALSE)	# (a shallow clone needs a branch or tag name)
+else()
+  set(_karma_shallow TRUE)
+endif()
 FetchContent_Declare(
   MetoolkitKarmaDecomp
   GIT_REPOSITORY ${KARMA_DECOMP_GIT_REPOSITORY}
   GIT_TAG        ${KARMA_DECOMP_GIT_TAG}
-  GIT_SHALLOW    TRUE
+  GIT_SHALLOW    ${_karma_shallow}
 )
+if(FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP AND KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} -C "${FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP}" rev-parse HEAD
+                    OUTPUT_VARIABLE _karma_head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(_karma_head AND NOT _karma_head MATCHES "^${KARMA_DECOMP_GIT_TAG}")
+      message(WARNING "metoolkit-karma-decomp: the local checkout is at ${_karma_head}, the pinned revision is "
+                      "${KARMA_DECOMP_GIT_TAG}")
+    endif()
+  endif()
+endif()
 # WITH_KARMA and ME_FORCE_CDECL are global: every module must agree on the Karma members of the engine's classes
 # and on Karma's calling convention (the recovered sources are cdecl, decompiled from the Linux i386 build).
 # Engine.h defines WITH_KARMA for U2_RETAIL as well.
@@ -461,12 +498,18 @@ u2_package(UI DEPS Engine Feast)
 u2_package(U2 DEPS UI Legend ParticleSystems)
 u2_package(U2AI DEPS Engine)
 u2_package(U2Dialog DEPS UI Feast)
+# The Editor package's exporters and batchexport only (build.py EditorExport): ucc-bin's level export.
+u2_package(Editor LIST EditorExport DEPS Engine DEFINES U2_EDITOR_EXPORT=1)
 
 # The client: SDL2 windowing and input, the OpenGL renderer (no GL library is linked: the driver binds every entry
 # point through SDL_GL_GetProcAddress), OpenAL audio (loaded at run time).
 u2_package(SDL2Drv DEPS Engine SDL2::SDL2-static)
 u2_package(OpenGLDrv DEPS Engine SDL2::SDL2-static)
 u2_package(ALAudio DEPS Engine vorbis ogg)
+# Android: OpenGLDrv on OpenGL ES through gl4es (GL4ESDrv.GL4ESRenderDevice, a subclass that only binds the context).
+if(ANDROID)
+  u2_package(GL4ESDrv DEPS OpenGLDrv gl4es::GL SDL2::SDL2-static)
+endif()
 
 #-----------------------------------------------------------------------------
 # Programs: unreal2-bin (the game) and ucc-bin (the commandlets), at the top of the build folder
@@ -479,7 +522,20 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # linked-in package by its GLoaded<Package> symbol: the registration of the XMP Linux build.
 set(U2_GAME_PACKAGES U2Dialog U2AI U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core GlmLib)
 set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
+if(ANDROID)
+  list(PREPEND U2_CLIENT_PACKAGES GL4ESDrv)
+endif()
 set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg)
 
-add_subdirectory(Source/UCC)
+# Android: the game only (libUnreal2.so), no ucc-bin.
+if(NOT ANDROID)
+  add_subdirectory(Source/UCC)
+endif()
 add_subdirectory(Source/SDLLaunch)
+
+# Android: the process set-up bridge (libu2_android_bridge.so), loaded by GameActivity's static block and called before
+# SDL_main: it sets U2_ANDROID_BASEDIR (Core's appBaseDir) and makes the game folder's System/ the working directory.
+if(ANDROID)
+  add_library(u2_android_bridge SHARED ${CMAKE_SOURCE_DIR}/Android/app/src/main/cpp/android_bridge.cpp)
+  target_link_libraries(u2_android_bridge android log)
+endif()
