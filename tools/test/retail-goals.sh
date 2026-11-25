@@ -31,6 +31,7 @@ else
   for part in "$@"; do
     case $part in
       *.exe) cp "$repo/build-retail/$part" "$tree/System/$part" || exit 2 ;;
+      GlmLibSA) cp "$repo/build-retail/GlmLibSA.dll" "$tree/System/GlmLib.dll" || exit 2; rm -f "$tree/System/GlmStock.dll" ;;   # the standalone Golem
       *)     cp "$repo/build-retail/$part.dll" "$tree/System/$part.dll" || exit 2 ;;
     esac
   done
