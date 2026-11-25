@@ -2914,7 +2914,7 @@ public:
     FVector GlobalOffset GCC_PACK(4);
     FLOAT TimeTillReset;
     DECLARE_CLASS(AEmitter,AActor,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AEmitter)
+    #include "AEmitter.h"
 };
 
 enum EBumpType
@@ -5545,7 +5545,7 @@ public:
     INT PS2Data;
     DECLARE_FUNCTION(execSpawnParticle);
     DECLARE_CLASS(UParticleEmitter,UObject,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UParticleEmitter)
+    #include "UParticleEmitter.h"
 };
 
 enum EParticleDirectionUsage
@@ -5567,7 +5567,7 @@ public:
     FVector ProjectionNormal;
     FVector RealProjectionNormal;
     DECLARE_CLASS(USpriteEmitter,UParticleEmitter,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(USpriteEmitter)
+    #include "USpriteEmitter.h"
 };
 
 
@@ -5600,7 +5600,7 @@ public:
     INT IndicesPerParticle;
     INT PrimitivesPerParticle;
     DECLARE_CLASS(USparkEmitter,UParticleEmitter,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(USparkEmitter)
+    #include "USparkEmitter.h"
 };
 
 
@@ -5612,7 +5612,7 @@ public:
     BITFIELD RenderTwoSided:1;
     FVector MeshExtent GCC_PACK(4);
     DECLARE_CLASS(UMeshEmitter,UParticleEmitter,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UMeshEmitter)
+    #include "UMeshEmitter.h"
 };
 
 enum EBeamEndPointType
@@ -5690,7 +5690,7 @@ public:
     TArrayNoInit<FVector> LFPoints;
     TArrayNoInit<class AActor*> HitActors;
     DECLARE_CLASS(UBeamEmitter,UParticleEmitter,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UBeamEmitter)
+    #include "UBeamEmitter.h"
 };
 
 

@@ -540,22 +540,450 @@ void UReachSpec::DrawReachSpec( ULevel* Level, INT ShowFlags )
 	unguard;
 }
 
-// Stock 0x103f5770 (ULevel::Exec "PATHS TEST1"): the editor's test of the paths' sizes. Not written yet.
+// Stock 0x103f3fe0 (no guard; the actor in ESI, the navigation point in EDI): whether a static actor's cylinder
+// overlaps the navigation point's (heights first, then the distance in the horizontal plane).
+static UBOOL PathsTestOverlaps( AActor* Other, ANavigationPoint* Nav )
+{
+	if( Nav->Location.Z - Nav->CollisionHeight > Other->Location.Z + Other->CollisionHeight )
+		return 0;
+	if( Nav->Location.Z + Nav->CollisionHeight < Other->Location.Z - Other->CollisionHeight )
+		return 0;
+	FLOAT Dist2D = FVector( Nav->Location.X - Other->Location.X, Nav->Location.Y - Other->Location.Y, 0.f ).Size();
+	if( Nav->CollisionRadius + Other->CollisionRadius < Dist2D )
+		return 0;
+	return 1;
+}
+
+// Stock 0x103f40b0 (appQsort's compare for PathsTest2): the unpruned specs first, then by the start's name,
+// then by the end's.
+static QSORT_RETURN CDECL CompareReachSpecs( UReachSpec** A, UReachSpec** B )
+{
+	INT Result = (*A)->bPruned - (*B)->bPruned;
+	if( Result == 0 )
+	{
+		Result = CompareObjectNames( (const UObject**)&(*A)->Start, (const UObject**)&(*B)->Start );
+		if( Result == 0 )
+			Result = CompareObjectNames( (const UObject**)&(*A)->End, (const UObject**)&(*B)->End );
+	}
+	return Result;
+}
+
+// Two navigation points too close together, as PathsTest1 reports them (once for both ways).
+struct FPathsTestPair
+{
+	ANavigationPoint* A;
+	ANavigationPoint* B;
+};
+
+// Stock 0x103f5770 (ULevel::Exec "PATHS TEST1"): the editor's check of the navigation points - points too close
+// together (under 31.623 units), static colliding actors that overlap one, inventory spots without an item,
+// each point's reach specs (CheckReachSpecsFor) and its height above the floor against the PathNode's
+// CollisionHeight (between 0.9 and 1.1 times), with a summary when no single point is given. Returns the number
+// of errors (1 when there is no point to test).
 INT UReachSpec::PathsTest1( ULevel* Level, FOutputDevice& Ar, INT bVerbose, ANavigationPoint* OnlyNav )
 {
 	guard(UReachSpec::PathsTest1);
-	RETAIL_NOT_PORTED( TEXT("UReachSpec::PathsTest1 (stock 0x103f5770)") );
-	return 0;
+
+	INT NumProximityErrors = 0, NumHeightErrors = 0, NumReachErrors = 0;
+	INT NumPathNodes = 0;
+	FLOAT PathNodeHeights = 0.f, MinPathNodeHeight = 999999.9f, MaxPathNodeHeight = -999999.9f;
+	ANavigationPoint* MinPathNode = NULL;
+	ANavigationPoint* MaxPathNode = NULL;
+	INT NumOtherNavs = 0;
+	FLOAT OtherNavHeights = 0.f, MinOtherNavHeight = 999999.9f, MaxOtherNavHeight = -999999.9f;
+	ANavigationPoint* MinOtherNav = NULL;
+	ANavigationPoint* MaxOtherNav = NULL;
+	INT NumNoFix = 0, NumInWater = 0, NumInventorySpots = 0, NumTotal = 0;
+	TArray<FPathsTestPair> ClosePairs;
+
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("PathsTest1 (%s) -- checking NavigationPoints (Target=%s)"), Level->GetOuter()->GetFullName(), OnlyNav ? OnlyNav->GetFullName() : TEXT("ALL") );
+	Ar.Logf( TEXT(" ") );
+
+	TArray<ANavigationPoint*> Navs;
+	for( ANavigationPoint* Nav=Level->GetLevelInfo()->NavigationPointList; Nav; Nav=Nav->nextNavigationPoint )
+		if( !Nav->bDeleteMe && (!OnlyNav || Nav == OnlyNav) )
+			Navs.AddItem( Nav );
+	if( Navs.Num() == 0 )
+	{
+		Ar.Logf( TEXT("No applicable NavigationPoints in %s!"), Level->GetLevelInfo()->GetFullName() );
+		return 1;
+	}
+	appQsort( &Navs(0), Navs.Num(), sizeof(ANavigationPoint*), (QSORT_COMPARE)CompareObjectNames );
+	if( OnlyNav )
+		bVerbose = 1;
+	FLOAT PathNodeHeight = ((APathNode*)APathNode::StaticClass()->GetDefaultObject())->CollisionHeight;
+
+	// Points too close together.
+	for( INT i=0; i<Navs.Num(); i++ )
+	{
+		ANavigationPoint* Nav = Navs(i);
+		if( Nav->bDeleteMe )
+			continue;
+		for( ANavigationPoint* Other=Level->GetLevelInfo()->NavigationPointList; Other; Other=Other->nextNavigationPoint )
+		{
+			if( Other->bDeleteMe || Nav == Other )
+				continue;
+			FLOAT Dist = (Nav->Location - Other->Location).Size();
+			if( Dist < 31.623f )
+			{
+				UBOOL bReported = 0;
+				for( INT j=0; j<ClosePairs.Num(); j++ )
+					if( ClosePairs(j).A == Other && ClosePairs(j).B == Nav )
+					{
+						bReported = 1;
+						break;
+					}
+				if( !bReported )
+				{
+					NumProximityErrors++;
+					INT Index = ClosePairs.Add();
+					ClosePairs(Index).A = Nav;
+					ClosePairs(Index).B = Other;
+					Ar.Logf( TEXT("WARNING: %s and %s are too close (%0.3f units < %0.3f)!"), Nav->GetName(), Other->GetName(), Dist, 31.623f );
+				}
+			}
+		}
+	}
+	if( NumProximityErrors )
+		Ar.Logf( TEXT(" ") );
+
+	INT NumNotPlayerStarts = 0;
+	for( ANavigationPoint* Nav=Level->GetLevelInfo()->NavigationPointList; Nav; Nav=Nav->nextNavigationPoint )
+		if( !Nav->IsA(APlayerStart::StaticClass()) )
+			NumNotPlayerStarts++;
+
+	for( INT i=0; i<Navs.Num(); i++ )
+	{
+		FString TraceError, HeightError;
+		NumTotal++;
+		ANavigationPoint* Nav = Navs(i);
+		UBOOL bInWater = 0;
+		FLOAT Height = -1.f;
+
+		if( Nav->IsA(AInventorySpot::StaticClass()) && !((AInventorySpot*)Nav)->markedItem )
+			debugf( NAME_DevPath, TEXT("WARNING: InventorySpot %s has no associated item?"), Nav->GetName() );
+		for( INT j=0; j<Level->Actors.Num(); j++ )
+		{
+			AActor* Other = Level->Actors(j);
+			if( Other && Other != Nav && Other->bStatic && Other->bCollideActors && PathsTestOverlaps( Other, Nav ) )
+				debugf( NAME_DevPath, TEXT("WARNING: %s intersects %s!"), Nav->GetName(), Other->GetName() );
+		}
+		NumReachErrors += CheckReachSpecsFor( Level, Ar, Nav, NumNotPlayerStarts );
+
+		if( Nav->PhysicsVolume && Nav->PhysicsVolume->bWaterVolume )
+			bInWater = 1;
+		else if( !Nav->IsA(AInventorySpot::StaticClass()) )
+		{
+			Height = Nav->GetHeightAboveFloor( Level, 1, 0.f, 0 );
+			if( Height < 0.f )
+			{
+				NumHeightErrors++;
+				TraceError = TEXT("ERRTRACE");
+			}
+			else if( Height > PathNodeHeight * 1.1f )
+			{
+				NumHeightErrors++;
+				HeightError = TEXT("TOO HIGH");
+			}
+			else if( Height < PathNodeHeight * 0.9f )
+			{
+				NumHeightErrors++;
+				HeightError = TEXT("TOO LOW");
+			}
+		}
+
+		if( bVerbose || TraceError.Len() || HeightError.Len() )
+			Ar.Logf( TEXT("%-15s %7.3f %10s%10s%10s%10s"), Nav->GetName(), Height, bInWater ? TEXT("INWATER") : TEXT(""), Nav->bFindBase ? TEXT("NOFIX") : TEXT(""), *HeightError, *TraceError );
+
+		if( Nav->bFindBase )
+			NumNoFix++;
+		else if( bInWater )
+			NumInWater++;
+		else if( Nav->IsA(AInventorySpot::StaticClass()) )
+			NumInventorySpots++;
+		else if( TraceError.Len() == 0 )
+		{
+			if( Nav->IsA(APathNode::StaticClass()) )
+			{
+				PathNodeHeights += Height;
+				NumPathNodes++;
+				if( Height > MaxPathNodeHeight )
+				{
+					MaxPathNodeHeight = Height;
+					MaxPathNode = Nav;
+				}
+				if( Height < MinPathNodeHeight )
+				{
+					MinPathNodeHeight = Height;
+					MinPathNode = Nav;
+				}
+			}
+			else
+			{
+				OtherNavHeights += Height;
+				NumOtherNavs++;
+				if( Height > MaxOtherNavHeight )
+				{
+					MaxOtherNavHeight = Height;
+					MaxOtherNav = Nav;
+				}
+				if( Height < MinOtherNavHeight )
+				{
+					MinOtherNavHeight = Height;
+					MinOtherNav = Nav;
+				}
+			}
+		}
+	}
+	if( NumHeightErrors || NumReachErrors )
+		Ar.Logf( TEXT(" ") );
+
+	INT NumErrors = NumReachErrors + NumHeightErrors + NumProximityErrors;
+	if( !OnlyNav )
+	{
+		Ar.Logf( TEXT("total navigation points:          %d"), NumTotal );
+		Ar.Logf( TEXT("nofix navigation points:          %d"), NumNoFix );
+		Ar.Logf( TEXT("waterzone navigation points:      %d"), NumInWater );
+		Ar.Logf( TEXT("inventory spots:                  %d"), NumInventorySpots );
+		Ar.Logf( TEXT("# fixable path nodes:             %d"), NumPathNodes );
+		Ar.Logf( TEXT("average pathnode height:          %0.3f"), NumPathNodes ? PathNodeHeights / NumPathNodes : 0.f );
+		Ar.Logf( TEXT("minimum pathnode height:          %0.3f (%s)"), MinPathNodeHeight, MinPathNode ? MinPathNode->GetName() : TEXT("None?") );
+		Ar.Logf( TEXT("maximum pathnode height:          %0.3f (%s)"), MaxPathNodeHeight, MaxPathNode ? MaxPathNode->GetName() : TEXT("None?") );
+		Ar.Logf( TEXT("# fixable navigation points:      %d"), NumOtherNavs );
+		Ar.Logf( TEXT("average navigationpoint height:   %0.3f"), NumOtherNavs ? OtherNavHeights / NumOtherNavs : 0.f );
+		Ar.Logf( TEXT("minimum navigationpoint height:   %0.3f (%s)"), MinOtherNavHeight, MinOtherNav ? MinOtherNav->GetName() : TEXT("None?") );
+		Ar.Logf( TEXT("maximum navigationpoint height:   %0.3f (%s)"), MaxOtherNavHeight, MaxOtherNav ? MaxOtherNav->GetName() : TEXT("None?") );
+		Ar.Logf( TEXT(" ") );
+		Ar.Logf( TEXT("Height Errors:                    %d"), NumHeightErrors );
+		Ar.Logf( TEXT("Proximity Errors:                 %d"), NumProximityErrors );
+		Ar.Logf( TEXT("Other Errors:                     %d"), NumHeightErrors );	// (sic: the stock prints the height errors again)
+		Ar.Logf( TEXT("Total Errors:                     %d"), NumErrors );
+		Ar.Logf( TEXT(" ") );
+	}
+	return NumErrors;
 	unguard;
 }
 
-// Stock 0x103f60c0 (ULevel::Exec "PATHS TEST2 [VERBOSE] [PRUNED] [NAME=]"): the editor's test of every reach
-// spec against a scout. Not written yet.
+// Stock 0x103f60c0 (ULevel::Exec "PATHS TEST2 [VERBOSE] [PRUNED] [NAME=]"): the editor's report of the reach
+// specs - bad ones (no start or end: marked pruned), each listed when verbose (the pruned ones under their own
+// heading), each usable one checked (CheckReachSpecBetween), counts by size class and direction, the smallest,
+// largest and average radius, height and distance, and the volume they span. Returns errors plus bad specs (1
+// when there is no spec to test).
 INT UReachSpec::PathsTest2( ULevel* Level, FOutputDevice& Ar, INT bVerbose, INT bPruned, ANavigationPoint* OnlyNav )
 {
 	guard(UReachSpec::PathsTest2);
-	RETAIL_NOT_PORTED( TEXT("UReachSpec::PathsTest2 (stock 0x103f60c0)") );
-	return 0;
+
+	INT NumMax = 0, NumMed = 0, NumMin = 0;
+	INT NumTwoWayMax = 0, NumTwoWayMed = 0, NumTwoWayMin = 0;
+	INT NumOneWayMax = 0, NumOneWayMed = 0, NumOneWayMin = 0;
+	INT NumSpecial = 0, NumOneWaySpecial = 0;
+	INT NumPruned = 0, NumProscribed = 0, NumBad = 0, NumErrors = 0;
+	FLOAT Volume = 0.f;
+	DOUBLE RadiusSum = 0.0;
+	INT MinRadiusIndex = -1, MaxRadiusIndex = -1, NumRadius = 0, MinRadius = 999999, MaxRadius = -999999;
+	DOUBLE HeightSum = 0.0;
+	INT MinHeightIndex = -1, MaxHeightIndex = -1, NumHeight = 0, MinHeight = 999999, MaxHeight = -999999;
+	DOUBLE DistanceSum = 0.0;
+	INT MinDistanceIndex = -1, MaxDistanceIndex = -1, NumDistance = 0, MinDistance = 999999, MaxDistance = -999999;
+
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("PathsTest2 (%s) -- checking ReachSpecs (Target=%s  Verbose=%d  ShowPruned=%d)"), Level->GetOuter()->GetName(), OnlyNav ? OnlyNav->GetName() : TEXT("ALL"), bVerbose, bPruned );
+	Ar.Logf( TEXT(" ") );
+
+	TArray<UReachSpec*> Specs;
+	INT NumSpecs = Level->GetLevelInfo()->ReachSpecs.Num();
+	for( INT i=0; i<NumSpecs; i++ )
+	{
+		UReachSpec* Spec = Level->GetLevelInfo()->ReachSpecs(i);
+		if( !Spec->Start || !Spec->End )
+		{
+			NumBad++;
+			Ar.Logf( TEXT("  WARNING: bad ReachSpec #%d (bPruned: %d). Start and/or End is NULL -- rebuild paths!"), i, Spec->bPruned );
+			Spec->bPruned = 1;
+			continue;
+		}
+		if( !OnlyNav || Spec->Start == OnlyNav || Spec->End == OnlyNav )
+			Specs.AddItem( Spec );
+		if( Spec->bPruned )
+			NumPruned++;
+	}
+	if( Specs.Num() == 0 )
+	{
+		Ar.Logf( TEXT("No applicable ReachSpecs!") );
+		return 1;
+	}
+	appQsort( &Specs(0), Specs.Num(), sizeof(UReachSpec*), (QSORT_COMPARE)CompareReachSpecs );
+	if( OnlyNav )
+	{
+		bVerbose = 1;
+		bPruned = 1;
+	}
+	if( bVerbose || bPruned )
+	{
+		Ar.Logf( TEXT(" ") );
+		Ar.Logf( TEXT("#####: %-64s Dist  Rd x Ht  Flags Type Index P"), TEXT("Start --> End") );
+	}
+
+	UBOOL bPrunedHeading = 0;
+	for( INT i=0; i<Specs.Num(); i++ )
+	{
+		UReachSpec* Spec = Specs(i);
+		DWORD SizeFlags;
+		INT bOneWay, bSameBothWays;
+		Spec->GetPathCharacteristics( Level, SizeFlags, bOneWay, bSameBothWays, 0 );
+		UBOOL bSpecPruned = Spec->bPruned;
+		if( Spec->bProscribed )
+		{
+			NumProscribed++;
+			continue;
+		}
+		if( bVerbose || bPruned )
+		{
+			if( bSpecPruned && bPruned && !bPrunedHeading )
+			{
+				Ar.Logf( TEXT(" ") );
+				Ar.Logf( TEXT("(pruned reachspecs)") );
+				Ar.Logf( TEXT(" ") );
+				bPrunedHeading = 1;
+			}
+			if( (bVerbose && !bSpecPruned) || (bPruned && bSpecPruned) )
+			{
+				FString Path = FString::Printf( TEXT("%s --> %s"), Spec->Start->GetName(), Spec->End->GetName() );
+				const TCHAR* SizeName = (SizeFlags & 4) ? TEXT("MAX") : (SizeFlags & 2) ? TEXT("MED") : (SizeFlags & 8) ? TEXT("HUM") : TEXT("MIN");
+				Ar.Logf( TEXT("%-5d: %-64s %4d %3d x %-3d %05X  %3s %08x %s"), i, *Path, Spec->Distance, Spec->CollisionRadius, Spec->CollisionHeight, Spec->reachFlags, SizeName, Spec, bSpecPruned ? TEXT("X") : TEXT(" ") );
+			}
+		}
+		if( bSpecPruned )
+			continue;
+
+		NumErrors += Spec->CheckReachSpecBetween( Level, Ar );
+
+		if( Spec->CollisionRadius < MinRadius )
+		{
+			MinRadius = Spec->CollisionRadius;
+			MinRadiusIndex = i;
+		}
+		if( Spec->CollisionRadius > MaxRadius )
+		{
+			MaxRadius = Spec->CollisionRadius;
+			MaxRadiusIndex = i;
+		}
+		RadiusSum += Spec->CollisionRadius;
+		NumRadius++;
+
+		if( Spec->CollisionHeight < MinHeight )
+		{
+			MinHeight = Spec->CollisionHeight;
+			MinHeightIndex = i;
+		}
+		if( Spec->CollisionHeight > MaxHeight )
+		{
+			MaxHeight = Spec->CollisionHeight;
+			MaxHeightIndex = i;
+		}
+		HeightSum += Spec->CollisionHeight;
+		NumHeight++;
+
+		if( Spec->Distance < MinDistance )
+		{
+			MinDistance = Spec->Distance;
+			MinDistanceIndex = i;
+		}
+		if( Spec->Distance > MaxDistance )
+		{
+			MaxDistance = Spec->Distance;
+			MaxDistanceIndex = i;
+		}
+		DistanceSum += Spec->Distance;
+		NumDistance++;
+
+		// (The cylinder's bounding box along the path: 2 radius x 2 height x distance.)
+		Volume += Spec->CollisionRadius * Spec->Distance * Spec->CollisionHeight * 4;
+
+		// (IsSpecialReachSpec, inline in the stock code.)
+		if( Spec->IsSpecialReachSpec() )
+		{
+			NumSpecial++;
+			if( bOneWay )
+				NumOneWaySpecial++;
+		}
+		else if( SizeFlags & 4 )
+		{
+			NumMax++;
+			if( bOneWay )
+				NumOneWayMax++;
+			if( bSameBothWays )
+				NumTwoWayMax++;
+		}
+		else if( SizeFlags & 2 )
+		{
+			NumMed++;
+			if( bOneWay )
+				NumOneWayMed++;
+			if( bSameBothWays )
+				NumTwoWayMed++;
+		}
+		else
+		{
+			NumMin++;
+			if( bOneWay )
+				NumOneWayMin++;
+			if( bSameBothWays )
+				NumTwoWayMin++;
+		}
+	}
+	Volume *= 0.000001f;
+
+	INT NumNavs = 0;
+	for( INT i=0; i<Level->Actors.Num(); i++ )
+	{
+		AActor* Actor = Level->Actors(i);
+		if( Actor && !Actor->bDeleteMe && Actor->IsA(ANavigationPoint::StaticClass()) )
+			NumNavs++;
+	}
+
+	INT NumUsable = NumSpecs - NumProscribed - NumPruned;
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("Max (green) paths:         %8d"), NumMax );
+	Ar.Logf( TEXT("Med (blue) paths:          %8d"), NumMed );
+	Ar.Logf( TEXT("Min (red) paths:           %8d"), NumMin );
+	Ar.Logf( TEXT("2-way max paths X2:        %8d"), NumTwoWayMax );
+	Ar.Logf( TEXT("2-way med paths X2:        %8d"), NumTwoWayMed );
+	Ar.Logf( TEXT("2-way min paths X2:        %8d"), NumTwoWayMin );
+	Ar.Logf( TEXT("1-way max paths:           %8d"), NumOneWayMax );
+	Ar.Logf( TEXT("1-way med paths:           %8d"), NumOneWayMed );
+	Ar.Logf( TEXT("1-way min paths:           %8d"), NumOneWayMin );
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("special paths:             %8d"), NumSpecial );
+	Ar.Logf( TEXT("one-way special paths:     %8d"), NumOneWaySpecial );
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("usable paths:              %8d"), NumUsable );
+	Ar.Logf( TEXT("pruned paths:              %8d"), NumPruned );
+	Ar.Logf( TEXT("proscribed paths:          %8d"), NumProscribed );
+	Ar.Logf( TEXT("total paths:               %8d"), NumSpecs );
+	Ar.Logf( TEXT(" ") );
+	if( NumUsable > 0 )
+	{
+		Ar.Logf( TEXT("Min Radius:                %8.1f %s --> %s (%d)"), (DOUBLE)MinRadius, Specs(MinRadiusIndex)->Start->GetName(), Specs(MinRadiusIndex)->End->GetName(), MinRadiusIndex );
+		Ar.Logf( TEXT("Max Radius:                %8.1f %s --> %s (%d)"), (DOUBLE)MaxRadius, Specs(MaxRadiusIndex)->Start->GetName(), Specs(MaxRadiusIndex)->End->GetName(), MaxRadiusIndex );
+		Ar.Logf( TEXT("Avg Radius:                %8.1f"), NumRadius ? RadiusSum / NumRadius : 0.0 );
+		Ar.Logf( TEXT("Min Height:                %8.1f %s --> %s (%d)"), (DOUBLE)MinHeight, Specs(MinHeightIndex)->Start->GetName(), Specs(MinHeightIndex)->End->GetName(), MinHeightIndex );
+		Ar.Logf( TEXT("Max Height:                %8.1f %s --> %s (%d)"), (DOUBLE)MaxHeight, Specs(MaxHeightIndex)->Start->GetName(), Specs(MaxHeightIndex)->End->GetName(), MaxHeightIndex );
+		Ar.Logf( TEXT("Avg Height:                %8.1f"), NumHeight ? HeightSum / NumHeight : 0.0 );
+		Ar.Logf( TEXT("Min Distance:              %8.1f %s --> %s (%d)"), (DOUBLE)MinDistance, Specs(MinDistanceIndex)->Start->GetName(), Specs(MinDistanceIndex)->End->GetName(), MinDistanceIndex );
+		Ar.Logf( TEXT("Max Distance:              %8.1f %s --> %s (%d)"), (DOUBLE)MaxDistance, Specs(MaxDistanceIndex)->Start->GetName(), Specs(MaxDistanceIndex)->End->GetName(), MaxDistanceIndex );
+		Ar.Logf( TEXT("Avg Distance:              %8.1f"), NumDistance ? DistanceSum / NumDistance : 0.0 );
+		Ar.Logf( TEXT(" ") );
+	}
+	Ar.Logf( TEXT("Total Navigation Points:   %8d"), NumNavs );
+	Ar.Logf( TEXT("Total ReachSpec Volume:    %8.2f M cu. units"), Volume );
+	Ar.Logf( TEXT("Weighted ReachSpec Volume: %8.2f M cu. units/NP"), NumNavs ? Volume / NumNavs : 0.f );
+	Ar.Logf( TEXT(" ") );
+	Ar.Logf( TEXT("Bad paths (rebuild):       %8d"), NumBad );
+	Ar.Logf( TEXT("Errors:                    %8d"), NumErrors );
+	Ar.Logf( TEXT(" ") );
+	return NumErrors + NumBad;
 	unguard;
 }
 

@@ -13,9 +13,9 @@
 	56 KB of code in the stock DLL, nearly all of it one line of display after
 	another: it is written here from the tables read out of it (which counter,
 	which accumulator, which label, in which order: analysis/engine-work/a) and
-	from reading the code around them, with the lines as macros. What each
-	line computes and prints follows the stock code; the instructions are not
-	compared one by one.
+	from reading the code around them, with the lines as macros. Compared
+	since with the stock disassembly line by line (rev2: the three copies of
+	the quick statistics, the column layout, the conversions, the colours).
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -140,7 +140,7 @@ void FStats::Update( INT InMode )
 	The display.
 -----------------------------------------------------------------------------*/
 
-// Budgets (milliseconds of a frame) the quick statistics colour their lines by.
+// Budgets (milliseconds of a frame) the quick statistics colour their lines by (stock: locals of Render).
 static const FLOAT FrameBudget			= 33.3f;
 static const FLOAT GameBudget			= 12.0f;
 static const FLOAT UnknownBudget		=  0.2f;
@@ -158,6 +158,7 @@ static const FColor StatWhite ( 255, 255, 255, 255 );
 static const FColor StatGreen (   0, 255,   0, 255 );
 static const FColor StatYellow( 255, 255,   0, 255 );
 static const FColor StatRed   ( 255,   0,   0, 255 );
+static const FColor StatGrey  ( 128, 128, 128, 255 );
 
 //
 // A line of text through the canvas, at X and the canvas' current line. Returns the text. (Stock 0x10444eb0.)
@@ -172,69 +173,30 @@ static FString VARARGS DrawStat( UCanvas* Canvas, FColor Color, INT X, const TCH
 	return FString(Text);
 }
 
-// The columns of the statistics that are drawn with the UI's renderer.
-struct FStatColumns
-{
-	FDefaultUIRenderer&	Ren;
-	UCanvas*			Canvas;
-	INT					PosX, PosY;		// current text position.
-	INT					RowHeight;		// current section (Y) start position.
-	INT					NumLines;		// sectional line counter.
-	INT					MaxLines;		// maximum number of lines in total section.
-
-	FStatColumns( FDefaultUIRenderer& InRen, UCanvas* InCanvas, INT InPosX, INT InRowHeight, INT InMaxLines )
-	:	Ren(InRen), Canvas(InCanvas), PosX(InPosX), PosY(InRowHeight), RowHeight(InRowHeight), NumLines(0), MaxLines(InMaxLines)
-	{}
-
-	// The next section: beside the last one, or under the row when the viewport has no room beside it.
-	void Header( const TCHAR* Text )
-	{
-		PosX += SECTIONSPACE;
-		if( PosX > Canvas->Viewport->SizeX )
-		{
-			RowHeight += MaxLines*LINEHEIGHT + ROWSPACE;
-			MaxLines = 0;
-			PosX = ROWSTART - SECTIONSPACE;
-		}
-		NumLines = 0;
-		PosY = RowHeight;
-		Line( Text, StatWhite, 0 );
-	}
-	void Line( const TCHAR* Text, FColor Color, UBOOL bNewLine=1 )
-	{
-		if( bNewLine )
-			PosY += LINEHEIGHT;
-		Ren.DrawString( Text, PosX, PosY, Canvas->DebugFont, 0, PF_AlphaTexture, Color );
-		NumLines++;
-		MaxLines = Max( NumLines, MaxLines );
-	}
-	// A count: the largest, the average and this frame's.
-	void Count( const TCHAR* Label, FLOAT Val, FStatAccumulator& Acc )
-	{
-		DWORD Cur = (DWORD)Val;
-		FLOAT Avg = Acc.AddStat( Cur );
-		FLOAT Top = Acc.GetStatsMax();
-		TCHAR Text[256];
-		appSprintf( Text, TEXT("%4u %4u %4u %s"), (DWORD)Top, (DWORD)Avg, Cur, Label );
-		Line( Text, StatGreen );
-	}
-	// A time in milliseconds: the largest, the average and this frame's. Red over 5 ms, yellow over 1.
-	void Time( const TCHAR* Label, FLOAT Val, FStatAccumulator& Acc )
-	{
-		FLOAT Avg = Acc.AddStat( Val );
-		FLOAT Top = Acc.GetStatsMax();
-		TCHAR Text[256];
-		appSprintf( Text, TEXT("%*.1f %*.1f %*.1f %s"), 4, Top, 4, Avg, 4, Val, Label );
-		Line( Text, Val>5.0f ? StatRed : Val>1.0f ? StatYellow : StatGreen );
-	}
-	// A size in kilobytes.
-	void KBytes( const TCHAR* Label, DWORD KB )
-	{
-		TCHAR Text[256];
-		appSprintf( Text, TEXT("%14u %s KB"), KB, Label );
-		Line( Text, StatGreen );
-	}
-};
+//
+// The columns of lines drawn with the UI's renderer (the quick and the render statistics; stock: locals of Render).
+// A section's header goes beside the last section, or under the row when the viewport has no room, and is then drawn
+// at ROWSTART-SECTIONSPACE; a section's count of lines starts at one (zero after such a wrap) before the header is
+// counted; a row ends ROWSPACE under its longest section. (All as the stock code does.)
+//
+#define STAT_COUNTED	{ NumLines++; MaxLines = Max( NumLines, MaxLines ); }
+#define STAT_LINE( Ren, Color )	Ren.DrawString( Text, PosX, PosY, Canvas->DebugFont, 0, PF_AlphaTexture, Color )
+#define STAT_HEADER( Ren, Header )\
+{\
+	PosX += SECTIONSPACE;\
+	NumLines = 1;\
+	if( PosX > Canvas->Viewport->SizeX )\
+	{\
+		RowHeight += ROWSPACE + MaxLines*LINEHEIGHT;\
+		NumLines = 0;\
+		MaxLines = 0;\
+		PosX = ROWSTART - SECTIONSPACE;\
+	}\
+	appSprintf( Text, TEXT("%s"), Header );\
+	Ren.DrawString( Text, PosX, RowHeight, Canvas->DebugFont, 0, PF_AlphaTexture, StatWhite );\
+	STAT_COUNTED;\
+	PosY = RowHeight;\
+}
 
 //
 // Draws the statistics the engine's flags ask for onto the viewport's canvas, and clears the counters when nothing
@@ -275,7 +237,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 
 	if( Engine->bShowFrameRate || MinFPS > 0.0f )
 	{
-		INT		FrameRate = (INT)( 1.0f / ((FLOAT)FrameCycles * GSecondsPerCycle) );
+		INT		FrameRate = (INT)( 1.0 / ((DOUBLE)FrameCycles * GSecondsPerCycle) );	// (stock: in double precision)
 		FLOAT	FrameTime = 1000.0f / (FLOAT)FrameRate;
 
 		// maintain a "window" one second long containing all the frame times during that period
@@ -369,17 +331,22 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 		Quick statistics: where the frame's time went, with the accumulators.
 	-----------------------------------------------------------------------------*/
 
+	// (Stock 0x10447e70, compared line by line with its code; see the comments below for what is the stock's own.)
+	INT		PosX, PosY = 0, RowHeight, NumLines = 0, MaxLines;
+	TCHAR	Text[256];
+
 	if( Engine->bShowQuickStats )
 	{
-		// Milliseconds per frame of a count of cycles over the frames counted.
-		FLOAT	Mult			= PerFrame * (FLOAT)GSecondsPerCycle * 1000.0f;
+		// Milliseconds per frame of a count of cycles over the frames counted (a double product, as the stock's).
+		FLOAT	Mult			= PerFrame * GSecondsPerCycle * 1000.0;
 		FLOAT	FrameAvg		= Frame_CyclesA.GetStatsAvg();		// (before this frame is added)
-		FLOAT	InvFrameAvg		= 1.0f / FrameAvg;
+		FLOAT	InvFrameAvg		= 1.0f / FrameAvg;					// (the stock computes it at the frame line)
+		FLOAT	Pct				= 0.0f;	// the last line's share of the frame: the FPS line is coloured by it (0: green)
 
 		FDefaultUIRenderer Ren( Canvas->Viewport );
 
 		// set raw stats
-		FLOAT	Frame_FPS				= 1.0f / ((FLOAT)FrameCycles * (FLOAT)GSecondsPerCycle);
+		FLOAT	Frame_FPS				= 1.0f / ((DOUBLE)FrameCycles * GSecondsPerCycle);
 		DWORD	Game_KarmaCycles		= Karma_DynamicsCycles + Karma_CollisionNearCycles + Karma_CollisionFarCycles;
 		DWORD	Render_Cycles			= Engine->ClientCycles;
 		DWORD	Game_Cycles				= Engine->GameCycles;
@@ -415,105 +382,132 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			LastHitchCycles = Now;
 		}
 
-		FStatColumns Col( Ren, Canvas, ROWSTART - SECTIONSPACE, 104, 0 );
-		UBOOL	bDraw	= !bStatQuiet;
-		UBOOL	bAccum	= bStatQuiet || !Engine->bStatLock;	// accumulate stats unless locked
-		TCHAR	Text[256];
+		PosX		= ROWSTART - SECTIONSPACE;
+		RowHeight	= 104;
+		MaxLines	= 0;
 
-		// A line of the quick statistics: the share of the frame, the smallest, largest and average since the
-		// accumulators were cleared, and this frame's. Coloured by its budget, or without one by its share.
-		#define QUICK_STAT( label, cycles, acc, budget )\
-		{\
-			FLOAT Val = (FLOAT)(cycles) * Mult;\
-			FLOAT Avg = bAccum ? acc.AddStat( Val ) : acc.GetStatsAvg();\
-			if( bDraw )\
-			{\
-				FLOAT Pct = InvFrameAvg * Avg * 100.0f;\
-				appSprintf( Text, TEXT("%6.1f%% %6.1f %6.1f %6.1f %6.1f %s"), Pct, acc.GetStatsMin(), acc.GetStatsMax(), Avg, Val, label );\
-				FColor Color;\
-				if( (budget) > 0.0f )\
-					Color = Val > (budget)*1.5f ? StatRed : Val < (budget) ? StatGreen : StatYellow;\
-				else if( Pct < 20.0f )\
-					Color = Pct < 25.0f ? StatGreen : StatYellow;\
-				else\
-					Color = StatRed;\
-				Col.Line( Text, Color );\
-			}\
-		}
+		// The colour of a line: by its share of the frame, or by its budget.
+		#define QUICK_SHARE			(!(Pct < 20.0f) ? StatRed : Pct < 25.0f ? StatGreen : StatYellow)
+		#define QUICK_BUDGET( b )	(!(Val < (DOUBLE)(b) * 1.5) ? StatRed : Val < (b) ? StatGreen : StatYellow)
 
-		if( bDraw )
-			Col.Header( Engine->bStatLock && !bStatQuiet ? TEXT("(LOCKED!)  Min    Max    Avg    Cur") : TEXT("           Min    Max    Avg    Cur") );
+		// The lines in the stock order (the timers line and the render's unknown or free time come between the lists):
+		// label, milliseconds of the frame, accumulator, colour.
+		#define QUICK_LINES_GAME( L )\
+			L( "frame",				(FLOAT)FrameCycles * Mult,							Frame_CyclesA,				QUICK_BUDGET(FrameBudget) )\
+			L( "  unknown",			(FLOAT)Frame_UnknownCycles * Mult,					Frame_UnknownCyclesA,		QUICK_BUDGET(UnknownBudget) )\
+			L( "  game",			(FLOAT)Game_Cycles * Mult,							Game_CyclesA,				QUICK_BUDGET(GameBudget) )\
+			L( "    actortick",		(FLOAT)(DWORD)Level->ActorTickCycles * Mult,		Game_ActorTickCyclesA,		QUICK_SHARE )\
+			L( "      animation",	(FLOAT)(DWORD)Level->AnimTickCycles * Mult,			Game_AnimationCyclesA,		QUICK_SHARE )\
+			L( "      karma",		(FLOAT)Game_KarmaCycles * Mult,						Game_KarmaCyclesA,			QUICK_SHARE )\
+			L( "      scripttick",	(FLOAT)(DWORD)Level->ScriptTickCycles * Mult,		Game_ScriptTickCyclesA,		QUICK_SHARE )\
+			L( "        cscript",	(FLOAT)(DWORD)Level->PCNPCScriptCycles * Mult,		Game_CScriptCyclesA,		QUICK_SHARE )\
+			L( "      script",		(FLOAT)(DWORD)GScriptCycles * Mult,					Game_ScriptCyclesA,			QUICK_SHARE )\
+			L( "    move",			(FLOAT)(DWORD)Level->MoveCycles * Mult,				Game_MoveCyclesA,			QUICK_SHARE )\
+			L( "    path",			(FLOAT)(DWORD)Level->FindPathCycles * Mult,			Game_PathCyclesA,			QUICK_SHARE )\
+			L( "    hear",			(FLOAT)(DWORD)Level->HearCycles * Mult,				Game_HearCyclesA,			QUICK_SHARE )\
+			L( "    see",			(FLOAT)(DWORD)Level->SeeCycles * Mult,				Game_SeeCyclesA,			QUICK_SHARE )\
+			L( "    physics",		(FLOAT)(DWORD)Level->PhysicsCycles * Mult,			Game_PhysicsCyclesA,		QUICK_SHARE )\
+			L( "    trace",			(FLOAT)(DWORD)Level->TraceCycles[0] * Mult,			Game_TraceCyclesA,			QUICK_SHARE )\
+			L( "      terrain",		(FLOAT)(DWORD)Level->TraceCycles[1] * Mult,			Game_TraceTerrainCyclesA,	QUICK_SHARE )\
+			L( "      level",		(FLOAT)(DWORD)Level->TraceCycles[2] * Mult,			Game_TraceLevelCyclesA,		QUICK_SHARE )\
+			L( "      actor",		(FLOAT)(DWORD)Level->TraceCycles[3] * Mult,			Game_TraceActorCyclesA,		QUICK_SHARE )\
+			L( "    timer",			(FLOAT)(DWORD)FTimerManager::FTimerCycles * Mult,	Game_TimerCyclesA,			QUICK_SHARE )
+		#define QUICK_LINES_RENDER( L )\
+			L( "    particle tick",	(FLOAT)Particle_TotalCycles * Mult,					Particle_TotalCyclesA,		QUICK_SHARE )\
+			L( "  render",			(FLOAT)Render_Cycles * Mult,						Render_CyclesA,				QUICK_BUDGET(RenderBudget) )\
+			L( "    golem",			(FLOAT)Mesh_RenderCycles * Mult,					Mesh_RenderCyclesA,			QUICK_SHARE )\
+			L( "    visibility",	(FLOAT)Render_VisibilityCycles * Mult,				Render_VisibilityCyclesA,	QUICK_SHARE )\
+			L( "    lighting",		(FLOAT)Visibility_LightingCycles * Mult,			Visibility_LightingCyclesA,	QUICK_SHARE )\
+			L( "    bsp",			(FLOAT)BSP_RenderCycles * Mult,						BSP_RenderCyclesA,			QUICK_SHARE )\
+			L( "    staticmesh",	(FLOAT)StaticMesh_RenderCycles * Mult,				StaticMesh_RenderCyclesA,	QUICK_SHARE )\
+			L( "    terrain",		(FLOAT)Terrain_RenderCycles * Mult,					Terrain_RenderCyclesA,		QUICK_SHARE )\
+			L( "    decolayer",		(FLOAT)DecoLayer_RenderCycles * Mult,				DecoLayer_RenderCyclesA,	QUICK_SHARE )\
+			L( "    particle",		(FLOAT)Particle_DrawCycles * Mult,					Particle_DrawCyclesA,		QUICK_SHARE )\
+			L( "    other",			(FLOAT)Render_OtherCycles * Mult,					Render_OtherCyclesA,		QUICK_SHARE )\
+			L( "    overlay",		(FLOAT)Render_OverlayCycles * Mult,					Render_OverlayCyclesA,		QUICK_SHARE )\
+			L( "    ui",			(FLOAT)UI_TotalCycles * Mult,						UI_TotalCyclesA,			QUICK_BUDGET(UIBudget) )
+		#define QUICK_LINES_REST( L )\
+			L( "    present",		(FLOAT)Render_PresentCycles * Mult,					Render_PresentCyclesA,		QUICK_BUDGET(PresentBudget) )\
+			L( "stats",				(FLOAT)Frame_StatsCycles * Mult,					Frame_StatsCyclesA,			QUICK_SHARE )\
+			L( "temp1",				(FLOAT)(DWORD)Level->Temp1Cycles * Mult,			Frame_Temp1CyclesA,			QUICK_SHARE )\
+			L( "temp2",				(FLOAT)(DWORD)Level->Temp2Cycles * Mult,			Frame_Temp2CyclesA,			QUICK_SHARE )\
+			L( "temp3",				(FLOAT)(DWORD)Level->Temp3Cycles * Mult,			Frame_Temp3CyclesA,			QUICK_SHARE )
 
-		// The frame rate has its own line: no share.
+		// The stock code has three copies of the lines: STAT QUIET (bStatQuiet) adds to the accumulators and draws
+		// only the header and the FPS line (that one not counted); a locked display (bStatLock) draws what the
+		// accumulators hold; else they are added to and drawn. A drawn line: the share of the frame of its average,
+		// the smallest, largest and average since the accumulators were cleared, and this frame's.
+		if( bStatQuiet )
 		{
-			FLOAT Avg = bAccum ? Frame_FPSA.AddStat( Frame_FPS ) : Frame_FPSA.GetStatsAvg();
-			if( bDraw || bStatQuiet )
-			{
-				appSprintf( Text, TEXT("        %6.1f %6.1f %6.1f %6.1f %s"), Frame_FPSA.GetStatsMin(), Frame_FPSA.GetStatsMax(), Avg, Frame_FPS, TEXT("FPS") );
-				Col.Line( Text, Frame_FPS < 20.0f ? StatRed : Frame_FPS < 25.0f ? StatYellow : StatGreen );
-			}
-		}
+			STAT_HEADER( Ren, TEXT("           Min    Max    Avg    Cur") );
+			PosY += LINEHEIGHT;
+			FLOAT Avg		= Frame_FPSA.AddStat( Frame_FPS );
+			FLOAT Top		= Frame_FPSA.GetStatsMax();
+			FLOAT Bottom	= Frame_FPSA.GetStatsMin();
+			appSprintf( Text, TEXT("        %6.1f %6.1f %6.1f %6.1f %s"), Bottom, Top, Avg, Frame_FPS, TEXT("FPS") );
+			STAT_LINE( Ren, QUICK_SHARE );
 
-		QUICK_STAT( TEXT("frame"),				FrameCycles,					Frame_CyclesA,				FrameBudget );
-		QUICK_STAT( TEXT("  unknown"),			Frame_UnknownCycles,			Frame_UnknownCyclesA,		UnknownBudget );
-		QUICK_STAT( TEXT("  game"),				Game_Cycles,					Game_CyclesA,				GameBudget );
-		QUICK_STAT( TEXT("    actortick"),		(DWORD)Level->ActorTickCycles,	Game_ActorTickCyclesA,		0 );
-		QUICK_STAT( TEXT("      animation"),	(DWORD)Level->AnimTickCycles,	Game_AnimationCyclesA,		0 );
-		QUICK_STAT( TEXT("      karma"),		Game_KarmaCycles,				Game_KarmaCyclesA,			0 );
-		QUICK_STAT( TEXT("      scripttick"),	(DWORD)Level->ScriptTickCycles,	Game_ScriptTickCyclesA,		0 );
-		QUICK_STAT( TEXT("        cscript"),	(DWORD)Level->PCNPCScriptCycles,Game_CScriptCyclesA,		0 );
-		QUICK_STAT( TEXT("      script"),		(DWORD)GScriptCycles,			Game_ScriptCyclesA,			0 );
-		QUICK_STAT( TEXT("    move"),			(DWORD)Level->MoveCycles,		Game_MoveCyclesA,			0 );
-		QUICK_STAT( TEXT("    path"),			(DWORD)Level->FindPathCycles,	Game_PathCyclesA,			0 );
-		QUICK_STAT( TEXT("    hear"),			(DWORD)Level->HearCycles,		Game_HearCyclesA,			0 );
-		QUICK_STAT( TEXT("    see"),			(DWORD)Level->SeeCycles,		Game_SeeCyclesA,			0 );
-		QUICK_STAT( TEXT("    physics"),		(DWORD)Level->PhysicsCycles,	Game_PhysicsCyclesA,		0 );
-		QUICK_STAT( TEXT("    trace"),			(DWORD)Level->TraceCycles[0],	Game_TraceCyclesA,			0 );
-		QUICK_STAT( TEXT("      terrain"),		(DWORD)Level->TraceCycles[1],	Game_TraceTerrainCyclesA,	0 );
-		QUICK_STAT( TEXT("      level"),		(DWORD)Level->TraceCycles[2],	Game_TraceLevelCyclesA,		0 );
-		QUICK_STAT( TEXT("      actor"),		(DWORD)Level->TraceCycles[3],	Game_TraceActorCyclesA,		0 );
-		QUICK_STAT( TEXT("    timer"),			(DWORD)FTimerManager::FTimerCycles, Game_TimerCyclesA,		0 );
-		if( bDraw )
-		{
-			appSprintf( Text, TEXT("%35u %s"), NumTimers, TEXT("    timers") );
-			Col.Line( Text, StatGreen );
-		}
-		QUICK_STAT( TEXT("    particle tick"),	Particle_TotalCycles,			Particle_TotalCyclesA,		0 );
-		QUICK_STAT( TEXT("  render"),			Render_Cycles,					Render_CyclesA,				RenderBudget );
-		QUICK_STAT( TEXT("    golem"),			Mesh_RenderCycles,				Mesh_RenderCyclesA,			0 );
-		QUICK_STAT( TEXT("    visibility"),		Render_VisibilityCycles,		Render_VisibilityCyclesA,	0 );
-		QUICK_STAT( TEXT("    lighting"),		Visibility_LightingCycles,		Visibility_LightingCyclesA,	0 );
-		QUICK_STAT( TEXT("    bsp"),			BSP_RenderCycles,				BSP_RenderCyclesA,			0 );
-		QUICK_STAT( TEXT("    staticmesh"),		StaticMesh_RenderCycles,		StaticMesh_RenderCyclesA,	0 );
-		QUICK_STAT( TEXT("    terrain"),		Terrain_RenderCycles,			Terrain_RenderCyclesA,		0 );
-		QUICK_STAT( TEXT("    decolayer"),		DecoLayer_RenderCycles,			DecoLayer_RenderCyclesA,	0 );
-		QUICK_STAT( TEXT("    particle"),		Particle_DrawCycles,			Particle_DrawCyclesA,		0 );
-		QUICK_STAT( TEXT("    other"),			Render_OtherCycles,				Render_OtherCyclesA,		0 );
-		QUICK_STAT( TEXT("    overlay"),		Render_OverlayCycles,			Render_OverlayCyclesA,		0 );
-		QUICK_STAT( TEXT("    ui"),				UI_TotalCycles,					UI_TotalCyclesA,			UIBudget );
-		// (More counted under render than render took: the display calls the difference free.)
-		if( Render_UnknownCycles < 0 )
-		{
-			QUICK_STAT( TEXT("    free"),		(DWORD)(-Render_UnknownCycles),	Render_UnknownCyclesA,		0 );
+			#define QUICK_ADD( label, val, acc, color )		acc.AddStat( val );
+			QUICK_LINES_GAME( QUICK_ADD )
+			QUICK_LINES_RENDER( QUICK_ADD )
+			if( Render_UnknownCycles > 0 )
+				Render_UnknownCyclesA.AddStat( (FLOAT)Render_UnknownCycles * Mult );
+			QUICK_LINES_REST( QUICK_ADD )
+			#undef QUICK_ADD
 		}
 		else
 		{
-			QUICK_STAT( TEXT("    unknown"),	Render_UnknownCycles,			Render_UnknownCyclesA,		RenderUnknownBudget );
-		}
-		QUICK_STAT( TEXT("    present"),		Render_PresentCycles,			Render_PresentCyclesA,		PresentBudget );
-		QUICK_STAT( TEXT("stats"),				Frame_StatsCycles,				Frame_StatsCyclesA,			0 );
-		QUICK_STAT( TEXT("temp1"),				(DWORD)Level->Temp1Cycles,		Frame_Temp1CyclesA,			0 );
-		QUICK_STAT( TEXT("temp2"),				(DWORD)Level->Temp2Cycles,		Frame_Temp2CyclesA,			0 );
-		QUICK_STAT( TEXT("temp3"),				(DWORD)Level->Temp3Cycles,		Frame_Temp3CyclesA,			0 );
-		#undef QUICK_STAT
+			UBOOL Locked = Engine->bStatLock;
+			STAT_HEADER( Ren, Locked ? TEXT("(LOCKED!)  Min    Max    Avg    Cur") : TEXT("           Min    Max    Avg    Cur") );
+			{
+				PosY += LINEHEIGHT;
+				FLOAT Avg		= Locked ? Frame_FPSA.GetStatsAvgSafe() : Frame_FPSA.AddStat( Frame_FPS );
+				FLOAT Top		= Frame_FPSA.GetStatsMax();
+				FLOAT Bottom	= Frame_FPSA.GetStatsMin();
+				appSprintf( Text, TEXT("        %6.1f %6.1f %6.1f %6.1f %s"), Bottom, Top, Avg, Frame_FPS, TEXT("FPS") );
+				STAT_LINE( Ren, QUICK_SHARE );
+				STAT_COUNTED;
+			}
 
-		if( bDraw )
-		{
+			#define QUICK_DRAW( label, val, acc, color )\
+			{\
+				PosY += LINEHEIGHT;\
+				FLOAT Val		= (val);\
+				FLOAT Avg		= Locked ? acc.GetStatsAvgSafe() : acc.AddStat( Val );\
+				Pct				= InvFrameAvg * Avg * 100.0f;\
+				FLOAT Top		= Locked ? acc.GetStatsMaxSafe() : acc.GetStatsMax();\
+				FLOAT Bottom	= Locked ? acc.GetStatsMinSafe() : acc.GetStatsMin();\
+				appSprintf( Text, TEXT("%6.1f%% %6.1f %6.1f %6.1f %6.1f %s"), Pct, Bottom, Top, Avg, Val, TEXT(label) );\
+				STAT_LINE( Ren, color );\
+				STAT_COUNTED;\
+			}
+			QUICK_LINES_GAME( QUICK_DRAW )
+			PosY += LINEHEIGHT;
+			appSprintf( Text, TEXT("%35u %s"), (DWORD)((FLOAT)NumTimers * PerFrame), TEXT("    timers") );
+			STAT_LINE( Ren, StatGreen );
+			STAT_COUNTED;
+			QUICK_LINES_RENDER( QUICK_DRAW )
+			// (More counted under render than render took: the display calls the difference free, against a budget of 0.)
+			if( Render_UnknownCycles < 0 )
+				QUICK_DRAW( "    free",		(FLOAT)(-Render_UnknownCycles) * Mult,		Render_UnknownCyclesA,		QUICK_BUDGET(0.0f) )
+			else
+				QUICK_DRAW( "    unknown",	(FLOAT)Render_UnknownCycles * Mult,			Render_UnknownCyclesA,		QUICK_BUDGET(RenderUnknownBudget) )
+			QUICK_LINES_REST( QUICK_DRAW )
+			#undef QUICK_DRAW
+
+			// (Not counted in the lines.)
+			PosY += LINEHEIGHT;
 			appSprintf( Text, TEXT("Hitches %4u Seconds %4u"), (DWORD)Frame_HitchesA.GetStatsMax(), (DWORD)Frame_SecondsA.GetStatsMax() );
-			Col.Line( Text, StatGreen );
+			STAT_LINE( Ren, StatGreen );
 		}
+		#undef QUICK_LINES_GAME
+		#undef QUICK_LINES_RENDER
+		#undef QUICK_LINES_REST
+		#undef QUICK_SHARE
+		#undef QUICK_BUDGET
 
-		Canvas->CurY = Col.RowHeight;
+		RowHeight += ROWSPACE + MaxLines*LINEHEIGHT;
+		Canvas->CurY = RowHeight;
 		Ren.Release();
 	}
 
@@ -528,25 +522,57 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 
 		Result += DrawStat( Canvas, StatWhite, 16, TEXT("Render:") );
 
-		FLOAT	Mult = PerFrame * (FLOAT)GSecondsPerCycle * 1000.0f;
-		#define COUNT( label, counter, acc )	Col.Count( TEXT(label), (FLOAT)(DWORD)(counter) * PerFrame, acc );
-		#define TIME( label, counter, acc )		Col.Time( TEXT(label), (FLOAT)(DWORD)(counter) * Mult, acc );
-		TCHAR	Text[256];
-		INT		ColumnsX, ColumnsRow, ColumnsMax;
+		FLOAT	Mult = PerFrame * GSecondsPerCycle * 1000.0;	// (a double product, as the stock's)
+		PosX		= ROWSTART - SECTIONSPACE;
+		RowHeight	= 104;
+		MaxLines	= 0;
+
+		// A count per frame counted: the largest, the average and this frame's (green). A time in milliseconds: the
+		// largest, the average and this frame's (red over 5 ms, yellow over 1; the stock code computes the time
+		// again for the text and the colour). A size in kilobytes per frame counted (green).
+		#define COUNT( label, counter, acc )\
+		{\
+			PosY += LINEHEIGHT;\
+			DWORD Cur = (DWORD)((FLOAT)(counter) * PerFrame);\
+			FLOAT Avg = acc.AddStat( (FLOAT)(INT)Cur );\
+			FLOAT Top = acc.GetStatsMax();\
+			appSprintf( Text, TEXT("%4u %4u %4u %s"), (DWORD)Top, (DWORD)Avg, (DWORD)((FLOAT)(counter) * PerFrame), TEXT(label) );\
+			STAT_LINE( Ren, StatGreen );\
+			STAT_COUNTED;\
+		}
+		#define TIME( label, counter, acc )\
+		{\
+			PosY += LINEHEIGHT;\
+			FLOAT Avg = acc.AddStat( (FLOAT)(counter) * Mult );\
+			FLOAT Top = acc.GetStatsMax();\
+			appSprintf( Text, TEXT("%*.1f %*.1f %*.1f %s"), 4, Top, 4, Avg, 4, (FLOAT)(counter) * Mult, TEXT(label) );\
+			STAT_LINE( Ren, (FLOAT)(counter) * Mult > 5.0f ? StatRed : (FLOAT)(counter) * Mult > 1.0f ? StatYellow : StatGreen );\
+			STAT_COUNTED;\
+		}
+		#define KBYTES( label, bytes )\
+		{\
+			PosY += LINEHEIGHT;\
+			appSprintf( Text, TEXT("%14u %s KB"), (DWORD)((FLOAT)((bytes) >> 10) * PerFrame), TEXT(label) );\
+			STAT_LINE( Ren, StatGreen );\
+			STAT_COUNTED;\
+		}
 		{
 			FDefaultUIRenderer Ren( Canvas->Viewport );
-			FStatColumns Col( Ren, Canvas, ROWSTART - SECTIONSPACE, 104, 0 );
 
-			Col.Header( TEXT("=Visibility======") );
-			Col.KBytes( TEXT("scratch"), Visibility_ScratchBytes >> 10 );
+			STAT_HEADER( Ren, TEXT("=Visibility======") );
+			KBYTES( "scratch",			Visibility_ScratchBytes );
 			TIME ( "setup",				Visibility_SetupCycles,			Visibility_SetupCyclesA );
+			PosY += LINEHEIGHT;
 			appSprintf( Text, TEXT("%9u(%3u) %s"), (DWORD)((FLOAT)Visibility_MaskRejects * PerFrame), (DWORD)((FLOAT)Visibility_MaskTests * PerFrame), TEXT("mask rejects") );
-			Col.Line( Text, StatGreen );
+			STAT_LINE( Ren, StatGreen );
+			STAT_COUNTED;
+			PosY += LINEHEIGHT;
 			appSprintf( Text, TEXT("%9u(%3u) %s"), (DWORD)((FLOAT)Visibility_BoxRejects * PerFrame), (DWORD)((FLOAT)Visibility_BoxTests * PerFrame), TEXT("box rejects") );
-			Col.Line( Text, StatGreen );
+			STAT_LINE( Ren, StatGreen );
+			STAT_COUNTED;
 			TIME ( "traverse",			Visibility_TraverseCycles,		Visibility_TraverseCyclesA );
 
-			Col.Header( TEXT("=BSP=============") );
+			STAT_HEADER( Ren, TEXT("=BSP=============") );
 			COUNT( "surfaces",			BSP_Surfaces,					BSP_SurfacesA );
 			COUNT( "nodes",				BSP_Nodes,						BSP_NodesA );
 			COUNT( "sections",			BSP_Sections,					BSP_SectionsA );
@@ -556,13 +582,13 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			COUNT( "dynamic lights",	BSP_DynamicLights,				BSP_DynamicLightsA );
 			TIME ( "render",			BSP_RenderCycles,				BSP_RenderCyclesA );
 
-			Col.Header( TEXT("=LightMap========") );
+			STAT_HEADER( Ren, TEXT("=LightMap========") );
 			COUNT( "creations",			LightMap_Creations,				LightMap_CreationsA );
 			COUNT( "updates",			LightMap_Updates,				LightMap_UpdatesA );
-			Col.KBytes( TEXT("cache"),	LightMap_CacheBytes >> 10 );
-			Col.KBytes( TEXT("vidmem"),	LightMap_VidMemBytes >> 10 );
+			KBYTES( "cache",			LightMap_CacheBytes );
+			KBYTES( "vidmem",			LightMap_VidMemBytes );
 
-			Col.Header( TEXT("=StaticMesh======") );
+			STAT_HEADER( Ren, TEXT("=StaticMesh======") );
 			COUNT( "sections",			StaticMesh_Sections,			StaticMesh_SectionsA );
 			COUNT( "triangles",			StaticMesh_Triangles,			StaticMesh_TrianglesA );
 			COUNT( "sorted sects",		StaticMesh_SortedSections,		StaticMesh_SortedSectionsA );
@@ -570,29 +596,29 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			TIME ( "sort",				StaticMesh_SortCycles,			StaticMesh_SortCyclesA );
 			TIME ( "render",			StaticMesh_RenderCycles,		StaticMesh_RenderCyclesA );
 
-			Col.Header( TEXT("=Terrain=========") );
+			STAT_HEADER( Ren, TEXT("=Terrain=========") );
 			COUNT( "sectors",			Terrain_Sectors,				Terrain_SectorsA );
 			COUNT( "triangles",			Terrain_Triangles,				Terrain_TrianglesA );
 			TIME ( "render",			Terrain_RenderCycles,			Terrain_RenderCyclesA );
 
-			Col.Header( TEXT("=Projectors======") );
+			STAT_HEADER( Ren, TEXT("=Projectors======") );
 			COUNT( "projectors",		Projector_Projectors,			Projector_ProjectorsA );
 			COUNT( "triangles",			Projector_Triangles,			Projector_TrianglesA );
 			TIME ( "render",			Projector_RenderCycles,			Projector_RenderCyclesA );
 
-			Col.Header( TEXT("=Stencil=========") );
+			STAT_HEADER( Ren, TEXT("=Stencil=========") );
 			COUNT( "surfaces",			Stencil_Surfaces,				Stencil_SurfacesA );
 			COUNT( "nodes",				Stencil_Nodes,					Stencil_NodesA );
 			TIME ( "sky",				Stencil_SkyCycles,				Stencil_SkyCyclesA );
 			TIME ( "render",			Stencil_RenderCycles,			Stencil_RenderCyclesA );
 			COUNT( "triangles",			Stencil_Triangles,				Stencil_TrianglesA );
 
-			Col.Header( TEXT("=DecoLayer=======") );
+			STAT_HEADER( Ren, TEXT("=DecoLayer=======") );
 			COUNT( "triangles",			DecoLayer_Triangles,			DecoLayer_TrianglesA );
 			COUNT( "decorations",		DecoLayer_Decorations,			DecoLayer_DecorationsA );
 			TIME ( "render",			DecoLayer_RenderCycles,			DecoLayer_RenderCyclesA );
 
-			Col.Header( TEXT("=Mesh============") );
+			STAT_HEADER( Ren, TEXT("=Mesh============") );
 			COUNT( "triangles",			Mesh_Triangles,					Mesh_TrianglesA );
 			COUNT( "wedges",			Mesh_Wedges,					Mesh_WedgesA );
 			COUNT( "sections",			Mesh_Sections,					Mesh_SectionsA );
@@ -604,7 +630,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			TIME ( "Fr",				Mesh_FrCycles,					Mesh_FrCyclesA );
 			TIME ( "render",			Mesh_RenderCycles,				Mesh_RenderCyclesA );
 
-			Col.Header( TEXT("=UI==============") );
+			STAT_HEADER( Ren, TEXT("=UI==============") );
 			COUNT( "triangles",			UI_Triangles,					UI_TrianglesA );
 			COUNT( "flushes",			UI_NumFlushes,					UI_NumFlushesA );
 			COUNT( "chunks",			UI_Chunks,						UI_ChunksA );
@@ -614,7 +640,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			TIME ( "render",			UI_RenderCycles,				UI_RenderCyclesA );
 			TIME ( "total",				UI_TotalCycles,					UI_TotalCyclesA );
 
-			Col.Header( TEXT("=Particle========") );
+			STAT_HEADER( Ren, TEXT("=Particle========") );
 			COUNT( "particles",			Particle_NumParticles,			Particle_NumParticlesA );
 			COUNT( "forces",			Particle_NumForces,				Particle_NumForcesA );
 			COUNT( "flushes",			Particle_Flushes,				Particle_FlushesA );
@@ -624,10 +650,10 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			TIME ( "tick",				Particle_TickCycles,			Particle_TickCyclesA );
 			TIME ( "total",				Particle_TotalCycles,			Particle_TotalCyclesA );
 
-			Col.Header( TEXT("=Shadows=========") );
+			STAT_HEADER( Ren, TEXT("=Shadows=========") );
 			COUNT( "static",			Shadow_Static,					Shadow_StaticA );
 			COUNT( "dynamic",			Shadow_Dynamic,					Shadow_DynamicA );
-			COUNT( "other",				Shadow_Projectors - Shadow_Dynamic - Shadow_Static, Shadow_OtherA );
+			COUNT( "other",				(INT)(Shadow_Projectors - Shadow_Dynamic - Shadow_Static), Shadow_OtherA );	// (signed in the stock)
 			TIME ( "update",			Shadow_UpdateCycles,			Shadow_UpdateCyclesA );
 			TIME ( "setlight",			Shadow_SetLightCycles,			Shadow_SetLightCyclesA );
 			TIME ( "prerender",			Shadow_PrerenderCycles,			Shadow_PrerenderCyclesA );
@@ -638,42 +664,64 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			TIME ( "(create)",			Shadow_CreateCycles,			Shadow_CreateCyclesA );
 			TIME ( "total",				Shadow_TotalCycles,				Shadow_TotalCyclesA );
 
-			ColumnsX = Col.PosX; ColumnsRow = Col.RowHeight; ColumnsMax = Col.MaxLines;
 			Ren.Release();
 		}
 
-		// The frame as a whole, in the next column (with a renderer of its own in the stock code).
+		// The frame as a whole, in the next column (with a renderer of its own in the stock code). A time of this
+		// column is computed once (the stock keeps it for the colour); the engine's and the level's counters are
+		// signed here, the stock's own counters not.
 		{
 			DWORD	StatsCycles		= Frame_StatsCycles;
 			FDefaultUIRenderer Ren( Canvas->Viewport );
-			FStatColumns Col( Ren, Canvas, ColumnsX, ColumnsRow, ColumnsMax );
 
-			INT		Frame_FPS		= (INT)( 1.0 / ((FLOAT)FrameCycles * (FLOAT)GSecondsPerCycle) );
-			DWORD	Render_Cycles	= Engine->ClientCycles;
-			DWORD	Game_Cycles		= Engine->GameCycles;
+			FLOAT	Frame_FPS		= 1.0 / ((DOUBLE)FrameCycles * GSecondsPerCycle);
+			INT		Render_Cycles	= Engine->ClientCycles;
+			INT		Game_Cycles		= Engine->GameCycles;
 			INT		NumTimers		= FTimerManager::NumTimers();
-			INT		UnknownCycles	= FrameCycles - Render_Cycles - Game_Cycles;
+			INT		UnknownCycles	= FrameCycles - Game_Cycles - Render_Cycles;
 
-			Col.Header( TEXT("=MAIN===========") );
-			TIME ( "STATS",				StatsCycles,					Main_StatsCyclesA );
-			TIME ( "frame",				FrameCycles,					Frame_CyclesA );
-			TIME ( "render",			Render_Cycles,					Render_CyclesA );
-			TIME ( "game",				Game_Cycles,					Game_CyclesA );
-			TIME ( "trace",				Level->TraceCycles[0],			Game_TraceCyclesA );
-			TIME ( " terrain",			Level->TraceCycles[1],			Game_TraceTerrainCyclesA );
-			TIME ( " level",			Level->TraceCycles[2],			Game_TraceLevelCyclesA );
-			TIME ( " actor",			Level->TraceCycles[3],			Game_TraceActorCyclesA );
-			TIME ( "timer",				FTimerManager::FTimerCycles,	Game_TimerCyclesA );
+			#define MAIN_TIME( label, val, acc )\
+			{\
+				PosY += LINEHEIGHT;\
+				FLOAT Val = (val);\
+				FLOAT Avg = acc.AddStat( Val );\
+				FLOAT Top = acc.GetStatsMax();\
+				appSprintf( Text, TEXT("%*.1f %*.1f %*.1f %s"), 4, Top, 4, Avg, 4, Val, TEXT(label) );\
+				STAT_LINE( Ren, Val > 5.0f ? StatRed : Val > 1.0f ? StatYellow : StatGreen );\
+				STAT_COUNTED;\
+			}
+			STAT_HEADER( Ren, TEXT("=MAIN===========") );
+			MAIN_TIME( "STATS",			(FLOAT)StatsCycles * Mult,					Main_StatsCyclesA );
+			MAIN_TIME( "frame",			(FLOAT)FrameCycles * Mult,					Frame_CyclesA );
+			MAIN_TIME( "render",		(FLOAT)Render_Cycles * Mult,				Render_CyclesA );
+			MAIN_TIME( "game",			(FLOAT)Game_Cycles * Mult,					Game_CyclesA );
+			MAIN_TIME( "trace",			(FLOAT)Level->TraceCycles[0] * Mult,		Game_TraceCyclesA );
+			MAIN_TIME( " terrain",		(FLOAT)Level->TraceCycles[1] * Mult,		Game_TraceTerrainCyclesA );
+			MAIN_TIME( " level",		(FLOAT)Level->TraceCycles[2] * Mult,		Game_TraceLevelCyclesA );
+			MAIN_TIME( " actor",		(FLOAT)Level->TraceCycles[3] * Mult,		Game_TraceActorCyclesA );
+			MAIN_TIME( "timer",			(FLOAT)FTimerManager::FTimerCycles * Mult,	Game_TimerCyclesA );
+			PosY += LINEHEIGHT;
 			appSprintf( Text, TEXT("%4u %s"), NumTimers, TEXT("timers") );
-			Col.Line( Text, StatGreen );
-			Col.Time( TEXT("unknown"), (FLOAT)UnknownCycles * Mult, Main_UnknownCyclesA );
-			Col.Count( TEXT("FPS"), Frame_FPS, Frame_FPSA );
+			STAT_LINE( Ren, StatGreen );
+			STAT_COUNTED;
+			MAIN_TIME( "unknown",		(FLOAT)UnknownCycles * Mult,				Main_UnknownCyclesA );
+			#undef MAIN_TIME
 
-			Canvas->CurY = Col.RowHeight + ROWSPACE + Col.MaxLines*LINEHEIGHT;
+			// The frame rate, per frame counted (the last line: not counted).
+			PosY += LINEHEIGHT;
+			DWORD Cur = (DWORD)(Frame_FPS * PerFrame);
+			FLOAT Avg = Frame_FPSA.AddStat( (FLOAT)(INT)Cur );
+			FLOAT Top = Frame_FPSA.GetStatsMax();
+			appSprintf( Text, TEXT("%4u %4u %4u %s"), (DWORD)Top, (DWORD)Avg, Cur, TEXT("FPS") );
+			STAT_LINE( Ren, StatGreen );
+
+			RowHeight += ROWSPACE + MaxLines*LINEHEIGHT;
+			Canvas->CurY = RowHeight;
 			Ren.Release();
 		}
 		#undef COUNT
 		#undef TIME
+		#undef KBYTES
 	}
 
 	/*-----------------------------------------------------------------------------
@@ -716,18 +764,18 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			INT ChCount=0;
 			for( INT i=0; i<UNetConnection::MAX_CHANNELS; i++ )
 				ChCount += (Conn->Channels[i]!=NULL);
-			Result += DrawStat( Canvas, StatGreen, 16, TEXT("  % 4i Ping"),					(INT)(1000.0*Conn->BestLag) );
+			Result += DrawStat( Canvas, StatGreen, 16, TEXT("  % 4i Ping"),					(INT)(Conn->BestLag*1000.0f) );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("  % 4i Channels"),				ChCount );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("  % 4i    % 4i Unordered/Sec"),	(INT)Conn->InOrder, (INT)Conn->OutOrder );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT(" % 4i%%   % 4i%% Packet Loss"),	(INT)Conn->InLoss, (INT)Conn->OutLoss );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("% 6i  % 6i Packets/Sec"),		(INT)Conn->InPackets, (INT)Conn->OutPackets );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("% 6i  % 6i Bunches/Sec"),		(INT)Conn->InBunches, (INT)Conn->OutBunches );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("% 6i%s % 6i%s Bytes/Sec"),
-				(INT)Conn->InRate,  Conn->InRate *0.95f>Conn->CurrentNetSpeed ? TEXT("*") : TEXT(" "),
-				(INT)Conn->OutRate, Conn->OutRate*0.95f>Conn->CurrentNetSpeed ? TEXT("*") : TEXT(" ") );
+				(INT)Conn->InRate,  !(Conn->InRate *0.95<=Conn->CurrentNetSpeed) ? TEXT("*") : TEXT(" "),	// (0.95: a double in the stock)
+				(INT)Conn->OutRate, !(Conn->OutRate*0.95<=Conn->CurrentNetSpeed) ? TEXT("*") : TEXT(" ") );
 			Result += DrawStat( Canvas, StatGreen, 16, TEXT("% 6i  % 6i %sSpeed"),
 				(INT)Conn->CurrentNetSpeed, (INT)Conn->CurrentNetSpeed,
-				(Level->NetDriver && Level->NetDriver->ServerConnection->URL.HasOption(TEXT("LAN"))) ? TEXT("LAN") : TEXT("Net") );
+				(Level->NetDriver && Level->NetDriver->ServerConnection->URL.HasOption(TEXT("LAN"))) ? TEXT("Lan") : TEXT("Net") );	// (stock: "Lan")
 		}
 	}
 
@@ -776,7 +824,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			{
 				Result += DrawStat( Canvas, StatGreen, 0, TEXT(" \n") );
 				SceneCount++;
-				Result += DrawStat( Canvas, StatWhite, 24, TEXT("SCENE #%d  NAME: %s\n"), SceneCount, *SM->Tag );
+				Result += DrawStat( Canvas, StatRed, 24, TEXT("SCENE #%d  NAME: %s\n"), SceneCount, *SM->Tag );	// (red in the stock)
 				Result += DrawStat( Canvas, StatGreen, 24, TEXT("Complete : %2.1f%%%%, %2.1f tick\n"),
 					(DOUBLE)(SM->PctSceneComplete * 100.0f),
 					(DOUBLE)Matinee_TickCycles * (DOUBLE)PerFrame * GSecondsPerCycle * 1000.0 );
@@ -785,7 +833,8 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 				for( INT s=0; s<SM->SubActions.Num(); s++ )
 				{
 					UMatSubAction* SubAction = SM->SubActions(s);
-					FColor Color = SubAction->Status==SASTATUS_Running ? StatWhite : SubAction->Status==SASTATUS_Expired ? StatYellow : StatGreen;
+					// (Stock: running yellow, expired grey, else green.)
+					FColor Color = SubAction->Status==SASTATUS_Running ? StatYellow : SubAction->Status==SASTATUS_Expired ? StatGrey : StatGreen;
 					Result += DrawStat( Canvas, Color, 32, *SubAction->GetStatString() );
 				}
 			}

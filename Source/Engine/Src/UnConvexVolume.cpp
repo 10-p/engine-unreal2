@@ -17,6 +17,7 @@ UConvexVolume::UConvexVolume()
 
 //
 //	UConvexVolume::Serialize
+//	(Stock 0x103830a0 with the face/edge serializers 0x10382e80 / 0x10382d20, compared (rev1): same.)
 //
 
 void UConvexVolume::Serialize(FArchive& Ar)

@@ -28,6 +28,10 @@ public:
 	// Generates a list of sample points between 2 points.
 	//
 	// ControlPoints = Array of 4 FVectors (vert1, controlpoint1, controlpoint2, vert2)
+#if U2_RETAIL
+	// (retail: no path length, out of line: stock 0x1031d4d0, Src/Retail/UnEmitter.cpp)
+	void Evaluate( FVector* ControlPoints, INT InNumPoints, TArray<FVector>* InResult );
+#else
 	float Evaluate( FVector* ControlPoints, INT InNumPoints, TArray<FVector>* InResult )
 	{
 		// Path length.
@@ -75,6 +79,7 @@ public:
 		// Return path length as experienced in sequence (linear interpolation between points).
 		return Length;
 	}
+#endif
 };
 
 #endif

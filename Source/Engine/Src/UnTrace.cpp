@@ -13,6 +13,30 @@
 ---------------------------------------------------------------------------------------*/
 
 
+#if U2_RETAIL
+// The surface of a node or of a node coplanar with it that holds Location (UnLevAct.cpp, stock 0x104261e0).
+INT FindCoplanarSurface( UModel* Model, INT iNode, FVector Location, INT Depth );
+
+//
+// Get collision bounding box.
+// (Stock 0x10469d90, compared (rev1): same.)
+//
+FBox UModel::GetCollisionBoundingBox( const AActor* Owner ) const
+{
+	guard(UModel::GetCollisionBoundingBox);
+	return Owner ? BoundingBox.TransformBy(Owner->LocalToWorld()) : BoundingBox;
+	unguard;
+}
+
+//
+// Get render bounding box.
+// (Stock 0x1043c190, folded with UStaticMesh's, compared (rev1): no guard.)
+//
+FBox UModel::GetRenderBoundingBox( const AActor* Owner )
+{
+	return BoundingBox;
+}
+#else
 //
 // Get collision bounding box.
 //
@@ -34,6 +58,7 @@ FBox UModel::GetRenderBoundingBox( const AActor* Owner )
 
 	unguard;
 }
+#endif
 
 /*---------------------------------------------------------------------------------------
    Primitive BoxCheck support.
@@ -291,6 +316,8 @@ struct FBoxPointCheckInfo : public FBoxCheckInfo
 
 //
 // See if a box with the specified collision info fits at Point.  If it fits, returns 1.
+// (Stock 0x1046c080, compared (rev1): fixed, the zero extent walk. FBoxCheckInfo constructor 0x1046a040, SetupHulls
+// 0x1046a170, FBoxPointCheckInfo constructor 0x1046a350, ClipTo 0x1046a3c0, BoxPointCheck 0x1046b4e0 - same.)
 //
 UBOOL UModel::PointCheck
 (
@@ -325,6 +352,16 @@ UBOOL UModel::PointCheck
 			// Perform simple point check.
 			INT iPrevNode = INDEX_NONE, iNode=0;
 			UBOOL IsFront=0;
+#if U2_RETAIL	// (stock 0x1046c080: the point is brought into the model's space; the planes are used as they are)
+			FMatrix Matrix = Owner ? Owner->WorldToLocal() : FMatrix::Identity;
+			FVector LocalLocation = Matrix.TransformFVector(Location);
+
+			do
+			{
+				iPrevNode = iNode;
+				const FBspNode& Node = Nodes(iNode);
+				IsFront = Node.Plane.PlaneDot(LocalLocation) > 0.f;
+#else
 			FMatrix Matrix = Owner ? Owner->LocalToWorld() : FMatrix::Identity;
 			FMatrix MatrixTA = Matrix.TransposeAdjoint();
 
@@ -333,6 +370,7 @@ UBOOL UModel::PointCheck
 				iPrevNode = iNode;
 				const FBspNode& Node = Nodes(iNode);
 				IsFront = Node.Plane.TransformByUsingAdjointT(Matrix, MatrixTA).PlaneDot(Location) > 0.f;
+#endif
 				Outside = Node.ChildOutside( IsFront, Outside );
 				iNode   = Node.iChild[IsFront];
 			} while( iNode != INDEX_NONE );
@@ -350,6 +388,7 @@ UBOOL UModel::PointCheck
 ---------------------------------------------------------------------------------------*/
 
 // Fast line check.
+// (Stock: LineCheckInner 0x10469ec0, FastLineCheck 0x1046a540, compared (rev1): same.)
 static FBspNode* GLineCheckNodes;
 static BYTE LineCheckInner( INT iNode, FVector End, FVector Start, BYTE Outside )
 {
@@ -391,6 +430,7 @@ BYTE UModel::FastLineCheck( FVector End, FVector Start )
 
 //
 // Recursive minion of UModel::LineCheck.
+// (Stock 0x1046a620, compared (rev1): fixed, the hit's material.)
 //
 static UBOOL GOutOfCorner;
 UBOOL LineCheck
@@ -457,7 +497,12 @@ UBOOL LineCheck
 			Hit.Location  = Start;
 			Hit.Normal    = Model.Nodes(iHit).Plane;
 			Hit.Primitive = &Model;
-			Hit.Item      = iHit;		
+			Hit.Item      = iHit;
+#if U2_RETAIL	// (stock 0x1046a620: the material of the surface hit, from the node or a coplanar holding the point)
+			INT iSurf = FindCoplanarSurface( &Model, iHit, Start, 0 );
+			if( iSurf != INDEX_NONE )
+				Hit.Material = Model.Surfs(iSurf).Material;
+#endif
 		}
 		else Outside=1;
 	}
@@ -584,9 +629,12 @@ struct FBoxLineCheckInfo : public FBoxCheckInfo
 //
 // ClipNode - return the node containing a specified location from a number of coplanar nodes.
 //
+// (Stock 0x1046ae30, compared (rev1): no guard.)
 INT ClipNode( UModel& Model, INT iNode, FVector HitLocation )
 {
+#if !U2_RETAIL
 	guard(ClipNode);
+#endif
 
 	while( iNode != INDEX_NONE )
 	{	
@@ -616,7 +664,9 @@ TryNextNode:;
 	}
 	return INDEX_NONE;
 
+#if !U2_RETAIL
 	unguard;
+#endif
 }
 
 
@@ -627,6 +677,9 @@ TryNextNode:;
 // Note: This function assumes that Start is a valid starting point which
 // is not stuck in solid space (i.e. CollisionPointCheck(Start)=1). If Start is
 // stuck in solid space, the returned time will be meaningless.
+//
+// (Stock 0x1046d0e0, compared (rev1): fixed, the box trace's truncation. FBoxLineCheckInfo: constructor 0x1046abb0,
+// ClipTo 0x1046ac90, BoxLineCheck 0x1046c3d0 - same.)
 //
 UBOOL UModel::LineCheck
 (
@@ -702,7 +755,12 @@ UBOOL UModel::LineCheck
 			// Truncate by 10% clamped between 0.1 and 4 world units.
 			if( Trace.DidHit )
 			{
+#if U2_RETAIL	// (stock 0x1046d0e0: one reciprocal of the distance, multiplied)
+				FLOAT InvDist = 1.f / Trace.Dist;
+				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,InvDist*0.1f, 4.f*InvDist),0.f, 1.f );
+#else
 				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,0.1f/Trace.Dist, 4.f/Trace.Dist),0.f, 1.f );
+#endif
 				Hit.Location  = Start + (End-Start) * Hit.Time;
 
 				return Hit.Time==1.f;
@@ -728,6 +786,7 @@ UBOOL UModel::LineCheck
 // Figure out which zone a point is in, and return it.  A value of
 // zero indicates that the point doesn't fall into any zone.
 //
+// (Stock 0x1046b030, compared (rev1): same.)
 FPointRegion UModel::PointRegion( AZoneInfo* Zone, FVector Location ) const
 {
 	guard(UModel::PointRegion);
@@ -761,6 +820,7 @@ FPointRegion UModel::PointRegion( AZoneInfo* Zone, FVector Location ) const
 //
 // Find closest vertex to a point at or below a node in the Bsp.  If no vertices
 // are closer than MinRadius, returns -1.
+// (Stock 0x1046d770, UModel::FindNearestVertex 0x1046d9f0, compared (rev1): same.)
 //
 static FLOAT FindNearestVertex
 (
@@ -848,6 +908,7 @@ FLOAT UModel::FindNearestVertex
 
 //
 // Recursive worker function for UModel::PrecomputeSphereFilter.
+// (Stock 0x1046b1d0, UModel::PrecomputeSphereFilter 0x1046b260, compared (rev1): same.)
 //
 static void PrecomputeSphereFilter( UModel& Model, INT iNode, const FPlane& Sphere )
 {
@@ -897,6 +958,8 @@ void UModel::PrecomputeSphereFilter( const FPlane& Sphere )
    Convex volume intersection check.
 ---------------------------------------------------------------------------------------*/
 
+// (Stock 0x1046dab0 - a loop down the back side, same results and order; ConvexVolumeMultiCheck 0x1046dcb0;
+// compared (rev1): same.)
 static void BoxPointMultiCheckWorker( UModel* Model, INT iNode, FVector Point, FVector Extent, FVector Normal, TArray<INT>& Result )
 {
 	if( iNode == INDEX_NONE )

@@ -93,7 +93,7 @@ FName ULodMeshInstance::AnimGetExtInfoName(HMeshAnim InAnim, DWORD InIndex)
 	return NAME_None;
 }
 
-// !!NOT READ: the stock body (the function is exported; XMP's returns no material).
+// (Stock 0x10359cb0, compared rev2: folded with the other functions that return 0.)
 UMaterial* ULodMeshInstance::GetTexture( INT Count, AActor* Owner )
 {
 	return NULL;

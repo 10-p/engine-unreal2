@@ -363,7 +363,9 @@ inline UBOOL appIsIntChar( TCHAR c )
 #include <ctype.h>
 inline UBOOL appIsSpace( TCHAR c )
 {
-#if UNICODE
+#if U2_RETAIL	// (the retail inline: a tab to a carriage return, or a space - stock Engine AUtil::StripSpaces 0x1034a5d0)
+	return( (c>8 && c<14) || c==' ' );
+#elif UNICODE
     return( iswspace(c) );
 #else
     return( isspace(c) );

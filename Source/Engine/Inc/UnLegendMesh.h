@@ -111,10 +111,11 @@ class ENGINE_API ULegendMesh : public UMesh
 {
 	DECLARE_CLASS(ULegendMesh,UMesh,CLASS_SafeReplace,Engine)
 
-	// (0x58 on; none of it is in the file: Serialize reaches it only when collecting garbage.)
+	// (0x58 on; none of it is in the file: Serialize gives the arrays only to archives that are not files, such as
+	// the garbage collector's, for the objects they hold.)
 	// What the mesh carries besides its entity's own geometry, for the entity itself (the first item of each
 	// array) and for each blueprint attached to it ("AttachBlueprint" 0, 1...), collected when the first instance
-	// makes its entity (ULegendMeshInstance::GetEntity; the collector is stock 0x103a05e0).
+	// makes its entity (ULegendMeshInstance::GetEntity; the collector is stock 0x103a05e0). Only Destroy empties them.
 	struct FStaticMeshAttachment	// (0x38 bytes; filled by stock 0x103a0400 from the "AttachStaticMesh..." values)
 	{
 		UStaticMesh*	StaticMesh;			// 0x00
@@ -125,6 +126,11 @@ class ENGINE_API ULegendMesh : public UMesh
 		FLOAT			Scale;				// 0x24: "OriginScale" times "AttachStaticMeshScale"
 		INT				bUseDelta;			// 0x28: "AttachStaticMeshUseDelta"
 		TArray<UMaterial*>	Skins;			// 0x2c: what ULegendMeshInstance::Render swaps with the actor's Skins to draw it (unless the instance has its own)
+		// (Stock 0x103aa600 inline: the objects only. UStaticMesh is not declared yet here.)
+		friend FArchive& operator<<( FArchive& Ar, FStaticMeshAttachment& A )
+		{
+			return Ar << *(UObject**)&A.StaticMesh << A.Skins;
+		}
 	};
 	struct FParticleAttachment		// (0x28 bytes; "AttachParticle...")
 	{
@@ -134,6 +140,11 @@ class ENGINE_API ULegendMesh : public UMesh
 		FVector		Offset;				// 0x0c
 		FRotator	Rotation;			// 0x18
 		INT			bTriggerUpdateOnly;	// 0x24: "AttachParticleTriggerUpdateOnly"
+		// (Stock 0x1039e2e0 inline.)
+		friend FArchive& operator<<( FArchive& Ar, FParticleAttachment& A )
+		{
+			return Ar << A.Template << A.Name;
+		}
 	};
 	// The index buffers of an entity's levels of detail, by the entity's values (the entities of one blueprint share
 	// them), made from the level's primitives when ULegendMeshInstance::Render first draws the level.
@@ -144,12 +155,17 @@ class ENGINE_API ULegendMesh : public UMesh
 		FIndexCache()
 		:	Props(NULL)
 		{}
+		// (Stock 0x103aa2d0 inline: the buffers only, 0x103a00c0.)
+		friend FArchive& operator<<( FArchive& Ar, FIndexCache& C )
+		{
+			return Ar << C.IndexBuffers;
+		}
 	};
 	GLM::IEntFactory*						Factory;				// 0x58: the maker of entities inside the mesh's blueprint
-	TArray<FIndexCache>						IndexCaches;			// 0x5c (serialized by stock 0x103aa2d0)
-	TArray< TArray<FStaticMeshAttachment> >	StaticMeshAttachments;	// 0x68
-	TArray< TArray<FParticleAttachment> >	ParticleAttachments;	// 0x74
-	TArray< TArray<UMaterial*> >			AttachmentSkins;		// 0x80 (name?) materials (stock 0x103aa420)
+	TArray<FIndexCache>						IndexCaches;			// 0x5c: filled by ULegendMeshInstance::Render (serialized by stock 0x103aa2d0)
+	TArray< TArray<FStaticMeshAttachment> >	StaticMeshAttachments;	// 0x68 (0x103abea0; read by Render and AActor::execMeshGet/SetStaticMeshAttachmentOffset)
+	TArray< TArray<FParticleAttachment> >	ParticleAttachments;	// 0x74 (0x103a1c90; read by Render, AActor::execMeshGetAttachments and AActor::RequiresSorting)
+	TArray< TArray<UMaterial*> >			Materials;				// 0x80: the materials the "Material" values name (0x103aa420; nothing in the stock Engine.dll reads them)
 	DWORD			NodeWeapon;			// 0x8c: the index of the node the mesh holds its weapon at (AActor::execMeshGetNodeWeapon and U2.dll's weapon read it)
 
 	// Constructor.
@@ -199,8 +215,8 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 		FLOAT	DeprecatedAnimRate;			// 0x1c
 		FLOAT	DeprecatedAnimFrame;		// 0x20
 		FLOAT	DeprecatedAnimBlend;		// 0x24
-		INT		RetailUnknown28;
-		FLOAT	RetailUnknown2c;			// (a number of seconds: stock 0x103aa7f0 stores Max(TweenTime,0) here)
+		UBOOL	DeprecatedbAnimLoop;		// 0x28: the loop flag of the sequence being blended out (Play sets it, Tick reads it)
+		FLOAT	AnimTweenTime;				// 0x2c: the blend time the current sequence was started with (Play: Max(TweenTime,0))
 		UBOOL	bActorChannel;				// 0x30
 		UBOOL	bEnabled;					// 0x34: AgentEnableChannel
 		CLegendMeshTicker()
@@ -209,9 +225,7 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 		}
 		void FromActor( AActor* Actor );
 		void ToActor( AActor* Actor );
-		// (UnLegendMeshAnim.cpp; stock 0x103aa7f0, 0x1039e8d0, 0x1039c640. RetailUnknown28 is the loop flag of the
-		// sequence being blended out, as the Deprecated members are its name, rate, frame and blend; RetailUnknown2c
-		// is the blend time the current sequence was started with.)
+		// (UnLegendMeshAnim.cpp; stock 0x103aa7f0, 0x1039e8d0, 0x1039c640.)
 		UBOOL Play( ULegendMeshInstance* Instance, FName Sequence, INT Channel, FLOAT Rate, FLOAT RetailUnused, FLOAT TweenTime, UBOOL bLoop, UBOOL bForce );
 		bool Tick( FLOAT DeltaSeconds, INT Channel, GLM::REntEntity* InEntity, GLM::IEntScriptProcess* Process );
 		void Notify( INT NotifyIndex, AActor* Actor, GLM::REntEntity* InEntity, HMeshAnim Anim, ULegendMeshInstance* Instance, GLM::IEntScriptProcess* Process, INT Channel );
@@ -229,6 +243,11 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 		UClass*	ActorClass;		// 0x1c
 		void SetActor( AActor* InActor );
 		UBOOL ActorIsValid();
+		// (Stock 0x1039b530.)
+		friend FArchive& operator<<( FArchive& Ar, FSatellite& S )
+		{
+			return Ar << S.Name << S.Actor << S.Location << S.ActorIndex << S.ActorName << S.ActorClass;
+		}
 	};
 	// The cache of evaluated vertices all instances share: a ring of vertices ([Engine.LegendMesh] GameVertexCacheCount)
 	// of the dynamic streams RefreshVertexCache fills. Each entity's part of it is an item (in the entity's property
@@ -274,22 +293,21 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 	ULegendMesh*			OurMesh;			// 0x54
 	AActor*					OurActor;			// 0x58
 	GLM::REntEntity*		Entity;				// 0x5c: made by GetEntity when first asked for
-	TArray<FSatellite>		Satellites;			// 0x60 (serialized by stock 0x1039fe00)
+	TArray<FSatellite>		Satellites;			// 0x60: SetSatellite adds them (serialized by stock 0x1039fe00)
 	INT						PointSkip;			// 0x6c: frames to go before RefreshVertexCache evaluates the points again
 	INT						NormalSkip;			// 0x70: the same for the normals
-	INT						RetailUnknown74;	// (-1) 0x74 and 0x78: GTicks when RefreshScriptProcesses(7) last ran (it runs once a tick)
-	INT						RetailUnknown78;	// (-1)
+	SQWORD					RefreshTicks;		// 0x74: GTicks when RefreshScriptProcesses(7) last ran (it runs once a tick); -1: refresh at the next call
 	INT						AttachmentDrawn;	// 0x7c: while Render draws an attached entity with this instance, its index + 1
-	INT						RetailUnknown80;	// the channel whose notification is being called (stock 0x1039c640)
-	INT						RetailUnknown84;	// the channel whose animation just ended (stock 0x1039e8d0)
+	INT						NotifyChannel;		// 0x80: the channel whose notification is being called (written by stock 0x1039c640; nothing in the stock Engine.dll reads it)
+	INT						AnimEndChannel;		// 0x84: the channel whose animation just ended (written by stock 0x1039e8d0; nothing reads it)
 	INT						StatusFlags;		// 0x88: SetStatus/GetStatus (1 while UpdateAnimation runs; 2: delete the instance after it)
-	INT						RetailUnknown8c;	// how many ragdolls the entity runs (counted by the Karma callback, stock 0x1039eea0)
-	void*					RetailUnknown90;	// a GLM::IFileReadWrite: the state SerializeState loaded, for GetEntity to give the entity; closed by Destroy
-	TArray<CLegendMeshTicker> Tickers;			// 0x94: one for each channel (serialized by stock 0x1039ff60)
+	INT						RagdollCount;		// 0x8c: how many ragdolls the entity runs (counted by the Karma callback, stock 0x1039eea0; UpdateAnimation refreshes every tick while any)
+	GLM::IFileReadWrite*	SavedState;			// 0x90: the entity's state SerializeState loaded, a memory file GetEntity gives the entity and closes; Destroy closes it if still there
+	TArray<CLegendMeshTicker> Tickers;			// 0x94: one for each channel, made by GetTicker (serialized by stock 0x1039ff60)
 	TArray<UObject*>		ResolvedTextures;	// 0xa0: the textures ResolveTexture found, by name
-	TArray< TArray<AActor*> >	ParticleActors;	// 0xac: this instance's particle generators, as the mesh's ParticleAttachments
-	TArray< TArray< TArray<UMaterial*> > > StaticMeshStates;	// 0xb8: for each of the mesh's StaticMeshAttachments the skins this instance draws it with; empty: the attachment's (Render; stock 0x103ab9f0)
-	INT						RetailUnknownc4;
+	TArray< TArray<AActor*> >	ParticleActors;	// 0xac: this instance's particle generators, as the mesh's ParticleAttachments (spawned by GetEntity; 0x103aa180)
+	TArray< TArray< TArray<UMaterial*> > > StaticMeshStates;	// 0xb8: for each of the mesh's StaticMeshAttachments the skins this instance draws it with; empty: the attachment's (GetEntity sizes it; Render; stock 0x103ab9f0)
+	INT						RetailUnknownc4;	// (0xc4 and 0xc8: nothing in the stock Engine.dll uses them but the constructor and operator=)
 	FCoords					RetailUnknownc8;	// 0xc8
 
 	// Constructor.

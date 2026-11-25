@@ -166,6 +166,12 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 		GIsClient = GIsGuarded = 1;
 		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 
+		// A test run (UnLaunchTest.h) starts the random numbers from the fixed seed before the first map loads
+		// as well (appInit seeds them from the clock), so the actors a map sets up at random are the same in
+		// every run; the main loop seeds again at its first tick.
+		if( ParseParam(appCmdLine(),TEXT("TESTRUN")) )
+			appRandInit( 0 );
+
 		// Init mode.
 		GIsServer     = 1;
 		GIsClient     = !ParseParam(appCmdLine(),TEXT("SERVER"));

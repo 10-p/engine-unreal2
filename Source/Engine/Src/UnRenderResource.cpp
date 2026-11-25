@@ -19,6 +19,9 @@ IMPLEMENT_CLASS(UIndexBuffer);
 IMPLEMENT_CLASS(USkinVertexBuffer);
 
 //	URenderResource
+//	(Compared (rev1): URenderResource 0x104083e0, UIndexBuffer 0x10408470, USkinVertexBuffer 0x10408630 (with the stock's
+//	"UIndexBuffer::Serialize" guard text); the header ones: UVertexStreamBase 0x10304870, UVertexBuffer 0x10322ff0,
+//	UVertexStreamVECTOR/COLOR/UV/PosNormTex 0x10323330/0x10323600/0x10323910/0x10323c20 - same.)
 void URenderResource::Serialize(FArchive& Ar)
 {
 	guard(URenderResource::Serialize);

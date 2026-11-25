@@ -8,6 +8,10 @@
 
 #include "EnginePrivate.h"
 
+// (Stock 0x103498d0-0x1034ddff, every function and native here compared with it (rev2): the same but ParseToken
+// (an empty string is not tested for) and appIsSpace (the retail inline, Core/Inc/UnFile.h). Only the five
+// geometric natives have guards in the stock code; the string natives' guardSlow are empty in it too.)
+
 IMPLEMENT_CLASS(AUtil);
 
 const FLOAT DefaultTraceLimit		= 124500.0f;
@@ -266,8 +270,12 @@ UBOOL AUtil::ParseToken( FString& S, FString& SOut )
 
 	S = S.Mid( Index );
 
+#if U2_RETAIL	// (stock 0x1034a900, compared: no test of an empty string - an empty token is copied to SOut)
+	{
+#else
 	if( S.Len() > 0 )
 	{
+#endif
 		TCHAR StartChar = (*S)[0];
 	
 		// find end of token

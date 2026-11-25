@@ -438,7 +438,13 @@ public:
 	virtual FArchive* CreateFileWriter( const TCHAR* Filename, DWORD WriteFlags=0, FOutputDevice* Error=GNull )=0;
 	virtual INT FileSize( const TCHAR* Filename )=0;
 	virtual UBOOL Delete( const TCHAR* Filename, UBOOL RequireExists=0, UBOOL EvenReadOnly=0 )=0;
+#if U2_RETAIL
+	// The retail game's Copy has no compression argument: the stock Engine.dll calls it with six (SaveGame,
+	// 0x1038e7e0), and a launcher with XMP's seven-argument Copy crashed there reading the progress callback.
+	virtual DWORD Copy( const TCHAR* Dest, const TCHAR* Src, UBOOL Replace=1, UBOOL EvenIfReadOnly=0, UBOOL Attributes=0, FCopyProgress* Progress=NULL )=0;
+#else
 	virtual DWORD Copy( const TCHAR* Dest, const TCHAR* Src, UBOOL Replace=1, UBOOL EvenIfReadOnly=0, UBOOL Attributes=0, DWORD Compress=FILECOPY_Normal, FCopyProgress* Progress=NULL )=0;
+#endif
 	virtual UBOOL Move( const TCHAR* Dest, const TCHAR* Src, UBOOL Replace=1, UBOOL EvenIfReadOnly=0, UBOOL Attributes=0 )=0;
 	virtual SQWORD GetGlobalTime( const TCHAR* Filename )=0;
 	virtual UBOOL SetGlobalTime( const TCHAR* Filename )=0;

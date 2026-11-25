@@ -1444,7 +1444,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		}
 
 		// Lock the level.
-#if !U2_RETAIL	// (the stock Engine.dll has no such separator line)
+#if U2_RETAIL
+		// The stock separator: event NAME_None, a line feed on each side (stock 0x103927c5).
+		GLog->Logf( NAME_None, TEXT("\n-------------------------------------------------------------------------------\n") );
+#else
 		debugf( NAME_Log, TEXT("|-------------------------------------------------------------------------------") );
 #endif
 		debugf( NAME_Log, TEXT("Bringing %s up for play (%i)..."), GLevel->GetFullName(), appRound(GetMaxTickRate()) );

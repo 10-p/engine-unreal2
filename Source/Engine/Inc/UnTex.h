@@ -482,7 +482,9 @@ struct ENGINE_API FDXTCompressionOptions
 	UBOOL		NormalMap;
 	UBOOL		DuDvMap;
 	UBOOL		AlphaBorder;
+#if !U2_RETAIL	// (retail: 0x20 bytes, no Border; stock operator= 0x10306360 copies 8 dwords, Compress reads BorderColor at 0x10)
 	UBOOL		Border;
+#endif
 	FColor		BorderColor;
 	UBOOL		Fade;
 	FColor		FadeToColor;

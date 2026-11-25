@@ -499,7 +499,9 @@ public:
     TArrayNoInit<FCommandT> Commands;
     DECLARE_FUNCTION(execLoadCommandsFromFile);
     DECLARE_CLASS(UScriptControllerBase,UScriptControllerInterf,0|CLASS_Config,U2AI)
-    NO_DEFAULT_CONSTRUCTOR(UScriptControllerBase)
+    // (The stock exports a public default constructor, ??0UScriptControllerBase@@QAE@XZ at 0x10002200: no
+    // NO_DEFAULT_CONSTRUCTOR here, whose constructor is protected.)
+    UScriptControllerBase() {}
     #include "UScriptControllerBase.h"
 };
 

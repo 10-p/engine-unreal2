@@ -48,7 +48,13 @@ PACKAGES = {
                         # (the retail ScriptedTexture is a script class: the stock DLL has not even the name)
                         'UnScriptedTexture.cpp',
                         # (no force feedback: the stock DLL imports no IFC23.dll, which the retail game does not ship)
-                        'xForceFeedback.cpp'],
+                        'xForceFeedback.cpp',
+                        # (no Heckbert quantiser: nothing in the stock DLL calls or exports HeckbertQuantize, and its
+                        # allocation tags "Histogram8888"... are not in the stock DLL - the linker dropped it)
+                        'palette.cpp',
+                        # (no CD key hash: the retail net code has no CD key challenge, and the stock DLL neither
+                        # exports GetCDKeyHash/GetCDKeyResponse nor holds their key text; XMP's IpDrv calls them)
+                        'UnCDKey.cpp'],
         # (Libraries the XMP Engine links that the retail one does not: Immersion force feedback, RoQ movies.)
         retail_drop_droplibs=['RoQ/Lib/roq.lib', 'IFC/Release/IFC23.lib'],
         # (Sources of what only the retail game has - render iterators, Golem meshes, the old terrain - are in Src/Retail.)

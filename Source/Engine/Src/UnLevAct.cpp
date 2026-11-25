@@ -193,8 +193,9 @@ ABrush* ULevel::SpawnBrush()
 -----------------------------------------------------------------------------*/
 
 // Stock 0x104261e0 (not exported): the surface of the node, or of the first node coplanar with it, whose polygon
-// holds Location (seen along the surface's normal); -1 for none.
-static INT FindCoplanarSurface( UModel* Model, INT iNode, FVector Location, INT Depth )
+// holds Location (seen along the surface's normal); -1 for none. (Not static: UnTrace.cpp's LineCheck 0x1046a620 calls
+// it too, for the material of a BSP hit.)
+INT FindCoplanarSurface( UModel* Model, INT iNode, FVector Location, INT Depth )
 {
 	guard(FindCoplanarSurface);
 	if( iNode == -1 )
@@ -669,9 +670,11 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 	if( !GIsEditor && !bForce )
 		CompactActors();
 
+#if !U2_RETAIL
 	// If nothing deleted, exit.
 	if( !FirstDeleted )
 		return;
+#endif
 
 	// Don't do anything unless a bunch of actors are in line to be destroyed.
 	guard(CheckDeleted);
@@ -692,6 +695,14 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 
 	// Remove all references to actors tagged for deletion.
 	guard(CleanupRefs);
+#if U2_RETAIL
+	// The retail game clears them in every object outside the transient package, not only in the level's actors
+	// (stock 0x103b1ab0): script objects such as U2AI's ScriptControllerBase (an Object kept in the level) hold
+	// actor references too (ScriptControllerBase.SavedEventOther), which were left dangling and crashed the save.
+	for( TObjectIterator<UObject> It; It; ++It )
+		if( It->GetOuter()!=UObject::GetTransientPackage() )
+			It->GetClass()->CleanupDestroyed( (BYTE*)*It );
+#else
 	for( INT iActor=0; iActor<Actors.Num(); iActor++ )
 	{
 		AActor* Actor = Actors(iActor);
@@ -702,6 +713,7 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 			Actor->GetClass()->CleanupDestroyed( (BYTE*)Actor );
 		}
 	}
+#endif
 	unguard;
 
 	FTimerManager::GetInstance()->CleanupDestroyed();
@@ -719,7 +731,9 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 		FirstDeleted        = FirstDeleted->Deleted;
 		check(ActorToKill->bDeleteMe);
 
-		// Clean up mesh instance.
+		// Clean up mesh instance. (Not in retail, stock 0x103b1ab0: the actor's Destroy lets go of its instances,
+		// AActor::Destroy and AInventory::Destroy.)
+#if !U2_RETAIL
 		guard(ClearMeshInstance)
 		if( ActorToKill->MeshInstance )
 		{
@@ -728,6 +742,7 @@ void ULevel::CleanupDestroyed( UBOOL bForce )
 			ActorToKill->MeshInstance = NULL;
 		}
 		unguard;
+#endif
 
 		// Destroy the actor.
 		delete ActorToKill;

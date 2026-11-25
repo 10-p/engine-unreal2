@@ -15,6 +15,9 @@
 
 //
 //	FCachedCollisionData
+//	Compared with the stock (rev1): CalculateMatrices 0x104411a0, constructor 0x10441210, GetCachedPlane/Vertex
+//	(inlined in ClipWithTriangle) - same. Header inline sums (TransformFVector, PlaneDot, FBoxPushOut) are added
+//	in another order by VC7 (last term first); that is the compiler's, not changed here.
 //
 
 class FCachedCollisionData
@@ -176,6 +179,7 @@ public:
 
 //
 //	ClipWithBox
+//	Stock 0x10442060 (FClippedBox) / 0x104422b0 (FClippedLine), compared: same.
 //
 
 template<class T> UBOOL ClipWithBox(FBox BoundingBox,T& Clipee)
@@ -203,6 +207,7 @@ template<class T> UBOOL ClipWithBox(FBox BoundingBox,T& Clipee)
 
 //
 //	ClipWithEdge
+//	Stock 0x104421b0 (FClippedBox) / 0x10442400 (FClippedLine), compared: same.
 //
 
 template<class T> UBOOL ClipWithEdge(FVector I,FVector D,FVector N,FVector Axis,T& Clipee)
@@ -220,6 +225,7 @@ template<class T> UBOOL ClipWithEdge(FVector I,FVector D,FVector N,FVector Axis,
 
 //
 //	ClipWithTriangle
+//	Stock 0x10442890 (FClippedBox) / 0x104434b0 (FClippedLine), compared: same.
 //
 
 template<class T> UBOOL ClipWithTriangle(FCachedCollisionData* Data,FStaticMeshCollisionTriangle* Triangle,_WORD TriangleIndex,T& Clipee)
@@ -294,7 +300,7 @@ public:
 		HitNormal = InNormal;
 	}
 
-	// ClipWithPlane
+	// ClipWithPlane (stock 0x10441800, compared: same)
 
 	friend UBOOL ClipWithPlane(const FPlane& Plane,FClippedBox& Clipee)
 	{
@@ -329,7 +335,7 @@ public:
 	FCacheItem*				CacheItem;
 	FCachedCollisionData*	Data;
 
-	// Constructor.
+	// Constructor (stock 0x104419d0, compared: fixed, see CurrentTag).
 
 	FBoxCollisionCheck(FCheckResult* InResult,AActor* InOwner,UStaticMesh* InStaticMesh,FVector InPoint,FVector InExtent) :
 		FCollisionCheck(InResult,InOwner,InStaticMesh)
@@ -370,8 +376,10 @@ public:
 			// Don't cache matrices for dynamic actors.
 			Data->CalculateMatrices();
 		}
-		else
 
+		// (Stock 0x104419d0: the tag is raised on every check. The UT2003 text had a statistics line after an
+		// "else" here; with it removed, the "else" took this line, so new cache data and moving actors never
+		// raised it and the swept check skipped every triangle already tagged.)
 		Data->CurrentTag++;
 
 		LocalPoint = Data->WorldToLocal.TransformFVector(Point);
@@ -387,7 +395,7 @@ public:
 		CacheItem->Unlock();
 	}
 
-	// Check
+	// Check (stock 0x104440d0, compared: same)
 
 	UBOOL Check(INT NodeIndex)
 	{
@@ -465,7 +473,7 @@ public:
 			T1;
 	UBOOL	Hit;
 
-	// Constructor.
+	// Constructor (stock 0x10441330, compared: same).
 
 	FClippedLine(FVector InStart,FVector InEnd,FVector InExtent,FLOAT InT1)
 	{
@@ -478,7 +486,7 @@ public:
 		T1 = InT1;
 	}
 
-	// ClipWithPlane
+	// ClipWithPlane (stock 0x10441cf0, compared: same)
 
 	friend UBOOL ClipWithPlane(const FPlane& Plane,FClippedLine& Clipee)
 	{
@@ -527,7 +535,7 @@ public:
 			LocalDirection,
 			LocalOneOverDirection;
 
-	// Constructor.
+	// Constructor (stock 0x10441e30, compared: same).
 
 	FSweptBoxCollisionCheck(FCheckResult* InResult,AActor* InOwner,UStaticMesh* InStaticMesh,FVector InStart,FVector InEnd,FVector InExtent) :
 		FBoxCollisionCheck(InResult,InOwner,InStaticMesh,InStart,InExtent)
@@ -545,7 +553,7 @@ public:
 		unguard;
 	}
 
-	// Check
+	// Check (stock 0x10444440, compared: same)
 
 	UBOOL Check(INT NodeIndex)
 	{
@@ -659,7 +667,7 @@ public:
 					LocalOneOverDirection;
 	FMatrix			WorldToLocal;
 
-	// Constructor.
+	// Constructor (stock 0x104413c0, compared: same).
 
 	FLineCollisionCheck(FCheckResult* InResult,AActor* InOwner,UStaticMesh* InStaticMesh,FVector InStart,FVector InEnd) :
 		FCollisionCheck(InResult,InOwner,InStaticMesh)
@@ -675,7 +683,7 @@ public:
 		LocalOneOverDirection = FVector(1.0f / LocalDirection.X,1.0f / LocalDirection.Y,1.0f / LocalDirection.Z);
 	}
 
-	// Check
+	// Check (stock 0x10442500, compared: same)
 
 	UBOOL Check(INT NodeIndex)
 	{
@@ -749,6 +757,7 @@ UBOOL UStaticMesh::UseCylinderCollision( const AActor* Owner )
 
 //
 //	UStaticMesh::GetCollisionBoundingBox
+//	Stock 0x104416e0, compared: same.
 //
 
 FBox UStaticMesh::GetCollisionBoundingBox(const AActor* Owner) const
@@ -771,6 +780,7 @@ FBox UStaticMesh::GetCollisionBoundingBox(const AActor* Owner) const
 
 //
 //	UStaticMesh::LineCheck
+//	Stock 0x104448e0, compared: same.
 //
 
 UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags,DWORD TraceFlags)
@@ -813,6 +823,7 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,FVector End,FVec
 
 //
 //	UStaticMesh::PointCheck
+//	Stock 0x10444cd0, compared: same.
 //
 
 UBOOL UStaticMesh::PointCheck(FCheckResult& Result,AActor* Owner,FVector Location,FVector Extent,DWORD ExtraNodeFlags)

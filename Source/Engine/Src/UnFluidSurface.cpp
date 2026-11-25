@@ -423,6 +423,7 @@ void AFluidSurfaceInfo::RebuildClampedBitmap()
 }
 
 // Render water
+// Stock 0x1038ac60, compared (rev1): same.
 void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 							   class FLevelSceneNode* SceneNode,
 							   TList<class FDynamicLight*>* Lights,
@@ -692,6 +693,7 @@ UPrimitive* AFluidSurfaceInfo::GetPrimitive()
 #define SURFHEIGHT(H,x,y)	( (*H)( (y)*FluidXSize + (x) ) )
 #define VERTALPHA(x,y)		( VertAlpha( (y)*FluidXSize + (x) ) )
 
+// Stock 0x1038b570, compared (rev1): fixed the order of the neighbour sums and of the editor test ripple's products.
 void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 {
 	guard(AFluidSurfaceInfo::UpdateSimulation);
@@ -731,15 +733,27 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 	// Do test ripple (moving around in a circle)
 	if(GIsEditor && TestRipple)
 	{
+#if U2_RETAIL	// (stock 0x1038b570: the products in this order, 0.3f * ROOT3OVER2 as one constant)
+		TestRippleAng = TestRippleSpeed * DeltaTime * MyU2Rad + TestRippleAng;
+#else
 		TestRippleAng += DeltaTime * MyU2Rad * TestRippleSpeed;
-		
+#endif
+
 		FVector worldRipplePos, localRipplePos;
-		
+
+#if U2_RETAIL
+		FLOAT RippleRadius = (FLOAT)(FluidXSize-1) * FluidGridSpacing * 0.3f;
+		if(FluidGridType == FGT_Hexagonal)
+			RippleRadius = Max(RippleRadius, (FLOAT)(FluidYSize-1) * FluidGridSpacing * 0.2598075f);
+		else
+			RippleRadius = Max(RippleRadius, (FLOAT)(FluidYSize-1) * FluidGridSpacing * 0.3f);
+#else
 		FLOAT RippleRadius = 0.3f * (FluidXSize-1) * FluidGridSpacing;
 		if(FluidGridType == FGT_Hexagonal)
 			RippleRadius = Max(RippleRadius, 0.3f * (FluidYSize-1) * FluidGridSpacing * ROOT3OVER2);
 		else
 			RippleRadius = Max(RippleRadius, 0.3f * (FluidYSize-1) * FluidGridSpacing);
+#endif
 
 		localRipplePos.X = (RippleRadius * appSin(TestRippleAng));
 		localRipplePos.Y = (RippleRadius * appCos(TestRippleAng));
@@ -795,14 +809,25 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 					// See if we are simulating this vertex.
 					if(!GetClampedBitmap(x, y))
 					{
+#if U2_RETAIL	// (stock 0x1038b570: the neighbours summed in this order)
 						curve = RecipH2 * (
-							SURFHEIGHT(OldH,	x-1,	y) + 
+							SURFHEIGHT(OldH,	x-1,	y) +
+							SURFHEIGHT(OldH,	x+1,	y) +
+							SURFHEIGHT(OldH,	x+1,	y+1) +
+							SURFHEIGHT(OldH,	x+1,	y-1) +
 							SURFHEIGHT(OldH,	x,		y+1) +
-							SURFHEIGHT(OldH,	x+1,	y+1) + 
+							SURFHEIGHT(OldH,	x,		y-1) -
+							6*SURFHEIGHT(OldH,  x,		y));
+#else
+						curve = RecipH2 * (
+							SURFHEIGHT(OldH,	x-1,	y) +
+							SURFHEIGHT(OldH,	x,		y+1) +
+							SURFHEIGHT(OldH,	x+1,	y+1) +
 							SURFHEIGHT(OldH,	x+1,	y) +
 							SURFHEIGHT(OldH,	x+1,	y-1) +
 							SURFHEIGHT(OldH,	x,		y-1) -
 							6*SURFHEIGHT(OldH,  x,		y));
+#endif
 						
 						SURFHEIGHT(H,x,y) = C2T2 * curve + 
 							(2 * SURFHEIGHT(OldH,x,y)) - SURFHEIGHT(H,x,y);
@@ -819,14 +844,25 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 				{
 					if(!GetClampedBitmap(x, y))
 					{
+#if U2_RETAIL	// (stock order)
 						curve = RecipH2 * (
-							SURFHEIGHT(OldH,	x-1,	y) + 
-							SURFHEIGHT(OldH,	x-1,	y+1) + 
+							SURFHEIGHT(OldH,	x-1,	y) +
+							SURFHEIGHT(OldH,	x+1,	y) +
+							SURFHEIGHT(OldH,	x-1,	y+1) +
+							SURFHEIGHT(OldH,	x-1,	y-1) +
+							SURFHEIGHT(OldH,	x,		y+1) +
+							SURFHEIGHT(OldH,	x,		y-1) -
+							6*SURFHEIGHT(OldH,  x,		y));
+#else
+						curve = RecipH2 * (
+							SURFHEIGHT(OldH,	x-1,	y) +
+							SURFHEIGHT(OldH,	x-1,	y+1) +
 							SURFHEIGHT(OldH,	x,		y+1) +
 							SURFHEIGHT(OldH,	x+1,	y) +
-							SURFHEIGHT(OldH,	x,		y-1) + 
+							SURFHEIGHT(OldH,	x,		y-1) +
 							SURFHEIGHT(OldH,	x-1,	y-1) -
 							6*SURFHEIGHT(OldH,  x,		y));
+#endif
 
 						SURFHEIGHT(H,x,y) = C2T2 * curve + 
 							(2 * SURFHEIGHT(OldH,x,y)) - SURFHEIGHT(H,x,y);
@@ -850,12 +886,21 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 				// See if we are simulating this vertex.
 				if(!GetClampedBitmap(x, y))
 				{
+#if U2_RETAIL	// (stock order)
 					curve = RecipH2 * (
-						SURFHEIGHT(OldH,x-1,y) + 
+						SURFHEIGHT(OldH,x,y-1) +
+						SURFHEIGHT(OldH,x,y+1) +
+						SURFHEIGHT(OldH,x-1,y) +
+						SURFHEIGHT(OldH,x+1,y) -
+						4 * SURFHEIGHT(OldH,x,y));
+#else
+					curve = RecipH2 * (
+						SURFHEIGHT(OldH,x-1,y) +
 						SURFHEIGHT(OldH,x+1,y) +
-						SURFHEIGHT(OldH,x,y-1) + 
+						SURFHEIGHT(OldH,x,y-1) +
 						SURFHEIGHT(OldH,x,y+1) -
 						4 * SURFHEIGHT(OldH,x,y));
+#endif
 
 					SURFHEIGHT(H,x,y) = C2T2 * curve +
 						(2 * SURFHEIGHT(OldH,x,y)) - SURFHEIGHT(H,x,y);
@@ -1034,9 +1079,13 @@ void AFluidSurfaceInfo::SimpleFillVertexBuffer(void* Dest)
 	unguard;
 }
 
+// Stock 0x10389240, compared (rev1): fixed - no guard in the stock function; yMax, rowY and the hexagonal normals'
+// Y with the stock's order of products and sums.
 void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 {
+#if !U2_RETAIL
 	guard(AFluidSurfaceInfo::FillVertexBuffer);
+#endif
 
 
 	FFluidSurfaceVertex* VArray = (FFluidSurfaceVertex*)Dest;
@@ -1071,7 +1120,11 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		const FLOAT recipXSizeMinusHalf = 1.f/((FLOAT)FluidXSize-0.5f);
 
 		const FLOAT yMin = FluidOrigin.Y;
+#if U2_RETAIL
+		const FLOAT yMax = FluidOrigin.Y + ((FLOAT)(FluidYSize-1)*FluidGridSpacing*ROOT3OVER2);
+#else
 		const FLOAT yMax = FluidOrigin.Y + (ROOT3OVER2*(FluidYSize-1)*FluidGridSpacing);
+#endif
 		const FLOAT xMinEven = FluidOrigin.X;
 		const FLOAT xMaxEven = FluidOrigin.X + (FluidXSize-1)*FluidGridSpacing;
 		const FLOAT xMinOdd = FluidOrigin.X + (0.5f * FluidGridSpacing);
@@ -1098,7 +1151,11 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		for(y=1; y<FluidYSize-1; y++)
 		{
 			FLOAT rowV = VOffset + (VTiles * (FLOAT)y/(FluidYSize-1));
+#if U2_RETAIL
+			FLOAT rowY = FluidOrigin.Y + ((FLOAT)y * FluidGridSpacing * ROOT3OVER2);
+#else
 			FLOAT rowY = FluidOrigin.Y + (ROOT3OVER2 * y * FluidGridSpacing);
+#endif
 
 			// ODD ROW
 			if(y & 0x01)
@@ -1145,7 +1202,11 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 					Vertex->Normal = tmpN.SafeNormal();
 #else
 					Vertex->Normal.X = (2*dZ[0]*dY) - (2*dZ[3]*dY) + (dZ[1]*dY) - (dZ[2]*dY) + (dZ[5]*dY) - (dZ[4]*dY);
+#if U2_RETAIL	// (stock order)
+					Vertex->Normal.Y = (dZ[5] - (dZ[2] + dZ[1]) + dZ[4]) * FluidGridSpacing * 1.5f;
+#else
 					Vertex->Normal.Y = 1.5f*FluidGridSpacing*( -dZ[1] -dZ[2] + dZ[4] + dZ[5] );
+#endif
 					Vertex->Normal.Z = normalZ;
 #endif
 
@@ -1218,7 +1279,11 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 					Vertex->Normal = tmpN.SafeNormal();
 #else
 					Vertex->Normal.X = (2*dZ[0]*dY) - (2*dZ[3]*dY) + (dZ[1]*dY) - (dZ[2]*dY) + (dZ[5]*dY) - (dZ[4]*dY);
+#if U2_RETAIL	// (stock order)
+					Vertex->Normal.Y = (dZ[5] - (dZ[2] + dZ[1]) + dZ[4]) * FluidGridSpacing * 1.5f;
+#else
 					Vertex->Normal.Y = 1.5f*FluidGridSpacing*( -dZ[1] -dZ[2] + dZ[4] + dZ[5] );
+#endif
 					Vertex->Normal.Z = normalZ;
 #endif
 
@@ -1393,13 +1458,15 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 			Vertex->U			= UOffset + (UTiles * (FLOAT)x * recipFluidXSizeMin1);
 			Vertex->V			= VOffset + VTiles;
 			Vertex->Color		= Color;
-			
+
 			Vertex++;
-		}				
+		}
 	}
 
 
+#if !U2_RETAIL
 	unguard;
+#endif
 }
 
 void AFluidSurfaceInfo::SimpleFillIndexBuffer(INDEXDATA* Data)

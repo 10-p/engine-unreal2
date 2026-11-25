@@ -128,7 +128,11 @@ public:
 	}
 	FLOAT FBrightness() const
 	{
+#if U2_RETAIL	// (stock 0x10304360, compared: the sum G*3+R+R+B times 1/1536)
+		return (G*3.f + R + R + B)*(1.f/(6.f*256.f));
+#else
 		return (2.f*R + 3.f*G + 1.f*B)/(6.f*256.f);
+#endif
 	}
 	DWORD TrueColor() const
 	{
@@ -171,11 +175,19 @@ public:
 	}
 	operator FPlane() const
 	{
+#if U2_RETAIL	// (stock 0x10304410, folded with Plane(): a multiplication by 1/255, compared)
+		return FPlane(R*(1.f/255.f),G*(1.f/255.f),B*(1.f/255.f),A*(1.f/255.f));
+#else
 		return FPlane(R/255.f,G/255.f,B/255.f,A/255.f);
+#endif
 	}
 	operator FVector() const
 	{
+#if U2_RETAIL	// (stock 0x10304480: a multiplication by 1/255, compared)
+		return FVector(R*(1.f/255.f), G*(1.f/255.f), B*(1.f/255.f));
+#else
 		return FVector(R/255.f, G/255.f, B/255.f);
+#endif
 	}
 	operator DWORD() const 
 	{ 

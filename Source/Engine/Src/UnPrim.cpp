@@ -19,6 +19,7 @@ IMPLEMENT_CLASS(UPrimitive);
 ----------------------------------------------------------------------------*/
 
 // Serialize.
+// (Stock 0x103ed8a0, compared (rev1): same.)
 void UPrimitive::Serialize( FArchive& Ar )
 {
 	guard(UPrimitive::Serialize);

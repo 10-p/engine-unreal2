@@ -10,6 +10,7 @@
 #define _INC_GLMMODELPRIVATE
 
 #include "GlmGemPrivate.h"
+#include <math.h>
 
 namespace GLM
 {
@@ -150,6 +151,53 @@ inline void GemModelQuatAxes( const float* Q, VAxes3& R )
 	R.vZ.x = YW + XZ;
 	R.vZ.y = YZ - XW;
 	R.vZ.z = 1.f - (YY + XX);
+}
+
+//
+// The other way: the quaternion (x, y, z, w) of a rotation given by rows, each row made unit first (Shoemake's,
+// the next-index table 1, 2, 0 of stock 0x1026f164; inline in the hierarchy's and the ragdoll's GemObjDataSave,
+// the editor's). ZYXRows: bit r set, row r's squares are summed (z z + y y) + x x, else (x x + z z) + y y, as
+// that copy of the stock code sums them. Float arithmetic (the stock's x87 keeps some intermediates wider).
+//
+inline void GemModelAxesQuat( const VAxes3& R, float* Q, unsigned long ZYXRows )
+{
+	static const int Next[3] = { 1, 2, 0 };
+	const VVec3* Rows[3] = { &R.vX, &R.vY, &R.vZ };
+	float M[3][3];
+	for( int r=0; r<3; r++ )
+	{
+		float x = Rows[r]->x, y = Rows[r]->y, z = Rows[r]->z;
+		float Inv = 1.f / sqrtf( (ZYXRows & (1 << r)) ? (z*z + y*y) + x*x : (x*x + z*z) + y*y );
+		M[r][0] = Inv*x;
+		M[r][1] = Inv*y;
+		M[r][2] = Inv*z;
+	}
+	float Trace = (M[2][2] + M[1][1]) + M[0][0];
+	if( Trace>0.f )
+	{
+		float S = sqrtf( Trace + 1.f );
+		Q[3] = 0.5f*S;
+		S = 0.5f/S;
+		Q[0] = (M[1][2] - M[2][1])*S;
+		Q[1] = (M[2][0] - M[0][2])*S;
+		Q[2] = (M[0][1] - M[1][0])*S;
+	}
+	else
+	{
+		int i = 0;
+		if( M[1][1]>M[0][0] )
+			i = 1;
+		if( M[2][2]>M[i][i] )
+			i = 2;
+		int j = Next[i], k = Next[j];
+		float S = sqrtf( M[i][i] - (M[k][k] + M[j][j]) + 1.f );
+		Q[i] = 0.5f*S;
+		if( S!=0.f )
+			S = 0.5f/S;
+		Q[3] = (M[j][k] - M[k][j])*S;
+		Q[j] = (M[j][i] + M[i][j])*S;
+		Q[k] = (M[i][k] + M[k][i])*S;
+	}
 }
 
 // A vector by the rows of R: each component (y + z) + x, as the stock sums them.

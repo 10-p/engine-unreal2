@@ -112,6 +112,9 @@ IMPLEMENT_CLASS(USound);
 
 /*-----------------------------------------------------------------------------
 	WaveModInfo implementation - downsampling of wave files.
+	(Compared with the stock code, the same: ReadWaveInfo 0x1036dea0, UpdateWaveData 0x1036e130,
+	HalveReduce16to8 0x1036d930, Reduce16to8 0x1036dac0, HalveData 0x1036dbf0, NoiseGateFilter 0x1036e340;
+	FSoundData::GetPeriod above 0x1036e6e0 too.)
 -----------------------------------------------------------------------------*/
 
 //

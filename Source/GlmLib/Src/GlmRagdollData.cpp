@@ -9,11 +9,8 @@
 	the game's model files): SolidCount solids of 128 bytes, then
 	JointCount joints of 160 bytes (RGemRagdollData::SSolid, SJoint).
 
-	Not written: RGemRagdollData::GemObjDataSave (stock 0x100d71a0, the
-	editor's: the frames back into quaternions), and with it the data's
-	constructor (0x100d65c0: a class's constructor goes live once all its
-	virtuals are written); the editor's dialog classes (0x100d5750,
-	0x100d6830, 0x100d68a0).
+	Not written: the editor's dialog classes (0x100d5750, 0x100d6830,
+	0x100d68a0; tool side, stubs in the standalone build).
 =============================================================================*/
 
 #include "GlmModelPrivate.h"
@@ -185,7 +182,11 @@ GLM_HOOK_SYM( 0x100d4e40, "?GemObjGetEditDialogName@RGemRagdoll@GLM@@UAEPBDK@Z" 
 	RGemRagdollData.
 -----------------------------------------------------------------------------*/
 
-// (The constructor, stock 0x100d65c0, is not written: GemObjDataSave is not.)
+// The tree item, then the two arrays empty (count constructors with 0: 0x100d5bc0, 0x100d6010). (Stock 0x100d65c0.)
+RGemRagdollData::RGemRagdollData()
+{
+}
+GLM_HOOK_SYM( 0x100d65c0, "??0RGemRagdollData@GLM@@QAE@XZ" )
 
 // (Stock 0x100d6620.)
 RGemRagdollData::~RGemRagdollData()
@@ -289,6 +290,75 @@ bool RGemRagdollData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 	return true;
 }
 GLM_HOOK_SYM( 0x100d6ac0, "?GemObjDataLoad@RGemRagdollData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
+
+// A value written from a temporary, as the stock code writes them.
+template<class T> static inline void RagdollWrite( IFileWrite* File, T Value )
+{
+	File->FileWrite( &Value, sizeof(T) );
+}
+
+// A frame as the file has it, the rotation made a quaternion again (rows made unit; ZYXRows: GemModelAxesQuat's).
+static void GemModelWriteCoords( IFileWrite* File, const VCoords3& Coords, unsigned long ZYXRows )
+{
+	float Q[4];
+	GemModelAxesQuat( Coords.r, Q, ZYXRows );
+	File->FileWrite( &Coords.t, 12 );
+	File->FileWrite( Q, 16 );
+	File->FileWrite( &Coords.s, 12 );
+}
+
+//
+// As GemObjDataLoad reads it (see the top): the solids, then the joints, the bytes the load skips written as
+// zeros; the names noted in the fixups (a joint's two solids together). The solids' rows are summed
+// (x x + z z) + y y, the joints' first row so and the others (z z + y y) + x x. The fixups are cleared and ended
+// even when there is nothing. (Stock 0x100d71a0, the editor's.)
+//
+bool RGemRagdollData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
+{
+	if( !File )
+		return false;
+	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
+	unsigned long SolidCount = GemModelAttrInt( Attrs, "SolidCount" );
+	unsigned long JointCount = GemModelAttrInt( Attrs, "JointCount" );
+	if( !Fixups )
+		return false;
+	Fixups->FixupClear();
+	for( unsigned long i=0; i<SolidCount; i++ )
+	{
+		SSolid& Solid = mSolids.mData[i];
+		RagdollWrite<unsigned long>( File, Solid.mRetailUnknown00 );
+		RagdollWrite<unsigned long>( File, Solid.mRetailUnknown04 );
+		Fixups->FixupAddNames( File->FileTell(), 1 );
+		RagdollWrite<unsigned long>( File, Solid.mName.mIndex );
+		GemModelWriteCoords( File, Solid.mCoords, 0 );
+		File->FileWrite( &Solid.mRetailUnknown48, 4 );
+		File->FileWrite( &Solid.mRetailUnknown4c, 12 );
+		for( unsigned long n=15; n; n-- )
+			RagdollWrite<unsigned long>( File, 0 );
+	}
+	for( unsigned long i=0; i<JointCount; i++ )
+	{
+		SJoint& Joint = mJoints.mData[i];
+		RagdollWrite<unsigned long>( File, Joint.mRetailUnknown00 );
+		RagdollWrite<unsigned long>( File, Joint.mRetailUnknown04 );
+		Fixups->FixupAddNames( File->FileTell(), 1 );
+		RagdollWrite<unsigned long>( File, Joint.mName.mIndex );
+		GemModelWriteCoords( File, Joint.mCoords, 6 );
+		const unsigned long* Floats = (const unsigned long*)Joint.mLimits;	// (copied as dwords, as the stock)
+		for( unsigned long k=0; k<8; k++ )
+			RagdollWrite<unsigned long>( File, Floats[k] );
+		File->FileWrite( &Joint.mAxes[0], 12 );
+		File->FileWrite( &Joint.mAxes[1], 12 );
+		Fixups->FixupAddNames( File->FileTell(), 2 );
+		RagdollWrite<unsigned long>( File, Joint.mSolids[0].mIndex );
+		RagdollWrite<unsigned long>( File, Joint.mSolids[1].mIndex );
+		for( unsigned long n=11; n; n-- )
+			RagdollWrite<unsigned long>( File, 0 );
+	}
+	Fixups->FixupEnd();
+	return true;
+}
+GLM_HOOK_SYM( 0x100d71a0, "?GemObjDataSave@RGemRagdollData@GLM@@UAE_NPAVIFileWrite@2@PAVIGemFixupTable@2@@Z" )
 
 } // namespace GLM
 

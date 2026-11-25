@@ -633,7 +633,12 @@ void ULinkerLoad::VerifyImport( INT i )
 				{
 					if( GIsEditor && !GIsUCC )
 						EdLoadErrorf( FEdLoadError::TYPE_RESOURCE, *GetImportFullName(i) );
+#if U2_RETAIL
+					// (Stock: a DevSpam line, which the game's ini suppresses: 0x10138498.)
+					debugf( NAME_DevSpam, TEXT("Warning: Missing %s %s"), FindClass->GetName(), *GetImportFullName(i) );
+#else
 					debugf( NAME_Warning, TEXT("Missing %s %s"), FindClass->GetName(), *GetImportFullName(i) );
+#endif
 					SafeReplace = 1;
 				}
 			}
@@ -919,7 +924,12 @@ void ULinkerLoad::Serialize( FArchive& Ar )
 void ULinkerLoad::Destroy()
 {
 	guard(ULinkerLoad::Destroy);
+#if U2_RETAIL
+	// The stock line: seconds, and the event Progress, which the game's ini suppresses (stock 0x10138c40).
+	debugf( NAME_Progress, TEXT("%1.3fs Unloading: %s"), appSeconds(), LinkerRoot->GetFullName() );
+#else
 	debugf( TEXT("%1.1fms Unloading: %s"), appSeconds() * 1000.0, LinkerRoot->GetFullName() );
+#endif
 
 	// Detach all lazy loaders.
 	DetachAllLazyLoaders( 0 );
@@ -1032,7 +1042,11 @@ ULinkerSave::ULinkerSave( UObject* InParent, const TCHAR* InFilename )
 
 	// Set main summary info.
 	Summary.Tag           = PACKAGE_FILE_TAG;
+#if U2_RETAIL
+	Summary.SetFileVersions( PACKAGE_FILE_VERSION, PACKAGE_FILE_VERSION_SAVE_LICENSEE );
+#else
 	Summary.SetFileVersions( PACKAGE_FILE_VERSION, PACKAGE_FILE_VERSION_LICENSEE );
+#endif
 	Summary.PackageFlags  = Cast<UPackage>(LinkerRoot) ? Cast<UPackage>(LinkerRoot)->PackageFlags : 0;
 
 	// Set status info.

@@ -1675,12 +1675,197 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 }
 GLM_HOOK_SYM( 0x100f6f30, "?GemObjDataLoad@RGemScriptsData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
 
-// Writing the data (the editor's). (Stock 0x100f5360, 2983 bytes: not written yet.)
+// A value written from a temporary, as the stock code writes them (Size bytes of it: a word is the low half).
+template<class T> static inline void ScriptWrite( IFileWrite* File, T Value, unsigned long Size )
+{
+	File->FileWrite( &Value, Size );
+}
+
+// Whether a script's attribute is saved with it: a used entry that is the script's own (user flag 1 clear).
+static inline bool ScriptAttrSaved( IGemAttrTable* Attrs, unsigned long Attr )
+{
+	return Attrs->AttrGetType( Attr ) && !(Attrs->AttrGetUser( Attr ) & 1);
+}
+
+//
+// The data as GemObjDataLoad reads it: the scripts (their attribute records counted first), the items, the
+// records of the scripts' attributes, then of the items' parameters (record and value numbers running on across
+// all of them), the attributes' values, the parameters' values. Names and objects noted in the fixups. Nothing
+// at all (not even the fixups' end) when there are no scripts; ItemCount, ParamCount and ValueCount are read and
+// not used. (Stock 0x100f5360, the editor's.)
+//
 bool RGemScriptsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 {
-	GLM_NOT_PORTED( "RGemScriptsData::GemObjDataSave (0x100f5360)" );
-	return false;
+	if( !File )
+		return false;
+	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
+	unsigned long ScriptCount = Attrs->AttrGetInt( Attrs->AttrFind( "ScriptCount", 0 ), 0 );
+	Attrs->AttrGetInt( Attrs->AttrFind( "ItemCount", 0 ), 0 );
+	Attrs->AttrGetInt( Attrs->AttrFind( "ParamCount", 0 ), 0 );
+	Attrs->AttrGetInt( Attrs->AttrFind( "ValueCount", 0 ), 0 );
+	if( !ScriptCount )
+		return true;
+	if( !Fixups )
+		return false;
+	Fixups->FixupClear();
+	unsigned long FirstItem = 0, FirstRecord = 0, FirstValue = 0;
+
+	// The scripts (48 bytes each).
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		CScript& Script = mScripts.mData[s];
+		unsigned long Attributes = 0;
+		for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+			if( ScriptAttrSaved( Script.mAttributes, a ) )
+				Attributes++;
+		Fixups->FixupAddNames( File->FileTell(), 1 );
+		ScriptWrite<unsigned long>( File, Script.mName.mIndex, 4 );
+		ScriptWrite<unsigned long>( File, Script.mItems.mCount, 2 );
+		ScriptWrite<unsigned long>( File, FirstItem, 2 );
+		FirstItem += Script.mItems.mCount;
+		ScriptWrite<float>( File, Script.mFrameRate, 4 );
+		ScriptWrite<float>( File, Script.mFrameCount, 4 );
+		ScriptWrite<unsigned long>( File, Attributes, 2 );
+		ScriptWrite<unsigned long>( File, FirstRecord, 2 );
+		FirstRecord += Attributes;
+		for( int i=7; i; i-- )
+			ScriptWrite<unsigned long>( File, 0, 4 );
+	}
+
+	// The items (32 bytes each).
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		CScript& Script = mScripts.mData[s];
+		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		{
+			SItem& Item = Script.mItems.mData[k];
+			Fixups->FixupAddNames( File->FileTell(), 1 );
+			ScriptWrite<unsigned long>( File, Item.mClassName.mIndex, 4 );
+			ScriptWrite<float>( File, Item.mStart, 4 );
+			ScriptWrite<unsigned long>( File, (unsigned short)Item.mThread, 2 );
+			ScriptWrite<unsigned long>( File, Item.mParams.mCount, 2 );
+			ScriptWrite<unsigned long>( File, FirstRecord, 4 );
+			FirstRecord += Item.mParams.mCount;
+			ScriptWrite<unsigned long>( File, Item.mFlags, 4 );
+			for( int i=3; i; i-- )
+				ScriptWrite<unsigned long>( File, 0, 4 );
+		}
+	}
+
+	// The records (16 bytes each) of the scripts' attributes: one value each.
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		CScript& Script = mScripts.mData[s];
+		for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+		{
+			if( !ScriptAttrSaved( Script.mAttributes, a ) )
+				continue;
+			CGemRefString Name( Script.mAttributes->AttrGetName( a ) );
+			Fixups->FixupAddNames( File->FileTell(), 1 );
+			ScriptWrite<unsigned long>( File, Name.mIndex, 4 );
+			ScriptWrite<unsigned long>( File, Script.mAttributes->AttrGetType( a ), 2 );
+			ScriptWrite<unsigned long>( File, Script.mAttributes->AttrGetIndex( a ), 2 );
+			ScriptWrite<unsigned long>( File, FirstValue, 4 );
+			FirstValue++;
+			ScriptWrite<unsigned long>( File, 0, 4 );
+		}
+	}
+
+	// The records of the items' parameters: their values' count and first.
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		CScript& Script = mScripts.mData[s];
+		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		{
+			AClass::CParamList& Params = Script.mItems.mData[k].mParams;
+			for( unsigned long p=0; p<Params.mCount; p++ )
+			{
+				AClass::IParam* Param = Params.mData[p];
+				Fixups->FixupAddNames( File->FileTell(), 1 );
+				ScriptWrite<unsigned long>( File, Param->ParamGetNameRef().mIndex, 4 );
+				ScriptWrite<unsigned long>( File, Param->ParamGetType(), 2 );
+				ScriptWrite<unsigned long>( File, Param->ParamGetValueCount(), 2 );
+				ScriptWrite<unsigned long>( File, FirstValue, 4 );
+				FirstValue += Param->ParamGetValueCount();
+				ScriptWrite<unsigned long>( File, 0, 4 );
+			}
+		}
+	}
+
+	// The scripts' attributes' values (4 bytes each).
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		IGemAttrTable* ScriptAttrs = mScripts.mData[s].mAttributes;
+		for( unsigned long a=1; a<=ScriptAttrs->AttrGetCount(); a++ )
+		{
+			if( !ScriptAttrSaved( ScriptAttrs, a ) )
+				continue;
+			switch( ScriptAttrs->AttrGetType( a ) )
+			{
+			case IGemAttrTable::ATTR_Int:
+				ScriptWrite<long>( File, ScriptAttrs->AttrGetInt( a, 0 ), 4 );
+				break;
+			case IGemAttrTable::ATTR_Float:
+				ScriptWrite<float>( File, ScriptAttrs->AttrGetFloat( a, 0.f ), 4 );
+				break;
+			case IGemAttrTable::ATTR_String:
+			{
+				CGemRefString Text( ScriptAttrs->AttrGetString( a, 0 ) );
+				Fixups->FixupAddNames( File->FileTell(), 1 );
+				ScriptWrite<unsigned long>( File, Text.mIndex, 4 );
+				break;
+			}
+			case IGemAttrTable::ATTR_Object:
+				Fixups->FixupAddObjects( File->FileTell(), 1 );
+				ScriptWrite<RGemObject*>( File, ScriptAttrs->AttrGetObject( a, 0 ), 4 );
+				break;
+			}
+		}
+	}
+
+	// The items' parameters' values.
+	for( unsigned long s=0; s<ScriptCount; s++ )
+	{
+		CScript& Script = mScripts.mData[s];
+		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		{
+			AClass::CParamList& Params = Script.mItems.mData[k].mParams;
+			for( unsigned long p=0; p<Params.mCount; p++ )
+			{
+				AClass::IParam* Param = Params.mData[p];
+				switch( Param->ParamGetType() )
+				{
+				case AClass::IParam::PARAM_Integer:
+					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+						ScriptWrite<long>( File, Param->ParamGetValue( v, true )->ValueGetInt(), 4 );
+					break;
+				case AClass::IParam::PARAM_Float:
+					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+						ScriptWrite<float>( File, Param->ParamGetValue( v, true )->ValueGetFloat(), 4 );
+					break;
+				case AClass::IParam::PARAM_String:
+					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+					{
+						Fixups->FixupAddNames( File->FileTell(), 1 );
+						CGemRefString Text( Param->ParamGetValue( v, true )->ValueGetString() );
+						ScriptWrite<unsigned long>( File, Text.mIndex, 4 );
+					}
+					break;
+				case AClass::IParam::PARAM_Object:
+					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+					{
+						Fixups->FixupAddObjects( File->FileTell(), 1 );
+						ScriptWrite<RGemObject*>( File, Param->ParamGetValue( v, true )->ValueGetObject(), 4 );
+					}
+					break;
+				}
+			}
+		}
+	}
+	Fixups->FixupEnd();
+	return true;
 }
+GLM_HOOK_SYM( 0x100f5360, "?GemObjDataSave@RGemScriptsData@GLM@@UAE_NPAVIFileWrite@2@PAVIGemFixupTable@2@@Z" )
 
 /*-----------------------------------------------------------------------------
 	The out-of-line array helpers of the range (element, stock address).

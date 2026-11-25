@@ -272,6 +272,13 @@ public:
         return Result;
         unguard;
     }
+#if U2_RETAIL
+	// (The retail interface's Copy, with no compression argument: Core.h.)
+    DWORD Copy( const TCHAR* DestFile, const TCHAR* SrcFile, UBOOL ReplaceExisting, UBOOL EvenIfReadOnly, UBOOL Attributes, FCopyProgress* Progress )
+    {
+		return Copy( DestFile, SrcFile, ReplaceExisting, EvenIfReadOnly, Attributes, (DWORD)FILECOPY_Normal, Progress );
+    }
+#endif
     DWORD Copy( const TCHAR* DestFile, const TCHAR* SrcFile, UBOOL ReplaceExisting, UBOOL EvenIfReadOnly, UBOOL Attributes, DWORD Compress, FCopyProgress* Progress )
     {
         if( EvenIfReadOnly )

@@ -14,6 +14,16 @@
 	Each function is written from the stock Engine.dll, its address in a comment.
 =============================================================================*/
 
+// (Windows first, for the TrueType font import's GDI calls - the stock Engine.dll imports GDI32 for them: Core
+// gives HANDLE and HINSTANCE stand-ins when windows.h has not been read. As in UnMusicScript.cpp.)
+#if U2_RETAIL
+#pragma pack(push,8)
+#include <windows.h>
+#pragma pack(pop)
+#endif
+
+// (windows.h names DrawText DrawTextW, which would rename UCanvas::DrawText in this file.)
+#undef DrawText
 #include "EnginePrivate.h"
 
 /*-----------------------------------------------------------------------------
@@ -146,12 +156,454 @@ UTextureFactory::UTextureFactory()
 	unguard;
 }
 
-// (stock 0x1035bf40, 3605 bytes: BMP (8 bit), PCX (8 and 24 bit, RLE), TGA (16, 24, 32 bit) and DDS (DXT1/3/5)
-// import, close to UT2003's Editor/Src/UnEdFact.cpp. Editor only: not ported - nothing in the game imports.)
+// The image file headers the texture import reads (UT's FBitmapFileHeader, FBitmapInfoHeader, FPCXFileHeader,
+// FTGAFileHeader; the DDS header is the magic and a DDSURFACEDESC2, of which only these fields are read).
+#pragma pack(push,1)
+struct FBitmapFileHeader
+{
+	_WORD	bfType;				// 0x0 'BM'
+	DWORD	bfSize;				// 0x2
+	_WORD	bfReserved1;		// 0x6
+	_WORD	bfReserved2;		// 0x8
+	DWORD	bfOffBits;			// 0xa
+};
+struct FBitmapInfoHeader
+{
+	DWORD	biSize;				// 0xe
+	INT		biWidth;			// 0x12
+	INT		biHeight;			// 0x16
+	_WORD	biPlanes;			// 0x1a
+	_WORD	biBitCount;			// 0x1c
+	DWORD	biCompression;		// 0x1e
+	DWORD	biSizeImage;		// 0x22
+	DWORD	biXPelsPerMeter;	// 0x26
+	DWORD	biYPelsPerMeter;	// 0x2a
+	INT		biClrUsed;			// 0x2e
+	DWORD	biClrImportant;		// 0x32
+};
+struct FPCXFileHeader
+{
+	BYTE	Manufacturer;		// Always 10.
+	BYTE	Version;			// PCX file version.
+	BYTE	Encoding;			// 1=run-length, 0=none.
+	BYTE	BitsPerPixel;		// 1,2,4, or 8.
+	_WORD	XMin;				// Dimensions of the image.
+	_WORD	YMin;
+	_WORD	XMax;
+	_WORD	YMax;
+	_WORD	XDotsPerInch;		// Horizontal printer resolution.
+	_WORD	YDotsPerInch;		// Vertical printer resolution.
+	BYTE	OldColorMap[48];	// Old colormap info data.
+	BYTE	Reserved1;			// Must be 0.
+	BYTE	NumPlanes;			// Number of color planes (1, 3, 4, etc).
+	_WORD	BytesPerLine;		// Number of bytes per scanline.
+	_WORD	PaletteType;		// How to interpret palette: 1=color, 2=gray.
+	_WORD	HScreenSize;		// Horizontal monitor size.
+	_WORD	VScreenSize;		// Vertical monitor size.
+	BYTE	Reserved2[54];		// Must be 0.
+};
+struct FTGAFileHeader
+{
+	BYTE	IdFieldLength;
+	BYTE	ColorMapType;
+	BYTE	ImageTypeCode;		// 2 for uncompressed RGB format
+	_WORD	ColorMapOrigin;
+	_WORD	ColorMapLength;
+	BYTE	ColorMapEntrySize;
+	_WORD	XOrigin;
+	_WORD	YOrigin;
+	_WORD	Width;
+	_WORD	Height;
+	BYTE	BitsPerPixel;
+	BYTE	ImageDescriptor;
+};
+struct FDDSFileHeader
+{
+	DWORD	Magic;				// 0x0 'DDS '
+	DWORD	dwSize;				// 0x4 (the DDSURFACEDESC2 from here)
+	DWORD	dwFlags;			// 0x8
+	DWORD	dwHeight;			// 0xc
+	DWORD	dwWidth;			// 0x10
+	DWORD	dwLinearSize;		// 0x14
+	DWORD	dwDepth;			// 0x18
+	DWORD	dwMipMapCount;		// 0x1c
+	DWORD	dwAlphaBitDepth;	// 0x20
+	DWORD	dwReserved;			// 0x24
+	DWORD	lpSurface;			// 0x28
+	DWORD	ColorKeys[8];		// 0x2c (four DDCOLORKEY)
+	DWORD	ddpfSize;			// 0x4c (the DDPIXELFORMAT)
+	DWORD	ddpfFlags;			// 0x50
+	DWORD	ddpfFourCC;			// 0x54
+	DWORD	ddpfRest[5];		// 0x58
+	DWORD	ddsCaps[4];			// 0x6c
+	DWORD	dwTextureStage;		// 0x7c
+};
+#pragma pack(pop)
+
+// (stock 0x1035bf40, its guard "UTextureFactory::FactoryCreate") UT99/UT2003's texture import before the file
+// types were told apart by the extension: the first format whose header fits is taken. BMP (8 bit with a
+// palette, 24 bit, 16 bit as G16; no RLE), PCX (8 bit with its palette, 24 bit in three planes - UT99's decoder,
+// which writes a run's count byte and steps one pixel per byte), TGA (uncompressed only: 32, 24, 16 bit) and DDS
+// (DXT1/3/5 with its mipmaps); then a name ending in _A<nn> is linked into its animation.
 UObject* UTextureFactory::FactoryCreateBinary( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, const TCHAR* Type, const BYTE*& Buffer, const BYTE* BufferEnd, FFeedbackContext* Warn )
 {
-	RETAIL_NOT_PORTED( TEXT("UTextureFactory::FactoryCreateBinary (stock 0x1035bf40)") );
-	return NULL;
+	guard(UTextureFactory::FactoryCreate);
+	UTexture* Texture = NULL;
+
+	const FTGAFileHeader*    TGA   = (FTGAFileHeader *)Buffer;
+	const FPCXFileHeader*    PCX   = (FPCXFileHeader *)Buffer;
+	const FBitmapFileHeader* bmf   = (FBitmapFileHeader *)(Buffer + 0);
+	const FBitmapInfoHeader* bmhdr = (FBitmapInfoHeader *)(Buffer + sizeof(FBitmapFileHeader));
+	const FDDSFileHeader*	 DDS   = (FDDSFileHeader *)Buffer;
+
+	// Validate it.
+	INT Length = BufferEnd - Buffer;
+
+	//
+	// BMP
+	//
+	if( (Length>=sizeof(FBitmapFileHeader)+sizeof(FBitmapInfoHeader)) && Buffer[0]=='B' && Buffer[1]=='M' )
+	{
+		if( (bmhdr->biWidth&(bmhdr->biWidth-1)) || (bmhdr->biHeight&(bmhdr->biHeight-1)) )
+		{
+			Warn->Logf( NAME_Warning, TEXT("Texture dimensions are not powers of two") );
+			return NULL;
+		}
+		if( bmhdr->biCompression != 0 )	// (BI_RGB)
+		{
+			Warn->Logf( NAME_Warning, TEXT("RLE compression of BMP images not supported") );
+			return NULL;
+		}
+		if( bmhdr->biPlanes==1 && bmhdr->biBitCount==8 )
+		{
+			// Do palette.
+			UPalette* Palette = new( InParent, NAME_None, RF_Public )UPalette;
+			const BYTE* bmpal = (BYTE*)Buffer + sizeof(FBitmapFileHeader) + sizeof(FBitmapInfoHeader);
+			Palette->Colors.Empty();
+
+			UBOOL UseAlpha = 0;
+			for( INT i=0; i<Min<INT>(NUM_PAL_COLORS,bmhdr->biClrUsed?bmhdr->biClrUsed:NUM_PAL_COLORS); i++ )
+				if( bmpal[i*4+3] != 0 )
+				{
+					UseAlpha = 1;
+					break;
+				}
+
+			// (UT's: polygon flags put in the object flags)
+			if( UseAlpha )
+				Flags = (Flags | PF_AlphaTexture) & ~PF_Masked;
+
+			// Set texture properties.
+			Texture = CastChecked<UTexture>(StaticConstructObject( Class, InParent, Name, Flags ) );
+			Texture->Init( bmhdr->biWidth, bmhdr->biHeight );
+			Texture->PostLoad();
+
+			for( INT i=0; i<Min<INT>(NUM_PAL_COLORS,bmhdr->biClrUsed?bmhdr->biClrUsed:NUM_PAL_COLORS); i++ )
+				new( Palette->Colors )FColor( bmpal[i*4+2], bmpal[i*4+1], bmpal[i*4+0], UseAlpha ? bmpal[i*4+3] : 255 );
+			while( Palette->Colors.Num()<NUM_PAL_COLORS )
+				new(Palette->Colors)FColor(0,0,0,255);
+			Texture->Palette = Palette->ReplaceWithExisting();
+
+			// Copy upside-down scanlines.
+			for( INT y=0; y<bmhdr->biHeight; y++ )
+				appMemcpy
+				(
+					&Texture->Mips(0).DataArray((bmhdr->biHeight - 1 - y) * bmhdr->biWidth),
+					(BYTE*)Buffer + bmf->bfOffBits + y * Align(bmhdr->biWidth,4),
+					bmhdr->biWidth
+				);
+		}
+		else if( bmhdr->biPlanes==1 && bmhdr->biBitCount==24 )
+		{
+			// Set texture properties.
+			Texture = CastChecked<UTexture>(StaticConstructObject( Class, InParent, Name, Flags ) );
+			Texture->Format = TEXF_RGBA8;
+			Texture->Init( bmhdr->biWidth, bmhdr->biHeight );
+			Texture->PostLoad();
+
+			// Copy upside-down scanlines (rows unpadded, as UT's: the stock's too, 0x1035bf40, compared rev2).
+			const BYTE* Ptr = (BYTE*)Buffer + bmf->bfOffBits;
+			for( INT y=0; y<bmhdr->biHeight; y++ )
+			{
+				BYTE* DestPtr = &Texture->Mips(0).DataArray((bmhdr->biHeight - 1 - y) * bmhdr->biWidth * 4);
+				BYTE* SrcPtr = (BYTE*) &Ptr[y * bmhdr->biWidth * 3];
+				for( INT x=0; x<bmhdr->biWidth; x++ )
+				{
+					*DestPtr++ = *SrcPtr++;
+					*DestPtr++ = *SrcPtr++;
+					*DestPtr++ = *SrcPtr++;
+					*DestPtr++ = 0xFF;
+				}
+			}
+		}
+		else if( bmhdr->biPlanes==1 && bmhdr->biBitCount==16 )
+		{
+			Texture = CastChecked<UTexture>(StaticConstructObject( Class, InParent, Name, Flags ) );
+			Texture->Format = TEXF_G16;
+			Texture->Init( bmhdr->biWidth, bmhdr->biHeight );
+			Texture->PostLoad();
+
+			// Copy upside-down scanlines.
+			const BYTE* Ptr = (BYTE*)Buffer + bmf->bfOffBits;
+			for( INT y=0; y<bmhdr->biHeight; y++ )
+			{
+				_WORD* DestPtr = (_WORD*)&Texture->Mips(0).DataArray((bmhdr->biHeight - 1 - y) * bmhdr->biWidth * 2);
+				_WORD* SrcPtr = (_WORD*) &Ptr[y * bmhdr->biWidth * 2];
+				appMemcpy( DestPtr, SrcPtr, bmhdr->biWidth * 2 );
+			}
+		}
+		else
+		{
+			Warn->Logf( NAME_Warning, TEXT("BMP uses an unsupported format (%i/%i)"), bmhdr->biPlanes, bmhdr->biBitCount );
+			return NULL;
+		}
+	}
+	//
+	// PCX
+	//
+	else if( Length >= sizeof(FPCXFileHeader) && PCX->Manufacturer==10 )
+	{
+		INT NewU = PCX->XMax + 1 - PCX->XMin;
+		INT NewV = PCX->YMax + 1 - PCX->YMin;
+		if( (NewU&(NewU-1)) || (NewV&(NewV-1)) )
+		{
+			Warn->Logf( NAME_Warning, TEXT("Texture dimensions are not powers of two") );
+			return NULL;
+		}
+		else if( PCX->NumPlanes==1 && PCX->BitsPerPixel==8 )
+		{
+			// Set texture properties.
+			Texture = CastChecked<UTexture>(StaticConstructObject( Class, InParent, Name, Flags ) );
+			Texture->Init( NewU, NewV );
+			Texture->PostLoad();
+
+			// Import it.
+			BYTE* DestPtr	= &Texture->Mips(0).DataArray(0);
+			BYTE* DestEnd	= DestPtr + Texture->Mips(0).DataArray.Num();
+			Buffer += 128;
+			while( DestPtr < DestEnd )
+			{
+				BYTE Color = *Buffer++;
+				if( (Color & 0xc0) == 0xc0 )
+				{
+					INT RunLength = Color & 0x3f;
+					Color     = *Buffer++;
+					appMemset( DestPtr, Color, Min(RunLength,(INT)(DestEnd - DestPtr)) );
+					DestPtr  += RunLength;
+				}
+				else *DestPtr++ = Color;
+			}
+
+			// Do the palette.
+			UPalette* Palette = new( InParent, NAME_None, RF_Public )UPalette;
+			BYTE* PCXPalette = (BYTE *)(BufferEnd - NUM_PAL_COLORS * 3);
+			Palette->Colors.Empty();
+			for( INT i=0; i<NUM_PAL_COLORS; i++ )
+				new(Palette->Colors)FColor(PCXPalette[i*3+0],PCXPalette[i*3+1],PCXPalette[i*3+2],255);
+			Texture->Palette = Palette->ReplaceWithExisting();
+		}
+		else if( PCX->NumPlanes==3 && PCX->BitsPerPixel==8 )
+		{
+			// Set texture properties.
+			Texture = CastChecked<UTexture>(StaticConstructObject( Class, InParent, Name, Flags ) );
+			Texture->Format = TEXF_RGBA8;
+			Texture->Init( NewU, NewV );
+			Texture->PostLoad();
+
+			// Copy upside-down scanlines.
+			Buffer += 128;
+			INT CountU = Min<INT>(PCX->BytesPerLine,NewU);
+			TArray<BYTE>& Dest = Texture->Mips(0).DataArray;
+			for( INT i=0; i<NewV; i++ )
+			{
+				// We need to decode image one line per time building RGB image color plane by color plane.
+				for( INT ColorPlane=2; ColorPlane>=0; ColorPlane-- )
+				{
+					for( INT j=0; j<CountU; j++ )
+					{
+						INT RunLength = 1;
+						if( (*Buffer & 0xc0)==0xc0 )
+							RunLength = Min( *Buffer & 0x3f, CountU - j );
+						BYTE Color = *Buffer++;
+						for( INT k=j; k<j+RunLength; k++ )
+							Dest( (i*NewU+k)*4 + ColorPlane ) = Color;
+					}
+				}
+			}
+		}
+		else
+		{
+			Warn->Logf( NAME_Warning, TEXT("PCX uses an unsupported format (%i/%i)"), PCX->NumPlanes, PCX->BitsPerPixel );
+			return NULL;
+		}
+	}
+	//
+	// TGA
+	//
+	else if( Length >= sizeof(FTGAFileHeader) && TGA->ImageTypeCode == 2 ) // 2 = Uncompressed
+	{
+		if( TGA->BitsPerPixel == 32 )
+		{
+			Texture = CastChecked<UTexture>(StaticConstructObject(Class,InParent,Name,Flags));
+			Texture->Format = TEXF_RGBA8;
+			Texture->Init(TGA->Width,TGA->Height);
+			Texture->PostLoad();
+
+			BYTE*	IdData = (BYTE*)TGA + sizeof(FTGAFileHeader);
+			BYTE*	ColorMap = IdData + TGA->IdFieldLength;
+			DWORD*	ImageData = (DWORD*) (ColorMap + (TGA->ColorMapEntrySize + 4) / 8 * TGA->ColorMapLength);
+			DWORD*	TextureData = (DWORD*) &Texture->Mips(0).DataArray(0);
+
+			for( INT Y=0; Y<TGA->Height; Y++ )
+				appMemcpy(TextureData + Y * TGA->Width,ImageData + (TGA->Height - Y - 1) * TGA->Width,TGA->Width * 4);
+		}
+		else if( TGA->BitsPerPixel == 16 )
+		{
+			Texture = CastChecked<UTexture>(StaticConstructObject(Class,InParent,Name,Flags));
+			Texture->Format = TEXF_G16;
+			Texture->Init(TGA->Width,TGA->Height);
+			Texture->PostLoad();
+
+			BYTE*	IdData = (BYTE*)TGA + sizeof(FTGAFileHeader);
+			BYTE*	ColorMap = IdData + TGA->IdFieldLength;
+			_WORD*	ImageData = (_WORD*) (ColorMap + (TGA->ColorMapEntrySize + 4) / 8 * TGA->ColorMapLength);
+			_WORD*	TextureData = (_WORD*) &Texture->Mips(0).DataArray(0);
+
+			// Monochrome 16-bit format - terrain heightmaps.
+			for( INT Y=0; Y<TGA->Height; Y++ )
+				appMemcpy(TextureData + Y * TGA->Width,ImageData + (TGA->Height - Y - 1) * TGA->Width,TGA->Width * 2);
+		}
+		else if( TGA->BitsPerPixel == 24 )
+		{
+			Texture = CastChecked<UTexture>(StaticConstructObject(Class,InParent,Name,Flags));
+			Texture->Format = TEXF_RGBA8;
+			Texture->Init(TGA->Width,TGA->Height);
+			Texture->PostLoad();
+
+			BYTE*	IdData = (BYTE*)TGA + sizeof(FTGAFileHeader);
+			BYTE*	ColorMap = IdData + TGA->IdFieldLength;
+			BYTE*	ImageData = (BYTE*) (ColorMap + (TGA->ColorMapEntrySize + 4) / 8 * TGA->ColorMapLength);
+			DWORD*	TextureData = (DWORD*) &Texture->Mips(0).DataArray(0);
+
+			// (Each pixel read as a dword, the fourth byte made opaque: the stock's.)
+			for( INT Y=0; Y<TGA->Height; Y++ )
+			{
+				DWORD* DestPtr = TextureData + Y * TGA->Width;
+				BYTE* SrcPtr = ImageData + (TGA->Height - Y - 1) * TGA->Width * 3;
+				for( INT X=0; X<TGA->Width; X++, SrcPtr+=3 )
+					*DestPtr++ = *(DWORD*)SrcPtr | 0xff000000;
+			}
+		}
+		else
+		{
+			Warn->Logf( NAME_Warning, TEXT("TGA uses an unsupported bit-depth: %u"), TGA->BitsPerPixel );
+			return NULL;
+		}
+	}
+	//
+	// DDS
+	//
+	else if( Length >= sizeof(FDDSFileHeader) && DDS->Magic==0x20534444 )
+	{
+		if( !(DDS->dwFlags & 0x80000) )	// (DDSD_LINEARSIZE)
+		{
+			Warn->Logf( NAME_Warning, TEXT("DDSD_LINEARSIZE flag is not set") );
+			return NULL;
+		}
+		DWORD FourCC = DDS->ddpfFourCC;
+		if( (FourCC&0xFF) == 'D' && ((FourCC>>8)&0xFF) == 'X' && ((FourCC>>16)&0xFF) == 'T' )
+		{
+			Texture = CastChecked<UTexture>(StaticConstructObject(Class,InParent,Name,Flags));
+			Texture->Format = TEXF_NODATA;
+
+			switch( (FourCC>>24)&0xFF )
+			{
+			case '1':
+				Texture->Format = TEXF_DXT1;
+				break;
+			case '3':
+				Texture->Format = TEXF_DXT3;
+				break;
+			case '5':
+				Texture->Format = TEXF_DXT5;
+				break;
+			default:
+				Warn->Logf( NAME_Warning, TEXT("DXT%c is not currently supported."), (FourCC>>24)&0xFF );
+				return NULL;
+			}
+
+			Texture->Init(DDS->dwWidth,DDS->dwHeight);
+			Texture->PostLoad();
+			Texture->Mips.Empty();
+
+			INT w = DDS->dwWidth;
+			INT h = DDS->dwHeight;
+			INT NumMipmaps = DDS->dwMipMapCount>0 ? DDS->dwMipMapCount : 1;
+			Buffer += sizeof(FDDSFileHeader);
+			Length -= sizeof(FDDSFileHeader);
+			for( INT m=0; m<NumMipmaps; m++ )
+			{
+				INT wtmp = Max<INT>( w, 4 );
+				INT htmp = Max<INT>( h, 4 );
+				INT MipmapSize = Texture->Format==TEXF_DXT1 ? wtmp*htmp/2 : wtmp*htmp;
+				FMipmap* NewMipmap = new(Texture->Mips)FMipmap( Max(Texture->UBits-m,0), Max(Texture->VBits-m,0), MipmapSize );
+				check( MipmapSize <= Length );
+				appMemcpy( &NewMipmap->DataArray(0), Buffer, MipmapSize );
+				Buffer += MipmapSize;
+				Length -= MipmapSize;
+				w = (w+1)/2;
+				h = (h+1)/2;
+			}
+		}
+		else
+		{
+			Warn->Logf( NAME_Warning, TEXT("Format %04x is not DXTn"), FourCC );
+			return NULL;
+		}
+	}
+	else
+	{
+		// Unknown format.
+		Warn->Logf( NAME_Warning, TEXT("Bad image format for texture import") );
+		return NULL;
+	}
+
+	// See if part of an animation sequence.
+	check(Texture);
+	if( appStrlen(Texture->GetName())>=4 )
+	{
+		TCHAR Temp[256];
+		appStrcpy( Temp, Texture->GetName() );
+		TCHAR* End = Temp + appStrlen(Temp) - 4;
+		if( End[0]=='_' && appToUpper(End[1])=='A' && appIsDigit(End[2]) && appIsDigit(End[3]) )
+		{
+			INT i = appAtoi( End+2 );
+			debugf( NAME_Log, TEXT("Texture animation frame %i: %s"), i, Texture->GetName() );
+			if( i>0 )
+			{
+				appSprintf( End+2, TEXT("%02i"), i-1 );
+				UTexture* Other = FindObject<UTexture>( Texture->GetOuter(), Temp );
+				if( Other )
+				{
+					Other->AnimNext = Texture;
+					debugf( NAME_Log, TEXT("   Linked to previous: %s"), Other->GetName() );
+				}
+			}
+			if( i<99 )
+			{
+				appSprintf( End+2, TEXT("%02i"), i+1 );
+				UTexture* Other = FindObject<UTexture>( Texture->GetOuter(), Temp );
+				if( Other )
+				{
+					Texture->AnimNext = Other;
+					debugf( NAME_Log, TEXT("   Linked to next: %s"), Other->GetName() );
+				}
+			}
+		}
+	}
+
+	return Texture;
+	unguard;
 }
 
 // (stock 0x1035a2a0, no guard)
@@ -370,19 +822,311 @@ UTrueTypeFontFactory::UTrueTypeFontFactory()
 {
 }
 
-// (stock 0x1035b240, 2993 bytes: renders a Windows TrueType font into font pages; XMP's TTFontImport.cpp
-// is a later form of it)
-UObject* UTrueTypeFontFactory::FactoryCreateNew( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, FFeedbackContext* Warn )
+// (stock 0x10359ed0, no guard) A hexadecimal digit's value, for UnicodeRange.
+static INT FromHex( TCHAR Ch )
 {
-	RETAIL_NOT_PORTED( TEXT("UTrueTypeFontFactory::FactoryCreateNew (stock 0x1035b240)") );
-	return NULL;
+	if( Ch>='0' && Ch<='9' )
+		return Ch-'0';
+	else if( Ch>='a' && Ch<='f' )
+		return 10+Ch-'a';
+	else if( Ch>='A' && Ch<='F' )
+		return 10+Ch-'A';
+	appErrorf(TEXT("Expecting digit, got character %i"),Ch);
+	return 0;
 }
 
-// (stock 0x1035ab20, 684 bytes)
-UTexture* UTrueTypeFontFactory::CreateTextureFromDC( UFont* Font, DWORD dc, INT RowHeight, INT TextureNum )
+// (stock 0x1035b240) Renders a Windows TrueType font with GDI into texture pages: XMP's TTFontImport.cpp without
+// the kerning, the drop shadows and the case remapping of the characters. Characters past the first 256 come
+// from the files Path/Wildcard name and from UnicodeRange ("hex-hex,..."), remapped to follow on from 256.
+UObject* UTrueTypeFontFactory::FactoryCreateNew( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, FFeedbackContext* Warn )
 {
-	RETAIL_NOT_PORTED( TEXT("UTrueTypeFontFactory::CreateTextureFromDC (stock 0x1035ab20)") );
-	return NULL;
+	guard(UTrueTypeFontFactory::FactoryCreateNew);
+	check(Class==UFont::StaticClass());
+
+	// Create font and its texture.
+	UFont* Font = new( InParent, Name, Flags )UFont;
+
+	Font->IsRemapped = 0;
+	Font->XPad = XPad-1;
+	Font->YPad = YPad-1;
+	TMap<TCHAR,TCHAR> InverseMap;
+
+	UBOOL UseFiles = Wildcard!=TEXT("") && Path!=TEXT("");
+	UBOOL UseRange = UnicodeRange != TEXT("");
+
+	if( UseFiles || UseRange )
+	{
+		Font->IsRemapped = 1;
+		// Map (ASCII)
+		for( TCHAR c=0;c<256;c++ )
+		{
+			Font->CharRemap.Set( c, c );
+			InverseMap.Set( c, c );
+		}
+
+		// (Chars in XMP's source, which hides the member of that name here.)
+		TArray<BYTE> Used;
+		Used.AddZeroed(65536);
+
+		if( UseFiles )
+		{
+			// find all characters in specified path/wildcard
+			TArray<FString> Files = GFileManager->FindFiles( *(Path*Wildcard),1,0 );
+			for( TArray<FString>::TIterator it(Files); it; ++it )
+			{
+				FString S;
+				verify(appLoadFileToString(S,*(Path * *it)));
+				for( INT i=0; i<S.Len(); i++ )
+					Used((*S)[i]) = 1;
+			}
+			GWarn->Logf(TEXT("Checked %d files"), Files.Num() );
+		}
+
+		if( UseRange )
+		{
+			Warn->Logf(TEXT("UnicodeRange <%s>:"),*UnicodeRange);
+			INT From = 0;
+			INT To = 0;
+			UBOOL HadDash = 0;
+			for( const TCHAR* C=*UnicodeRange; *C; C++ )
+			{
+				if( (*C>='A' && *C<='F') || (*C>='a' && *C<='f') || (*C>='0' && *C<='9') )
+				{
+					if( HadDash )
+						To = 16*To + FromHex(*C);
+					else
+						From = 16*From + FromHex(*C);
+				}
+				else
+				if( *C=='-' )
+					HadDash = 1;
+				else
+				if( *C==',' )
+				{
+					GWarn->Logf(TEXT("Adding unicode character range %x-%x (%d-%d)"),From,To,From,To);
+					for( INT i=From;i<=To&&i>=0&&i<65536;i++ )
+						Used(i) = 1;
+					HadDash=0;
+					From=0;
+					To=0;
+				}
+			}
+			GWarn->Logf(TEXT("Adding unicode character range %x-%x (%d-%d)"),From,To,From,To);
+			for( INT i=From;i<=To&&i>=0&&i<65536;i++ )
+				Used(i) = 1;
+		}
+
+		INT j=256;
+		INT Min=65536, Max=0;
+		for( INT i=256; i<65536; i++ )
+			if( Used(i) )
+			{
+				if( i < Min )
+					Min = i;
+				if( i > Max )
+					Max = i;
+				Font->CharRemap.Set( i, j );
+				InverseMap.Set( j++, i );
+			}
+
+		// Add space for characters.
+		Font->Characters.AddZeroed(j);
+		GWarn->Logf(TEXT("Importing %d characters (unicode range %04x-%04x)"), j, Min, Max);
+	}
+	else
+		Font->Characters.AddZeroed(256);
+
+	// Create the Windows font. (The stock multiplies by 1/72 as a double.)
+	HDC tempDC = CreateCompatibleDC( NULL );
+	INT nHeight = -appRound((FLOAT)GetDeviceCaps(tempDC, LOGPIXELSY) * Height * (1.0/72.0));
+	DeleteDC( tempDC );
+
+	HFONT F = TCHAR_CALL_OS(
+		CreateFontW(nHeight, 0, 0, 0, Style, Italic, Underline, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, AntiAlias ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, VARIABLE_PITCH, *FontName),
+		CreateFontA(nHeight, 0, 0, 0, Style, Italic, Underline, 0, ANSI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, AntiAlias ? ANTIALIASED_QUALITY : NONANTIALIASED_QUALITY, VARIABLE_PITCH, TCHAR_TO_ANSI(*FontName)) );
+	if( !F )
+	{
+		Warn->Logf( NAME_Error, TEXT("CreateFont failed: %s"), appGetSystemErrorMessage() );
+		return NULL;
+	}
+
+	// Create DC
+	HDC dc = CreateCompatibleDC( NULL );
+	if( !dc )
+	{
+		Warn->Logf( NAME_Error, TEXT("CreateDC failed: %s"), appGetSystemErrorMessage() );
+		return NULL;
+	}
+
+	// Create bitmap
+	HBITMAP B;
+	if( AntiAlias )
+	{
+		BITMAPINFO* pBI = (BITMAPINFO*)appMalloc(sizeof(BITMAPINFO), TEXT("FontImport"));
+
+		pBI->bmiHeader.biSize          = sizeof(BITMAPINFOHEADER);
+		pBI->bmiHeader.biWidth         = USize;
+		pBI->bmiHeader.biHeight        = VSize;
+		pBI->bmiHeader.biPlanes        = 1;      //  Must be 1
+		pBI->bmiHeader.biBitCount      = 24;
+		pBI->bmiHeader.biCompression   = BI_RGB;
+		pBI->bmiHeader.biSizeImage     = 0;
+		pBI->bmiHeader.biXPelsPerMeter = 0;
+		pBI->bmiHeader.biYPelsPerMeter = 0;
+		pBI->bmiHeader.biClrUsed       = 0;
+		pBI->bmiHeader.biClrImportant  = 0;
+
+		void* pvBmp;
+		B = CreateDIBSection((HDC)NULL,
+								pBI,
+								DIB_RGB_COLORS,
+								&pvBmp,
+								NULL,
+								0);
+		appFree( pBI );
+	}
+	else
+		B = CreateBitmap( USize, VSize, 1, 1, NULL);
+
+	if( !B )
+	{
+		Warn->Logf( NAME_Error, TEXT("CreateBitmap failed: %s"), appGetSystemErrorMessage() );
+		return NULL;
+	}
+
+	SelectObject( dc, F );
+	SelectObject( dc, B );
+	SetTextColor( dc, 0x00ffffff );
+	SetBkColor( dc, 0x00000000 );
+
+	// clear the bitmap
+	HBRUSH Black = CreateSolidBrush(0x00000000);
+	RECT   r     = {0, 0, USize, VSize};
+	FillRect( dc, &r, Black );
+
+	INT X=0, Y=0, RowHeight=0;
+	INT CurrentTexture=0;
+	for( INT Ch=0; Ch<Font->Characters.Num(); Ch++ )
+	{
+		// Skip if this ASCII character if it isn't in the list of characters to import.
+		if( Ch<256 && Chars!=TEXT("") && (!Ch || !appStrchr(*Chars, Ch)) )
+			continue;
+
+		// Get text size.
+		SIZE Size;
+		TCHAR Tmp[5];
+		if( Font->IsRemapped )
+		{
+			TCHAR *p = InverseMap.Find(Ch);
+			Tmp[0] = p ? *p : 32;
+		}
+		else
+			Tmp[0] = Ch;
+		Tmp[1] = 0;
+		GetTextExtentPoint32W( dc, Tmp, 1, &Size );
+
+		// If it doesn't fit right here, advance to next line.
+		if( Size.cx + X + 2 > USize)
+		{
+			Y         = Y + RowHeight + YPad;
+			RowHeight = 0;
+			X         = 0;
+		}
+		INT OldRowHeight = RowHeight;
+		if( Size.cy > RowHeight )
+			RowHeight = Size.cy;
+
+		// new page
+		if( Y+RowHeight>VSize )
+		{
+			Font->Textures.AddItem( CreateTextureFromDC( Font, (DWORD)dc, Y+OldRowHeight, CurrentTexture ) );
+			CurrentTexture++;
+
+			// blank out DC
+			HBRUSH Black = CreateSolidBrush(0x00000000);
+			RECT   r     = {0, 0, USize, VSize};
+			FillRect( dc, &r, Black );
+
+			X = 0;
+			Y = 0;
+			RowHeight = 0;
+		}
+
+		// Set font character information.
+		Font->Characters(Ch).StartU = Clamp<INT>(X-ExtendBoxLeft, 0, USize-1);
+		Font->Characters(Ch).StartV = Clamp<INT>(Y+1-ExtendBoxTop, 0, VSize-1);
+		Font->Characters(Ch).USize  = Clamp<INT>(Size.cx+ExtendBoxLeft+ExtendBoxRight, 0, USize-Font->Characters(Ch).StartU);
+		Font->Characters(Ch).VSize  = Clamp<INT>(Size.cy+ExtendBoxTop+ExtendBoxBottom, 0, VSize-Font->Characters(Ch).StartV);
+		Font->Characters(Ch).TextureIndex = CurrentTexture;
+
+		// Draw character into font and advance.
+		TextOutW( dc, X, Y, Tmp, 1 );
+		X = X + Size.cx + XPad;
+	}
+	// save final page
+	Font->Textures.AddItem( CreateTextureFromDC( Font, (DWORD)dc, Y+RowHeight, CurrentTexture ) );
+	GWarn->Logf(TEXT("Font used %d textures"), CurrentTexture+1);
+
+	DeleteDC( dc );
+	DeleteObject( B );
+
+	// Success.
+	return Font;
+
+	unguard;
+}
+
+// (stock 0x1035ab20) A font page from the DC's bitmap: RGBA, the red value in all four bytes (any lit pixel
+// full white unless antialiased), then compressed to DXT5.
+UTexture* UTrueTypeFontFactory::CreateTextureFromDC( UFont* Font, DWORD Indc, INT RowHeight, INT TextureNum )
+{
+	guard(UTrueTypeFontFactory::CreateTextureFromDC);
+
+	HDC dc = (HDC)Indc;
+
+	// Create texture for page.
+	UTexture* Texture = new(Font)UTexture;
+	Texture->Format = TEXF_RGBA8;
+	Texture->Init( USize, 1<<appCeilLogTwo(RowHeight) );
+	Texture->LODSet = LODSET_None;
+
+	if( AntiAlias )
+		Texture->bAlphaTexture = 1;
+	else
+		Texture->bMasked = 1;
+
+	Texture->PostLoad();
+
+	FString TextureString = FString::Printf( TEXT("%s_Page"), Font->GetName() );
+	if( TextureNum < 26 )
+		TextureString = TextureString + FString::Printf(TEXT("%c"), 'A'+TextureNum);
+	else
+		TextureString = TextureString + FString::Printf(TEXT("%c%c"), 'A'+TextureNum/26, 'A'+TextureNum%26 );
+
+	if( !StaticFindObject( NULL, Texture->GetOuter(), *TextureString ) )
+		Texture->Rename( *TextureString );
+	else
+		GWarn->Logf( TEXT("A texture named %s already exists!"), *TextureString );
+
+	// Copy bitmap data to texture page.
+	for( INT i=0; i<Texture->USize; i++ )
+	{
+		for( INT j=0; j<Texture->VSize; j++ )
+		{
+			BYTE Value = GetRValue( GetPixel( dc, i, j ) );
+			if( !AntiAlias && Value )
+				Value = 0xFF;
+			Texture->Mips(0).DataArray(4 * (i + j * Texture->USize) + 0) = Value;
+			Texture->Mips(0).DataArray(4 * (i + j * Texture->USize) + 1) = Value;
+			Texture->Mips(0).DataArray(4 * (i + j * Texture->USize) + 2) = Value;
+			Texture->Mips(0).DataArray(4 * (i + j * Texture->USize) + 3) = Value;
+		}
+	}
+
+	Texture->Compress( TEXF_DXT5, 1, NULL );
+
+	return Texture;
+	unguard;
 }
 
 /*-----------------------------------------------------------------------------

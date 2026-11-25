@@ -42,6 +42,13 @@ public:
 		return Result;
 		unguard;
 	}
+#if U2_RETAIL
+	// (The retail interface's Copy, with no compression argument: Core.h.)
+	DWORD Copy( const TCHAR* InDestFile, const TCHAR* InSrcFile, UBOOL ReplaceExisting, UBOOL EvenIfReadOnly, UBOOL Attributes, FCopyProgress* Progress )
+	{
+		return Copy( InDestFile, InSrcFile, ReplaceExisting, EvenIfReadOnly, Attributes, (DWORD)FILECOPY_Normal, Progress );
+	}
+#endif
 	DWORD Copy( const TCHAR* InDestFile, const TCHAR* InSrcFile, UBOOL ReplaceExisting, UBOOL EvenIfReadOnly, UBOOL Attributes, DWORD Compress, FCopyProgress* Progress )
 	{
 		// Direct file copier.

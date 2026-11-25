@@ -3685,15 +3685,19 @@ UBOOL UObject::SavePackage( UObject* InOuter, UObject* Base, DWORD TopLevelFlags
 		delete Linker;
 	}
 	unclock(Time);
-#if !U2_RETAIL	// (the stock retail Core.dll logs neither this nor the move below)
-	debugf( NAME_Log, TEXT("Save=%f"), GSecondsPerCycle*1000*Time );
+#if U2_RETAIL
+	// The stock retail Core logs these two lines only outside the editor (and so never under UCC, whose
+	// commandlets run as the editor): stock 0x101506f0, the end of SavePackage.
+	if( !GIsEditor )
 #endif
+	debugf( NAME_Log, TEXT("Save=%f"), GSecondsPerCycle*1000*Time );
 	if( Success )
 	{
 		// Move the temporary file.
-#if !U2_RETAIL
-		debugf( NAME_Log, TEXT("Moving '%s' to '%s'"), TempFilename, Filename );
+#if U2_RETAIL
+		if( !GIsEditor )
 #endif
+		debugf( NAME_Log, TEXT("Moving '%s' to '%s'"), TempFilename, Filename );
 		if( !GFileManager->Move( Filename, TempFilename ) )
 		{
 			GFileManager->Delete( TempFilename );

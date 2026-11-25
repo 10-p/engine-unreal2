@@ -27,6 +27,8 @@ extern AActor* GRetailLineCheckActor;
 
 //
 // A collision hash table.
+// (Compared with the stock (rev1): layout 0x10014 bytes, table as the stock's (slots 0-8); GetHashIndices 0x1035cee0,
+// GetHashLink 0x1035cd90 - out of line in the stock, same.)
 //
 class ENGINE_API FCollisionHash : public FCollisionHashBase
 {
@@ -850,6 +852,7 @@ static DWORD GHashBytesUsed = 0;
 
 //
 // Initialize the actor collision information.
+// (Stock 0x1035e600, compared (rev1): same; destructor 0x1035e790 same; GNewCollisionHash 0x1035e8c0 same.)
 //
 FCollisionHash::FCollisionHash()
 : Available( NULL )
@@ -909,6 +912,12 @@ FCollisionHash::~FCollisionHash()
 //
 // Cleanup the collision info.
 //
+#if U2_RETAIL	// (stock 0x1035cde0, compared (rev1): no guard)
+void FCollisionHash::Tick()
+{
+	GActorsAdded = GFragsAdded = GChecks = 0;
+}
+#else
 void FCollisionHash::Tick()
 {
 	guard(FCollisionHash::Tick);
@@ -919,6 +928,7 @@ void FCollisionHash::Tick()
 
 	unguard;
 }
+#endif
 
 /*-----------------------------------------------------------------------------
 	FCollisionHash extent.
@@ -926,6 +936,7 @@ void FCollisionHash::Tick()
 
 //
 // Compute the extent of an actor in hash coordinates.
+// (Stock 0x1035cfa0, compared (rev1): same.)
 //
 void FCollisionHash::GetActorExtent
 (
@@ -952,6 +963,7 @@ void FCollisionHash::GetActorExtent
 
 //
 // Add an actor to the collision info.
+// (Stock 0x1035e230, compared (rev1): fixed, the undefined location report.)
 //
 void FCollisionHash::AddActor( AActor *Actor )
 {
@@ -995,13 +1007,26 @@ void FCollisionHash::AddActor( AActor *Actor )
 		}
 	}
 	Actor->ColLocation = Actor->Location;
+#if U2_RETAIL	// (stock 0x1035e230: a location that is not a number is reported)
+	if( Actor->ColLocation != Actor->ColLocation )
+	{
+		if ( GIsEditor )
+			debugf( TEXT("actor %s moved to undefined location?"), Actor->GetFullName() );
+		else
+			appErrorf( TEXT("actor %s moved to undefined location?"), Actor->GetFullName() );
+	}
+#endif
 	unguard;
 }
 
 //
 // Remove an actor from the collision info.
 //
+#if U2_RETAIL	// (stock 0x1035d080, compared (rev1): no loop counter)
+#define CHECK_REMOVE_LOOPS (0)
+#else
 #define CHECK_REMOVE_LOOPS (1)
+#endif
 
 void FCollisionHash::RemoveActor( AActor* Actor )
 {
@@ -1073,6 +1098,7 @@ void FCollisionHash::RemoveActor( AActor* Actor )
 //
 // Make a list of all actors which overlap with a cylinder at Location
 // with the given collision size.
+// (Stock 0x1035d240, compared (rev1): fixed, bSingleResult unused and the report before the assertion.)
 //
 FCheckResult* FCollisionHash::ActorPointCheck
 (
@@ -1111,6 +1137,17 @@ FCheckResult* FCollisionHash::ActorPointCheck
 				FCheckResult TestHit(1.f);
 				if( Link->Actor->GetPrimitive()->PointCheck( TestHit, Link->Actor, Location, Extent, 0 )==0 )
 				{
+#if U2_RETAIL	// (stock 0x1035d240: a report before the assertion, and bSingleResult is not used: the whole list)
+					if( TestHit.Actor!=Link->Actor )
+					{
+						debugf( TEXT("WARNING: TestHit.Actor %s != Link->Actor %s"), TestHit.Actor ? TestHit.Actor->GetFullName() : TEXT("NA"), Link->Actor ? Link->Actor->GetFullName() : TEXT("NA") );
+						check(0);
+					}
+					FCheckResult* New = new(GMem)FCheckResult;
+					*New = TestHit;
+					New->GetNext() = Result;
+					Result = New;
+#else
 					check(TestHit.Actor==Link->Actor);
 					FCheckResult* New = new(GMem)FCheckResult;
 					*New = TestHit;
@@ -1118,6 +1155,7 @@ FCheckResult* FCollisionHash::ActorPointCheck
 					Result = New;
 					if ( bSingleResult )
 						return Result;
+#endif
 				}
 			}
 		}
@@ -1128,6 +1166,7 @@ FCheckResult* FCollisionHash::ActorPointCheck
 
 //
 // Make a list of all actors which are within a given radius.
+// (Stock 0x1035d550, compared (rev1): fixed, the test - see below.)
 //
 FCheckResult* FCollisionHash::ActorRadiusCheck
 (
@@ -1161,9 +1200,16 @@ FCheckResult* FCollisionHash::ActorRadiusCheck
 				// Collision test.
 				Link->Actor->CollisionTag = CollisionTag;
 
+#if U2_RETAIL	// (stock 0x1035d550: the actor's location against the radius grown by its box's half diagonal)
+				FBox box = Link->Actor->GetPrimitive()->GetCollisionBoundingBox( Link->Actor );
+				FLOAT BoxRadius = box.GetExtent().Size();
+				FLOAT ReachSq = (BoxRadius + Radius) * (BoxRadius + Radius);
+				if( (Link->Actor->Location - Location).SizeSquared() < ReachSq )
+#else
                 FBox box = Link->Actor->GetPrimitive()->GetCollisionBoundingBox( Link->Actor );
                 FVector center = box.GetCenter();
 				if( (center - Location).SizeSquared() < RadiusSq )
+#endif
 				{
 					FCheckResult* New = new(GMem)FCheckResult;
 					New->Actor = Link->Actor;
@@ -1180,6 +1226,7 @@ FCheckResult* FCollisionHash::ActorRadiusCheck
 
 //
 // Check for encroached actors.
+// (Stock 0x1035d7a0, compared (rev1): same.)
 //
 FCheckResult* FCollisionHash::ActorEncroachmentCheck
 (
@@ -1252,6 +1299,7 @@ FCheckResult* FCollisionHash::ActorEncroachmentCheck
 //
 //
 // * FIXME Get rid of ExtraNodeFlags
+// (Stock 0x1035daa0, compared whole (rev1): same.)
 
 FCheckResult* FCollisionHash::ActorLineCheck
 (
@@ -1462,7 +1510,9 @@ FCheckResult* FCollisionHash::ActorLineCheck
 
 FLOAT FCollisionHash::DistanceToHashPlane(INT X, FLOAT Dir, FLOAT Pos, INT Gran)
 {
+#if !U2_RETAIL	// (stock 0x1035ce00, compared (rev1): no guard)
 	guard(FCollisionHash::DistanceToHashPlane);
+#endif
 
 	if ( Dir == 0.f )
 		return 1000.f * (INT)GRAN_XY;	
@@ -1475,7 +1525,9 @@ FLOAT FCollisionHash::DistanceToHashPlane(INT X, FLOAT Dir, FLOAT Pos, INT Gran)
 			Plane = (X - 0.5f) * Gran - HALF_WORLD_MAX;
 		return (Plane - Pos)/Dir;
 	}
+#if !U2_RETAIL
 	unguard;
+#endif
 }
 
 /*-----------------------------------------------------------------------------
@@ -1485,6 +1537,12 @@ FLOAT FCollisionHash::DistanceToHashPlane(INT X, FLOAT Dir, FLOAT Pos, INT Gran)
 //
 // Make sure the actor isn't referenced in the collision hash.
 //
+#if U2_RETAIL
+// Stock: empty (folded with AActor::AddMyMarker at 0x10359c70), compared (rev1).
+void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
+{
+}
+#else
 void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
 {
 	guard(FCollisionHash::CheckActorNotReferenced);
@@ -1499,6 +1557,7 @@ void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
 
 	unguardf(( TEXT("(%s)"), Actor->GetFullName() ));
 }
+#endif
 
 #if 1 //NEW (mdf)
 #endif

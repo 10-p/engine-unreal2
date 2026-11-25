@@ -103,7 +103,14 @@ void UParticleTemplate::InitParticle( UParticle* &Particle )
 	NOTE(debugf(TEXT("UParticleTemplate::InitParticle")));
 
 	Particle->Location    = FVector(0,0,0);
+#if U2_RETAIL
+	// The stock code draws the speed before the direction (stock 0x1002e9f0): two steps, since clang would draw
+	// the direction first, and the direction's loop draws a varying number of random numbers.
+	FLOAT Speed = InitialSpeed.GetRand();
+	Particle->Velocity    = VRand() * Speed;
+#else
 	Particle->Velocity    = VRand() * InitialSpeed.GetRand();
+#endif
 	Particle->LifeSpan    = InitialLifeSpan.GetRand();
 	Particle->StasisTimer = StasisTime.GetRand();
 

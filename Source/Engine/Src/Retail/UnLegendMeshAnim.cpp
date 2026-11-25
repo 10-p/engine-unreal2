@@ -163,9 +163,9 @@ UBOOL ULegendMeshInstance::CLegendMeshTicker::Play( ULegendMeshInstance* Instanc
 	}
 	else
 	{
-		RetailUnknown2c = TweenTime<0.f ? 0.f : TweenTime;
+		AnimTweenTime = TweenTime<0.f ? 0.f : TweenTime;
 		FLOAT StartFrame = 0.f;
-		LegendEntityPlay( Ent, (GLM::IEntAnim*)Anim, Channel, RetailUnknown2c, &StartFrame );
+		LegendEntityPlay( Ent, (GLM::IEntAnim*)Anim, Channel, AnimTweenTime, &StartFrame );
 
 		// The attached entities that animate with this one play their own sequence of that name.
 		for( DWORD i=0; i<Ent->EntityGetAttachmentCount(); i++ )
@@ -177,12 +177,12 @@ UBOOL ULegendMeshInstance::CLegendMeshTicker::Play( ULegendMeshInstance* Instanc
 				GLM::IEntAnim* AttachedAnim = NULL;
 				if( Anim )
 					AttachedAnim = Attached->EntityGetAnimNamed( ((GLM::IEntAnim*)Anim)->AnimGetName() );
-				LegendEntityPlay( Attached, AttachedAnim, Channel, RetailUnknown2c, NULL );
+				LegendEntityPlay( Attached, AttachedAnim, Channel, AnimTweenTime, NULL );
 			}
 		}
 
 		DeprecatedAnimSequence	= AnimSequence;
-		RetailUnknown28			= bAnimLoop;
+		DeprecatedbAnimLoop		= bAnimLoop;
 		DeprecatedAnimFrame		= AnimFrame;
 		AnimFrame				= StartFrame;
 		DeprecatedAnimRate		= AnimRate;
@@ -281,7 +281,7 @@ void ULegendMeshInstance::CLegendMeshTicker::Notify( INT NotifyIndex, AActor* Ac
 	}
 	if( InEntity->EntityGetChannelProcess( Channel, false )!=Process )
 		return;
-	Instance->RetailUnknown80 = Channel;
+	Instance->NotifyChannel = Channel;
 	if( bActorChannel )
 		ToActor( Actor );
 	if( Function->ParmsSize==0 )
@@ -472,7 +472,7 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 			}
 			if( OldFrame<LastFrame && InEntity->EntityGetChannelProcess( Channel, false )==Process )
 			{
-				Instance->RetailUnknown84 = Channel;
+				Instance->AnimEndChannel = Channel;
 				if( bActorChannel )
 					ToActor( Actor );
 				Actor->NotifyAnimEnd( Channel );
@@ -484,7 +484,7 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 		}
 		if( DeprecatedAnimFrame >= 1.f )
 		{
-			if( RetailUnknown28 )
+			if( DeprecatedbAnimLoop )
 				DeprecatedAnimFrame = (FLOAT)fmod( (DOUBLE)DeprecatedAnimFrame, 1.0 );
 			else
 			{
@@ -648,11 +648,10 @@ UBOOL ULegendMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
 	}
 	unguard;
 
-	if( !bMeshTickAll && RetailUnknown8c==0 &&(!OurActor || !OurActor->bMeshAlwaysRefresh || OurActor->bDeleteMe) )
+	if( !bMeshTickAll && RagdollCount==0 &&(!OurActor || !OurActor->bMeshAlwaysRefresh || OurActor->bDeleteMe) )
 	{
 		// Nothing needs the pose before the mesh is drawn: the drawing refreshes it.
-		RetailUnknown74 = -1;
-		RetailUnknown78 = -1;
+		RefreshTicks = -1;
 	}
 	else RefreshScriptProcesses( 7 );
 	return 1;
@@ -727,7 +726,7 @@ static UBOOL LegendRefreshChannel( ULegendMeshInstance* Instance, GLM::REntEntit
 void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 {
 	guard(ULegendMeshInstance::RefreshScriptProcesses);
-	if( RetailUnknown74==((INT*)&GTicks)[0] && RetailUnknown78==((INT*)&GTicks)[1] )
+	if( RefreshTicks==GTicks )
 		return;
 	if( !GetEntity(0) )
 		return;
@@ -736,8 +735,7 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 		clock(Cycles);
 	if( Flags==7 )
 	{
-		RetailUnknown74 = ((INT*)&GTicks)[0];
-		RetailUnknown78 = ((INT*)&GTicks)[1];
+		RefreshTicks = GTicks;
 	}
 	if( Flags & 1 )
 	{
@@ -937,12 +935,10 @@ DWORD ULegendMeshInstance::SerializeState( FArchive& Ar )
 		}
 
 		// The processes as the tickers have them, whether or not they were refreshed this tick.
-		INT Saved74 = RetailUnknown74, Saved78 = RetailUnknown78;
-		RetailUnknown74 = -1;
-		RetailUnknown78 = -1;
+		SQWORD SavedTicks = RefreshTicks;
+		RefreshTicks = -1;
 		RefreshScriptProcesses( 7 );
-		RetailUnknown74 = Saved74;
-		RetailUnknown78 = Saved78;
+		RefreshTicks = SavedTicks;
 
 		GLM::IFileReadWrite* File = GLM::MEM_CreateMemoryFile( NULL, 0 );
 		if( Entity )
@@ -975,11 +971,11 @@ DWORD ULegendMeshInstance::SerializeState( FArchive& Ar )
 			{
 				void* Buffer = GLM::MEM_GetAlloc()->MemAlloc( Size );
 				Ar.Serialize( Buffer, Size );
-				GLM::IFileReadWrite* File = (GLM::IFileReadWrite*)RetailUnknown90;
+				GLM::IFileReadWrite* File = SavedState;
 				if( File )
 					File->FileClose();
 				File = GLM::MEM_CreateMemoryFile( NULL, 0 );
-				RetailUnknown90 = File;
+				SavedState = File;
 				File->FileWrite( Buffer, Size );
 				File->FileSeek( 0 );
 				GLM::MEM_GetAlloc()->MemFree( Buffer );
@@ -1247,9 +1243,9 @@ static void __cdecl LegendKarmaEvent( INT Event, GLM::IEntKarmaEvent* Info )
 	if( Instance )
 	{
 		if( Event==0 )
-			Instance->RetailUnknown8c++;			// ULegendMeshInstance+0x8c
-		else if( Event==5 && Instance->RetailUnknown8c )
-			Instance->RetailUnknown8c--;
+			Instance->RagdollCount++;			// ULegendMeshInstance+0x8c
+		else if( Event==5 && Instance->RagdollCount )
+			Instance->RagdollCount--;
 	}
 
 	if( Event==0 || Event==2 )
@@ -1417,6 +1413,7 @@ void LegendGiveKarmaProps( ULegendMeshInstance* Instance )
 	ULevel* Level = Actor ? Actor->XLevel : NULL;
 	if( KGData && KGData->Framework && Level )
 	{
+		guard(KarmaSetup);	// (stock funclet 0x103a2604)
 		FLegendKarmaSetupProp* Setup = new FLegendKarmaSetupProp;
 		Setup->mOwner			= Instance->OurActor;
 		Setup->mFramework		= &KGData->Framework;
@@ -1429,6 +1426,7 @@ void LegendGiveKarmaProps( ULegendMeshInstance* Instance )
 		Setup->mCallbackOwner	= Instance->OurActor;
 		Instance->Entity->EntitySetProperty( "KarmaSetup", Setup, 0 );
 		Instance->Entity->EntitySetProperty( "KarmaImpulse", new FLegendKarmaImpulseProp, 0 );
+		unguard;
 	}
 }
 
@@ -1438,7 +1436,7 @@ void LegendGiveKarmaProps( ULegendMeshInstance* Instance )
 //
 void LegendLoadSavedState( ULegendMeshInstance* Instance )
 {
-	GLM::IFileReadWrite* File = (GLM::IFileReadWrite*)Instance->RetailUnknown90;
+	GLM::IFileReadWrite* File = Instance->SavedState;
 	if( File )
 	{
 		GLM::REntEntity* Ent = Instance->Entity;
@@ -1454,7 +1452,7 @@ void LegendLoadSavedState( ULegendMeshInstance* Instance )
 			}
 		}
 		File->FileClose();
-		Instance->RetailUnknown90 = NULL;
+		Instance->SavedState = NULL;
 	}
 }
 

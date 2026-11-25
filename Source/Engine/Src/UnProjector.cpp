@@ -119,6 +119,7 @@ FBox UProjectorPrimitive::GetCollisionBoundingBox( const AActor* Actor ) const
 	unguard;
 }
 
+// Stock 0x103f0570 (no guard), compared (rev1): same.
 UBOOL UProjectorPrimitive::PointCheck
 (
 	FCheckResult	&Result,
@@ -164,6 +165,7 @@ UBOOL UProjectorPrimitive::PointCheck
 
 }
 
+// Stock 0x103f0920, compared (rev1): same.
 UBOOL UProjectorPrimitive::LineCheck
 (
 	FCheckResult&	Result,
@@ -547,6 +549,7 @@ void MatrixMultiply( FMatrix& Q, const FMatrix& M, const FMatrix& N )
 
 }
 
+// Stock 0x103eec10, compared (rev1): same.
 void AProjector::RenderWireframe(FRenderInterface* RI)
 {
 	RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
@@ -672,6 +675,8 @@ void AProjector::CalcMatrix()
 
 //
 //	FTriangleClipper
+//	Compared (rev1) with the stock: CalculateClipCode 0x103ee850 same, AddClippedVertex 0x103f17c0 fixed (Time),
+//	ClipTriangle 0x103f2050 same, constructor 0x103f2450 fixed (MinZ's order), layout same.
 //
 
 class FTriangleClipper
@@ -798,7 +803,11 @@ public:
 
 		FLOAT	StartDist = ClipPlane.PlaneDot(SV1.ProjectedPosition),
 				EndDist = ClipPlane.PlaneDot(SV2.ProjectedPosition),
+#if U2_RETAIL	// (stock 0x103f17c0: a multiplication by -1/(End-Start), not a division)
+				Time = (-1.0f / (EndDist - StartDist)) * StartDist;
+#else
 				Time = -StartDist / (EndDist - StartDist);
+#endif
 
 		// Calculate the clipped vertex.
 
@@ -912,7 +921,12 @@ public:
 		FLOAT		Determinant = Actor->GetActorRenderData()->Determinant,
 					InvMaxTraceDistance = 1.0f / RenderInfo->Projector->MaxTraceDistance;
 
+#if U2_RETAIL	// (stock 0x103f2450: this order, with PI/180 as one double)
+		INT	MaterialUSize = RenderInfo->Material->MaterialUSize();
+		MinZ = RenderInfo->Projector->DrawScale / appTan(RenderInfo->Projector->FOV * 0.5f * (PI / 180.0)) * MaterialUSize * 0.5;
+#else
 		MinZ = 0.5*RenderInfo->Projector->DrawScale*RenderInfo->Material->MaterialUSize() / appTan(0.5f*RenderInfo->Projector->FOV*PI/180.f);
+#endif
 		MaxZ = MinZ + RenderInfo->Projector->MaxTraceDistance;
 
 		UnclippedVertices.Add(Actor->StaticMesh->VertexStream.Vertices.Num());

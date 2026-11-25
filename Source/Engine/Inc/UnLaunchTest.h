@@ -6,9 +6,17 @@
 	not written back. On top of it:
 
 		-TESTSHOTS=<frame>[,<frame>...]	"shot" at those ticks (..\ScreenShots)
-		-TESTEXEC=<frame>:<command>		one console command at that tick
+		-TESTEXEC=<frame>:<command>[|<frame>:<command>...]
+										console commands at those ticks; "KEY <n>" presses
+										input key n (EInputKey) at the tick and lets it go
+										at the next (the last switch: it runs to the end of
+										the command line)
 		-TESTEXIT=<frame>				leave the game at that tick
 		-TESTRANDTRACE=<file>			(Linux) every random number's callers, one line each
+		-TESTRANDCHECK					every 10 ticks one random number is logged and the
+										generator seeded again with the tick, so two runs'
+										logs show in which 10 ticks their draws first differ
+										(for the C runtime's generator, which cannot be read)
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -31,11 +39,13 @@ struct FLaunchTestRun
 	INT				Frame;
 	INT				ExitFrame;
 	TArray<INT>		ShotFrames;
-	INT				ExecFrame;
-	FString			ExecCommand;
+	TArray<INT>		ExecFrames;
+	TArray<FString>	ExecCommands;
+	TArray<INT>		ReleaseKeys;
+	UBOOL			RandCheck;
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), ExecFrame(-1)
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0)
 	{}
 
 	// After appInit.
@@ -59,16 +69,33 @@ struct FLaunchTestRun
 					S++;
 			}
 		}
-		// The command runs to the end of the command line: it is the last switch.
+		// The commands run to the end of the command line: it is the last switch. (Quotes the shell put
+		// around it are skipped.)
 		const TCHAR* Exec = appStrfind( appCmdLine(), TEXT("TESTEXEC=") );
 		if( Exec )
 		{
 			Exec += 9;
-			ExecFrame = appAtoi( Exec );
-			while( *Exec && *Exec!=':' )
+			while( *Exec )
+			{
+				while( *Exec=='"' || *Exec=='|' )
+					Exec++;
+				if( !appIsDigit(*Exec) )
+					break;
+				INT ExecFrame = appAtoi( Exec );
+				while( *Exec && *Exec!=':' )
+					Exec++;
+				if( *Exec!=':' )
+					break;
 				Exec++;
-			if( *Exec==':' )
-				ExecCommand = Exec+1;
+				FString Command;
+				while( *Exec && *Exec!='|' && *Exec!='"' )
+				{
+					TCHAR C[2] = { *Exec++, 0 };
+					Command += C;
+				}
+				ExecFrames.AddItem( ExecFrame );
+				new(ExecCommands) FString( Command );
+			}
 		}
 #if !_MSC_VER
 		FString RandTrace;
@@ -86,6 +113,9 @@ struct FLaunchTestRun
 		GConfig->Detach( GIni );
 		GConfig->Detach( GUserIni );
 #endif
+		RandCheck = ParseParam( appCmdLine(), TEXT("TESTRANDCHECK") );
+		if( RandCheck )
+			debugf( TEXT("TestRun: before tick 0 rand %i"), appRand() );
 		appRandInit( 0 );
 		debugf( TEXT("TestRun: fixed 1/30 s ticks, exit at tick %i, %i shots"), ExitFrame, ShotFrames.Num() );
 	}
@@ -103,12 +133,33 @@ struct FLaunchTestRun
 			return;
 		Frame++;
 		if( Frame<=ExitFrame && (Frame%10)==0 )
-			debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
-		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
-		if( Frame==ExecFrame && Viewport )
 		{
-			debugf( TEXT("TestRun: tick %i exec '%s'"), Frame, *ExecCommand );
-			Viewport->Exec( *ExecCommand, *GLog );
+			if( RandCheck )
+			{
+				debugf( TEXT("TestRun: tick %i rand %i"), Frame, appRand() );
+				appRandInit( Frame );
+			}
+			else
+				debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
+		}
+		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
+		for( INT i=0; i<ReleaseKeys.Num() && Viewport; i++ )
+			Engine->InputEvent( Viewport, (EInputKey)ReleaseKeys(i), IST_Release );
+		ReleaseKeys.Empty();
+		for( INT i=0; i<ExecFrames.Num(); i++ )
+		{
+			if( ExecFrames(i)!=Frame || !Viewport )
+				continue;
+			debugf( TEXT("TestRun: tick %i exec '%s'"), Frame, *ExecCommands(i) );
+			const TCHAR* Cmd = *ExecCommands(i);
+			if( ParseCommand( &Cmd, TEXT("KEY") ) )
+			{
+				INT Key = appAtoi( Cmd );
+				Engine->InputEvent( Viewport, (EInputKey)Key, IST_Press );
+				ReleaseKeys.AddItem( Key );
+			}
+			else
+				Viewport->Exec( Cmd, *GLog );
 		}
 		if( ShotFrames.FindItemIndex(Frame)!=INDEX_NONE && Viewport )
 		{

@@ -157,6 +157,36 @@ struct FSkelMeshSection
 	Skeletal Mesh animation controllers
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+// The retail linkup: 20 bytes, one per linked animation object (USkeletalMeshInstance::AnimObjects), read from the
+// stock GetFrame (0x10433d70: relinks when Anim or Mesh changed) and ClearSkelAnims (its array destructor). It is
+// not serialized.
+struct MeshAnimLinkup
+{
+	TArray <INT>    CachedLinks; // The named-bone links between the animation and mesh.
+	UMeshAnimation* Anim;        // 0x0c: animation as was linked.
+	UMesh*          Mesh;        // 0x10: mesh as was linked.
+};
+static_assert( sizeof(MeshAnimLinkup)==0x14, "the retail MeshAnimLinkup" );
+
+// Per smooth section, the faces Render draws at the current LOD level (USkeletalMeshInstance::SectionLODs):
+// 32 bytes. The stock serializer (0x10437fb0, garbage collection only) gives the order; Render the meaning.
+struct FSkelSectionLOD
+{
+	_WORD           NumFaces;    // Faces in IndexBuffer.
+	_WORD           NumVerts;    // Highest section-relative vertex index used, plus one.
+	FRawIndexBuffer IndexBuffer; // Section-relative indices.
+
+	FSkelSectionLOD()
+	:	NumFaces(0), NumVerts(0)
+	{}
+	friend FArchive &operator<<( FArchive& Ar, FSkelSectionLOD& S )
+	{
+		return Ar << S.NumFaces << S.NumVerts << S.IndexBuffer;
+	}
+};
+static_assert( sizeof(FSkelSectionLOD)==0x20, "the retail FSkelSectionLOD" );
+#else
 struct MeshAnimLinkup
 {
 	UMeshAnimation* Anim;  // Animation as was linked.
@@ -172,13 +202,14 @@ struct MeshAnimLinkup
 			//Ar << M.Anim;
 			Ar << M.Mesh;
 			Ar << M.RefMesh;
-			//Ar << M.CachedLinks; 
+			//Ar << M.CachedLinks;
 			//Ar << RefBoneAdjusts;
 		}
 		return Ar;
 	}
 
 };
+#endif
 
 #if U2_RETAIL
 // The retail channel: 96 bytes. Read from the stock code: the vertex mesh instance's functions give the members
@@ -940,10 +971,10 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	// Golem meshes (UnLegendMesh.h) - so this class is legacy there. The layout is the stock constructor's
 	// (0x10343040) and Serialize's (0x10438520); members are named after XMP's where the type, the order and the
 	// initial value agree, RetailUnknown<offset> otherwise.
-	TArray<INT>					RetailUnknown74;	// (items of 4 bytes)
-	TArray<INT>					RetailUnknown80;
-	INT							RootMotionMode;		// 0x8c (which of this and the next it is, is not read)
-	INT							RetailUnknown90;
+	TArray<UMeshAnimation*>		AnimObjects;		// 0x74: the linked animations (SetSkelAnim); MeshAnimIndex indexes it
+	TArray<MeshAnimLinkup>		AnimLinkups;		// 0x80: their bone links, index for index (GetFrame)
+	INT							RetailUnknown8c;
+	INT							RootMotionMode;		// 0x90 (set by LockRootMotion, read by GetFrame)
 	FVector						RootLocation;		// 0x94
 	FRotator					RootRotation;		// 0xa0
 	FVector						LastRootLocation;	// 0xac
@@ -955,8 +986,8 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	FCoords						PrevRootTrafo;		// 0x12c
 	FCoords						NewRootRaw;			// 0x15c
 	FCoords						NewRootTrafo;		// 0x18c
-	FLOAT						LastLodFactor;		// 0x1bc (in Serialize after Directors; XMP has CurrentLODLevel and this there)
-	TArray<MeshAnimLinkup>		AnimLinkups;		// 0x1c0 (items of 0x20 bytes)
+	INT							CurrentLODVerts;	// 0x1bc: vertices of the LOD level SectionLODs hold (-1000 at first; Render)
+	TArray<FSkelSectionLOD>		SectionLODs;		// 0x1c0: per smooth section (Render)
 	TArray<MeshAnimChannel>		Blends;				// 0x1cc (items of 0x60 bytes)
 	TArray<MeshBoneScaler>		Scalers;			// 0x1d8 (0x3c)
 	TArray<MeshBoneDirector>	Directors;			// 0x1e4 (0x2c)
@@ -975,14 +1006,14 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	FName						PrevSeq;			// 0x240
 	TArray<FVector>				DebugPivots;		// 0x244
 	TArray<INT>					DebugParents;		// 0x250
-	TArray<BYTE>				RetailUnknown25c;	// (serialized as bytes)
-	INT							RetailUnknown268;
+	TArray<BYTE>				DebugInfluences;	// 0x25c: per point its number of influences (GetFrame, for Render)
+	UBOOL						bForceRefpose;		// 0x268 (GetFrame)
 	INT							RetailUnknown26c;
 	TArray<FCoords>				SpaceBases;			// 0x270
-	TArray<FCoords>				RetailUnknown27c;
+	TArray<FCoords>				CachedSpaceBases;	// 0x27c: SpaceBases as GetFrame finished them (bone queries, Render)
 	FCoords						CachedMeshTrafo;	// 0x288
 	INT							RetailUnknown2b8;
-	TArray<INT>					RetailUnknown2bc;
+	TArray<UBOOL>				NoRefPose;			// 0x2bc: bones whose reference pose is identity (GetFrame)
 	TArray<McdModelID>			KSkelModels;		// 0x2c8 (AActor::execKAddImpulse takes the model of the bone hit last from it)
 	TArray<INT>					RetailUnknown2d4;
 	TArray<INT>					RetailUnknown2e0;
@@ -1082,7 +1113,7 @@ class ENGINE_API USkeletalMesh : public ULodMesh
 	// boxes). The layout and the order in the file are the stock constructor's (0x10348c90) and Serialize's
 	// (0x104396e0).
 	TArray<FVector>			Points;				// 0x108
-	TArray<FVector>			RetailUnknown114;	// (vectors; only given to the garbage collector)
+	TArray<FVector>			NormalPoints;		// 0x114: the points moved along their normals (RenderPreProcess; the skinning)
 	TArray<FMeshBone>		RefSkeleton;		// 0x120
 	TArray<_WORD>			CollapseRemap;		// 0x12c (XMP reads it as legacy data of version 1)
 	INT						SkeletalDepth;		// 0x138

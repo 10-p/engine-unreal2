@@ -22,8 +22,13 @@ UDemoPlayPendingLevel::UDemoPlayPendingLevel( UEngine* InEngine, const FURL& InU
 	guard(UDemoPlayPendingLevel::UDemoPlayPendingLevel);
 
 	// Try to create demo playback driver.
+#if U2_RETAIL	// (stock 0x1047b320, compared rev2: loaded and made as a net driver)
+	UClass* DemoDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("ini:Engine.Engine.DemoRecordingDevice"), NULL, LOAD_NoFail, NULL );
+	DemoRecDriver = (UDemoRecDriver*)ConstructObject<UNetDriver>( DemoDriverClass );
+#else
 	UClass* DemoDriverClass = StaticLoadClass( UDemoRecDriver::StaticClass(), NULL, TEXT("ini:Engine.Engine.DemoRecordingDevice"), NULL, LOAD_NoFail, NULL );
 	DemoRecDriver = ConstructObject<UDemoRecDriver>( DemoDriverClass );
+#endif
 	if( !DemoRecDriver->InitConnect( this, URL, Error ) )
 	{
 		delete DemoRecDriver;
@@ -37,9 +42,9 @@ UDemoPlayPendingLevel::UDemoPlayPendingLevel( UEngine* InEngine, const FURL& InU
 //
 ULevel* UDemoPlayPendingLevel::NotifyGetLevel()
 {
-	guard(UDemoPlayPendingLevel::NotifyGetLevel);
+	guardSlow(UDemoPlayPendingLevel::NotifyGetLevel);	// (no guard in the stock code: compared rev2)
 	return NULL;
-	unguard;
+	unguardSlow;
 }
 void UDemoPlayPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 {

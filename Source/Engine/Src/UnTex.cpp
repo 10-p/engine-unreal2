@@ -470,7 +470,7 @@ void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample )
 	FColor* Colors = GetColors();
 	switch( Format )
 	{
-#if U2_RETAIL	// (stock 0x10468c10: no mipmaps of L8 textures, and nothing else differs)
+#if U2_RETAIL	// (stock 0x10468c10, compared: no mipmaps of L8 textures, and nothing else differs)
 	case TEXF_L8:
 		return;
 #else
@@ -1009,6 +1009,52 @@ UBOOL UTexture::Compress( ETextureFormat InFormat, UBOOL Mipmaps, FDXTCompressio
 	if( ! ((Format == TEXF_RGBA8) || (Format == TEXF_P8)) )
 		return 0;
 
+#if U2_RETAIL
+	// Stock 0x104696d0, compared. A P8 source is expanded by a temporary FStaticTexture with a destination
+	// stride of 0 (as the stock does: every row lands on the first). The stock links an older nvDXT (0x104dba60)
+	// whose options are 0x20 bytes: bMipMapsInImage, MipMapType, bBinaryAlpha, bNormalMap, bDuDvMap,
+	// bAlphaBorder, BorderColor, bFade, FadeToColor, FadeAmount, bDitherColor, TextureType, TextureFormat -
+	// no MIP filter choice, no bBorder, no bSwapRGB. We link XMP's library: the same values go into its
+	// options; its filter is set to the box filter (the old library has no choice: it averages 2x2 texels, 0x104dbd20).
+	Mips(0).DataArray.Load();
+	BYTE* Data = new BYTE[USize * VSize * 4];
+	if( Format == TEXF_RGBA8 )
+		appMemcpy( Data, &Mips(0).DataArray(0), USize * VSize * 4 );
+	else
+	{
+		FStaticTexture StaticTexture(this);
+		StaticTexture.GetTextureData( 0, Data, 0, TEXF_RGBA8, 0 );
+	}
+	Mips.Empty();
+
+	CompressionOptions nvOptions;
+	appMemzero( &nvOptions, sizeof(nvOptions) );
+	nvOptions.bMipMapsInImage	= 0;
+	nvOptions.MipMapType		= Mipmaps ? dGenerateMipMaps : dNoMipMaps;
+	nvOptions.MIPFilterType		= dMIPFilterBox;
+	if( Options )
+	{
+		nvOptions.bBinaryAlpha	= Options->BinaryAlpha	? 1 : 0;
+		nvOptions.bNormalMap	= Options->NormalMap	? 1 : 0;
+		nvOptions.bDuDvMap		= Options->DuDvMap		? 1 : 0;
+		nvOptions.bAlphaBorder	= Options->AlphaBorder	? 1 : 0;
+		nvOptions.BorderColor.u	= (DWORD) Options->BorderColor;
+		nvOptions.bFadeColor	= Options->Fade			? 1 : 0;
+		nvOptions.FadeToColor.u	= (DWORD) Options->FadeToColor;
+		nvOptions.FadeAmount	= Options->FadeAmount;
+	}
+	nvOptions.bDitherColor		= 0;
+	nvOptions.TextureType		= dTextureType2D;
+	nvOptions.TextureFormat		= TextureFormat;
+
+	CurrentTexture = this;
+	nvDXTcompress( Data, USize, VSize, USize * 4, &nvOptions, 4, CompressionCallback );
+	Format = InFormat;
+	CurrentTexture = NULL;
+	delete [] Data;
+	bRealtimeChanged = 1;
+	return 1;
+#else
 	// Textures are always lazy loaded.
 	Mips(0).DataArray.Load();
 	BYTE* Data = new BYTE[USize * VSize * 4];
@@ -1067,6 +1113,7 @@ UBOOL UTexture::Compress( ETextureFormat InFormat, UBOOL Mipmaps, FDXTCompressio
 	bRealtimeChanged = 1;
 
 	return 1;
+#endif	// U2_RETAIL
 #else
 	return 0;
 #endif
@@ -1097,6 +1144,7 @@ struct FDXT3Block
 	FDXTColorBlock			Color;
 };
 
+// (Stock 0x10467eb0, compared: the same; no guard. The DXT3 alpha block is not decoded.)
 UBOOL UTexture::Decompress( ETextureFormat InFormat )
 {
 	if(Format == TEXF_DXT3)
@@ -1188,6 +1236,8 @@ static UBOOL ConvertDXT1(void *pSrcData, int x, int y, UBOOL b4444, BYTE **ppDes
 static UBOOL ConvertDXT3(void *pSrcData, int x, int y, UBOOL b4444, BYTE **ppDestData, UBOOL ForceRGBA );
 static UBOOL ConvertDXT5(void *pSrcData, int x, int y, UBOOL b4444, BYTE **ppDestData, UBOOL ForceRGBA );
 
+// (Stock 0x10468390, compared: the same. Helpers compared too: ConvertDXT1/3/5 0x10467400/0x10467470/0x104675a0,
+// DXT1/3/5DecompressTexture32bpp 0x10465950/0x10465be0/0x10465ea0.)
 ETextureFormat UTexture::ConvertDXT( INT MipLevel, UBOOL ForceRGBA, UBOOL Use4444, BYTE** Data )
 {
 	guard(UTexture::ConvertDXT);
@@ -1222,6 +1272,7 @@ ETextureFormat UTexture::ConvertDXT( INT MipLevel, UBOOL ForceRGBA, UBOOL Use444
 }
 
 
+// (Stock 0x10468510, compared: the same.)
 ETextureFormat UTexture::ConvertDXT()
 {
 	guard(UTexture::ConvertDXT);

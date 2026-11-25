@@ -167,7 +167,11 @@ void FMatineeTools::GetSamples( ASceneManager* InSM, UMatAction* InAction, TArra
 		// ---
 
 		FBezier bz;
+#if U2_RETAIL	// (stock 0x103c0590: the retail FBezier::Evaluate gives no path length; PathLength is left as it is)
+		bz.Evaluate( &Points[0], FMatineeTools::NUM_SAMPLE_POINTS, InLocations );
+#else
 		NextAction->PathLength = bz.Evaluate( &Points[0], FMatineeTools::NUM_SAMPLE_POINTS, InLocations );
+#endif
 		//InLocations->Remove( InLocations->Num()-1 );
 
 		// If this action is constant speed, we need to redistribute the locations evenly along

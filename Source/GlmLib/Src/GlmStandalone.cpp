@@ -162,33 +162,12 @@ RClass* RGemModelBase::GetClass()		{ return StaticGetClass(); }
 RClass* RGemPointFramesBase::GetClass()	{ return StaticGetClass(); }
 RClass* RGemTrianglesBase::GetClass()	{ return StaticGetClass(); }
 
-// The data of a bone hierarchy and of a ragdoll: the tree item, then their two arrays empty (count constructors
-// with 0: stock 0x100a4060 with 0x100990b0/0x100a38e0, 0x100d65c0 with 0x100d5bc0/0x100d6010). The hybrid build
-// keeps the stock constructors, as long as the data's GemObjDataSave is the stock's.
-RGemBoneHierarchyData::RGemBoneHierarchyData()
-{
-}
-RGemRagdollData::RGemRagdollData()
-{
-}
+// (The data of a bone hierarchy and of a ragdoll, their constructors and GemObjDataSave: GlmBones.cpp,
+// GlmRagdollData.cpp, in both builds.)
 
 /*-----------------------------------------------------------------------------
 	The editor's: what a game gets.
 -----------------------------------------------------------------------------*/
-
-// The editor writes a hierarchy's and a ragdoll's data back to the file (stock 0x100d23a0, 2,229 bytes, and
-// 0x100d71a0, 2,084 bytes: the axes made quaternions again, normalised; reach.txt has them only through the
-// classes' tables). A game never saves a .gem file: editor only, logged.
-bool RGemBoneHierarchyData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
-{
-	LOG_Warnf( (char*)"RGemBoneHierarchyData::GemObjDataSave: editor only, not in a game (stock 0x100d23a0)" );
-	return false;
-}
-bool RGemRagdollData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
-{
-	LOG_Warnf( (char*)"RGemRagdollData::GemObjDataSave: editor only, not in a game (stock 0x100d71a0)" );
-	return false;
-}
 
 // The editor's dialog classes of these objects (stock 0x101026f0 (triangles), 0x100cf410 (hierarchy), 0x100d6980
 // (ragdoll), cut in reach.txt): a game has no editor, so none, as RGemScripts' (GlmScripts.cpp).

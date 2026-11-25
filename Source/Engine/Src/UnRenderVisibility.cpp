@@ -89,6 +89,7 @@ struct FNodeStack
 };
 
 #if 1 //NEW (mdf) support for showing Actor's collision cylinder (moved here for now -- there's pbly a better approach but the ship date looms...)
+// Stock 0x1040ee70, compared (rev1): same.
 void ShowCC( AActor *A )
 {
 	guard(FRenderLevel::ShowCC);
@@ -189,6 +190,8 @@ void ShowCC( AActor *A )
 
 //
 //  FZoneInfo
+//	Stock table 0x10532c98: destructor 0x1040f760, Visible(FSphere) 0x1040f6d0, Visible(FBox) 0x1040f5d0;
+//	compared (rev1): same.
 //
 
 class FZoneInfo : public FVisibilityInterface
@@ -337,6 +340,7 @@ FCoronaRender GCoronaRender;
 
 //
 //	ExtrudeAntiPortal
+//	Stock 0x1040f790, compared (rev1): same.
 //
 
 FConvexVolume* ExtrudeAntiPortal(FVector ViewOrigin,FDynamicActor* Actor)
@@ -378,6 +382,7 @@ FConvexVolume* ExtrudeAntiPortal(FVector ViewOrigin,FDynamicActor* Actor)
 
 //
 //	BuildAntiPortals
+//	Stock 0x1040fbf0, compared (rev1): same.
 //
 
 static void BuildAntiPortals(FRenderState& RenderState,INT ZoneIndex)
@@ -1035,6 +1040,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 
 //
 //  ExtrudePolygon - Extrudes a polygon into a convex volume.
+//	Stock 0x10411bb0, compared (rev1): same.
 //
 
 static FConvexVolume* ExtrudePolygon(FRenderState& RenderState,FPoly& Polygon,UBOOL FarClip = 1)
@@ -1069,6 +1075,7 @@ static FConvexVolume* ExtrudePolygon(FRenderState& RenderState,FPoly& Polygon,UB
 
 //
 //  ProcessNode - Render a node and it's coplanars.
+//	Stock 0x10411e80, compared whole (rev1): same (sky, mirror, portal/warp, antiportal, stencil, sort, lightmaps).
 //
 
 static void ProcessNode(FRenderState& RenderState,INT iNode,FDynamicLight** DynamicLights,INT NumDynamicLights,FProjectorRenderInfo** DynamicProjectors,INT NumDynamicProjectors)
@@ -1744,6 +1751,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	}
 
 	// Process the BSP tree.
+	// (Stock RenderLevel 0x10412f90, the walk at 0x10413c90-0x10414340, compared (rev1): same, FNodeStack layout too.)
 
 	while(NodeStack)
 	{

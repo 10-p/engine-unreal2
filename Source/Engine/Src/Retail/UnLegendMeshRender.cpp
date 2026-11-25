@@ -389,8 +389,7 @@ INT ULegendMeshInstance::RefreshVertexCache( AActor* Owner, FLevelSceneNode* Sce
 				PlayAnim( 0, Owner->AnimSequence, 0.f, 0.f, 0 );
 				UpdateAnimation( 0.01f );
 				Owner->AnimFrame = SavedFrame;
-				RetailUnknown74 = -1;
-				RetailUnknown78 = -1;
+				RefreshTicks = -1;
 			}
 		}
 	}

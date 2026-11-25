@@ -36,7 +36,14 @@
 #define PACKAGE_FILE_TAG 0x9E2A83C1
 
 // The current Unrealfile version.
+#if U2_RETAIL
+// The retail game writes its packages (saved games, Golem.u at every start) as version 110 (stock Core.dll
+// ULinkerSave constructor, 0x101392f0: FileVersion 0x6e, licensee word 0xa31 in licensee mode).
+#define PACKAGE_FILE_VERSION 110
+#define PACKAGE_FILE_VERSION_SAVE_LICENSEE	0xa31
+#else
 #define PACKAGE_FILE_VERSION 126
+#endif
 
 // Licensee Version Number.
 #define PACKAGE_FILE_VERSION_LICENSEE	0x00

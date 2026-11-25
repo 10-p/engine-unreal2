@@ -1,9 +1,8 @@
 /*=============================================================================
 	UnRetailNatives.cpp: native classes and functions of the retail Engine.u
-	that XMP's Engine did not have and whose stock homes are not in this tree
-	(the Epic particle emitters' UnParticleEmitter.cpp) or are other parts'
+	that XMP's Engine did not have and whose stock homes are other parts'
 	files (the HUD and InternetInfo natives sit in the stock UnScript.cpp and
-	UnActor.cpp).
+	UnActor.cpp). The Epic particle emitters are in Src/Retail/UnEmitter*.cpp.
 
 	The natives are registered by the class header (Inc/Retail/EngineClasses.h,
 	AUTOGENERATE_FUNCTION, expanded in UnEngine.cpp); each body is written from
@@ -87,53 +86,10 @@ void AHUD::execDraw3DLine( FFrame& Stack, RESULT_DECL )
 }
 
 /*-----------------------------------------------------------------------------
-	The Epic particle emitters (stock UnParticleEmitter.cpp and its siblings).
-
-	!!NOT PORTED: the stock Engine.dll has Epic's particle system of build 829
-	(ParticleEmitter, SpriteEmitter, MeshEmitter, BeamEmitter, SparkEmitter,
-	Emitter), XMP's Engine none of it. Only the classes are registered here, so
-	that Engine.u binds; their virtual functions are not declared or written:
-	  UParticleEmitter (slots 28-36 after UObject's): Initialize, CleanUp, Reset,
-	    Scale, HandleActorForce, SpawnParticles, SpawnParticle (0x103cf690),
-	    UpdateParticles, RenderParticles; and PostLoad (0x103cefe0), Destroy
-	    (0x103cf060), PostEditChange (0x103cf450).
-	  USpriteEmitter, USparkEmitter, UMeshEmitter, UBeamEmitter: their
-	    overrides (and FillVertexBuffer, UpdateActorHitList).
-	  AEmitter: Spawned, PostLoad, Destroy, PostEditChange, Tick, Render.
-	No retail map places an emitter (none of Maps/*.un2 names these classes).
-	Checked again (cover worker): no retail script but these classes' own names
-	them, and no package but Engine.u (maps, textures, static meshes, meshes,
-	prefabs, sounds, System/*.u, ParticleRes) has their names: the game's
-	particles are Legend's ParticleSystems. execSpawnParticle stays unported.
+	The Epic particle emitters (stock UnParticleEmitter.cpp and its siblings):
+	their classes, UParticleEmitter::execSpawnParticle and all their functions
+	are in Src/Retail/UnEmitter*.cpp.
 -----------------------------------------------------------------------------*/
-
-IMPLEMENT_CLASS(UParticleEmitter);
-IMPLEMENT_CLASS(USpriteEmitter);
-IMPLEMENT_CLASS(USparkEmitter);
-IMPLEMENT_CLASS(UMeshEmitter);
-IMPLEMENT_CLASS(UBeamEmitter);
-IMPLEMENT_CLASS(AEmitter);
-
-// (stock 0x103cf2e0) The stock body, for when the emitters are ported; it calls the emitter's virtual
-// SpawnParticle (slot 34 of the stock table), which this tree does not declare:
-//
-//	Amount = Clamp( Amount, 0, MaxParticles );
-//	for( INT i=0; i<Amount; i++ )
-//	{
-//		SpawnParticle( ParticleIndex, 0.f, 0, 0, FVector(0,0,0) );
-//		ActiveParticles = Max( ActiveParticles, ParticleIndex+1 );
-//		ParticleIndex   = (ParticleIndex+1) % MaxParticles;
-//	}
-void UParticleEmitter::execSpawnParticle( FFrame& Stack, RESULT_DECL )
-{
-	guard(UParticleEmitter::execSpawnParticle);
-	P_GET_INT(Amount);
-	P_FINISH;
-
-	RETAIL_NOT_PORTED( TEXT("UParticleEmitter::execSpawnParticle (stock 0x103cf2e0): the Epic particle emitters") );
-
-	unguard;
-}
 
 /*-----------------------------------------------------------------------------
 	The end.

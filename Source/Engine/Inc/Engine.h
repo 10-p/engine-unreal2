@@ -71,7 +71,7 @@ ENGINE_API extern FLOAT				GGameDeltaTime;				/* Game-level DeltaTime between la
 // exporter writes no constants, so the retail class header has none: the ones the engine's code uses are here.
 #if U2_RETAIL
 #define UCONST_MAXSTEPHEIGHT 35.0	/* Actor.uc: Maximum step height walkable by pawns */
-#define UCONST_MINFLOORZ 0.7		/* !!not in the retail scripts: XMP's value, to be checked against the stock physics code */
+#define UCONST_MINFLOORZ 0.7		/* (not in the retail scripts: XMP's value, confirmed at 4 sites of the stock physics code by part B) */
 #endif
 
 // Karma Includes

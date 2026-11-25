@@ -509,8 +509,11 @@ void AActor::execIsTweening( FFrame& Stack, RESULT_DECL )
 
 	if( Mesh )
 	{
-		Mesh->MeshGetInstance(this);
-		*(DWORD*)Result = ( MeshInstance->IsAnimTweening( Channel ) ) ? 1 : 0;
+		// (Stock 0x10419c30: the instance MeshGetInstance returns, which for an inventory item drawn with its third
+		// person mesh is not the actor's MeshInstance.)
+		UMeshInstance* Inst = Mesh->MeshGetInstance(this);
+		if( Inst )
+			*(DWORD*)Result = ( Inst->IsAnimTweening( Channel ) ) ? 1 : 0;
 	}
 	
 	unguardexecSlow;
@@ -526,8 +529,8 @@ void AActor::execHasAnim( FFrame& Stack, RESULT_DECL )
 	// Check for a certain anim sequence.
 	if( Mesh )
 	{
-		Mesh->MeshGetInstance(this);
-		HMeshAnim HSeq = MeshInstance->GetAnimNamed( SequenceName );
+		// (Stock 0x10419d00: the instance MeshGetInstance returns.)
+		HMeshAnim HSeq = Mesh->MeshGetInstance(this)->GetAnimNamed( SequenceName );
 		if( HSeq )
 		{
 			*(DWORD*)Result = 1;
@@ -890,15 +893,17 @@ void AActor::execAnimIsInGroup( FFrame& Stack, RESULT_DECL )
 	*(DWORD*)Result = 0;
 	if( Mesh )
 	{		
-		Mesh->MeshGetInstance(this);
+		// (Stock 0x1041a180: the instance MeshGetInstance returns.)
+		UMeshInstance* Inst = Mesh->MeshGetInstance(this);
 		FName ThisAnimSeq = NAME_None;
-		ThisAnimSeq = MeshInstance->GetActiveAnimSequence( Channel );
+		if( Inst )
+			ThisAnimSeq = Inst->GetActiveAnimSequence( Channel );
 		if( ThisAnimSeq != NAME_None )
 		{
-			HMeshAnim HSeq = MeshInstance->GetAnimNamed( ThisAnimSeq );
+			HMeshAnim HSeq = Inst->GetAnimNamed( ThisAnimSeq );
 			if( HSeq )
 			{
-				*(DWORD*)Result = MeshInstance->AnimIsInGroup(HSeq, GroupName)? 1 : 0 ;
+				*(DWORD*)Result = Inst->AnimIsInGroup(HSeq, GroupName)? 1 : 0 ;
 			}
 		}
 	}
@@ -1047,7 +1052,12 @@ void APlayerController::CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound
 EXECVAR(UBOOL, EnableSounds, 1);
 #endif
 
-// (Stock 0x10421900: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
+// Stock 0x10760f60: what the sound natives log (1 all, 2 creatures, 3 the player, 4 not pawns); nothing sets it.
+static INT GRetailSoundLog = 0;
+static void RetailLogSound( AActor* Actor, const TCHAR* SoundName, BYTE Slot, FLOAT Volume, FLOAT Radius, FLOAT Pitch, UBOOL bNoOverride, const TCHAR* What );
+
+// Stock 0x10421900, compared: with EnableSounds off nothing; no test of the sound (it is logged by its full name);
+// no guard.
 void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execDemoPlaySound);
@@ -1064,10 +1074,12 @@ void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 #if U2_RETAIL
 	if( !EnableSounds )
 		return;
-#endif
-
+	if( GRetailSoundLog )
+		RetailLogSound( this, Sound->GetFullName(), Slot, Volume, Radius, Pitch, bNoOverride, TEXT("execDemoPlaySound") );
+#else
 	if( !Sound )
 		return;
+#endif
 
 	if ( Instigator && ((Instigator == this) || (Instigator == Owner)) )
 		Volume *= Instigator->SoundDampening;
@@ -1096,11 +1108,19 @@ void AActor::execPlayMusic( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(FadeInTime);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x10426670, compared: no -nomusic test; the level info keeps the song's name.)
+	INT SongHandle = 0;
+	if( GetLevel()->Engine->Audio )
+		SongHandle = GetLevel()->Engine->Audio->PlayMusic( Song, FadeInTime );
+	GetLevel()->GetLevelInfo()->Song = Song;
+	*(INT*)Result  = SongHandle;
+#else
 	if( ParseParam( appCmdLine(), TEXT("nomusic") ) )
     {
     	*(INT*)Result = 0;
         return;
-    }    
+    }
 
 	INT SongHandle = 0;
 
@@ -1108,6 +1128,7 @@ void AActor::execPlayMusic( FFrame& Stack, RESULT_DECL )
 		SongHandle = GetLevel()->Engine->Audio->PlayMusic( Song, FadeInTime );
 
 	*(INT*)Result  = SongHandle;
+#endif
 
 	unguardexecSlow;
 }
@@ -1121,6 +1142,9 @@ void AActor::execStopMusic( FFrame& Stack, RESULT_DECL )
 
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->StopMusic( SongHandle, FadeOutTime );
+#if U2_RETAIL	// (stock 0x104267e0, compared: the level info's song is cleared)
+	GetLevel()->GetLevelInfo()->Song = TEXT("");
+#endif
 
 	unguardexecSlow;
 }
@@ -1133,6 +1157,9 @@ void AActor::execStopAllMusic( FFrame& Stack, RESULT_DECL )
 
 	if( GetLevel()->Engine->Audio )
 		GetLevel()->Engine->Audio->StopAllMusic( FadeOutTime );
+#if U2_RETAIL	// (stock, compared: the level info's song is cleared)
+	GetLevel()->GetLevelInfo()->Song = TEXT("");
+#endif
 
 	unguardexecSlow;
 }
@@ -1151,11 +1178,18 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(Attenuate,1);
 	P_FINISH;
 #if U2_RETAIL
-	// (Stock 0x104269d0: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
-	if( !EnableSounds )
-		return;
-#endif
-
+	// (Stock 0x104269d0, compared: with EnableSounds on, AActor::PlaySound, locally only on a client or when
+	// called from a simulated function or state (STATE_Simulated, 4); no guard.)
+	if( EnableSounds )
+	{
+		UFunction* Function = Cast<UFunction>( Stack.Node );
+		UState* State = Cast<UState>( Stack.Node );
+		UBOOL bLocalOnly = GetLevel()->GetLevelInfo()->NetMode == NM_Client
+			|| (Function && (Function->FunctionFlags & FUNC_Simulated))
+			|| (State && (State->StateFlags & 4));
+		PlaySound( Sound, (ESoundSlot)Slot, Volume, bNoOverride, Radius, Pitch, bLocalOnly, Attenuate );
+	}
+#else
 	if( !Sound )
 		return;
 
@@ -1196,6 +1230,7 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : GAudioDefaultRadius, Attenuate );
 		}
 	}
+#endif
 	unguardexecSlow;
 }
 
@@ -1210,23 +1245,33 @@ void AActor::execPlayOwnedSound( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(bNoOverride, 0);
 	P_GET_FLOAT_OPTX(Radius,TransientSoundRadius);
 	P_GET_FLOAT_OPTX(Pitch,1.0f);
-	P_GET_UBOOL_OPTX(Attenuate,0);
-	P_FINISH;
 #if U2_RETAIL
-	// (Stock 0x10422300: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
+	// (Stock 0x10422300, compared: Attenuate is 1 when not given; with EnableSounds off nothing; no test of the
+	// sound (it is logged by its full name); the demo gets the radius as it is; no guard.)
+	P_GET_UBOOL_OPTX(Attenuate,1);
+	P_FINISH;
 	if( !EnableSounds )
 		return;
-#endif
+	if( GRetailSoundLog )
+		RetailLogSound( this, Sound->GetFullName(), Slot, Volume, Radius, Pitch, bNoOverride, TEXT("PlayOwnedSound") );
+#else
+	P_GET_UBOOL_OPTX(Attenuate,0);
+	P_FINISH;
 
 	if( !Sound )
 		return;
+#endif
 
 	if ( Instigator && ((Instigator == this) || (Instigator == Owner)) )
 		Volume *= Instigator->SoundDampening;
 
 	// if we're recording a demo, make a call to execDemoPlaySound()
 	if( (GetLevel() && GetLevel()->DemoRecDriver && !GetLevel()->DemoRecDriver->ServerConnection) )
+#if U2_RETAIL
+		eventDemoPlaySound(Sound, Slot, Volume, bNoOverride, Radius, Pitch, Attenuate);
+#else
 		eventDemoPlaySound(Sound, Slot, Volume, bNoOverride, Radius ? Radius : GAudioDefaultRadius, Pitch, Attenuate);
+#endif
 
 	INT Id = GetIndex()*16 + Slot*2 + bNoOverride;
 	FVector Parameters = FVector(Volume, Radius, Pitch);
@@ -1255,13 +1300,18 @@ void AActor::execPlayOwnedSound( FFrame& Stack, RESULT_DECL )
 			else if ( Owner && Owner->IsAPawn() )
 				NoisePawn = Cast<APawn>(Owner);
 
+			// (The stock code asks IsLocallyControlled of a missing pawn too, reading through NULL: tested here.)
 			if ( NoisePawn && !NoisePawn->IsLocallyControlled() )
 					RemoteOwner = NoisePawn;
 		}
 
 		for( AController* Hearer=Level->ControllerList; Hearer; Hearer=Hearer->nextController )
 		{
+#if U2_RETAIL	// (stock: a player without a pawn does not hear it when no remote owner is found either)
+			if( Hearer->bIsPlayer && Hearer->Pawn != RemoteOwner )
+#else
 			if( Hearer->bIsPlayer && ((Hearer->Pawn != RemoteOwner) || (Hearer->Pawn == NULL)) )
+#endif
 				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : GAudioDefaultRadius, Attenuate );
 		}
 	}
@@ -2975,8 +3025,7 @@ void AActor::execGetRenderBoundingBox( FFrame& Stack, RESULT_DECL )
 	Retail: sounds and static mesh attachments.
 -----------------------------------------------------------------------------*/
 
-// Stock 0x10760f60: what PlaySound logs (1 all, 2 creatures, 3 the player, 4 not pawns); nothing sets it.
-static INT GRetailSoundLog = 0;
+// (GRetailSoundLog, stock 0x10760f60, is defined above with EnableSounds: the sound natives log too.)
 
 // Stock 0x10421750.
 static void RetailLogSound( AActor* Actor, const TCHAR* SoundName, BYTE Slot, FLOAT Volume, FLOAT Radius, FLOAT Pitch, UBOOL bNoOverride, const TCHAR* What )
@@ -2989,7 +3038,7 @@ static void RetailLogSound( AActor* Actor, const TCHAR* SoundName, BYTE Slot, FL
 		return;
 	static const TCHAR* SlotNames[] = { TEXT("Slot_None"), TEXT("SLOT_Misc"), TEXT("SLOT_Pain"), TEXT("SLOT_Interact"), TEXT("SLOT_Ambient"), TEXT("SLOT_Talk"), TEXT("SLOT_Interface"), TEXT("SLOT_Dialog"), TEXT("SLOT_Weapon") };
 	GLog->Logf( TEXT("%0.3f (%s) %s: %s  %s  Volume: %0.3f  Radius: %0.3f  Pitch: %0.3f  bNoOverride: %d"),
-		(FLOAT)Actor->GetLevel()->TimeSeconds, Actor->GetName(), What, SoundName, Slot < 9 ? SlotNames[Slot] : TEXT("NA"), Volume, Radius, Pitch, bNoOverride );
+		Actor->GetLevel()->TimeSeconds, Actor->GetName(), What, SoundName, Slot < 9 ? SlotNames[Slot] : TEXT("NA"), Volume, Radius, Pitch, bNoOverride );	// (the double, as the stock code passes it; compared rev2)
 }
 
 // Stock 0x10421ff0: the sound goes to the players (all controllers that are players, or with bLocalOnly the
@@ -3612,10 +3661,10 @@ INT ALevelInfo::AddPathNode( const FVector& Location, INT bUnknown )
 
 
 // Stock 0x10421c40: the voice's sound, NULL without an audio subsystem (and the result left alone with
-// EnableSounds off). (The stock log line names it "execPlayVoicd".)
+// EnableSounds off). (The stock log line names it "execPlayVoicd".) Compared (rev2): no guard in the stock code.
 void AActor::execPlayVoice( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execPlayVoice);
+	guardSlow(AActor::execPlayVoice);
 	P_GET_STR(Filename);
 	P_GET_FLOAT_OPTX(Volume,TransientSoundVolume);
 	P_GET_FLOAT_OPTX(Radius,TransientSoundRadius);
@@ -3631,7 +3680,7 @@ void AActor::execPlayVoice( FFrame& Stack, RESULT_DECL )
 		else
 			*(USound**)Result = NULL;
 	}
-	unguardexec;
+	unguardexecSlow;
 }
 
 // Stock 0x10421e70.
@@ -3645,15 +3694,15 @@ void AActor::execStopVoice( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
-// Stock 0x10421ee0.
+// Stock 0x10421ee0 (compared, rev2: no guard in the stock code).
 void AActor::execStopVoiceFile( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execStopVoiceFile);
+	guardSlow(AActor::execStopVoiceFile);
 	P_GET_STR(Filename);
 	P_FINISH;
 	if( XLevel->Engine->Audio )
 		XLevel->Engine->Audio->StopVoiceFile( Filename );
-	unguardexec;
+	unguardexecSlow;
 }
 
 // Stock 0x10422780.

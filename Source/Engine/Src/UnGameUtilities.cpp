@@ -14,6 +14,9 @@
 #include "FConfigCacheIni.h"
 
 
+// (Stock addresses of this file's natives, all compared: the same. GetNextInt 0x10394b30, GetNextIntDesc 0x10394d10,
+// GetCacheEntry 0x10397d70, MoveCacheEntry 0x10398090, GetURLMap 0x103945e0, GetNextSkin 0x10395060, GetMapName
+// 0x10395490.)
 void AActor::execGetNextInt( FFrame& Stack, RESULT_DECL )
 {
 	guard(AActor::execGetNextInt);

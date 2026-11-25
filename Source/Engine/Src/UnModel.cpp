@@ -109,6 +109,7 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FPoly& Poly )
 	unguard;
 }
 
+// (Stock 0x103c25a0, compared (rev1): same.)
 ENGINE_API FArchive& operator<<( FArchive& Ar, FBspNode& N )
 {
 	guard(FBspNode<<);
@@ -172,6 +173,10 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FBspNode& N )
 	UModel object implementation.
 ---------------------------------------------------------------------------------------*/
 
+// (Stock 0x103c5ca0, compared (rev1): same. The element serializers in the headers were compared too: FBspSurf
+// 0x103c1660, FPoly 0x103c1820, FVert 0x10303fb0, FLeaf 0x103c1040, FLightMapIndex 0x103c10f0, FLightBitmap 0x1031db00,
+// FLightMap 0x10342280, FBspVertex 0x10306380, FBspVertexStream 0x10324420, FBspSection 0x10324580, FLightMapTexture
+// 0x103244d0, UPolys::Serialize 0x10329540 - same.)
 void UModel::Serialize( FArchive& Ar )
 {
 	guard(UModel::Serialize);

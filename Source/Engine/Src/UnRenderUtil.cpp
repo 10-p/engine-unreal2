@@ -1082,6 +1082,7 @@ void FCanvasUtil::GetRawStreamData(void ** Dest, INT FirstVertex )
 
 //
 //	FImage::Serialize
+//	(Stock 0x1040d270, compared (rev1): same; FRawIndexBuffer<< 0x1040dd30 and FRawColorStream<< 0x1040ecf0 below too.)
 //
 
 void FImage::Serialize( FArchive& Ar )

@@ -707,11 +707,26 @@ BYTE* Illuminate(BYTE* ShadowMap,FBspSurf& Surf,FLightMap* LightMap,FLightBitmap
 			guard(LE_Shock);
 			SPATIAL_BEGIN;
 
+#if U2_RETAIL
+			// (stock 0x10406083..0x10406196) The stock's one -16.0 (0x10532380) is its compiler's form of the
+			// cosine: it indexes the table with 0x4000 - (INT)(x * -16.0), which is CosTab((INT)(x * 16.0)) to the
+			// bit (the cast truncates toward zero; 0x80000000 either way when out of range), so the angles are
+			// as here. What differs is the order of the factors: the time term is taken once, the three waves
+			// multiplied first, then the texel, the light square root table, the waves, the diffuse factor.
+			int Dist = INT (8.0 * SqrtApprox(Vertex.SizeSquared()));
+			DOUBLE Time = Light->Actor->Level->TimeSeconds * 4000.0;
+			DOUBLE Wave1 = 0.9 + 0.1 * GMath.SinTab((INT)(((Dist<<1) - Time)*16.0));
+			DOUBLE Wave2 = 0.9 + 0.1 * GMath.CosTab((INT)(((Dist   ) + Time)*16.0));
+			DOUBLE Wave3 = 0.9 + 0.1 * GMath.SinTab((INT)(((Dist>>1) - Time)*16.0));
+			DOUBLE Brightness = Wave1 * Wave2 * Wave3;
+			*Dest = appFloor(*Src * LightingTables.LightSqrt[SqrtOfs] * Brightness * Diffuse);
+#else
 			int Dist = INT (8.0 * SqrtApprox(Vertex.SizeSquared()));
 			FLOAT Brightness  = 0.9 + 0.1 * GMath.SinTab((INT)(((Dist<<1) - (Light->Actor->Level->TimeSeconds * 4000.0))*16.0));
 			Brightness       *= 0.9 + 0.1 * GMath.CosTab((INT)(((Dist   ) + (Light->Actor->Level->TimeSeconds * 4000.0))*16.0));
 			Brightness       *= 0.9 + 0.1 * GMath.SinTab((INT)(((Dist>>1) - (Light->Actor->Level->TimeSeconds * 4000.0))*16.0));
 			*Dest = appFloor(*Src * Diffuse * LightingTables.LightSqrt[SqrtOfs] * Brightness);
+#endif
 
 			SPATIAL_END;
 			unguard;

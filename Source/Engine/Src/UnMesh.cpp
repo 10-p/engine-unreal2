@@ -34,9 +34,53 @@ void UMesh::Serialize( FArchive& Ar )
 }
 
 
+#if U2_RETAIL
+//
+// The retail game's (stock 0x103c08e0): an inventory item drawn with its third person mesh keeps that mesh's
+// instance in its own slot (AInventory::ThirdPersonMeshInstance), so the first person and third person instances
+// of a weapon live side by side instead of each replacing the other every time the other is asked for; with no
+// actor (or one being destroyed) the mesh's default instance is used and gets no actor; an instance that no longer
+// fits is let go of through DeleteUObject.
+//
+UMeshInstance* UMesh::MeshGetInstance( const AActor* InActor )
+{
+	UMeshInstance** pInst;
+	if( !InActor || InActor->bDeleteMe )
+	{
+		InActor = NULL;
+		if( DefMeshInstance )
+			return DefMeshInstance;
+		pInst = &DefMeshInstance;
+	}
+	else
+	{
+		AInventory* Inv = InActor->IsA(AInventory::StaticClass()) ? (AInventory*)InActor : NULL;
+		if( Inv && Inv->ThirdPersonMesh==this )
+			pInst = &Inv->ThirdPersonMeshInstance;
+		else
+			pInst = (UMeshInstance**)&InActor->MeshInstance;
+		if( *pInst )
+		{
+			if( (*pInst)->GetActor()==InActor && (*pInst)->GetMesh()==this )
+				return *pInst;
+			if( !((*pInst)->GetStatus() & MINST_InUse) )
+				(*pInst)->DeleteUObject();
+			else
+				(*pInst)->SetStatus( MINST_DeleteMe );
+		}
+	}
+	UClass* InstClass = MeshGetInstanceClass();
+	if( !InstClass )
+		InstClass = UMeshInstance::StaticClass();
+	*pInst = (UMeshInstance*)StaticConstructObject( InstClass, GetOuter(), NAME_None, RF_Transient|RF_Public|RF_Standalone, InstClass->GetDefaultObject(), GError );
+	(*pInst)->SetMesh( this );
+	(*pInst)->SetActor( (AActor*)InActor );
+	return *pInst;
+}
+#else
 UMeshInstance* UMesh::MeshGetInstance( const AActor* InActor)
 {
-    UMeshInstance** pInst; 
+    UMeshInstance** pInst;
 
     if (!InActor)
     {
@@ -105,6 +149,7 @@ UMeshInstance* UMesh::MeshGetInstance( const AActor* InActor)
 
     return(*pInst);
 }
+#endif
 
 IMPLEMENT_CLASS(UMesh);
 

@@ -15,6 +15,7 @@
 #define STATICMESH_VERSION 12 // sjs - argh
 //
 //	PointsEqual
+//	Stock 0x1043f610, compared (threshold 0.008).
 //
 
 inline UBOOL PointsEqual(FVector& V1,FVector& V2)
@@ -33,6 +34,7 @@ inline UBOOL PointsEqual(FVector& V1,FVector& V2)
 
 //
 //	NormalsEqual
+//	Stock 0x1043f690, compared (threshold 0.00008).
 //
  
 inline UBOOL NormalsEqual(FVector& V1,FVector& V2)
@@ -51,6 +53,7 @@ inline UBOOL NormalsEqual(FVector& V1,FVector& V2)
 
 //
 //	FindVertexIndex
+//	Stock 0x1043fc80, compared.
 //
 
 INT FindVertexIndex(UStaticMesh* StaticMesh,FVector Position,FVector Normal,FColor Color,FStaticMeshUV* UVs,INT NumUVs)
@@ -153,6 +156,7 @@ struct FStaticMeshEdge
 
 //
 //	FindEdgeIndex
+//	Stock 0x1043f710, compared.
 //
 
 INT FindEdgeIndex(TArray<FStaticMeshEdge>& Edges,FStaticMeshEdge& Edge)
@@ -180,6 +184,7 @@ INT FindEdgeIndex(TArray<FStaticMeshEdge>& Edges,FStaticMeshEdge& Edge)
 
 //
 //	ClassifyTriangleVertices
+//	Stock 0x1043f4f0, compared (VC7 sums PlaneDot as (Y+Z)+X, ours X+Y+Z: header inline).
 //
 
 ESplitType ClassifyTriangleVertices(FPlane Plane,FVector* Vertices)
@@ -211,6 +216,7 @@ ESplitType ClassifyTriangleVertices(FPlane Plane,FVector* Vertices)
 
 //
 //	BuildCollisionBsp
+//	Stock 0x1043f800, compared.
 //
 
 INT BuildCollisionBsp(UStaticMesh* StaticMesh,INT* TriangleIndices,INT NumTriangles,BYTE* TriangleClassifications)
@@ -350,6 +356,7 @@ INT BuildCollisionBsp(UStaticMesh* StaticMesh,INT* TriangleIndices,INT NumTriang
 
 //
 //	UStaticMesh::Build
+//	Stock 0x1043ffe0, compared (retail: three more logs, no NumUVs clamp, InternalVersion = 8 at the end).
 //
 
 #if U2_RETAIL
@@ -363,6 +370,9 @@ void UStaticMesh::Build()
 #ifndef CONSOLE // only for preprocessing
 
 	GWarn->BeginSlowTask(*FString::Printf(TEXT("(%s) Building"),GetPathName()),1);
+#if U2_RETAIL
+	debugf(TEXT("Rebuilding %s (%d tris)"),GetFullName(),RawTriangles.Num());	// (stock 0x1043ffe0)
+#endif
 
 	// Mark the parent package as dirty.
 
@@ -423,8 +433,10 @@ void UStaticMesh::Build()
 	{
 		FStaticMeshTriangle*	Triangle = &RawTriangles(TriangleIndex);
 
+#if !U2_RETAIL	// (stock 0x1043ffe0 has no clamp)
 		if( Triangle->NumUVs > 6 ) // sjs - clamp the upper uv limit (meshvert+color+6uvstreams==typical 8 streams available)
 			Triangle->NumUVs = 6;
+#endif
 
 		while(UVStreams.Num() < Triangle->NumUVs)
 		{
@@ -546,7 +558,11 @@ void UStaticMesh::Build()
 		}
 	}
 
+#if U2_RETAIL
+	debugf(TEXT("%d Degenerate Triangles removed"),numDegenerates);
+#else
     debugf(TEXT("%s StaticMesh had %i degenerates"), GetName(), numDegenerates ); // sjs test
+#endif
 
 	VertexStream.Revision++;
 	ColorStream.Revision++;
@@ -562,6 +578,9 @@ void UStaticMesh::Build()
 		FStaticMeshSection*	Section = &Sections(SectionIndex);
 
 		GWarn->StatusUpdatef(SectionIndex,Sections.Num(),TEXT("(%s) Optimizing render data..."),GetPathName());
+#if U2_RETAIL
+		debugf(TEXT("Build %s Section %d (%d tris)"),GetFullName(),SectionIndex,Section->NumTriangles);
+#endif
 
 		if(SectionIndices(SectionIndex).Indices.Num())
 		{
@@ -675,7 +694,11 @@ void UStaticMesh::Build()
 
 	debugf(TEXT("BuildCollisionBsp: %u nodes/%f seconds"),CollisionNodes.Num(),appSeconds() - StartSeconds);
 
+#if U2_RETAIL
+	InternalVersion = 8;	// (stock: set here, the version PostLoad tests)
+#else
 	// gam --- deferred until Serialization: InternalVersion = STATICMESH_VERSION;
+#endif
 
 	GWarn->EndSlowTask();
 

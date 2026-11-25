@@ -184,7 +184,11 @@ GLM_HOOK( 0x100d1e10, RGemBoneHierarchy::HierGetNodeNamed )
 	RGemBoneHierarchyData.
 -----------------------------------------------------------------------------*/
 
-// (The constructor, stock 0x100a4060, is not written: GemObjDataSave is not.)
+// The tree item, then the two arrays empty (count constructors with 0: 0x100990b0, 0x100a38e0). (Stock 0x100a4060.)
+RGemBoneHierarchyData::RGemBoneHierarchyData()
+{
+}
+GLM_HOOK_SYM( 0x100a4060, "??0RGemBoneHierarchyData@GLM@@QAE@XZ" )
 
 // The nodes are taken out of their tree, then deleted. (Stock 0x100a40c0.)
 RGemBoneHierarchyData::~RGemBoneHierarchyData()
@@ -281,6 +285,84 @@ bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, unsigned long Versi
 	return true;
 }
 GLM_HOOK_SYM( 0x100d1470, "?GemObjDataLoad@RGemBoneHierarchyData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
+
+// A value written from a temporary, as the stock code writes them (Size bytes of it: a word is the low half).
+template<class T> static inline void BonesWrite( IFileWrite* File, T Value, unsigned long Size )
+{
+	File->FileWrite( &Value, Size );
+}
+
+//
+// As GemObjDataLoad reads it (see the top): the nodes (a missing one is made first), each frame's rotation made a
+// quaternion again (rows made unit; the node's frame with every row's squares summed (x x + z z) + y y, the box's
+// (z z + y y) + x x); then the relays (their objects as the hierarchy objects they are, the values' count and
+// first), then every relay's values. Names and objects noted in the fixups. Nothing at all (not even the fixups'
+// end) when there are no bones; RelayAdjustCount is read and not used. (Stock 0x100d23a0, the editor's.)
+//
+bool RGemBoneHierarchyData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
+{
+	if( !File )
+		return false;
+	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
+	unsigned long BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
+	unsigned long RelayCount = GemModelAttrInt( Attrs, "RelayCount" );
+	GemModelAttrInt( Attrs, "RelayAdjustCount" );
+	if( !BoneCount )
+		return true;
+	if( !Fixups )
+		return false;
+	Fixups->FixupClear();
+	for( unsigned long i=0; i<BoneCount; i++ )
+	{
+		if( !GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject ) )
+		{
+			void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemBoneHierarchyNode) );
+			memset( Memory, 0, sizeof(RGemBoneHierarchyNode) );
+			RGemBoneHierarchyNode* Made = Memory ? GlmConstruct<RGemBoneHierarchyNode>( Memory ) : 0;
+			mNodes.mData[i].Set( Made );
+		}
+		RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject );
+		Fixups->FixupAddNames( File->FileTell(), 1 );
+		BonesWrite<unsigned long>( File, Node->mName.mIndex, 4 );
+		BonesWrite<unsigned long>( File, Node->mParent ? Node->mParent->NodeGetIndex() : ~0ul, 4 );
+		float Q[4];
+		File->FileWrite( &Node->mCoords.t, 12 );
+		GemModelAxesQuat( Node->mCoords.r, Q, 0 );
+		File->FileWrite( Q, 16 );
+		File->FileWrite( &Node->mCoords.s, 12 );
+		File->FileWrite( &Node->mBox.t, 12 );
+		GemModelAxesQuat( Node->mBox.r, Q, 7 );
+		File->FileWrite( Q, 16 );
+		File->FileWrite( &Node->mBox.s, 12 );
+	}
+	if( RelayCount )
+	{
+		unsigned long First = 0;
+		for( unsigned long i=0; i<RelayCount; i++ )
+		{
+			SRelay& Relay = mRelays.mData[i];
+			Fixups->FixupAddObjects( File->FileTell(), 1 );
+			BonesWrite<RGemBoneHierarchy*>( File, GlmCast<RGemBoneHierarchy>( Relay.mObject.mLink->mObject ), 4 );
+			BonesWrite<unsigned long>( File, (unsigned short)Relay.mAdjusts.mCount, 2 );
+			BonesWrite<unsigned long>( File, First, 2 );
+			First += Relay.mAdjusts.mCount;
+		}
+		for( unsigned long i=0; i<RelayCount; i++ )
+		{
+			SRelay& Relay = mRelays.mData[i];
+			for( unsigned long j=0; j<Relay.mAdjusts.mCount; j++ )
+			{
+				SRelayAdjust& Adjust = Relay.mAdjusts.mData[j];
+				Fixups->FixupAddNames( File->FileTell(), 1 );
+				BonesWrite<unsigned long>( File, Adjust.mName.mIndex, 4 );
+				BonesWrite<unsigned long>( File, Adjust.mValue, 4 );
+			}
+		}
+	}
+	Fixups->FixupEnd();
+	return true;
+}
+GLM_HOOK_SYM( 0x100d23a0, "?GemObjDataSave@RGemBoneHierarchyData@GLM@@UAE_NPAVIFileWrite@2@PAVIGemFixupTable@2@@Z" )
 
 /*-----------------------------------------------------------------------------
 	RGemBonePoints.

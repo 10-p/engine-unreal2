@@ -720,8 +720,9 @@ UBOOL AActor::IsAnimating(int Channel) const
 {
 	if( DrawType == DT_Mesh && Mesh )
 	{
-		Mesh->MeshGetInstance(this);
-		return MeshInstance->IsAnimating( Channel );
+		// (Stock 0x1035fa80: the instance MeshGetInstance returns, which for an inventory item drawn with its third
+		// person mesh is AInventory::ThirdPersonMeshInstance, not MeshInstance.)
+		return Mesh->MeshGetInstance(this)->IsAnimating( Channel );
 	}
 	return false;
 }
