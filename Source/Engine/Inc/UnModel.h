@@ -476,7 +476,9 @@ class ENGINE_API UModel : public UPrimitive
 	void Serialize( FArchive& Ar );
 	void PostLoad();
 	void Destroy();
+#if !U2_RETAIL	// (the retail UModel keeps UObject's)
 	XMP_VIRTUAL void Rename( const TCHAR* InName=NULL, UObject* NewOuter=NULL );
+#endif
 
 	// UPrimitive interface.
 	UBOOL PointCheck
@@ -498,11 +500,17 @@ class ENGINE_API UModel : public UPrimitive
 		DWORD			TraceFlags
 	);
 	FBox GetCollisionBoundingBox( const AActor *Owner ) const;
+#if !U2_RETAIL	// (the stock UModel has none of these three: UPrimitive's serve)
+#if !U2_RETAIL	// (not in the retail engine: its UPrimitive has no such function; only the fluid surface's primitive has one, of its own)
 	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
+#endif
+#endif
 	FBox GetRenderBoundingBox( const AActor* Owner );
 
+#if !U2_RETAIL
 	virtual FVector GetEncroachExtent(AActor* Owner);
 	virtual FVector GetEncroachCenter(AActor* Owner);
+#endif
 
 	// UPrimitive illumination interface.
 	virtual void Illuminate(AActor* Owner,UBOOL ChangedOnly);

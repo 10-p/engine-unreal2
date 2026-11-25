@@ -19,37 +19,26 @@
 
 static DWORD	CurrentVisibilityTag = 0;
 
-static float BoxDistanceSqr( FDynamicActor* DynamicActor, FVector& Origin ) 
-{
-    FBox box = DynamicActor->BoundingBox;
-	float s, d = 0.0f; 
-	//find the square of the distance
-	//from the sphere to the box
-	for( long i=0 ; i<3 ; i++ ) 
-	{ 
-		if( Origin[i] < box.Min[i] )
-		{	
-			s = Origin[i] - box.Min[i];
-			d += s*s; 	
-		}
-		else if( Origin[i] > box.Max[i] )
-		{ 
-			s = Origin[i] - box.Max[i];
-			d += s*s; 
-		}
-    }
-    return d;
-}
+//
+//	ActorVisible - retail (stock 0x1040ff10): an actor is drawn when its box is visible through the zone's portals
+//	and the viewer is inside the actor's visibility radius (horizontally) and visibility height (vertically);
+//	a radius or height of zero means no limit.
+//
 
-static UBOOL CheckCullDistance( FVector& ViewOrigin, FDynamicActor* DynamicActor, UViewport* pVP ) 
+static UBOOL ActorVisible( FVisibilityInterface& Zone, FDynamicActor* DynamicActor, FLevelSceneNode* SceneNode )
 {
-    if( DynamicActor->Actor->CullDistance == 0.0f || pVP->Precaching == 1)
-        return 1;
+	AActor*	Actor = DynamicActor->Actor;
 
-    float effectiveDistSqr = BoxDistanceSqr(DynamicActor, ViewOrigin) * Square(appTan(pVP->Actor->FovAngle*(PI/360.f)));
-    return ( DynamicActor->Actor->CullDistance > 0.0f ) 
-			? (Square(DynamicActor->Actor->CullDistance) >= effectiveDistSqr)
-			: (-Square(DynamicActor->Actor->CullDistance) <= effectiveDistSqr);
+	if( !Zone.Visible(DynamicActor->BoundingBox) )
+		return 0;
+
+	if( Actor->VisibilityRadius != 0.0f && Square(Actor->VisibilityRadius) < (Actor->Location - SceneNode->ViewOrigin).SizeSquared2D() )
+		return 0;
+
+	if( Actor->VisibilityHeight != 0.0f && Actor->VisibilityHeight < Abs(Actor->Location.Z - SceneNode->ViewOrigin.Z) )
+		return 0;
+
+	return 1;
 }
 
 //
@@ -399,7 +388,7 @@ static void BuildAntiPortals(FRenderState& RenderState,INT ZoneIndex)
 		{
 			FDynamicActor*	DynamicActor = RenderState.Level->ZoneRenderInfo(ZoneIndex).AntiPortals(ActorIndex)->GetActorRenderData();
 
-			if(DynamicActor->VisibilityTag != CurrentVisibilityTag && RenderState.Zones[ZoneIndex].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport))
+			if(DynamicActor->VisibilityTag != CurrentVisibilityTag && RenderState.Zones[ZoneIndex].Visible(DynamicActor->BoundingBox))
 			{
 				FConvexVolume*	AntiPortalVolume = ExtrudeAntiPortal(RenderState.SceneNode->ViewOrigin,DynamicActor);
 
@@ -426,13 +415,13 @@ struct FActorLightCache
 		INT		Index;
         UClass* Class;
 
-		DOUBLE	TraceTime;
+		FLOAT	TraceTime;				// (retail: a float, the entry is 28 bytes)
 		UBOOL	Considered,
 				Visible,
 				LastVisible;
 	};
 
-	FActorLightInfluence	Lights[16];
+	FActorLightInfluence	Lights[64];			// (retail: 64 lights, the cache item is 0x704 bytes)
 	INT						NumLights;
 };
 
@@ -501,7 +490,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 {
 	guard(GetRelevantLights);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
+	clock(SceneNode->Viewport->Actor->GetLevel()->Engine->Stats->Visibility_LightingCycles);
 
 	AActor*					RenderActor = DynamicActor->Actor;
 	QWORD					CacheId = MakeCacheID(CID_ActorLightCache,RenderActor);
@@ -568,7 +557,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 
 		if(ExistingLightIndex == INDEX_NONE && DynamicLight->SortKey > 0)
 		{
-			if(LightCache->NumLights < 16)
+			if(LightCache->NumLights < 64)
 				ExistingLightIndex = LightCache->NumLights++;
 			else
 			{
@@ -629,14 +618,17 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 			FCheckResult	Hit;
 
 			Light.LastVisible = Light.Visible;
-			Light.Visible = Light.Considered && (GIsEditor || !RenderActor->bLightingVisibility || !Light.Actor->bStatic || SceneNode->Viewport->Actor->XLevel->SingleLineCheck(Hit,RenderActor,TraceEnd,TraceStart,TRACE_ShadowCast | TRACE_Level | TRACE_StopAtFirstHit));
+			Light.Visible = Light.Considered && (GIsEditor || !Light.Actor->bStatic || SceneNode->Viewport->Actor->XLevel->SingleLineCheck(Hit,RenderActor,TraceEnd,TraceStart,TRACE_ShadowCast | TRACE_Level | TRACE_StopAtFirstHit));
 			Light.TraceTime = SceneNode->Viewport->CurrentTime - LIGHT_UPDATE_TIME * DisableFadeIn;
 		}
 	}
 	unguard;
 
-	INT	MaxLights = Min<INT>(8,RenderActor->MaxLights),
+	INT	MaxLights = 8,
 		NumOutputLights = 0;
+
+	// (Retail: the list is in the order of the cache, the strongest light first.)
+	TList<FDynamicLight*>*	LastActorLight = NULL;
 
     guard(FinishRelevantLights);
 	for(INT LightIndex = 0;LightIndex < LightCache->NumLights;LightIndex++)
@@ -653,7 +645,14 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 
 			DynamicLight->Alpha = Lerp(Start,End,(SceneNode->Viewport->CurrentTime - Light.TraceTime) / LIGHT_UPDATE_TIME);
 
-			ActorLights = new(GSceneMem) TList<FDynamicLight*>(DynamicLight,ActorLights);
+			TList<FDynamicLight*>*	NewActorLight = new(GSceneMem) TList<FDynamicLight*>(DynamicLight,NULL);
+
+			if(LastActorLight)
+				LastActorLight->Next = NewActorLight;
+			else
+				ActorLights = NewActorLight;
+
+			LastActorLight = NewActorLight;
 			NumOutputLights++;
 		}
 	}
@@ -661,57 +660,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 	CacheItem->Unlock();
     unguard;
 
-	// Actor's light debugging
-
-#if 1 //NEW (mdf) Legend stats
-	if( (SceneNode->Viewport->Actor->GetLevel()->Engine->StatFlags & STAT_ShowLightStats) && RenderActor->IsA(APawn::StaticClass()) && SceneNode && SceneNode->Viewport && SceneNode->Viewport->Canvas && SceneNode->Viewport->LodSceneNode == SceneNode )
-#else
-	if(SceneNode->Viewport->Actor->GetLevel()->Engine->bShowLightStats && RenderActor->IsA(APawn::StaticClass()) && SceneNode && SceneNode->Viewport && SceneNode->Viewport->Canvas && SceneNode->Viewport->LodSceneNode == SceneNode)
-#endif
-	{
-		UCanvas* Canvas = SceneNode->Viewport->Canvas;
-		FString	LightString;			
-		LightString = FString::Printf(TEXT(" Lighting - actor:%s sphereradius %f "), *RenderActor->GetName(), DynamicActor->BoundingSphere.W );
-		
-		Canvas->CurY += 16; //skip line
-
-		_DrawStat(Canvas, FColor(255,255,0),4,TEXT("%s"),*LightString); //Title string
-
-		Canvas->CurY += 3;
-		INT Number = 0;
-
-		for(INT LightIndex = 0;LightIndex < LightCache->NumLights;LightIndex++)
-		{
-			FActorLightCache::FActorLightInfluence&	Light = LightCache->Lights[LightIndex];
-			FDynamicLight*							DynamicLight = Light.Actor->GetLightRenderData();
-
-			if( DynamicLight->Actor )
-			{
-				FLOAT OurDistance =  FDist( DynamicLight->Position, DynamicActor->BoundingSphere ); // Actor->Location );
-
-				LightString = FString::Printf(TEXT("[%i]{%2i}(%s) Rad %4.4f Col %3.2f %3.2f %3.2f Alph %4.4f Dst %4.5f Ky %i br %3.2f v=%u lv=%u"), 
-						    Number, 
-							DynamicLight->Actor->LightEffect,
-							DynamicLight->Actor->GetName(), 
-							DynamicLight->Radius,
-							DynamicLight->Color.X,
-							DynamicLight->Color.Y,
-							DynamicLight->Color.Z,
-							DynamicLight->Alpha,
-							OurDistance,								
-							DynamicLight->SortKey,
-							DynamicLight->Actor->LightBrightness,
-							Light.Visible,
-							Light.LastVisible
-							);
-
-				_DrawStat(Canvas,FColor(255,255,0),4,TEXT("%s"),*LightString);
-			}
-			Number++;
-		}			
-	}
-
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
+	unclock(SceneNode->Viewport->Actor->GetLevel()->Engine->Stats->Visibility_LightingCycles);
 
 	return ActorLights;
 
@@ -739,14 +688,6 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 
 		check(MeshInstance);
 		RealBoundingSphere += (MeshInstance->GetBoneCoords(0).Origin - RenderActor->Location);
-
-		if( GIsPixomatic )
-		{
-			FBox BoundingBox = DynamicActor->BoundingBox;
-			BoundingBox += (MeshInstance->GetBoneCoords(0).Origin - RenderActor->Location);
-			if( !RenderState.RI->PixoIsVisible( BoundingBox ) )
-				return;
-		}
 	}
 
     if(RenderActor->DrawType == DT_StaticMesh && RenderActor->bSpecialLit )
@@ -754,11 +695,11 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
         RealBoundingSphere.W *= 10.5f;
 	}
 
-	if(!RenderActor->GetAmbientLightingActor()->bUnlit)
+	if(!RenderActor->bUnlit)
 	{
 		FDynamicLight*	Consider[256];
 		INT				NumConsider = 0;
-		UBOOL			NoStaticLights = RenderActor->DrawType == DT_StaticMesh && ((Cast<AMover>(RenderActor) && !Cast<AMover>(RenderActor)->bDynamicLightMover) || (RenderActor->bStatic && !RenderActor->bLightChanged && !RenderActor->bDontBatch));
+		UBOOL			NoStaticLights = RenderActor->DrawType == DT_StaticMesh && ((Cast<AMover>(RenderActor) && !Cast<AMover>(RenderActor)->bDynamicLightMover) || (RenderActor->bStatic && !RenderActor->bLightChanged));
 
 		for(INT LeafIndex = 0;LeafIndex < RenderActor->Leaves.Num();LeafIndex++)
 		{
@@ -767,7 +708,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 
 			// Find lights that affect this actor.
 				
-			clock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
+			clock(RenderState.Level->Engine->Stats->Visibility_LightingCycles);
 
 			AActor**		StaticLightActors = Leaf.iPermeating != INDEX_NONE ? &RenderState.Model->Lights(Leaf.iPermeating) : NULL;
 			FDynamicLight**	DynamicLightActors = RenderState.LeafLights[iLeaf];
@@ -833,7 +774,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 				}
 			}
 
-			unclock(GStats.DWORDStats(GEngineStats.STATS_Visibility_MeshLightCycles));
+			unclock(RenderState.Level->Engine->Stats->Visibility_LightingCycles);
 
 			// Find dynamic projectors that affect this actor.
 
@@ -885,7 +826,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 			ActorLights = GetRelevantLights(RenderState.SceneNode,DynamicActor,RealBoundingSphere,Consider,NumConsider);
 	}
 
-	if(RenderActor->DrawType != DT_StaticMesh || !RenderActor->bStatic || RenderActor->Projectors.Num() || RenderState.SceneNode->Viewport->IsWire() || GIsEditor || ActorProjectors || ActorLights || !RenderState.Level->Engine->UseStaticMeshBatching)
+	if(RenderActor->DrawType != DT_StaticMesh || RenderActor->Style != STY_Normal || !RenderActor->bStatic || RenderActor->Projectors.Num() || RenderState.SceneNode->Viewport->IsWire() || GIsEditor || ActorProjectors || ActorLights || !RenderState.Level->Engine->UseStaticMeshBatching || RenderActor->bNeverBatch)
 		Batched = 0;
 
 	if(Batched)
@@ -918,7 +859,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 
 			if(DynamicActor->Actor->DrawType == DT_AntiPortal && DynamicActor->Actor->AntiPortal && GIsEditor && (RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl))
 			{
-				if(DynamicActor->VisibilityTag != CurrentVisibilityTag && RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport))
+				if(DynamicActor->VisibilityTag != CurrentVisibilityTag && RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox))
 				{
 					FConvexVolume*	AntiPortalVolume = ExtrudeAntiPortal(RenderState.SceneNode->ViewOrigin,DynamicActor);
 					INT				Zones[4] = { -1, -1, -1, -1 },
@@ -968,7 +909,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 				if(Actor->StaticFilterState == FS_Yes)
 				{
 					FDynamicActor*	DynamicActor = Actor->GetActorRenderData();
-					if(DynamicActor->VisibilityTag != CurrentVisibilityTag && ((RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) || RenderState.SceneNode->Viewport->Precaching))
+					if(DynamicActor->VisibilityTag != CurrentVisibilityTag && (ActorVisible(RenderState.Zones[iZone],DynamicActor,RenderState.SceneNode) || RenderState.SceneNode->Viewport->Precaching))
 					{
 						if(DynamicActor->Translucent)
 						{
@@ -1000,19 +941,21 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 						}
 						else
 						{
-							if(Actor->DrawType == DT_StaticMesh && Actor->bStatic && !Actor->Projectors.Num() && (!RenderState.LeafLights[iLeaf] || !Actor->bUseDynamicLights) && !RenderState.LeafProjectors[iLeaf] && !RenderState.SceneNode->Viewport->IsWire() && !GIsEditor && (RenderState.Level->Engine->UseStaticMeshBatching && !Actor->bDontBatch))
+							if(Actor->DrawType == DT_StaticMesh && Actor->Style == STY_Normal && Actor->bStatic && !Actor->Projectors.Num() && (!RenderState.LeafLights[iLeaf] || !Actor->bUseDynamicLights) && !RenderState.LeafProjectors[iLeaf] && !RenderState.SceneNode->Viewport->IsWire() && !GIsEditor && RenderState.Level->Engine->UseStaticMeshBatching && !Actor->bNeverBatch)
 								RenderBatchedStaticMesh(RenderState.StaticMeshBatchList,DynamicActor,RenderState.SceneNode,RenderState.RI);
 							else
 								RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);
 						}
 
-						if( RenderState.Client->Coronas
-						&&	DynamicActor->Actor->bCorona 
-						&&  (FDistSquared(RenderState.SceneNode->ViewOrigin, DynamicActor->Actor->Location) < Square(DynamicActor->Actor->WorldLightRadius()) || DynamicActor->Actor->LightRadius == 0 )
-						&&  RenderState.Zones[iZone].Visible(FBox(DynamicActor->Actor->Location,DynamicActor->Actor->Location)) 
-						&&  CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)   
-						)
-							GCoronaRender.AddVisibleLight( DynamicActor->Actor );
+						// (Retail: the corona of a static light is seen as far as its visibility radius, when it has one.)
+						if( DynamicActor->Actor->bCorona )
+						{
+							FLOAT	CoronaRadius = DynamicActor->Actor->VisibilityRadius != 0.0f ? DynamicActor->Actor->VisibilityRadius : DynamicActor->Actor->WorldLightRadius();
+
+							if( (FDistSquared(DynamicActor->Actor->Location, RenderState.SceneNode->ViewOrigin) < Square(CoronaRadius) || DynamicActor->Actor->LightRadius == 0 )
+							&&  RenderState.Zones[iZone].Visible(FBox(DynamicActor->Actor->Location,DynamicActor->Actor->Location)) )
+								GCoronaRender.AddVisibleLight( DynamicActor->Actor );
+						}
 
 						DynamicActor->VisibilityTag = CurrentVisibilityTag;
 					}
@@ -1029,7 +972,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 		for(TList<FDynamicActor*>* ActorList = RenderState.LeafActors[iLeaf];ActorList;ActorList = ActorList->Next)
 		{
 			FDynamicActor*	DynamicActor = ActorList->Element;
-			if(DynamicActor->VisibilityTag != CurrentVisibilityTag && ((RenderState.Zones[iZone].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) || RenderState.SceneNode->Viewport->Precaching) && (DynamicActor->Actor->DrawType != DT_AntiPortal || !(RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl)))
+			if(DynamicActor->VisibilityTag != CurrentVisibilityTag && ActorVisible(RenderState.Zones[iZone],DynamicActor,RenderState.SceneNode) && (DynamicActor->Actor->DrawType != DT_AntiPortal || !(RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl)))
 			{
 				if(DynamicActor->Translucent<0)
 				{
@@ -1077,12 +1020,9 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 				else
 					RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);
 
-				if( RenderState.Client->Coronas
-				&&	DynamicActor->Actor->bCorona 
-				&&  (FDistSquared(RenderState.SceneNode->ViewOrigin, DynamicActor->Actor->Location) < Square(DynamicActor->Actor->WorldLightRadius()) || DynamicActor->Actor->LightRadius == 0 )
-				&&  RenderState.Zones[iZone].Visible(FBox(DynamicActor->Actor->Location,DynamicActor->Actor->Location)) 
-				&&  CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)   
-				)
+				if( DynamicActor->Actor->bCorona 
+				&&  (FDistSquared(DynamicActor->Actor->Location, RenderState.SceneNode->ViewOrigin) < Square(DynamicActor->Actor->WorldLightRadius()) || DynamicActor->Actor->LightRadius == 0 )
+				&&  RenderState.Zones[iZone].Visible(FBox(DynamicActor->Actor->Location,DynamicActor->Actor->Location)) )
 					GCoronaRender.AddVisibleLight( DynamicActor->Actor );
 
 				DynamicActor->VisibilityTag = CurrentVisibilityTag;
@@ -1171,8 +1111,7 @@ static void ProcessNode(FRenderState& RenderState,INT iNode,FDynamicLight** Dyna
 					else
 						SkyZoneInfo = RenderState.Level->GetZoneActor(Node.iZone[IsFront])->SkyZone;
 
-					AZoneInfo* TestZone = RenderState.Level->GetZoneActor(RenderState.SceneNode->ViewZone);
-					if( (SkyZoneInfo) && (!TestZone->bLonelyZone) )
+					if(SkyZoneInfo)
 					{
 						SkyZoneInfo->LastRenderTime = SkyZoneInfo->Level->TimeSeconds;
 
@@ -1251,28 +1190,9 @@ static void ProcessNode(FRenderState& RenderState,INT iNode,FDynamicLight** Dyna
 							if(!WarpZone)
 							{
 
-								// Quick cull out for Lonely Zones
+								UBOOL	Clipped = 0;
 
-								AZoneInfo* TestZone = RenderState.Level->GetZoneActor(iOppositeZone);
-								AZoneInfo* ViewZone = RenderState.Level->GetZoneActor(RenderState.SceneNode->ViewZone);
- 
-								if ( (!TestZone->bLonelyZone) && (!ViewZone->bLonelyZone) )
 								{
-	
-									UBOOL	Clipped = 0;
-
-									// Test for manual excludes
-
-									for (int indx=0;indx<ViewZone->ManualExcludes.Num();indx++)
-									{
-											if (TestZone == ViewZone->ManualExcludes(indx) )
-											{
-												Clipped = 1;
-												break;
-											}
-									}
-
-									if (!Clipped)
 									{
 								        // Add the portal to the visibility volumes for the opposite zone.
         
@@ -1582,10 +1502,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	FMemMark	MemMark(GSceneMem);
 
 	// Set the view and projection matrices.
-	if( SceneNode->Viewport->Actor->UseFixedVisibility )
-		RI->SetTransform(TT_WorldToCamera,SceneNode->Viewport->Actor->RenderWorldToCamera);
-	else
-		RI->SetTransform(TT_WorldToCamera,SceneNode->WorldToCamera);
+	RI->SetTransform(TT_WorldToCamera,SceneNode->WorldToCamera);
 	RI->SetTransform(TT_CameraToScreen,SceneNode->CameraToScreen);
 
 	// Set the cull mode.		
@@ -1786,7 +1703,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	if( !GIsEditor && !SceneNode->Parent && ViewZoneInfo->bClearToFogColor && ViewZoneInfo->bDistanceFog )
 		RI->Clear( 1, ViewZoneInfo->DistanceFogColor, 0, 0, 0 );
 
-	GStats.DWORDStats( GEngineStats.STATS_Visibility_SetupCycles ) += (appCycles() - SetupStartTime);
+	Level->Engine->Stats->Visibility_SetupCycles += (appCycles() - SetupStartTime);
 
 	// Traverse the BSP tree.
 
@@ -1818,7 +1735,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 		if(DynamicActor->Actor->DrawType == DT_AntiPortal && DynamicActor->Actor->AntiPortal && (RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl))
 		{
-			if(RenderState.Zones[0].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) 
+			if(RenderState.Zones[0].Visible(DynamicActor->BoundingBox))
 			{
 				FConvexVolume*	AntiPortalVolume = ExtrudeAntiPortal(RenderState.SceneNode->ViewOrigin,DynamicActor);
 				RenderState.Zones[0].AntiPortals = new(GSceneMem) TList<FConvexVolume*>(AntiPortalVolume,RenderState.Zones[0].AntiPortals);
@@ -1836,11 +1753,11 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		{
 			// Zone mask rejection.
 
-			GStats.DWORDStats( GEngineStats.STATS_Visibility_MaskTests )++;
+			Level->Engine->Stats->Visibility_MaskTests++;
 
 			if(SceneNode->ViewZone && !(Node.ZoneMask & RenderState.ActiveZoneMask))
 			{
-				GStats.DWORDStats( GEngineStats.STATS_Visibility_MaskRejects )++;
+				Level->Engine->Stats->Visibility_MaskRejects++;
 				NodeStack = NodeStack->Prev;
 				continue;
 			}
@@ -1852,7 +1769,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 				FBox&	BoundingBox = Model->Bounds(Node.iRenderBound);
 				UBOOL	Visible = 0;
 
-				GStats.DWORDStats( GEngineStats.STATS_Visibility_BoxTests )++;
+				Level->Engine->Stats->Visibility_BoxTests++;
 
 				if(SceneNode->ViewZone)
 				{
@@ -1870,7 +1787,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 				if(!Visible)
 				{
-					GStats.DWORDStats( GEngineStats.STATS_Visibility_BoxRejects )++;
+					Level->Engine->Stats->Visibility_BoxRejects++;
 					NodeStack = NodeStack->Prev;
 					continue;
 				}
@@ -2016,16 +1933,16 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 		if(DynamicActor->Actor->DrawType != DT_AntiPortal || !DynamicActor->Actor->AntiPortal || !(RenderState.SceneNode->Viewport->Actor->ShowFlags & SHOW_PlayerCtrl))
 		{
-		    if(RenderState.Zones[0].Visible(DynamicActor->BoundingBox) && CheckCullDistance(RenderState.SceneNode->ViewOrigin,DynamicActor,RenderState.SceneNode->Viewport)) 
+		    if(RenderState.Zones[0].Visible(DynamicActor->BoundingBox))
 			    RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);
 		}
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Visibility_TraverseCycles ) += (appCycles() - TraverseStartTime);
+	Level->Engine->Stats->Visibility_TraverseCycles += (appCycles() - TraverseStartTime);
 
 
 	// Render child scene nodes first if not using stencil.
-	if( !(GIsPixomatic && SceneNode->Viewport->RenDev->SkyboxHack) && !(GIsEditor || SceneNode->Viewport->RenDev->UseStencil ) )
+	if( !GIsEditor && !SceneNode->Viewport->RenDev->UseStencil )
 	{
 		UBOOL RequiresClear = 0;
 		for(TList<FLevelSceneNode*>* Child = RenderState.ChildSceneNodes;Child;Child = Child->Next)
@@ -2053,51 +1970,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 				{
 					ATerrainInfo*	TerrainInfo = ZoneActor->Terrains(TerrainIndex);
 
-					if( !TerrainInfo->CollapsedLayers && GIsPixomatic && SceneNode->Viewport->RenDev->LowQualityTerrain )
-					{					
-						SceneNode->Viewport->RenDev->TerrainLOD = Clamp<DWORD>( SceneNode->Viewport->RenDev->TerrainLOD, 3, 11 );
-						INT TextureSize = 1 << SceneNode->Viewport->RenDev->TerrainLOD;
-
-						FAuxRenderTarget TempRenderTarget(TextureSize,TextureSize,TEXF_RGBA8);
-
-						RI->PushState();
-						if( RI->SetRenderTarget(&TempRenderTarget) )
-						{
-							RI->Clear(1,FColor(0,0,0,255));
-							RI->SetDistanceFog(0,0,0,0);
-							RI->SetCullMode( CM_None );
-											
-							FVector Extent = TerrainInfo->Vertices( TerrainInfo->GetGlobalVertex( TerrainInfo->HeightmapX-1, TerrainInfo->HeightmapY-1 ) )
-											-TerrainInfo->Vertices( TerrainInfo->GetGlobalVertex( 0, 0 ) );
-							Extent *= 0.5f;
-
-							FVector ViewOrigin		= TerrainInfo->Location + FVector( 0, 0, 10000 );
-							FMatrix WorldToCamera	= FTranslationMatrix(-ViewOrigin) * FMatrix(FPlane(1,			0,			0,				0),
-																								FPlane(0,			-1,			0,				0),
-																								FPlane(0,			0,			-1,				0),
-																								FPlane(0,			0,			-ViewOrigin.Z,	1));
-							FMatrix	CameraToScreen	= FOrthoMatrix( Abs(Extent.X), Abs(Extent.Y), 0.5f / HALF_WORLD_MAX, HALF_WORLD_MAX );
-
-							RI->SetTransform( TT_WorldToCamera, WorldToCamera );
-							RI->SetTransform( TT_CameraToScreen, CameraToScreen );
-
-							RI->PixoSetHint( PIXOHINT_Bilinear );
-							TerrainInfo->Render(
-								SceneNode,
-								RI,
-								NULL,
-								NULL,
-								0,
-								NULL,
-								0
-							);
-							RI->PixoResetHint( PIXOHINT_Bilinear );
-						}
-						RI->PopState();
-						
-						TerrainInfo->CollapsedLayers = RI->PixoCreateTexture( &TempRenderTarget, 1 );
-					}
-
 					RI->PushState();
 
 					if( TerrainInfo->Inverted )
@@ -2118,7 +1990,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			}
 		}
 
-		GStats.DWORDStats( GEngineStats.STATS_Terrain_RenderCycles ) += (appCycles() - TerrainStartTime);
+		Level->Engine->Stats->Terrain_RenderCycles += (appCycles() - TerrainStartTime);
 	}
 
 	// Render solid BSP sufaces.
@@ -2176,7 +2048,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 				);
 
 			RI->SetStencilOp(CF_Always,~RenderState.SkyStencilMask,~0,SO_Keep,SO_Keep,SO_Replace,RenderState.SkyStencilMask);
-			FCanvasUtil(&SceneNode->Viewport->RenderTarget,RI).DrawTile(
+			FCanvasUtil(SceneNode->Viewport,RI).DrawTile(
 				0,0,
 				SceneNode->Viewport->SizeX,SceneNode->Viewport->SizeY,
 				0,0,
@@ -2188,7 +2060,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 			RI->PopState();
 
-			GStats.DWORDStats( GEngineStats.STATS_Stencil_RenderCycles ) += (appCycles() - SkyStencilStartCycle);
+			Level->Engine->Stats->Stencil_RenderCycles += (appCycles() - SkyStencilStartCycle);
 		}
 
 		// Render child scene nodes.
@@ -2197,19 +2069,6 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			Child->Element->Render(RI);
 			delete Child->Element;
 		}
-	}
-
-	// The below assumes that there is only one level of child scenenodes, but then again, we already assume that 
-	// there are no mirrors and warp portals so it's not really a restriction.
-	if( (GIsPixomatic && SceneNode->Viewport->RenDev->SkyboxHack) && !SceneNode->Parent )
-	{
-		RI->PixoSetHint( PIXOHINT_Skybox );
-		for(TList<FLevelSceneNode*>* Child = RenderState.ChildSceneNodes;Child;Child = Child->Next)
-		{
-			Child->Element->Render(RI);
-			delete Child->Element;
-		}
-		RI->PixoResetHint( PIXOHINT_Skybox );
 	}
 
 	// Render translucent actors.
@@ -2252,11 +2111,12 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	GProjectorBatchList = SavedGProjectorBatchList;
 
 	// Render terrain decorations.
-	if( SceneNode->Viewport->GetOuterUClient()->DecoLayers && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain) )
+	if( SceneNode->Viewport->Actor->ShowFlags & SHOW_Terrain )
 	{
 		INT	TerrainDecoStartTime = appCycles();
 
 		RI->PushState();
+		RI->EnableLighting(0,0);
 
 		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
 		{
@@ -2280,7 +2140,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 
 		RI->PopState();
-		GStats.DWORDStats( GEngineStats.STATS_DecoLayer_RenderCycles ) += (appCycles() - TerrainDecoStartTime);
+		Level->Engine->Stats->DecoLayer_RenderCycles += (appCycles() - TerrainDecoStartTime);
 	}
 
 	// Render particle systems.
@@ -2319,35 +2179,14 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 #endif
 
 #if 1 //NEW (mdf) line rendering
-	//clock( GStats.DWORDStats(GEngineStats.STATS_Frame_Temp1Cycles) );
+	//clock( Level->Engine->Stats->Frame_Temp1Cycles );
 	if( !SceneNode->Parent )
 		FLineManager::Draw( SceneNode );
-	//unclock( GStats.DWORDStats(GEngineStats.STATS_Frame_Temp1Cycles) );
+	//unclock( Level->Engine->Stats->Frame_Temp1Cycles );
 #endif
 
-	// Render selected actors always. - ctl
-	if( GIsEditor )
-	{
-		for( INT iActor=0; iActor < Level->Actors.Num(); iActor++ )
-		{
-			AActor* Actor = Level->Actors( iActor );
-			// This Delta is not a great solution but given that LastRenderTime 
-			// is a FLOAT and TimeSeconds is a DOUBLE, we need Delta to test for
-			// "equality" because casting TimeSeconds to a FLOAT does not work.
-			FLOAT Delta = 0.001f; 
-			if( Actor && Actor->bSelected &&
-				!Actor->IsA(AStaticMeshActor::StaticClass()) &&
-				(Actor->LastRenderTime + Delta < Level->TimeSeconds) ) // this line makes sure that actors are not rendered twice
-			{
-				FDynamicActor* DynamicActor = Actor->GetActorRenderData();
-				if( DynamicActor )
-					DynamicActor->Render(SceneNode,NULL,NULL,RI);
-			}
-		}
-	}
-
 	// Cleanup.
-	GStats.DWORDStats( GEngineStats.STATS_Visibility_ScratchBytes ) += (GSceneMem.GetByteCount() - InitialByteCount);
+	Level->Engine->Stats->Visibility_ScratchBytes += (GSceneMem.GetByteCount() - InitialByteCount);
 
 	if(RootRenderState == &RenderState)
 		RootRenderState = NULL;

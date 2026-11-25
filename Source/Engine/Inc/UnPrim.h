@@ -110,7 +110,9 @@ class ENGINE_API UPrimitive : public UObject
 	virtual FBox GetRenderBoundingBox( const AActor* Owner );
 	virtual FSphere GetRenderBoundingSphere( const AActor* Owner );
 	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
+#if !U2_RETAIL	// (not in the retail engine: its UPrimitive has no such function; only the fluid surface's primitive has one, of its own)
 	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
+#endif
 	virtual void Illuminate(AActor* Owner,UBOOL ChangedOnly = 0) {}
 	
 	// This returns the centre/extent to use during an encroachment point-check.

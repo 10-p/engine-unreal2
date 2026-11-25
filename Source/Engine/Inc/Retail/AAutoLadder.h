@@ -1,8 +1,5 @@
 /*=============================================================================
 	AAutoLadder.h: the C++ part of the retail game's AAutoLadder.
-	The retail source kept it in a file of this name, which we do not have: this
-	is the cpptext block of the XMP script (Engine/Classes/AutoLadder.uc), to be
-	corrected against the retail DLLs where they differ.
+	The stock Engine.dll exports no function of this class beyond what
+	DECLARE_CLASS declares: nothing to declare here.
 =============================================================================*/
-
-	XMP_VIRTUAL UBOOL IsIdentifiedAs(FName ActorName);

@@ -9,3 +9,7 @@
 
 	virtual FBaseTexture* GetRenderInterface();
 	virtual UBitmapMaterial* Get(FTime Time,UViewport* Viewport);
+
+	// (retail only: slots 42 and 43 of the stock table, what the script natives of those names call)
+	virtual void SetRes(INT Res);
+	virtual FVector GetShadowLocation();

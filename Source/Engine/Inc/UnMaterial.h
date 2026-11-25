@@ -25,6 +25,53 @@ enum EFillMode
 	FM_Solid		= 2,
 };
 
+#if U2_RETAIL
+//
+// The kind of surface a material is, for the sounds and effects of what hits it (retail only: Material.uc's
+// ETextureType, which the header exporter does not write because Material is noexport).
+//
+enum ETextureType
+{
+	TT_Default			=0,		// must be first entry
+	TT_None				=1,		// must be second entry: no sound on this surface
+	TT_Skin				=2,		// must be third entry: blood effects handled by DamageType
+	TT_AlienSoft		=3,
+	TT_AlienWet			=4,
+	TT_Aluminum			=5,
+	TT_Bone				=6,
+	TT_Bouncy			=7,
+	TT_Cloth			=8,
+	TT_Deck				=9,		// hollow wood surface
+	TT_Dirt				=10,
+	TT_Glass			=11,
+	TT_Grass			=12,
+	TT_Gravel			=13,
+	TT_Ice				=14,
+	TT_Leaves			=15,
+	TT_Marble			=16,
+	TT_Membrane			=17,
+	TT_Metal			=18,
+	TT_MetalHollow		=19,
+	TT_Mud				=20,
+	TT_Plastic			=21,
+	TT_PlasticHollow	=22,
+	TT_Puddle			=23,
+	TT_Rubber			=24,
+	TT_Rug				=25,
+	TT_SafetyGlass		=26,
+	TT_Synthetics		=27,
+	TT_SnowHard			=28,	// crunchy snow
+	TT_SnowSoft			=29,	// fresh, soft snow
+	TT_Soil				=30,
+	TT_Sticks			=31,
+	TT_Stone			=32,
+	TT_Water			=33,
+	TT_Wood				=34,
+	TT_ForceWall		=35,
+	// (no TT_MAX here: Trigger.uc's ETriggerType, in the class header, has that name; the count is 36)
+};
+#endif
+
 /*-----------------------------------------------------------------------------
 	UMaterial.
 -----------------------------------------------------------------------------*/
@@ -61,6 +108,17 @@ class ENGINE_API UMaterial : public UObject
 	virtual UBOOL IsTransparent() { return 0; }
 	virtual BYTE RequiredUVStreams() { return 1; }
 	virtual UBOOL RequiresNormal() { return 0; }
+
+#if U2_RETAIL
+	// (retail only; the stock Engine.dll exports it and U2.dll's impact handlers call it) The kind of surface a
+	// line check hit, from the hit's material.
+	static enum ETextureType GetHitTextureType( const FCheckResult& Hit );
+
+	// Natives (Material.uc: 1089, 1090 and ResetModifiers).
+	DECLARE_FUNCTION(execGetHitTextureType);
+	DECLARE_FUNCTION(execGetHitTexture);
+	DECLARE_FUNCTION(execResetModifiers);
+#endif
 
 	// Fallback handling
 	static void ClearFallbacks();

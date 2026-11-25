@@ -53,6 +53,9 @@ public:
 	void LoadURLConfig( const TCHAR* Section, const TCHAR* Filename=NULL );
 	void SaveURLConfig( const TCHAR* Section, const TCHAR* Item, const TCHAR* Filename=NULL ) const;
 	void AddOption( const TCHAR* Str );
+#if U2_RETAIL
+	void RemoveOption( const TCHAR* Key );	// (retail only) drops every option that starts with Key
+#endif
 	FString String( UBOOL FullyQualified=0 ) const;
 	ENGINE_API friend FArchive& operator<<( FArchive& Ar, FURL& U );
 

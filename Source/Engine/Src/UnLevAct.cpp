@@ -23,6 +23,8 @@ Revision history:
 
 //
 // Create a new actor. Returns the new actor, or NULL if failure.
+// (Stock 0x103ad370. The two last parameters are the retail game's: an actor whose ModifyDefaultProperties
+// event gets the new actor before it begins play, and a switch that keeps it out of the level's actor list.)
 //
 AActor* ULevel::SpawnActor
 (
@@ -34,7 +36,9 @@ AActor* ULevel::SpawnActor
 	UBOOL			bNoCollisionFail,
 	UBOOL			bRemoteOwned,
 	AActor*			Owner,
-	APawn*			Instigator
+	APawn*			Instigator,
+	AActor*			DefaultsModifier,
+	UBOOL			bNotInActorList
 )
 {
 	guard(ULevel::SpawnActor);
@@ -61,18 +65,6 @@ AActor* ULevel::SpawnActor
 		return NULL;		
 	}
 
-	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor trying to spawn a %s"), TimeSeconds, Class->GetName() ) );
-	
-	// don't spawn bHighDetail actors if not wanted
-	if( !GIsEditor && Class->GetDefaultActor()->bHighDetail )
-	{
-	    if( GetLevelInfo()->DetailMode == DM_Low || GetLevelInfo()->bDropDetail || (GetLevelInfo()->NetMode == NM_DedicatedServer) )
-		{
-			//debugf(TEXT("%s not spawned"),Class->GetName());
-			return NULL;
-		}
-    }
-
 	// Use class's default actor as a template.
 	if( !Template )
 		Template = Class->GetDefaultActor();
@@ -84,11 +76,10 @@ AActor* ULevel::SpawnActor
 			return NULL;
 
 	// Add at end of list.
-	INT iActor = Actors.Add();
-    AActor* Actor = Actors(iActor) = (AActor*)StaticConstructObject( Class, GetOuter(), InName, 0, Template );
+	AActor* Actor = (AActor*)StaticConstructObject( Class, GetOuter(), InName, 0, Template );
+	if( !bNotInActorList )
+		Actors.AddItem( Actor );
 
-	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor spawned %s"), TimeSeconds, Actor->GetName() ) );
-	
 	Actor->SetFlags( RF_Transactional );
 
 	// Set base actor properties.
@@ -113,7 +104,8 @@ AActor* ULevel::SpawnActor
 	if( Actor->bCollideActors && Hash  )
 		Hash->AddActor( Actor );
 
-	// init actor's physics volume
+	// init actor's region and physics volume
+	Actor->Region	= FPointRegion( GetLevelInfo() );
 	Actor->PhysicsVolume = 	GetLevelInfo()->PhysicsVolume; 
 
 	// Set owner.
@@ -122,23 +114,28 @@ AActor* ULevel::SpawnActor
 	// Set instigator
 	Actor->Instigator = Instigator;
 
+	// (Legend) The level's lists of actors by class.
+	GetLevelInfo()->FilterActor( Actor );
+
 #ifdef WITH_KARMA
     // Initilise Karma physics for this actor (if there are any)
     KInitActorKarma(Actor);
 #endif
 
+	// (Legend) Let the spawner's helper change the actor before it begins play.
+	if( DefaultsModifier )
+		DefaultsModifier->eventModifyDefaultProperties( Actor );
+
 	// Send messages.
 	Actor->InitExecution();
 	Actor->Spawned();
 	Actor->eventPreBeginPlay();
-	if( Actor->bDeleteMe )
-		return NULL;
 	Actor->eventBeginPlay();
 	if( Actor->bDeleteMe )
 		return NULL;
 
 	// Set the actor's zone.
-	Actor->SetZone( iActor==0, 1 );
+	Actor->SetZone( 1, 1 );
 
 	// Update the list of leaves this actor is in.
 	Actor->ClearRenderData();
@@ -157,21 +154,16 @@ AActor* ULevel::SpawnActor
 		if( Actor->bCollideActors && Hash )
 			Hash->AddActor( Actor );
 	}
-	//if ( Actor->bCollideActors && !Actor->bBlockActors && !Actor->bUseCylinderCollision && (Actor->DrawType == DT_StaticMesh) )
-	//	debugf(TEXT("%s shouldn't be using static mesh collision"),Actor->GetName());
 
 	// Send PostBeginPlay.
 	Actor->eventPostBeginPlay();
-	if( Actor->bDeleteMe )
-		return NULL;
-
-	Actor->PostBeginPlay();
 
 	// Init scripting.
 	Actor->eventSetInitialState();
 
 	// Find Base
-	if( !GIsEditor && !Actor->Base && Actor->bCollideWorld && Actor->bShouldBaseAtStartup 
+	if( !Actor->Base && Actor->bCollideWorld
+		 && (Actor->IsA(ADecoration::StaticClass()) || Actor->IsA(APickup::StaticClass()) || Actor->IsA(APawn::StaticClass()))
 		 && ((Actor->Physics == PHYS_None) || (Actor->Physics == PHYS_Rotating)) )
 		Actor->FindBase();
 
@@ -179,11 +171,6 @@ AActor* ULevel::SpawnActor
 	if( InTick )
 		NewlySpawned = new(GEngineMem)FActorLink(Actor,NewlySpawned);
 
-	if ( !bRemoteOwned )
-		Actor->eventPostNetBeginPlay();
-	
-	SPAWNDEBUG( debugf( TEXT("%8.3f SpawnActor %s not deleted during initialization -- really spawned"), TimeSeconds, Actor->GetName() ) );
-	
 	return Actor;
 	unguardf(( TEXT("(%s)"), Class->GetName() ));
 }
@@ -205,6 +192,7 @@ ABrush* ULevel::SpawnBrush()
 /* EditorDestroyActor()
 version of DestroyActor() which should be called by the editor
 */
+// (Stock 0x103ad890.)
 UBOOL ULevel::EditorDestroyActor( AActor* ThisActor )
 {
 	guard(ULevel::EditorDestroyActor);
@@ -214,7 +202,11 @@ UBOOL ULevel::EditorDestroyActor( AActor* ThisActor )
 	if ( (ThisActor->bPathColliding && ThisActor->bBlockActors)
 		|| ThisActor->IsA(ANavigationPoint::StaticClass()) 
 		|| ThisActor->IsA(APickup::StaticClass()) )
-		GetLevelInfo()->bPathsRebuilt = 0;
+	{
+		GetLevelInfo()->PathsRebuiltStamp = 0;
+		if( Engine )
+			Engine->EdCallback( EDC_RedrawAllViewports, 0, 0 );
+	}
 
 	return DestroyActor(ThisActor);
 	unguard;
@@ -278,17 +270,12 @@ void ULevel::ValidateRefs()
 // This routine is set up so that no problems occur even if the actor
 // being destroyed inside its recursion stack.
 //
-UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
+// (Stock 0x103ad9b0. bNotInActorList: the actor was spawned outside the level's actor list.)
+UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce, UBOOL bNotInActorList )
 {
 	guard(ULevel::DestroyActor);
 	check(ThisActor);
 	check(ThisActor->IsValid());
-	
-#if 1 //NEW (mdf)
-	SPAWNDEBUG( debugf( TEXT("%8.3f DestroyActor %s (Role: %d)"), TimeSeconds, ThisActor->GetFullName(), ThisActor->Role ) );
-#else
-	//debugf( NAME_Log, "Destroy %s", ThisActor->GetClass()->GetName() );
-#endif
 
 	// In-game deletion rules.
 	guardSlow(DestroyRules);
@@ -307,30 +294,29 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 			return 0;
 
 		// Don't destroy player actors.
-		if ( ThisActor->IsAPlayerController() )
+		APlayerController* PC = Cast<APlayerController>(ThisActor);
+		if ( PC )
 		{
-			APlayerController* PC = Cast<APlayerController>(ThisActor);
-			if ( PC )
+			UNetConnection* C = Cast<UNetConnection>(PC->Player);
+			if( C && C->Channels[0] && C->State!=USOCK_Closed )
 			{
-				UNetConnection* C = Cast<UNetConnection>(PC->Player);
-				if( C && C->Channels[0] && C->State!=USOCK_Closed )
-				{
-				PC->bPendingDestroy = true;
-					C->Channels[0]->Close();
-					return 0;
-				}
+				C->Channels[0]->Close();
+				return 0;
 			}
 		}
 	}
-
 	unguardSlow;
 
 	// Get index.
-	INT iActor = GetActorIndex( ThisActor );
-	guardSlow(ModifyActor);
-	Actors.ModifyItem( iActor );
-	ThisActor->Modify();
-	unguardSlow;
+	INT iActor = INDEX_NONE;
+	if( !bNotInActorList )
+	{
+		iActor = GetActorIndex( ThisActor );
+		guardSlow(ModifyActor);
+		Actors.ModifyItem( iActor );
+		ThisActor->Modify();
+		unguardSlow;
+	}
 
 	ThisActor->bPendingDelete = true;
 
@@ -344,60 +330,87 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	}
 	unguardSlow;
 
-	// Tell this actor it's about to be destroyed.
-	guardSlow(ProcessDestroyed);
-#if VALIDATEREFS	//NEW (mdf)
-	DestroyLevel++;
-#endif	
-	ThisActor->eventDestroyed();
-#if VALIDATEREFS	//NEW (mdf)
-	DestroyLevel--;
-#endif	
-	ThisActor->PostScriptDestroyed();
-	unguardSlow;
-
 	// Remove from base.
 	guardSlow(Debase);
-	if( ThisActor->Base )
-	{
-		ThisActor->SetBase( NULL );
-		if( ThisActor->bDeleteMe )
-			return 1;
-	}
+	ThisActor->SetBase( NULL );
+	if( ThisActor->bDeleteMe )
+		return 1;
 	if( ThisActor->Attached.Num() > 0 )
 		for( INT i=0; i<ThisActor->Attached.Num(); i++ )
 			if ( ThisActor->Attached(i) )
-				ThisActor->Attached(i)->SetBase( NULL );
+			{
+				// (Legend) what stood on it falls
+				AActor* A = ThisActor->Attached(i);
+				A->setPhysics( PHYS_Falling );
+				A->SetBase( NULL );
+			}
 	unguardSlow;
 
+	// Tell this actor it's about to be destroyed.
+	guardSlow(ProcessDestroyed);
+	ThisActor->eventDestroyed();
+	unguardSlow;
 	if( ThisActor->bDeleteMe )
 		return 1;
 
-	// Clean up all touching actors.
+	// Clean up what the other actors of the level have of this one.
 	guard(CleanupStandardRefs);
-	INT iTemp = 0;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CleanupDestroyedCycles));
-	for ( INT i=0; i<ThisActor->Touching.Num(); i++ )
-		if ( ThisActor->Touching(i) && ThisActor->Touching(i)->Touching.FindItem(ThisActor, iTemp) )
+	for( INT iOther=0; iOther<Actors.Num(); iOther++ )
 	{
-			ThisActor->EndTouch( ThisActor->Touching(i), 1 );
-			i--;
-			if( ThisActor->bDeleteMe )
+		AActor* Other = Actors(iOther);
+		if( !Other )
+			continue;
+
+		// (Legend) Actors mounted on this one come off, or go with it.
+		if( Other->MountParentActor == ThisActor )
+		{
+			Other->MountParentActor = NULL;
+			if( Other->bMountDetachDestroy )
 			{
-				unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CleanupDestroyedCycles));
+				DestroyActor( Other );
+				if( ThisActor->bDeleteMe )
 					return 1;
 			}
+			else
+				Other->setPhysics( Other->MountDetachPhysics );
 		}
-/*
-	// Check to make sure touching was cleaned up
-	for( INT iActor=0; iActor<Actors.Num(); iActor++ )
-	{
-		AActor* Other = Actors(iActor);
-		if( Other && Other->Touching.FindItem(ThisActor, iTemp) )
-			debugf(TEXT("DESTROY CLEANUP - %s still being touched by %s"),ThisActor->GetName(), Other->GetName());
+
+		if( Other->Owner == ThisActor )
+		{
+			Other->SetOwner( NULL );
+			if( ThisActor->bDeleteMe )
+				return 1;
+		}
+
+		INT iTemp = 0;
+		if( Other->Touching.FindItem( ThisActor, iTemp ) )
+		{
+			ThisActor->EndTouch( Other, 1 );
+			if( ThisActor->bDeleteMe )
+				return 1;
+		}
+
+		// (Legend) The particle generators attached to the nodes of a Golem mesh. (The stock code has this
+		// inside the loop over the actors; after the first round there is nothing left to do.)
+		ULegendMeshInstance* LegendInst = Cast<ULegendMeshInstance>( ThisActor->MeshInstance );
+		if( LegendInst )
+		{
+			TArray< TArray<AActor*> >& Generators = LegendInst->ParticleActors;
+			for( INT iNode=0; iNode<Generators.Num(); iNode++ )
+				for( INT i=0; i<Generators(iNode).Num(); i++ )
+				{
+					AActor*& Generator = Generators(iNode)(i);
+					if( Generator )
+					{
+						if( !GIsEditor )
+							Generator->ProcessEvent( Generator->FindFunctionChecked( FName(TEXT("ParticleDestroy"),FNAME_Intrinsic) ), NULL );
+						else
+							DestroyActor( Generator );
+						Generator = NULL;
+					}
+				}
+		}
 	}
-*/
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CleanupDestroyedCycles));
 	unguard;
 
 	// If this actor has an owner, notify it that it has lost a child.
@@ -418,6 +431,8 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	if( DemoRecDriver && !DemoRecDriver->ServerConnection )
 		DemoRecDriver->NotifyActorDestroyed( ThisActor );
 
+	// (Legend) Out of the level's lists of actors by class.
+	GetLevelInfo()->UnFilterActor( ThisActor );
 
 	// Remove from world collision hash.
 	guardSlow(Unhash);
@@ -425,18 +440,20 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	{
 		if( ThisActor->bCollideActors )
 			Hash->RemoveActor( ThisActor );
-		//Hash->CheckActorNotReferenced( ThisActor );
+		Hash->CheckActorNotReferenced( ThisActor );
 	}
 	unguardSlow;
 
 	// Clear the actor's render data.
-
 	ThisActor->ClearRenderData();
 
 	// Remove the actor from the actor list.
 	guardSlow(Unlist);
-	check(Actors(iActor)==ThisActor);
-	Actors(iActor) = NULL;
+	if( !bNotInActorList )
+	{
+		check(Actors(iActor)==ThisActor);
+		Actors(iActor) = NULL;
+	}
 	ThisActor->bDeleteMe = 1;
 	unguardSlow;
 
@@ -447,8 +464,6 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	ThisActor->ConditionalDestroy();
 	unguardSlow;
 
-	// Cleanup mesh instance -> moved to ULevel::CleanupDestroyed()
-
 	// Cleanup.
 	guardSlow(Cleanup);
 	if( !GIsEditor )
@@ -456,21 +471,6 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 		// During play, just add to delete-list list and destroy when level is unlocked.
 		ThisActor->Deleted = FirstDeleted;
 		FirstDeleted       = ThisActor;
-#if VALIDATEREFS //NEW (mdf)
-		if( DestroyLevel == 0 )
-		{
-			static UBOOL bCheckedValidateRefs = false;
-			static UBOOL bValidateRefs = false;
-		
-			if( !bCheckedValidateRefs )
-			{
-				bValidateRefs = ParseParam( appCmdLine(), TEXT("validaterefs") );
-				bCheckedValidateRefs = true;
-			}
-			if( bValidateRefs )
-				ValidateRefs();
-		}
-#endif
 	}
 	else
 	{
@@ -482,6 +482,75 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	// Return success.
 	return 1;
 	unguardf(( TEXT("(%s)"), ThisActor->GetFullName() ));
+}
+
+//
+// Destroy an actor that is static or cannot be deleted, while the level starts up (the level's filtering of
+// actors by detail and difficulty). (Stock 0x103ae140; retail only.)
+//
+UBOOL ULevel::DestroyStaticActor( AActor* ThisActor, UBOOL bNetForce )
+{
+	guard(ULevel::DestroyStaticActor);
+	check(ThisActor);
+
+	if( !GetLevelInfo()->bStartup )
+		return 0;
+
+	if( ThisActor->bNoDelete )
+	{
+		debugf( NAME_DevSpam, TEXT("Filtering out (destroying) a bNoDelete actor ( %s )"), ThisActor->GetFullName() );
+		ThisActor->bNoDelete = 0;
+	}
+	if( ThisActor->bStatic )
+	{
+		debugf( NAME_DevSpam, TEXT("Filtering out (destroying) a bStatic actor ( %s )"), ThisActor->GetFullName() );
+		RemoveStaticRenderData( ThisActor );
+		ThisActor->bStatic = 0;
+	}
+
+	UBOOL Result = DestroyActor( ThisActor, bNetForce );
+
+	// The static actors are in front of the list: find where they end now.
+	INT i;
+	for( i=2; i<Actors.Num(); i++ )
+		if( Actors(i) && !Actors(i)->bStatic )
+			break;
+	iFirstDynamicActor = i;
+
+	return Result;
+	unguard;
+}
+
+//
+// Take a static actor out of what PostLoad built for drawing the static actors: the lists of the leaves and
+// the static mesh batches. (Stock 0x103b8b20; retail only.)
+//
+void ULevel::RemoveStaticRenderData( AActor* Actor )
+{
+	guard(ULevel::RemoveStaticRenderData);
+	check(Actor);
+	check(Actor->bStatic);
+
+	if( !GIsEditor )
+	{
+		Actor->GetActorRenderData();
+		for( INT LeafIndex=0; LeafIndex<Actor->Leaves.Num(); LeafIndex++ )
+			LeafRenderInfo(Actor->Leaves(LeafIndex)).RenderActors.RemoveItem(Actor);
+
+		if( Actor->DrawType == DT_StaticMesh && Actor->StaticMesh && !Actor->Projectors.Num() && Actor->Style == STY_Normal )
+		{
+			for( INT SectionIndex=0; SectionIndex<Actor->StaticMesh->Sections.Num(); SectionIndex++ )
+			{
+				UMaterial* Material = Actor->StaticMesh->GetSkin(Actor,SectionIndex);
+				for( INT BatchIndex=0; BatchIndex<StaticMeshBatches.Num(); BatchIndex++ )
+					if( StaticMeshBatches(BatchIndex).Material == Material )
+						StaticMeshBatches(BatchIndex).RemoveElement( Actor, SectionIndex );
+			}
+			Actor->StaticSectionBatches.Remove( 0, Actor->StaticSectionBatches.Num() );
+		}
+	}
+
+	unguard;
 }
 
 //
@@ -704,11 +773,12 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 	debugf(TEXT("%s got player %s"),Actor->GetName(), Player->GetName());
 	Actor->Role       = ROLE_Authority;
 	Actor->RemoteRole = RemoteRole;
-	Actor->ShowFlags  = SHOW_Backdrop | SHOW_Actors | SHOW_StaticMeshes | SHOW_Terrain | SHOW_DistanceFog | SHOW_Backdrop | SHOW_PlayerCtrl | SHOW_RealTime | SHOW_Coronas | SHOW_Particles | SHOW_BSP | SHOW_FluidSurfaces | SHOW_Projectors;
+	// Stock 0x103b2530 stores 0x434cc80c: the named flags and bit 0x40000000, whose retail meaning is not known here
+	// (SHOW_NoFallbackMaterials in the XMP list; the retail list has no fluid surface or projector flag set).
+	Actor->ShowFlags  = SHOW_Backdrop | SHOW_Actors | SHOW_StaticMeshes | SHOW_Terrain | SHOW_DistanceFog | SHOW_PlayerCtrl | SHOW_RealTime | SHOW_Coronas | SHOW_Particles | SHOW_BSP | 0x40000000;
 	Actor->RendMap	  = REN_DynLight;
-	GetLevelInfo()->Game->eventPostLogin( Actor );
 
-	if ( Actor->Pawn )
+	if ( Actor->Pawn && !URL.HasOption(TEXT("load")) )
 	{
 		Actor->eventTravelPreAccept();
 		Actor->Pawn->eventTravelPreAccept();
@@ -741,7 +811,7 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 			debugf( TEXT("Incoming travelling actor of class %s"), ClassName );//!!xyzzy
 			FAcceptInfo* Accept=NULL;
 			AActor* Spawned=NULL;
-			UClass* Class=StaticLoadClass( AActor::StaticClass(), NULL, ClassName, NULL, LOAD_NoWarn|LOAD_AllowDll, PackageMap );
+			UClass* Class=StaticLoadClass( AActor::StaticClass(), NULL, ClassName, NULL, LOAD_NoWarn|LOAD_Quiet, PackageMap );
 			if( !Class )
 			{
 				debugf( NAME_Log, TEXT("SpawnPlayActor: Cannot accept travelling class '%s'"), ClassName );
@@ -828,6 +898,10 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 			Accepted(i).Actor->eventTravelPostAccept();
 		Actor->eventTravelPostAccept();
 	}
+
+	// Stock 0x103b2cd0: the game gives the default inventory only to a player that neither loads a saved game
+	// nor travels with one.
+	GetLevelInfo()->Game->eventPostLogin( Actor, !URL.HasOption(TEXT("load")) && TravelInfo.Num()==0 );
 
 	return Actor;
 	unguard;
@@ -975,6 +1049,7 @@ UBOOL ULevel::FindSpot(	FVector  Extent, FVector& Location )
 //
 // Updates the actor's Zone and PhysicsVolume.
 //
+// (Stock 0x103aee50.)
 UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UBOOL bNoCheck, UBOOL bAttachedMove )
 {
 	guard(ULevel::FarMoveActor);
@@ -985,7 +1060,6 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 	if( Actor->bCollideActors && Hash ) 
 		Hash->RemoveActor( Actor );
 
-    FVector prevLocation = Actor->Location;
 	FVector newLocation = DestLocation;
 	int result = 1;
 
@@ -994,14 +1068,6 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 
 	if (result && !test && !bNoCheck)
 		result = !CheckEncroachment( Actor, newLocation, Actor->Rotation, 1);
-	
-    if( prevLocation != Actor->Location && !test ) // CheckEncroachment moved this actor (teleported), we're done
-    {
-        // todo: ensure the actor was placed back into the collision hash
-        //debugf(TEXT("CheckEncroachment moved this actor, we're done!"));
-        //farMoveStackCnt--;
-        return result;
-    }
 	
 	if( result )
 	{
@@ -1012,29 +1078,14 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 			if ( !bAttachedMove )
 				Actor->SetBase(NULL);
 			for ( INT i=0; i<Actor->Attached.Num(); i++ )
-				if ( Actor->Attached(i) && (Actor->Attached(i)->AttachmentBone == NAME_None) )
-				{
-					FarMoveActor(Actor->Attached(i),
-						newLocation + Actor->Attached(i)->Location - Actor->Location,false,bNoCheck,true);
-				}
+				FarMoveActor(Actor->Attached(i),
+					newLocation + Actor->Attached(i)->Location - Actor->Location,false,bNoCheck,true);
 		}
-
-		// Bit nasty this, but just in case FarMoveActor has triggered an event that has
-		// re-inserted the Actor into the Octree (eg. called FarMoveActor again), we make
-		// sure the Actor is not in the Octree before changing its location.
-		if(Actor->IsInOctree())
-		{
-			//debugf(TEXT("FarMoveActor: Actor (%s) still in Octree. Removing."), Actor->GetName());
-			Hash->RemoveActor( Actor );
-		}
-
 		Actor->Location = newLocation;
 	}
 
 	if( Actor->bCollideActors && Hash ) 
 		Hash->AddActor( Actor );
-
-	// FIXME - setzone fast if actor attached to bone
 
 	// Set the zone after moving, so that if a PhysicsVolumeChange or ActorEntered/ActorEntered message
 	// tries to move the actor, the hashing will be correct.
@@ -1042,9 +1093,7 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 		Actor->SetZone( test,0 );
 
 	if ( !test )
-	{	
 		Actor->ClearRenderData();
-	}
 
 	return result;
 	unguard;
@@ -1060,23 +1109,10 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 // a call to ULevel::Tick; if not locked, no actor-actor collision
 // checking is performed.
 //
-// If bCollideWorld, checks collision with the world.
+// If bTest is true, the actor is moved without notification (Touch, UnTouch, bump).
 //
-// For every actor-actor collision pair:
-//
-// If both have bCollideActors and bBlocksActors, performs collision
-//    rebound, and dispatches Touch messages to touched-and-rebounded 
-//    actors.  
-//
-// If both have bCollideActors but either one doesn't have bBlocksActors,
-//    checks collision with other actors (but lets this actor 
-//    interpenetrate), and dispatches Touch and UnTouch messages.
-//
-// Returns 1 if some movement occured, 0 if no movement occured.
-//
-// Updates actor's Zone and PhysicsVolume.
-//
-// If Test = 1 (default 0), do not send notifications.
+// (Stock 0x103af160: Epic's of build 829 - Unreal Tournament 2003's source has it nearly so - with Legend's
+// offset on terrain.)
 //
 UBOOL ULevel::MoveActor
 (
@@ -1092,62 +1128,35 @@ UBOOL ULevel::MoveActor
 {
 	guard(ULevel::MoveActor);
 	check(Actor!=NULL);
+	Hit = FCheckResult(1.f);
 	if( (Actor->bStatic || !Actor->bMovable) && !GIsEditor )
 		return 0;
 
-	UBOOL bRelevantAttachments = (Actor->Attached.Num() != 0);
-	if ( bRelevantAttachments )
-	{
-		bRelevantAttachments = false;
-		for ( INT i=0; i<Actor->Attached.Num(); i++ )
-			if ( Actor->Attached(i) && Actor->Attached(i)->AttachmentBone == NAME_None )
-			{
-				bRelevantAttachments = true;
-				break;
-			}
-	}
-
 	// Skip if no vector.
-	if( Delta.IsZero() )
+	if( Delta.IsNearlyZero() )
 	{
 		if( NewRotation==Actor->Rotation )
-		{
 			return 1;
-		}
-		if( !bRelevantAttachments && Actor->GetPrimitive()->UseCylinderCollision(Actor) )
+
+		// (only the rotation changes, and it does not change what the actor collides with)
+		if( !Actor->Attached.Num() && (!Actor->bBlockActors || Actor->DrawType!=DT_StaticMesh || Actor->bNoStaticMeshCollide) )
 		{
+			if( Actor->bCollideActors && Hash )
+				Hash->RemoveActor( Actor );
 			Actor->Rotation = NewRotation;
-			if ( !bTest )
-			{
-				Actor->UpdateRelativeRotation();
-				Actor->ClearRenderData();
-			}
-			return 1;
-		}
-	}
-	if ( !bRelevantAttachments && !Actor->bCollideActors && !Actor->bCollideWorld )
-	{
-		Actor->Location += Delta;
-		if ( !bTest )
-		{
-			Actor->ClearRenderData();
-		}
-		if ( NewRotation == Actor->Rotation )
-			return 1;
-		Actor->Rotation = NewRotation;
-		if ( !bTest )
-		{
 			Actor->UpdateRelativeRotation();
+			if( Actor->bCollideActors && Hash )
+				Hash->AddActor( Actor );
+			if ( !bTest )
+				Actor->ClearRenderData();
+			return 1;
 		}
-		return 1;
 	}
 
 	// Set up.
-
-	GStats.DWORDStats(GEngineStats.STATS_Game_NumMoves)++;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
+	NumMoves++;
+	clock(MoveCycles);
 	FMemMark Mark(GMem);
-	Hit = FCheckResult(1.f);
 	FLOAT DeltaSize;
 	FVector DeltaDir;
 	if( Delta.IsNearlyZero() )
@@ -1165,15 +1174,11 @@ UBOOL ULevel::MoveActor
 	INT     MaybeTouched   = 0;
 	FCheckResult* FirstHit = NULL;
 
-	UBOOL doEncroachTouch = 1;
-
 	// Perform movement collision checking if needed for this actor.
 	if((Actor->bCollideActors || Actor->bCollideWorld) && 
 		!Actor->IsEncroacher() && 
 		(DeltaSize != 0.f) )
 	{
-		doEncroachTouch = 0;
-
 		// Check collision along the line.
 		BYTE TraceFlags = 0;
 		if ( Actor->bCollideActors )
@@ -1200,14 +1205,15 @@ UBOOL ULevel::MoveActor
 		{
 			for( FCheckResult* Test=FirstHit; Test; Test=Test->GetNext() )
 			{
-				if( (!bIgnoreBases || !Actor->IsBasedOn(Test->Actor)) && !Test->Actor->IsBasedOn(Actor) )
+				if( (bIgnorePawns && !Test->Actor->bStatic && (Test->Actor->IsA(APawn::StaticClass()) || Test->Actor->IsA(ADecoration::StaticClass())))
+				||	(bIgnoreBases && Actor->IsBasedOn(Test->Actor))
+				||	Test->Actor->IsBasedOn(Actor) )
+					continue;
+				MaybeTouched = 1;
+				if( Actor->IsBlockedBy(Test->Actor) )
 				{
-					MaybeTouched = 1;
-					if( Actor->IsBlockedBy(Test->Actor) )
-					{
-						Hit = *Test;
-						break;
-					}
+					Hit = *Test;
+					break;
 				}
 			}
 		}
@@ -1232,20 +1238,28 @@ UBOOL ULevel::MoveActor
 	}
 
 	// Abort if encroachment declined.
-	if( !bTest && !bNoFail && Actor->IsEncroacher() && CheckEncroachment( Actor, Actor->Location + FinalDelta, NewRotation, doEncroachTouch ) )
+	if( !bTest && !bNoFail && Actor->IsA(AMover::StaticClass()) && Actor->bCollideActors && CheckEncroachment( Actor, Actor->Location + FinalDelta, NewRotation, 0 ) )
 	{
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
+		unclock(MoveCycles);
 		Mark.Pop();
 		return 0;
 	}
 
-	// Move the based actors (after encroachment checking).
+	// Update the location.
 	if( Actor->bCollideActors && Hash )
 		Hash->RemoveActor( Actor );
+
+	// (Legend) Standing on terrain that is not steep, the actor's TerrainZOffset comes on top.
+	if( Hit.Actor && Hit.Actor->IsA(ATerrainInfo::StaticClass()) && Hit.Normal.Z > 0.707 )
+		FinalDelta.Z += Actor->TerrainZOffset;
+
 	Actor->Location += FinalDelta;
 	FRotator OldRotation = Actor->Rotation;
 	Actor->Rotation  = NewRotation;
+	if( Actor->bCollideActors && Hash )
+		Hash->AddActor( Actor );
 
+	// Move the based actors.
 	if( (Actor->Attached.Num() > 0) && !bTest )
 	{
 		// Move base.
@@ -1257,125 +1271,38 @@ UBOOL ULevel::MoveActor
 										ReduceAngle(Actor->Rotation.Yaw) - ReduceAngle(OldRotation.Yaw), 
 										ReduceAngle(Actor->Rotation.Roll) - ReduceAngle(OldRotation.Roll) );
 
-		// Calculate new transform matrix of base actor (ignoring scale).
-		FMatrix BaseTM = FRotationMatrix(Actor->Rotation) * FTranslationMatrix(Actor->Location);
-
 		for( INT i=0; i<Actor->Attached.Num(); i++ )
 		{
 			AActor* Other = Actor->Attached(i);
 			if ( Other )
 			{
 				FVector   RotMotion( 0, 0, 0 );
-				FCheckResult OtherHit(1.f);
-
-				if(Other->bHardAttach && !Other->bBlockActors && !Other->bBlockPlayers) 
-				{
-					FMatrix NewWorldTM = Other->HardRelMatrix * BaseTM;
-					FVector NewWorldPos( NewWorldTM.M[3][0], NewWorldTM.M[3][1], NewWorldTM.M[3][2] );
-
-#if 0
-					// debug ref-frame drawing
-					FVector xDir( NewWorldTM.M[0][0], NewWorldTM.M[0][1], NewWorldTM.M[0][2] );
-					FVector yDir( NewWorldTM.M[1][0], NewWorldTM.M[1][1], NewWorldTM.M[1][2] );
-					FVector zDir( NewWorldTM.M[2][0], NewWorldTM.M[2][1], NewWorldTM.M[2][2] );
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * xDir), FColor(255, 0, 0));
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * yDir), FColor(0, 255, 0));
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * zDir), FColor(0, 0, 255));
-#endif
-
-					FRotator NewWorldRot = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
-
-					MoveActor( Other, NewWorldPos - Other->Location, NewWorldRot, OtherHit, 0, 0, 1 );
-				}
-				else if ( Other->AttachmentBone == NAME_None )
-				{
-					FRotator finalRotation = Other->Rotation + ReducedRotation;
-
 				if( OldRotation != Actor->Rotation )
 				{
 					// update player view rotation
-					APawn *P = Other->IsAPawn() ? Cast<APawn>(Other): NULL;
-					FLOAT ControllerRoll = 0;
-					if ( P && P->Controller )
-						{
-							ControllerRoll = P->Controller->Rotation.Roll;
+					APawn *P = Cast<APawn>(Other);
+					if( P && P->Controller )
 						P->Controller->Rotation += ReducedRotation;
-						}
 
-						// If its a pawn, and its not a crawler, remove roll.
-						if( P && !P->bCrawler )
-						{
-							finalRotation.Roll = Other->Rotation.Roll;
-							if( P->Controller )
-								P->Controller->Rotation.Roll = ControllerRoll;
-						}
-					
 					// Handle rotation-induced motion.
 					RotMotion = NewCoords.XAxis * (Coords.XAxis | Other->RelativeLocation)
-						+ NewCoords.YAxis * (Coords.YAxis | Other->RelativeLocation)
-						+ NewCoords.ZAxis * (Coords.ZAxis | Other->RelativeLocation)
-						- Other->RelativeLocation;
-				}
-				
-				    // move attached actor
-					MoveActor( Other, FinalDelta + RotMotion, finalRotation, OtherHit, 0, 0, 1 );
+						        + NewCoords.YAxis * (Coords.YAxis | Other->RelativeLocation)
+						        + NewCoords.ZAxis * (Coords.ZAxis | Other->RelativeLocation)
+						        - Other->RelativeLocation;
 				}
 
-				if ( !bNoFail && Other->IsBlockedBy(Actor) )
-				{
-					// check if encroached
-					FCheckResult TestHit(1.f);
-					UBOOL bStillEncroaching = Other->IsVolumeBrush() 
-								? Other->GetPrimitive()->PointCheck( TestHit, Other, Actor->Location, Actor->GetCylinderExtent(), 0 )==0
-								: Actor->GetPrimitive()->PointCheck( TestHit, Actor, Other->Location, Other->GetCylinderExtent(), 0 )==0;
-
-					// if encroachment declined, move back to old location
-					if ( bStillEncroaching && Actor->eventEncroachingOn(Other) )
-					{
-						Actor->Location -= FinalDelta;
-						Actor->Rotation = OldRotation;
-						if( Actor->bCollideActors && Hash )
-							Hash->AddActor( Actor );
-						for( INT j=0; j<Actor->Attached.Num(); j++ )
-							if ( Actor->Attached(j) )
-								MoveActor( Actor->Attached(j), -1.f * FinalDelta, Actor->Attached(j)->Rotation, OtherHit, 0, 0, 1 );
-						Mark.Pop();
-						unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
-						return 0;
-					}
-                                }
+				// move attached actor
+				FCheckResult OtherHit(1.f);
+				MoveActor( Other, FinalDelta + RotMotion, Other->Rotation + ReducedRotation, OtherHit, 0, 0, 1 );
 			}
 		}
 	}
 
-	// Update the location.
-
 	// update relative location of this actor
-	if ( !bTest && !Actor->bOnlyDrawIfAttached )
-	{
-		if ( Actor->Base && (Actor->AttachmentBone == NAME_None) )
-			Actor->RelativeLocation = Actor->Location - Actor->Base->Location;
-		if ( OldRotation != Actor->Rotation )
-			Actor->UpdateRelativeRotation();
-	}
-	if( Actor->bCollideActors && Hash )
-		Hash->AddActor( Actor );
-
-#ifdef WITH_KARMA
-	// If this actor has a Karma Model, but has no dynamics body and it is not Static,
-	// then update its transform from the Unreal actor.
-	// This allows moving movers/players etc. to have Karma collision.
-	
-	McdModelID model = Actor->getKModel();
-	if(model && !McdModelGetBody(model) && !Actor->bStatic)
-	{
-		MeMatrix4Ptr modelTM = McdModelGetTransformPtr(model);
-		KU2METransform(modelTM, Actor->Location, Actor->Rotation);
-
-		if(McdGeometryGetTypeId(McdModelGetGeometry(model)) != kMcdGeometryTypeNull)
-			McdModelUpdate(model);
-	}
-#endif
+	if ( Actor->Base && (Actor->AttachmentBone == NAME_None) )
+		Actor->RelativeLocation = Actor->Location - Actor->Base->Location;
+	if ( OldRotation != Actor->Rotation )
+		Actor->UpdateRelativeRotation();
 
 	// Handle bump and touch notifications.
 	if( !bTest )
@@ -1393,9 +1320,9 @@ UBOOL ULevel::MoveActor
 			for( FCheckResult* Test=FirstHit; Test && Test->Time<Hit.Time; Test=Test->GetNext() )
 			{
 				if
-				(	(!bIgnoreBases || !Actor->IsJoinedTo(Test->Actor))
-				&&	(!Actor->IsBlockedBy(Test->Actor)) 
-				&&  Actor != Test->Actor)
+				(	!Test->Actor->IsBasedOn(Actor)
+				&&	(!bIgnoreBases || !Actor->IsBasedOn(Test->Actor))
+				&&	(!Actor->IsBlockedBy(Test->Actor)) )
 					Actor->BeginTouch( Test->Actor );
 			}
 
@@ -1408,16 +1335,15 @@ UBOOL ULevel::MoveActor
 				i++;
 		}
 	}
+
 	// Set actor zone.
 	Actor->SetZone( bTest,0 );
 	Mark.Pop();
 	if ( !bTest )
-	{	
 		Actor->ClearRenderData();
-	}
 
 	// Return whether we moved at all.
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
+	unclock(MoveCycles);
 
 	return Hit.Time>0.f;
 	unguardf((TEXT("%s "),Actor->GetName()));
@@ -1443,6 +1369,7 @@ void APawn::NotifyBump(AActor *Other)
 // Check whether Actor is encroaching other actors after a move, and return
 // 0 to ok the move, or 1 to abort it.
 //
+// (Stock 0x103afe20: Epic's of build 829; only movers push.)
 UBOOL ULevel::CheckEncroachment
 (
 	AActor*		Actor,
@@ -1458,12 +1385,12 @@ UBOOL ULevel::CheckEncroachment
 	if( !Actor->bCollideActors && 
 		!Actor->bBlockActors && 
 		!Actor->bBlockPlayers && 
-		!Actor->IsEncroacher() )
+		!Actor->IsMovingBrush() )
 		return 0;
 
 	// set up matrices for calculating movement caused by mover rotation
 	FMatrix WorldToLocal, TestLocalToWorld;
-	if ( Actor->IsEncroacher() )
+	if ( Actor->IsMovingBrush() )
 	{
 		WorldToLocal = Actor->WorldToLocal();
 		FVector RealLocation = Actor->Location;
@@ -1477,29 +1404,28 @@ UBOOL ULevel::CheckEncroachment
 
 	// Query the mover about what he wants to do with the actors he is encroaching.
 	FMemMark Mark(GMem);
-	FCheckResult* FirstHit = Hash ? Hash->ActorEncroachmentCheck( GMem, Actor, TestLocation, TestRotation, TRACE_AllColliding, 0 ) : NULL;	
+	FCheckResult* FirstHit = Hash ? Hash->ActorEncroachmentCheck( GMem, Actor, TestLocation, TestRotation, 0 ) : NULL;	
 	for( FCheckResult* Test = FirstHit; Test!=NULL; Test=Test->GetNext() )
 	{
 		if
 		(	Test->Actor!=Actor
 		&&	Test->Actor!=GetLevelInfo()
-		&&  !Test->Actor->IsJoinedTo(Actor)
+		&&  !Test->Actor->IsBasedOn(Actor)
 		&&	Actor->IsBlockedBy( Test->Actor ) )
 		{
 			UBOOL bStillEncroaching = true;
-			// Actors can be pushed by movers or karma stuff.
-			if ( Actor->IsEncroacher() && !Test->Actor->IsEncroacher() )
+
+			// Actors can be pushed by movers.
+			if ( Actor->IsMovingBrush() && !Test->Actor->IsMovingBrush() )
 			{
 				// check if mover can safely push encroached actor
 				// Move test actor away from mover
 				FVector MoveDir = TestLocation - Actor->Location;
-				FVector OldLoc = Test->Actor->Location;
-				FVector Dest = Test->Actor->Location + MoveDir;
 				if ( TestRotation != Actor->Rotation )
 				{
 					FVector TestLocalLoc = WorldToLocal.TransformFVector(Test->Actor->Location);
 					// multiply X 1.5 to account for max bounding box center to colliding edge dist change
-					MoveDir += 1.5f * (TestLocalToWorld.TransformFVector(TestLocalLoc) - Test->Actor->Location); 
+					MoveDir = 1.5f * (TestLocalToWorld.TransformFVector(TestLocalLoc) - Test->Actor->Location); 
 				}
 				Test->Actor->moveSmooth(MoveDir);
 
@@ -1550,7 +1476,7 @@ UBOOL ULevel::CheckEncroachment
 	for( FCheckResult* Test = FirstHit; Test; Test=Test->GetNext() )
 		if
 		(	Test->Actor!=Actor
-		&&  !Test->Actor->IsJoinedTo(Actor)
+		&&  !Test->Actor->IsBasedOn(Actor)
 		&&	Test->Actor!=GetLevelInfo() )
 		{ 
 			if( Actor->IsBlockedBy(Test->Actor) ) 
@@ -1560,7 +1486,6 @@ UBOOL ULevel::CheckEncroachment
 		}
 							
 	Mark.Pop();
-
 
 	// Ok the move.
 	return 0;
@@ -1620,7 +1545,7 @@ UBOOL ULevel::EncroachingWorldGeometry
 
 
 	FMemMark Mark(GMem);
-	FCheckResult* Hits = MultiPointCheck( GMem, Location, Extent, ExtraNodeFlags, Level, true, true, true );
+	FCheckResult* Hits = MultiPointCheck( GMem, Location, Extent, ExtraNodeFlags, Level, true );	// (stock 0x103acbb0)
 	if ( !Hits )
 	{
 		Mark.Pop();
@@ -1636,18 +1561,11 @@ UBOOL ULevel::EncroachingWorldGeometry
 	MultiPointCheck.
 -----------------------------------------------------------------------------*/
 
-FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level, UBOOL bActors, UBOOL bOnlyWorldGeometry, UBOOL bSingleResult )
+// (Stock 0x103b0700.)
+FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD ExtraNodeFlags, ALevelInfo* Level, UBOOL bActors )
 {
 	guard(ULevel::MultiPointCheck);
 	FCheckResult* Result=NULL;
-
-	if(this->bShowPointChecks && GTempLineBatcher)
-	{
-		// Draw box showing extent of point check.
-		GTempLineBatcher->AddBox(FBox(Location-Extent, Location+Extent), FColor(0, 128, 255));
-	}
-
-	INT		StartCycles = appCycles();
 
 	// Check with level.
 	if( Level )
@@ -1656,14 +1574,9 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector
 		if( Level->GetLevel()->Model->PointCheck( TestHit, NULL, Location, Extent, 0 )==0 )
 		{
 			// Hit.
-			TestHit.GetNext() = Result;
+			TestHit.GetNext() = NULL;
 			Result            = new(Mem)FCheckResult(TestHit);
 			Result->Actor     = Level;
-			if ( bSingleResult )
-			{
-				GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
-				return Result;
-			}
 		}
 	}
 
@@ -1676,9 +1589,9 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector
 		{
 			for( INT t=0;t<Z->Terrains.Num();t++ )
 			{
+				// (the retail terrain's checks answer whether they hit)
 				FCheckResult	TestHit(1.0f);
-
-				if( Z->Terrains(t)->PointCheck( TestHit, Location, Extent )==0 )
+				if( Z->Terrains(t)->PointCheck( TestHit, Location, Extent, 0 ) )
 				{
 					FPointRegion HitRegion = Model->PointRegion( GetLevelInfo(), TestHit.Location );
 					if( HitRegion.Zone == Z )
@@ -1686,11 +1599,6 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector
 						TestHit.GetNext() = Result;
 						Result            = new(Mem)FCheckResult(TestHit);
 						Result->Actor	  = Z->Terrains(t);
-						if( bSingleResult )
-						{
-							GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
-							return Result;
-						}
 					}
 				}
 			}
@@ -1700,11 +1608,8 @@ FCheckResult* ULevel::MultiPointCheck( FMemStack& Mem, FVector Location, FVector
 
 	// Check with actors.
 	if( bActors && Hash )
-		Result = Hash->ActorPointCheck( Mem, Location, Extent, 
-							bOnlyWorldGeometry ? TRACE_World : TRACE_AllColliding,
-							ExtraNodeFlags, bSingleResult );
+		Result = Hash->ActorPointCheck( Mem, Location, Extent, TRACE_AllColliding, ExtraNodeFlags, 0 );
 
-	GStats.DWORDStats(GEngineStats.STATS_Game_MPCheckCycles) += (appCycles() - StartCycles);
 	return Result;
 	unguard;
 }
@@ -1746,6 +1651,17 @@ UBOOL ULevel::SingleLineCheck
 	FCheckResult* Check;
 	for( Check = FirstHit; Check!=NULL; Check=Check->GetNext() )
 	{
+		// (Stock 0x103b0a00.) Skip the source actor and its owners.
+		UBOOL bOwnHit = 0;
+		for( AActor* A=SourceActor; A; A=A->Owner )
+			if( A == Check->Actor )
+			{
+				bOwnHit = 1;
+				break;
+			}
+		if( bOwnHit )
+			continue;
+
 		// Skip skybox geometry when raytracing for shadows
 		if( (Check->Actor==GetLevelInfo()) && (TraceFlags&TRACE_ShadowCast) && (Model->Surfs(Model->Nodes(Check->Item).iSurf).PolyFlags&PF_FakeBackdrop) )
 			continue;
@@ -1753,14 +1669,9 @@ UBOOL ULevel::SingleLineCheck
 		break;
 	}
 	if( Check )
-	{
 		Hit = *Check;
-	}
 	else
-	{
 		Hit.Time = 1.f;
-		Hit.Actor = NULL;
-	}
 
 	Mark.Pop();
 	return Check==NULL;
@@ -1768,6 +1679,10 @@ UBOOL ULevel::SingleLineCheck
 }
 
 #if 1 //NEW (mdf) trace debug support (also check for "collision" with certain visible, non-colliding actors
+// An actor to whose hits the stock line checks (here and in FCollisionHash::ActorLineCheck) can be cut down: a
+// global at 0x10641ffc of the stock DLL, which nothing in the code read so far sets.
+AActor* GRetailLineCheckActor = NULL;
+
 static UBOOL IncludeInVisibleNonCollidingTraces( AActor* A, AActor* SourceActor, DWORD TraceFlags, const FVector& Start )
 {
 	// NOTE: actors like pickups and triggers have bCollideActors but get filterered out in ShouldTrace
@@ -1794,6 +1709,7 @@ static UBOOL IncludeInVisibleNonCollidingTraces( AActor* A, AActor* SourceActor,
 	MultiLineCheck.
 -----------------------------------------------------------------------------*/
 
+// (Stock 0x103b0b80: terrain first, then the level, then the actors; four of the level's counters time it.)
 FCheckResult* ULevel::MultiLineCheck
 (
 	FMemStack&		Mem,
@@ -1806,53 +1722,19 @@ FCheckResult* ULevel::MultiLineCheck
 )
 {
 	guard(ULevel::MultiLineCheck);
+	clock( TraceCycles[0] );
 
-	clock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceCycles) ); //NEW (mdf) stats
-	
 	INT NumHits=0;
 	FCheckResult Hits[64];
-
-	// Draw line that we are checking, and box showing extent at end of line, if non-zero
-	if(this->bShowLineChecks && Extent.IsZero() && GTempLineBatcher)
-	{
-		GTempLineBatcher->AddLine(Start, End, FColor(0, 255, 128));
-		
-	}
-	else if(this->bShowExtentLineChecks && !Extent.IsZero() && GTempLineBatcher)
-	{
-		GTempLineBatcher->AddLine(Start, End, FColor(0, 255, 255));
-		GTempLineBatcher->AddBox(FBox(End-Extent, End+Extent), FColor(0, 255, 255));
-	}
-
-	//OLD (mdf) INT		StartCycles = appCycles();
 
 	FLOAT Dilation = 1.f;
 	FVector OriginalEnd = End;
 
-	// Check for collision with the level, and cull by the end point for speed.
-	//OLD (mdf) not used? INT WorldNum = 0;
-	clock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceLevelCycles) ); //NEW (mdf) stats
-	guard(CheckWithLevel);
-	if( (TraceFlags & TRACE_Level) && LevelInfo && LevelInfo->GetLevel()->Model->LineCheck( Hits[NumHits], NULL, End, Start, Extent, 0, TraceFlags )==0 )
-	{
-		Hits[NumHits].Actor = LevelInfo;
-		FLOAT Dist = (Hits[NumHits].Location - Start).Size();
-		Hits[NumHits].Time *= Dilation;
-		Dilation = ::Min(1.f, Hits[NumHits].Time * (Dist + 5)/(Dist+0.0001f));
-		End = Start + (OriginalEnd - Start) * Dilation;
-		//OLD (mdf) not used? WorldNum = NumHits;
-		NumHits++;
-	}
-	unguard;
-	unclock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceLevelCycles) ); //NEW (mdf) stats
-	if ( NumHits && (TraceFlags & TRACE_StopAtFirstHit) )
-		goto SortList;
-
 	// check with terrain.
-	clock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceTerrainCycles) ); //NEW (mdf) stats
+	clock( TraceCycles[1] );
 	guard(CheckWithTerrain);
 	// Terrain self-shadowing is kinda slow and doesn't look that good.
-	if ( (TraceFlags & TRACE_Level) )// && !(TraceFlags&TRACE_ShadowCast) )
+	if ( (TraceFlags & TRACE_Level) && !(TraceFlags&TRACE_ShadowCast) )
 	{
 		for( INT z=0;z<64;z++ )
 		{
@@ -1861,7 +1743,8 @@ FCheckResult* ULevel::MultiLineCheck
 			{
 				for( INT t=0;t<Z->Terrains.Num();t++ )
 				{
-					if( Z->Terrains(t)->LineCheck( Hits[NumHits], End, Start, Extent, TraceFlags, 0 )==0 )
+					// (the retail terrain's checks answer whether they hit)
+					if( !Z->Terrains(t)->bNonColliding && Z->Terrains(t)->LineCheck( Hits[NumHits], End, Start, Extent, 0 ) )
 					{
 						FPointRegion HitRegion = Model->PointRegion( GetLevelInfo(), Hits[NumHits].Location );
 						if( HitRegion.Zone == Z )
@@ -1879,13 +1762,31 @@ FCheckResult* ULevel::MultiLineCheck
 		}
 	}
 	unguard;
-	unclock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceTerrainCycles) ); //NEW (mdf) stats
-	
+	unclock( TraceCycles[1] );
+
+	if ( NumHits && (TraceFlags & TRACE_StopAtFirstHit) )
+		goto SortList;
+
+	// Check for collision with the level, and cull by the end point for speed.
+	clock( TraceCycles[2] );
+	guard(CheckWithLevel);
+	if( (TraceFlags & TRACE_Level) && LevelInfo && LevelInfo->GetLevel()->Model->LineCheck( Hits[NumHits], NULL, End, Start, Extent, 0, TraceFlags )==0 )
+	{
+		Hits[NumHits].Actor = LevelInfo;
+		FLOAT Dist = (Hits[NumHits].Location - Start).Size();
+		Hits[NumHits].Time *= Dilation;
+		Dilation = ::Min(1.f, Hits[NumHits].Time * (Dist + 5)/(Dist+0.0001f));
+		End = Start + (OriginalEnd - Start) * Dilation;
+		NumHits++;
+	}
+	unguard;
+	unclock( TraceCycles[2] );
+
 	if ( NumHits && (TraceFlags & TRACE_StopAtFirstHit) )
 		goto SortList;
 
 	// Check with actors.
-	clock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceActorCycles) );  //NEW (mdf) stats
+	clock( TraceCycles[3] );
 	guard(CheckWithActors);
 	if( (TraceFlags & TRACE_Hash) && Hash )
 	{
@@ -1893,16 +1794,14 @@ FCheckResult* ULevel::MultiLineCheck
 		{
 			Link->Time *= Dilation;
 			Hits[NumHits++] = *Link;
+			if( GRetailLineCheckActor && Link->Actor != GRetailLineCheckActor )
+				break;
 		}
 	}
 	unguard;
-	unclock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceActorCycles) );  //NEW (mdf) stats
+	unclock( TraceCycles[3] );
 
-#if 1 //NEW (mdf) trace debug support
-	if( NumHits > 0 && (TraceFlags & TRACE_StopAtFirstHit) )
-	  goto SortList;
-
-	if( TraceFlags & TRACE_VisibleNonColliding )
+	if( (NumHits <= 0 || !(TraceFlags & TRACE_StopAtFirstHit)) && (TraceFlags & TRACE_VisibleNonColliding) )
 	{
 		// also check for "collision" with certain visible, non-colliding actors
 		guard(TraceVisibleNonColliding);
@@ -1923,7 +1822,6 @@ FCheckResult* ULevel::MultiLineCheck
 		}
 		unguard;
 	}
-#endif
 
 	// Sort the list.
 SortList:
@@ -1938,11 +1836,7 @@ SortList:
 			Result[i].Next = (i+1<NumHits) ? &Result[i+1] : NULL;
 		}
 	}
-
-	//OLD (mdf) GStats.DWORDStats(GEngineStats.STATS_Game_MLCheckCycles) += (appCycles() - StartCycles);
-
-	unclock( GStats.DWORDStats(GEngineStats.STATS_Game_TraceCycles) ); //NEW (mdf) stats
-	
+	unclock( TraceCycles[0] );
 	return Result;
 	unguard;
 }

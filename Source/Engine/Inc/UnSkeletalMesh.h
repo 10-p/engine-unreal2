@@ -21,7 +21,7 @@
 class USkeletalMesh;
 class USkeletalMeshInstance;
 class UMeshAnimation;
-class MotionChunk;
+struct MotionChunk;	// (a struct in the stock DLL's names)
 
 //
 // Skeletal Mesh stream for smoothly skinned sections, with compute-skin-at-GetStreamData-callback time.
@@ -178,6 +178,72 @@ struct MeshAnimLinkup
 
 };
 
+#if U2_RETAIL
+// The retail channel: 96 bytes. Read from the stock code: the vertex mesh instance's functions give the members
+// up to bAnimLoop, the skeletal instance's SetBlendParams, EnableChannelNotify and BlendToAlpha those from
+// bTimedBlend on, and the channel's serializer (0x1042d750) the order in the file. It has no animation sub-range
+// (AnimRangeStart, AnimRangeEnd), no bGlobalPose and no TweenProgress; the flag where XMP has bAltRange is there,
+// with no reader found.
+struct MeshAnimChannel
+{
+	FName ChannelID;             
+	INT   MeshAnimIndex;    // Index into the instance's linked animations in AnimLinkups.
+
+	FName AnimSequence;     // 0x08
+	FLOAT AnimRate;         // 0x0c
+	FLOAT AnimFrame;        // 0x10
+	FLOAT AnimLast;         // 0x14
+	FLOAT TweenRate;        // 0x18
+	FLOAT OldAnimRate;		// 0x1c
+	FLOAT OrigRate;         // 0x20: 'Native' sequence rate.
+
+	INT   bAnimFinished;    // 0x24
+	INT   bAnimLoop;        // 0x28
+	INT   bAnimNotify;      // 0x2c
+	INT   bTimedBlend;      // 0x30: Blend to a destination alpha over a certain time.
+	INT   bTweening;        // 0x34
+	INT   RetailUnknown38;
+	INT   bNotifyIgnore;    // 0x3c: Ignore notifies
+
+	// Blending
+	FLOAT BlendAlpha;       // 0x40: Alpha for entire blend
+	FLOAT BlendInTime;      // 0x44
+	FLOAT BlendOutTime;     // 0x48
+	FLOAT BlendTargetInterval; // 0x4c
+	FLOAT BlendTargetAlpha;    // 0x50
+
+    INT   StartBone;        // 0x54: start bone number
+
+	FLOAT CachedFrame;      // 0x58: AnimFrame of the last stored skeletal pose..
+	FName CachedSeq;	    // 0x5c: Cached animation sequence
+
+	// (The stock constructor, as UVertMeshInstance's constructor has it inline.)
+	MeshAnimChannel()
+	{
+		MeshAnimIndex = -1;
+		bNotifyIgnore = 0;
+		BlendAlpha = 0.5f;
+	}
+	~MeshAnimChannel()
+	{
+	}	
+
+	friend FArchive &operator<<( FArchive& Ar, MeshAnimChannel& M )
+	{
+		if( !Ar.IsPersistent() )
+		{
+			Ar << M.AnimFrame << M.AnimLast << M.AnimRate << M.AnimSequence;
+			Ar << M.bAnimFinished << M.bAnimLoop << M.bAnimNotify;
+			Ar << M.bTweening << M.RetailUnknown38 << M.bNotifyIgnore;
+			Ar << M.BlendAlpha << M.BlendInTime << M.BlendOutTime;
+			Ar << M.StartBone << M.CachedFrame << M.CachedSeq;
+			Ar << M.BlendTargetAlpha << M.BlendTargetInterval << M.bTimedBlend;
+		}
+		return Ar;
+	}
+};
+static_assert( sizeof(MeshAnimChannel)==0x60 && __builtin_offsetof(MeshAnimChannel,bNotifyIgnore)==0x3c && __builtin_offsetof(MeshAnimChannel,StartBone)==0x54, "the retail MeshAnimChannel" );
+#else
 struct MeshAnimChannel
 {	
 	FName ChannelID;             
@@ -191,24 +257,17 @@ struct MeshAnimChannel
 	FLOAT TweenRate;        //
 	FLOAT OldAnimRate;		// Animation rate of previous animation (= AnimRate until animation completes).
 	FLOAT OrigRate;         // 'Native' sequence rate.
-#if !U2_RETAIL	// (The retail channel is 96 bytes, four values shorter, with a name at 0, 8 and 0x5c: the stock
-	// UVertMeshInstance constructor and the channel's serializer. Which four are missing is deduced.)
 	FLOAT AnimRangeStart;   // Optional non-zero Start and non-1.0f End within a sequence - to allows sub-ranges to 
 	FLOAT AnimRangeEnd;     // be treated as a 'new' animation sequence, and even implied reversed playing.
-#endif
 
 	INT   bAnimFinished;    //
 	INT   bAnimLoop;        //
 	INT   bAnimNotify;      // Whether a notify is applied to the current sequence
 	INT   bTimedBlend;      // Blend to a destination alpha over a certain time.
 	INT   bTweening;        //
-#if !U2_RETAIL
 	INT   bAltRange;        // Play animation from AnimRangeStart to AnimRangeEnd if set - otherwise default 0-1 range.
-#endif
 	INT   bNotifyIgnore;    // Ignore notifies 
-#if !U2_RETAIL
 	INT   bGlobalPose;      // Evaluate entire skeleton even for partial blends, then use the global rotations..
-#endif
 	
 	// Blending
 	FLOAT BlendAlpha;       // Alpha for entire blend
@@ -226,20 +285,10 @@ struct MeshAnimChannel
 
 	// FPlane    SkelSimAnim[4]; // replication to simulated proxies.
 
-#if U2_RETAIL
-	// (The stock constructor, as UVertMeshInstance's constructor has it inline.)
-	MeshAnimChannel()
-	{
-		MeshAnimIndex = -1;
-		BlendAlpha = 0.f;		// 0x3c
-		BlendInTime = 0.5f;		// 0x40
-	}
-#else
 	// Ctor defaults: rely on AddZeroed.
 	MeshAnimChannel()
 	{
 	}
-#endif
 	~MeshAnimChannel()
 	{
 	}	
@@ -257,24 +306,16 @@ struct MeshAnimChannel
 			Ar << M.TweenRate;
 			Ar << M.OldAnimRate;
 			Ar << M.OrigRate;
-#if !U2_RETAIL
 			Ar << M.AnimRangeStart;
-#endif
-#if !U2_RETAIL
 			Ar << M.AnimRangeEnd;
-#endif
 			Ar << M.bAnimFinished;
 			Ar << M.bAnimLoop;
 			Ar << M.bAnimNotify;
 			Ar << M.bTimedBlend;
 			Ar << M.bTweening;
-#if !U2_RETAIL
 			Ar << M.bAltRange;
-#endif
 			Ar << M.bNotifyIgnore;
-#if !U2_RETAIL
 			Ar << M.bGlobalPose;
-#endif
 			Ar << M.BlendAlpha;
 			Ar << M.BlendInTime;
 			Ar << M.BlendOutTime;
@@ -288,6 +329,7 @@ struct MeshAnimChannel
 		return Ar;
 	}
 };
+#endif
 
 struct MeshBoneScaler
 {
@@ -580,8 +622,9 @@ struct MotionChunkDigestInfo
 };
 
 // Individual animation;  subgroup of bones with compressed animation.
-class MotionChunk
+struct MotionChunk
 {
+public:
 public:
 	FVector RootSpeed3D;  // Net 3d speed.
 	FLOAT   TrackTime;    // Total time (Same for each track.)
@@ -888,265 +931,138 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 {
 	DECLARE_CLASS(USkeletalMeshInstance, ULodMeshInstance, CLASS_Transient, Engine)
 
+	// The retail game's skeletal mesh instance: build 829's, 804 bytes, older than XMP's (no skin stream, no LOD
+	// models; the root motion block comes first). The retail game ships no skeletal meshes - its characters are
+	// Golem meshes (UnLegendMesh.h) - so this class is legacy there. The layout is the stock constructor's
+	// (0x10343040) and Serialize's (0x10438520); members are named after XMP's where the type, the order and the
+	// initial value agree, RetailUnknown<offset> otherwise.
+	TArray<INT>					RetailUnknown74;	// (items of 4 bytes)
+	TArray<INT>					RetailUnknown80;
+	INT							RootMotionMode;		// 0x8c (which of this and the next it is, is not read)
+	INT							RetailUnknown90;
+	FVector						RootLocation;		// 0x94
+	FRotator					RootRotation;		// 0xa0
+	FVector						LastRootLocation;	// 0xac
+	FRotator					LastRootRotation;	// 0xb8
+	FCoords						LockedLocalTrafo;	// 0xc4
+	INT							bRootTrafoStale;	// 0xf4
+	INT							bRelockRoot;		// 0xf8
+	FCoords						LockedRootTrafo;	// 0xfc
+	FCoords						PrevRootTrafo;		// 0x12c
+	FCoords						NewRootRaw;			// 0x15c
+	FCoords						NewRootTrafo;		// 0x18c
+	FLOAT						LastLodFactor;		// 0x1bc (in Serialize after Directors; XMP has CurrentLODLevel and this there)
+	TArray<MeshAnimLinkup>		AnimLinkups;		// 0x1c0 (items of 0x20 bytes)
+	TArray<MeshAnimChannel>		Blends;				// 0x1cc (items of 0x60 bytes)
+	TArray<MeshBoneScaler>		Scalers;			// 0x1d8 (0x3c)
+	TArray<MeshBoneDirector>	Directors;			// 0x1e4 (0x2c)
+	TArray<MeshBoneDirector>	WorldSpacers;		// 0x1f0
+	INT							LastNotifyStage;	// 0x1fc
+	INT							LastAnimEndStage;	// 0x200
+	TArray<FQuat>				CachedOrientations;	// 0x204
+	TArray<FVector>				CachedPositions;	// 0x210
+	TArray<INT>					CachedLinks;		// 0x21c
+	FLOAT						CachedFrame;		// 0x228
+	FName						CachedSeq;			// 0x22c
+	USkeletalMesh*				CachedMesh;			// 0x230 (NULL from the constructor)
+	FLOAT						TweenIndicator;		// 0x234
+	UBOOL						CacheActive;		// 0x238
+	FLOAT						PrevFrame;			// 0x23c
+	FName						PrevSeq;			// 0x240
+	TArray<FVector>				DebugPivots;		// 0x244
+	TArray<INT>					DebugParents;		// 0x250
+	TArray<BYTE>				RetailUnknown25c;	// (serialized as bytes)
+	INT							RetailUnknown268;
+	INT							RetailUnknown26c;
+	TArray<FCoords>				SpaceBases;			// 0x270
+	TArray<FCoords>				RetailUnknown27c;
+	FCoords						CachedMeshTrafo;	// 0x288
+	INT							RetailUnknown2b8;
+	TArray<INT>					RetailUnknown2bc;
+	TArray<McdModelID>			KSkelModels;		// 0x2c8 (AActor::execKAddImpulse takes the model of the bone hit last from it)
+	TArray<INT>					RetailUnknown2d4;
+	TArray<INT>					RetailUnknown2e0;
+	INT							RetailUnknown2ec;	// (0 from the constructor: XMP's KSkelIsInitialised by its place)
+	INT							KLastTraceHit;		// 0x2f0 (-1 from the constructor; the index AActor::execKAddImpulse uses)
+	FCoords						RetailUnknown2f4;
 
-	// 'Direct-write-callback' vertex buffer for smooth-skinned parts ( doesn't contain a TArray. )	
-	FSkinVertexStream     SkinStream; // All other buffers - index- and rigid-parts vertex buffers - don't change so can reside with the mesh.
-	
-	TArray<MeshAnimLinkup>  AnimLinkups; // Animations along with bone-to-bone linkup arrays.		
-	
-	// State of bone bases - set up in local mesh space.
-	TArray <FCoords>   SpaceBases; 
-	
-	// Temporary storage of intermediate FCoords.
-	FCoords            CachedMeshTrafo; // Transforms CachedFCoords into world space
-
-	// LOD	
-	INT CurrentLODLevel;     // Index into LODModels.
-	FLOAT LastLodFactor;     // last computed LOD factor ( using which, LOD model was chosen )
-	
-	// Animation blending.
-	TArray <MeshAnimChannel>  Blends;       // Animation blending.
-	TArray <MeshBoneScaler>   Scalers;      // Non-uniform bone scaling
-	TArray <MeshBoneDirector> Directors;    // rotation/translation controllers - local space
-	TArray <MeshBoneDirector> WorldSpacers; // ,, - in world space.
-
-	INT LastNotifyStage;  // Remembers channel for notify events. 
-	INT LastAnimEndStage; //
-	
-	// Cached vertex frame for tweening
-	TArray <FQuat>    CachedOrientations;
-	TArray <FVector>  CachedPositions;
-	TArray <INT>      CachedLinks;
-	
-	FLOAT			  CachedFrame;
-	FName			  CachedSeq;	
-	USkeletalMesh*    CachedMesh;	
-	FLOAT		      TweenIndicator;
-	UBOOL             CacheActive;
-	FLOAT             PrevFrame; // Loop detection
-	FName             PrevSeq;   // Loop detection
-
-	// For rendering bone/influence debugging graphics only.
-	TArray <FVector> DebugPivots;
-	TArray <INT>	 DebugParents;
-	TArray <FVisNormal> DebugInfluences;
-
-	// Editor/debugging rendering mode flags.
-	INT              ForcedLodModel;  // Force drawing of a specific lodmodel -1    if > 0.
-	UBOOL            bForceRefpose;	  // Force reference pose.
-	UBOOL            bPrintBoneNames; // Force printing of bone names.
-	UBOOL            bDisplayNormals; // Force drawing of influences-count-colored normals.
-	
-	// Root motion control.
-	INT      RootMotionMode;   // >0 : Lock root motion, letting script handle it.
-	FVector  RootLocation;     // Last updated root position that we reported
-	FRotator RootRotation;     // ,, ,,
-	FVector  LastRootLocation;
-	FRotator LastRootRotation;
-	
-	FCoords  LockedLocalTrafo; // Orientation/size/position at last lock from which the root animation plays out.
-	INT      bRootTrafoStale;  // Set if LockedLocalTrafo needs refreshing.
-	INT      bRelockRoot;      // When animation wraps or changes - relock root so no jump-back occurs.
-
-	FCoords LockedRootTrafo; // Locked root bone memory	
-	FCoords PrevRootTrafo;   //
-	FCoords NewRootRaw;      // raw bone 0 fcoords at time of lock
-	FCoords NewRootTrafo;    //
-	
-
-#ifdef WITH_KARMA
-    /* 
-    This means the 'Reference' relative transform (with BBONE_RefPose flag) 
-    for this bone is nothing, and that ALL relative transforms come from a Director.
-    */
-    TArray <UBOOL>              NoRefPose;
-    
-    /* Physics for rag-doll. */
-    TArray <McdModelID>         KSkelModels;
-    TArray <MdtConstraintID>    KSkelJoints;
-    
-    UBOOL                       KSkelIsInitialised;
-    
-    //  BIG FAT HACK! - theres no easy way to tell from a Trace which Bone got hit,
-    //  so we just remember which bone hit last time a linetrace was run...
-    INT                         KLastTraceHit;
-
-	// This is the world-space AABB to use when the skel mesh is in rag-doll.
-	FBox						KSkelBox;
-
-	// Used for 'freeze-ing' ragdoll
-	UBOOL						KFrozen;
-
-	// Used for contacts that lift the skeleton up.
-	TArray <FKBoneLifter>		KBoneLifters;
-
-	// First and last bones in the array which have physics.
-	INT							KPhysRootIndex;
-	INT							KPhysLastIndex;
-
-	// Contains pairs of models that have no collision between them.
-	TMap<QWORD, UBOOL>			KSkelDisableTable; 
-
-	// How long this ragdoll has been physical for.
-	FLOAT						KRagdollAge;
-
-	// Time (KRagdollAge) at which we need to relax our limits again.
-	FLOAT						KRelaxLimitTime;
-	UBOOL						KLimitsAreReduced;
-
-	// Time that the next convulsion will start.
-	FLOAT						KNextConvulsionTime;
-#endif
-	
-	// Object interface.
-	void Serialize( FArchive& Ar );
-	// Constructor.
 	USkeletalMeshInstance()
 	{
 		CachedMesh = NULL;
-#ifdef WITH_KARMA
-        KSkelIsInitialised = 0;
-        KLastTraceHit = -1;
-#endif
+		RetailUnknown2ec = 0;
+		KLastTraceHit = -1;
 	}
 
-#ifdef WITH_KARMA
-	virtual void Destroy();
-#endif
-
-	UBOOL UpdateAnimation(FLOAT DeltaSeconds);
-	UBOOL PlayAnim(INT Channel,FName SequenceName, FLOAT InRate, FLOAT InTweenTime, UBOOL InLooping);
-	UBOOL SetBlendParams(INT Channel, FLOAT BlendAlpha, FLOAT InTime, FLOAT OutTime, FName StartBoneName, UBOOL bGlobalPose );
-	UBOOL SetSkelAnim( UMeshAnimation* NewAnimation, USkeletalMesh* NewMesh ); // Link in a new animation object to the meshinstance.	
-	void  ClearSkelAnims(); // Clear linked animation objects & their precached bone match lists.
-
-	// Internal blending playanim.
-	UBOOL BlendAnim(HMeshAnim InAnim, FLOAT InRate, FLOAT InTweenTime, UBOOL InLooping);
-
-	XMP_VIRTUAL void  ActualizeAnimLinkups();
-
-	void  SetMesh(UMesh* InMesh );
-
-	// Return number of animations supported by the mesh instance.
+	// The functions the stock Engine.dll has (its exports, with their parameters).
+	void Serialize( FArchive& Ar );
+	void Destroy();
+	void PostLoad();
+	UBOOL UpdateAnimation( FLOAT DeltaSeconds );
+	UBOOL PlayAnim( INT Channel,FName SequenceName, FLOAT InRate, FLOAT InTweenTime, UBOOL InLooping );
+	UBOOL SetBlendParams( INT Channel, FLOAT BlendAlpha, FLOAT InTime, FLOAT OutTime, FName StartBoneName );
+	UBOOL SetSkelAnim( UMeshAnimation* NewAnimation );
+	void ClearSkelAnims();
 	INT GetAnimCount();
-	// Return animation for a given index.
-	HMeshAnim GetAnimIndexed(INT InIndex);
-	// Return animation for a given name
-	HMeshAnim GetAnimNamed(FName InName);
-	// Get the name of a given animation
-	FName AnimGetName(HMeshAnim InAnim);
-	// Get the group of a given animation
-	FName AnimGetGroup(HMeshAnim InAnim);
-	// See if an animation has this particular group tag.
-	UBOOL AnimIsInGroup(HMeshAnim InAnim, FName Group);
-	// Get the number of frames in an animation
-	FLOAT AnimGetFrameCount(HMeshAnim InAnim);
-	// Get the play rate of the animation in frames per second
-	FLOAT AnimGetRate(HMeshAnim InAnim);
-	// Get the number of notifications associated with this animation.
-	INT AnimGetNotifyCount(HMeshAnim InAnim);
-	// Get the time of a particular notification.
-	FLOAT AnimGetNotifyTime(HMeshAnim InAnim, INT InNotifyIndex);
-	// Get text associated with a given notify.
-	const TCHAR* AnimGetNotifyText(HMeshAnim InAnim, INT InNotifyIndex);
-	// Get function associated with given notify.
-	UAnimNotify* AnimGetNotifyObject(HMeshAnim InAnim, INT InNotifyIndex);
-	// change to void* => AnimGetNotifyObject() ? #debug
-
-	XMP_VIRTUAL UMeshAnimation* FindAnimObjectForSequence( FName SeqName );
-	XMP_VIRTUAL UBOOL AnimForcePose( FName SeqName, FLOAT AnimFrame, FLOAT Delta, INT Channel = 0 );
-	XMP_VIRTUAL void ForceBoneRefresh();
-
-	XMP_VIRTUAL UMeshAnimation* CurrentSkelAnim( INT channel );
-
-	UBOOL IsAnimTweening( INT Channel=0);	
-	UBOOL IsAnimLooping( INT Channel=0);
-	UBOOL IsAnimPastLastFrame( INT Channel=0);
-	UBOOL AnimStopLooping( INT Channel=0);
-
-	FName GetActiveAnimSequence(INT Channel=0);
-	FLOAT GetActiveAnimRate(INT Channel=0);
-	FLOAT GetActiveAnimFrame(INT Channel=0);
-	
-	// TODO -clean up texture retrieval logic - some sources obsolete?
-	UMaterial* GetMaterial( INT Count, AActor* Owner )
-	{
-		guardSlow(UMesh::GetMaterial);
-		if( Owner && Owner->GetSkin( Count ) )
-			return Owner->GetSkin( Count );
-		else if( Count!=0 && ((ULodMesh*)GetMesh())->Materials.Num() > Count )
-			return ((ULodMesh*)GetMesh())->Materials(Count);
-		else if( Owner && Owner->Skins.Num() )
-			return Owner->Skins(0);
-		else if( Count>=0 &&((ULodMesh*)GetMesh())->Materials.Num() > Count )
-			return ((ULodMesh*)GetMesh())->Materials(Count);
-		else if( Count >= ((ULodMesh*)GetMesh())->Materials.Num() && ((ULodMesh*)GetMesh())->Materials.Num()>0 )
-			return ((ULodMesh*)GetMesh())->Materials(0);
-		else
-			return NULL;
-		unguardSlow;
-	}
-
-	void GetFrame( AActor* Owner, FLevelSceneNode* SceneNode, FVector*	ResultVerts, INT Size, INT& LODRequest, DWORD TaskFlag);
-	void GetMeshVerts( AActor* Owner, FVector*	ResultVerts, INT Size, INT& LODRequest);
-	FLOAT GetAnimRateOnChannel(INT Channel);
-
-	// Get Verts & Normals or Bones & Normals for the current pose (interleaved.)
-	INT GetMeshVertsAndNormals( AActor* Owner, TArray<FVector>* Result );
-	INT GetMeshJointsAndNormals( AActor* Owner, TArray<FVector>* Result, INT BoneDepth=0 );
-
-	// Render support.
+	HMeshAnim GetAnimIndexed( INT InIndex );
+	HMeshAnim GetAnimNamed( FName InName );
+	FName AnimGetName( HMeshAnim InAnim );
+	FName AnimGetGroup( HMeshAnim InAnim );
+	UBOOL AnimIsInGroup( HMeshAnim InAnim, FName Group );
+	FLOAT AnimGetFrameCount( HMeshAnim InAnim );
+	FLOAT AnimGetRate( HMeshAnim InAnim );
+	INT AnimGetNotifyCount( HMeshAnim InAnim );
+	FLOAT AnimGetNotifyTime( HMeshAnim InAnim, INT InNotifyIndex );
+	const TCHAR* AnimGetNotifyText( HMeshAnim InAnim, INT InNotifyIndex );
+	FName AnimGetNotifyFunction( HMeshAnim InAnim, INT InNotifyIndex );
+	UMeshAnimation* FindAnimObjectForSequence( FName SeqName );
+	UBOOL AnimForcePose( FName SeqName, FLOAT AnimFrame, INT Channel );
+	UMeshAnimation* CurrentSkelAnim( INT Channel );
+	UBOOL IsAnimating( INT Channel );
+	UBOOL StopAnimating();
+	UBOOL IsAnimTweening( INT Channel );
+	UBOOL IsAnimLooping( INT Channel );
+	UBOOL IsAnimPastLastFrame( INT Channel );
+	UBOOL AnimStopLooping( INT Channel );
+	FName GetActiveAnimSequence( INT Channel );
+	FLOAT GetActiveAnimRate( INT Channel );
+	FLOAT GetActiveAnimFrame( INT Channel );
+	UMaterial* GetTexture( INT Count, AActor* Owner );
+	void GetFrame( AActor* Owner, FLevelSceneNode* SceneNode, FVector* ResultVerts, INT Size, INT& LODRequest, DWORD TaskFlag );
+	void GetMeshVerts( AActor* Owner, FVector* ResultVerts, INT Size, INT& LODRequest );
 	FMatrix MeshToWorld();
-	void Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,TList<FProjectorRenderInfo*>* Projectors,FRenderInterface* RI);
-	
-	XMP_VIRTUAL void MeshSkinVertsCallback( void* Dest );
-	XMP_VIRTUAL INT ActiveVertStreamSize();
-	
-	
+	void Render( FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,FRenderInterface* RI );
 	void MeshBuildBounds();
 	void SetScale( FVector NewScale );
-
 	FBox GetRenderBoundingBox( const AActor* Owner );
 	FSphere GetRenderBoundingSphere( const AActor* Owner );
-	
-	// Additional skeletal interface functions.
-
-	FCoords  GetBoneCoords(   DWORD BoneIdx );
-	FCoords  GetTagCoords( FName TagAlias );
+	FCoords GetBoneCoords( DWORD BoneIdx );
+	FCoords GetTagCoords( FName TagAlias );
 	FRotator GetBoneRotation( FName BoneName, INT Space );
 	FRotator GetBoneRotation( DWORD BoneIdx, INT Space );
 	FRotator GetRootRotation();
-	FVector  GetRootLocation();
+	FVector GetRootLocation();
 	FRotator GetRootRotationDelta();
-	FVector  GetRootLocationDelta();
-
-	UBOOL	 LockRootMotion( INT Lock );
-	UBOOL    EnableChannelNotify( INT Channel, INT Switch );
-
-	INT		MatchRefBone( FName StartBoneName);
-	UBOOL	ValidateAnimChannel( INT TestChannel );
-	INT		GetAnimChannelCount();
-	UBOOL   IsAnimating(INT Channel);
-	UBOOL	StopAnimating( UBOOL ClearAll = false );
-	UBOOL   FreezeAnimAt( FLOAT Time, INT Channel );
-
-	UBOOL	SetBoneScale( INT Slot, FLOAT BoneScale, FName BoneName );
-	        
-	UBOOL   SetBoneLocation( FName BoneName, FVector  BoneTrans, FLOAT Alpha );
-	UBOOL   SetBoneRotation( FName BoneName, FRotator BoneTurn, INT Space, FLOAT Alpha );
-	UBOOL   SetBoneDirection( FName BoneName, FRotator BoneTurn, FVector BoneTrans, FLOAT Alpha, INT Space );
-
-	void SetAnimRate(INT Channel, FLOAT NewRate);
-	void ForceAnimRate(INT Channel, FLOAT NewRate);
-	FLOAT GetBlendAlpha(INT Channel);
-	void SetBlendAlpha(INT Channel, FLOAT NewAlpha);
-	FLOAT GetAnimFrame(INT Channel);	
-	void SetAnimFrame(INT Channel, FLOAT NewFrame, INT UnitFlag=0 );
-	void CopyAnimation(INT SrcChannel, INT DestChannel);
-	void UpdateBlendAlpha(INT Channel, FLOAT GoalAlpha, FLOAT StepSize);
-	FName GetAnimSequence(INT Channel);
-	void SetAnimSequence(INT Channel, FName NewSeq);
-	void BlendToAlpha(INT Channel, FLOAT DestAlpha, FLOAT TimeInterval);
+	FVector GetRootLocationDelta();
+	UBOOL LockRootMotion( INT Lock );
+	UBOOL EnableChannelNotify( INT Channel, INT Switch );
+	INT MatchRefBone( FName StartBoneName );
+	UBOOL ValidateAnimChannel( INT TestChannel );
+	INT GetAnimChannelCount();
+	UBOOL SetBoneScale( INT Slot, FLOAT BoneScale, FName BoneName );
+	UBOOL SetBoneLocation( FName BoneName, FVector BoneTrans, FLOAT Alpha );
+	UBOOL SetBoneRotation( FName BoneName, FRotator BoneTurn, INT Space, FLOAT Alpha );
+	UBOOL SetBoneDirection( FName BoneName, FRotator BoneTurn, FVector BoneTrans, FLOAT Alpha );
+	void SetAnimRate( INT Channel, FLOAT NewRate );
+	void ForceAnimRate( INT Channel, FLOAT NewRate );
+	FLOAT GetBlendAlpha( INT Channel );
+	void SetBlendAlpha( INT Channel, FLOAT NewAlpha );
+	FLOAT GetAnimFrame( INT Channel );
+	void SetAnimFrame( INT Channel, FLOAT NewFrame );
+	void CopyAnimation( INT SrcChannel, INT DestChannel );
+	void UpdateBlendAlpha( INT Channel, FLOAT GoalAlpha, FLOAT StepSize );
+	FName GetAnimSequence( INT Channel );
+	void SetAnimSequence( INT Channel, FName NewSeq );
+	void BlendToAlpha( INT Channel, FLOAT DestAlpha, FLOAT TimeInterval );
 };
 	
 
@@ -1158,115 +1074,42 @@ class ENGINE_API USkeletalMesh : public ULodMesh
 {
 	DECLARE_CLASS(USkeletalMesh, ULodMesh, CLASS_SafeReplace, Engine)
 
-	// Full lazy-loadable mesh data + wedge-collapses ( Verts are implicitly LOD-sorted. )
-	TLazyArray<FVector>			RawVerts;  
-	TLazyArray<FMeshNorm>       RawNormals;  
-	TLazyArray<FMeshWedge>		RawWedges;
-	TLazyArray<VTriangle>		RawFaces;
-	TLazyArray<FVertInfluence>  RawInfluences;
-	TLazyArray<_WORD>           RawCollapseWedges;
-	TLazyArray<_WORD>           RawFaceLevel;
+	// The retail game's skeletal mesh: mesh version 1, 604 bytes (no raw lazy arrays, no LOD models, no collision
+	// boxes). The layout and the order in the file are the stock constructor's (0x10348c90) and Serialize's
+	// (0x104396e0).
+	TArray<FVector>			Points;				// 0x108
+	TArray<FVector>			RetailUnknown114;	// (vectors; only given to the garbage collector)
+	TArray<FMeshBone>		RefSkeleton;		// 0x120
+	TArray<_WORD>			CollapseRemap;		// 0x12c (XMP reads it as legacy data of version 1)
+	INT						SkeletalDepth;		// 0x138
+	TArray<FLODMeshSection>	SmoothSections;		// 0x13c (legacy data in XMP)
+	TArray<FLODMeshSection>	StaticSections;		// 0x148
+	TArray<VWeightIndex>	MultiBlends;		// 0x154
+	TArray<VBoneInfluence>	Weights;			// 0x160
+	UMeshAnimation*			DefaultAnim;		// 0x16c
+	FMeshLODChunk			LODChunks[4];		// 0x170
+	TArray<FCoords>			RefBasesInverse;	// 0x220
+	TArray<VertInfIndex>	InfluenceIndex;		// 0x22c
+	TArray<FName>			TagAliases;			// 0x238
+	TArray<FName>			TagNames;			// 0x244
+	TArray<FCoords>			TagCoords;			// 0x250
 
-	// Skeletal specific data
-	TArray<FMeshBone>       RefSkeleton;   // Reference skeleton.
-	INT SkeletalDepth;  // The max hierarchy depth.
-
-	// Static LOD models
-	TArray<FStaticLODModel> LODModels;
-
-	// Legacy-skeletal data structures: 
-	TArray<FVector>         Points;        // Floating point vectors directly from our skin vertex 3d points.	
-
-	// OBSOLETE:    Single, double, etc indices - MultiWeights(0).PointIndex(n) = pointindex, weights implied from _WORD array
-	TArray<VWeightIndex>	MultiBlends;  // Nested TArray.
-	TArray<VBoneInfluence>  Weights;        // Weight/Boneindex array.
-
-	UMeshAnimation* DefaultAnim; // Link this up when no other animation is available - for backwards compatibility.
-	USkeletalMesh*  DefaultRefMesh; // Optional non-similar mesh for animation adjustment.
-
-	// All LOD/Vertex buffers that aren't unique per instance.
-	FMeshLODChunk LODChunks[4]; // For non-smooth-lod hardware rendering schemes (PSX2)
-	
-	// Reference skeleton precomputed bases #DEBUG wasteful ?!
-	TArray <FCoords> RefBasesInverse;
-
-	// Runtime influence index helper array.
-	TArray <VertInfIndex> InfluenceIndex; // pre-processed index of bone influences per vertex.
-
-	// Attachments.
-	TArray <FName>   TagAliases; // Attachment bone aliases
-	TArray <FName>   TagNames;	 // real bone indices into reference skeleton
-	TArray <FCoords> TagCoords;	 // reserved
-
-	// Bone collision primitives.
-	// This info is BEFORE ULodMesh::DrawScale is applied.
-	TArray <FSkelBoneSphere>	BoneCollisionSpheres;
-	TArray <FSkelBoneBox>		BoneCollisionBoxes;
-
-	// Set of UModels that correspond to the BoneCollisionBoxes array.
-	// These have ULodMesh::DrawScale baked in.
-	TArray <UModel*>			BoneCollisionBoxModels; 
-
-	// Karma version of collision data (taken from reference pose). 
-	// Used for PHYS_Karma with skeletal meshes (not PHYS_KarmaRagDoll!)
-	// This has the ULodMesh::DrawScale baked in.
-	UKMeshProps*				KPhysicsProps;	
-
-#ifdef __PSX2_EE__
-	void* PS2Data;
-#endif
-
-	// Object interface.
-	void Serialize( FArchive& Ar );
-	virtual void PostLoad();
-	virtual void Destroy();
-
-	// Constructor.
 	USkeletalMesh()
 	{
 		DefaultAnim = NULL;
 	}
 
-	UClass* MeshGetInstanceClass() { return USkeletalMeshInstance::StaticClass(); }
-
-	// Setup-only routines - not concerned with the instance.
-	void ReconstructRawMesh();
-	void GenerateLodModel( INT LodLevel, FLOAT ReductionFactor, FLOAT DistanceFactor, INT MaxInfluences, UBOOL bSlowTaskAllowed );	 
-	// Use the raw NewModel data as a lod level for this mesh.	
-	void InsertLodModel( INT LodLevel, USkeletalMesh* RawMesh, FLOAT DistanceFactor, UBOOL bSlowTaskAllowed );
-
-	// Convert -existing- smooth skin to rigid parts + smooth parts.	
-	void ExtractRigidParts( INT LODModelIndex, INT PartMinVerts, INT MaxParts, UBOOL bDuplicateVerts );
-	
-	void CalculateNormals(TArray <FVector>& Normals, UBOOL Displace );
-	void NormalizeInfluences( INT LodLevel );
-	INT  RenderPreProcess();
-
-	// Defined in both, but points to meshinstance implementation.
+	// The functions the stock Engine.dll has.
+	void Serialize( FArchive& Ar );
+	UClass* MeshGetInstanceClass();
+	void CalculateNormals( TArray<FVector>& Normals, UBOOL Displace );
+	void NormalizeInfluences();
+	INT RenderPreProcess();
 	FBox GetRenderBoundingBox( const AActor* Owner );
 	FSphere GetRenderBoundingSphere( const AActor* Owner );
-
-	// Attachment aliases.
 	UBOOL SetAttachAlias( FName TagName, FName BoneName, FCoords& AdjustCoords );
-
-	UBOOL SetAttachmentLocation(AActor *Actor, AActor *AttachedActor);
-
-	// Forced handedness fix.
 	void FlipFaces();
-	UBOOL ConformSkeletonTo( USkeletalMesh* SrcMesh );
-    
-	// Reports memory footprint in bytes, for digested data.
-	XMP_VIRTUAL INT MemFootprint(UBOOL RenderDataOnly=0);	
-	INT LODFootprint( INT LODIndex, UBOOL RenderDataOnly );
-
-	INT		MatchRefBone( FName StartBoneName);
-	
-	FSkelBoneSphere* FindBoneCollisionSphere(FName BoneName);
-
-	virtual UBOOL LineCheck(FCheckResult &Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags, DWORD TraceFlags);
-	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
-	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );	
-	virtual UBOOL PointCheck(FCheckResult&	Result, AActor*	Owner, FVector Location, FVector Extent, DWORD ExtraNodeFlags);
+	UBOOL LineCheck( FCheckResult &Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags, DWORD TraceFlags );
 };
 
 

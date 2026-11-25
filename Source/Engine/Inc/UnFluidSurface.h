@@ -31,7 +31,7 @@ class ENGINE_API UFluidSurfacePrimitive : public UPrimitive
 	virtual FBox GetRenderBoundingBox( const AActor* Owner );
 	virtual FSphere GetRenderBoundingSphere( const AActor* Owner );
 	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
-	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
+	virtual UBOOL UseCylinderCollision( const AActor* Owner );	// (retail: a function of this class alone, slot 36 of its table)
 
 	// UObject interface.
 	virtual void Serialize(FArchive& Ar);
@@ -112,8 +112,8 @@ public:
 	void FillVertexBuffer(void* Dest);
 	void SimpleFillVertexBuffer(void* Dest);
 
-	void FillIndexBuffer(void* Data);
-	void SimpleFillIndexBuffer(void* Data);
+	void FillIndexBuffer(INDEXDATA* Data);		// (retail: 16 bit indices)
+	void SimpleFillIndexBuffer(INDEXDATA* Data);
 
 	void RebuildClampedBitmap();
 

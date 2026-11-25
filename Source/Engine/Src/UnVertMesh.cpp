@@ -43,15 +43,6 @@ void UVertMeshInstance::Serialize( FArchive& Ar )
 	unguardobj;
 }
 
-void UVertMesh::PostLoad()
-{
-	guard(UVertMesh::PostLoad);
-	Super::PostLoad();
-	//OLDVER: convert old notifies to objects
-	for( INT i=0;i<AnimSeqs.Num();i++ )
-		AnimSeqs(i).UpdateOldNotifies(GetOuter());
-	unguard;
-}
 
 // Legacy GetAnimSeq 
 FMeshAnimSeq* UVertMeshInstance::GetAnimSeq( FName SeqName )
@@ -67,23 +58,10 @@ FMeshAnimSeq* UVertMeshInstance::GetAnimSeq( FName SeqName )
 	unguardSlow;
 }
 
-void UVertMeshInstance::SetAnimFrame(INT Channel, FLOAT NewFrame, INT UnitFlag )
+void UVertMeshInstance::SetAnimFrame(INT Channel, FLOAT NewFrame)
 {
-	guard(UVertMeshInstance::SetAnimFrame);
-
-	if( UnitFlag == 0)
-	{
-		// NewFrame in 0-1 range		
-		BaseChannel.AnimFrame = NewFrame;
-	}
-	else
-	{
-		// NewFrame in 0-(TotalFrames-1) range, where the interfalc (TotalFrames-2)  up to (TotalFrames-1) cycles the pose from the last frame to the first..
-		FLOAT NumFrames = AnimGetFrameCount( GetAnimNamed( BaseChannel.AnimSequence ) );		
-		BaseChannel.AnimFrame = (NumFrames >= 1.0f) ? NewFrame/(NumFrames-1.0f) : NewFrame ;		 
-	}
-
-	unguard;
+	// (Stock 0x1046fd40-ish, 13 bytes: the frame, in the 0-1 range.)
+	BaseChannel.AnimFrame = NewFrame;
 }
 	
 UBOOL UVertMeshInstance::UpdateAnimation(FLOAT DeltaSeconds) 
@@ -138,9 +116,10 @@ UBOOL UVertMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
 					{
 						DeltaSeconds = DeltaSeconds * (BaseChannel.AnimFrame - AnimGetNotifyTime( Seq, BestNotifyIdx)  ) / (BaseChannel.AnimFrame - OldAnimFrame);
 						BaseChannel.AnimFrame = AnimGetNotifyTime( Seq, BestNotifyIdx);
-						UAnimNotify* AnimNotify = AnimGetNotifyObject(Seq, BestNotifyIdx);
-						if( AnimNotify )
-							AnimNotify->Notify( this, OurActor );
+						// (Retail: a notify is the name of a function of the actor. Stock UVertMeshInstance::UpdateAnimation.)
+						UFunction* Function = OurActor->FindFunction( AnimGetNotifyFunction( Seq, BestNotifyIdx ) );
+						if( Function )
+							OurActor->ProcessEvent( Function, NULL );
 						continue;
 					}
 				}
@@ -441,13 +420,13 @@ const TCHAR* UVertMeshInstance::AnimGetNotifyText(HMeshAnim InAnim, INT InNotify
 {
 	return *(((FMeshAnimSeq*)InAnim)->Notifys(InNotifyIndex).Function); // FName to string
 }
-// Get UAnimNotify object associated with a given notify.
-UAnimNotify* UVertMeshInstance::AnimGetNotifyObject(HMeshAnim InAnim, INT InNotifyIndex)
+// Get the function associated with a given notify.
+FName UVertMeshInstance::AnimGetNotifyFunction(HMeshAnim InAnim, INT InNotifyIndex)
 {
-	return ((FMeshAnimSeq*)InAnim)->Notifys(InNotifyIndex).NotifyObject;
+	return ((FMeshAnimSeq*)InAnim)->Notifys(InNotifyIndex).Function;
 }
 
-UBOOL UVertMeshInstance::AnimForcePose( FName SeqName, FLOAT AnimFrame, FLOAT Delta, INT Channel)
+UBOOL UVertMeshInstance::AnimForcePose( FName SeqName, FLOAT AnimFrame, INT Channel)
 {
 	if( Channel != 0 )
 	{
@@ -1115,7 +1094,7 @@ FMatrix UVertMeshInstance::MeshToWorld()
 };
 
 //	Render
-void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,TList<FProjectorRenderInfo*>* Projectors,FRenderInterface* RI)
+void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,FRenderInterface* RI)	// (retail: no projectors argument)
 {
 	guard(UVertMesh::Render);
 
@@ -1254,7 +1233,7 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	}
 	else
 	{
-		INT LightsLimit = Actor->MaxLights; 
+		INT LightsLimit = 8;	// (retail: the stock loop stops at 8 lights)
 		INT	NumHardwareLights = 0;
 		// Set lights.
 		RI->EnableLighting(1,0,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,Owner->BoundingSphere);
@@ -1303,7 +1282,7 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 		// Draw if the section has any visible triangles at this LOD level.		
 		if( DynSectionFaces(SectionIndex) && VertMesh->LODChunks[LodIdx].Sections(SectionIndex).TotalFaces ) //#DEBUG 
 		{									
-				UMaterial*	Material = VertMesh->MeshGetInstance(Actor)->GetMaterial( VertMesh->MeshMaterials(Section.MaterialIndex).MaterialIndex, Actor );
+				UMaterial*	Material = ((UVertMeshInstance*)VertMesh->MeshGetInstance(Actor))->GetMaterial( VertMesh->MeshMaterials(Section.MaterialIndex).MaterialIndex, Actor );
 				if( SceneNode->Viewport->IsWire() || bForceWireframe ) // Wireframe.
 				{
 					DECLARE_STATIC_UOBJECT(

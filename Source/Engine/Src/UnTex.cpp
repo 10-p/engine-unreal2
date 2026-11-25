@@ -47,6 +47,15 @@ FPlane ENGINE_API FGetHSV( BYTE H, BYTE S, BYTE V )
 void UTexture::Update( FTime CurrentTime )
 {
 	guard(UTexture::Update);
+#if U2_RETAIL	// (Stock 0x10465320: any change of time ticks, also one backwards.)
+	if( CurrentTime != GetLastUpdateTime() )
+	{
+		if( bRealtime )
+			bRealtimeChanged = 1;
+		Tick( CurrentTime - GetLastUpdateTime());
+		SetLastUpdateTime(CurrentTime);
+	}
+#else
 	if( CurrentTime > GetLastUpdateTime() )
 	{
 		if( bRealtime )
@@ -56,9 +65,23 @@ void UTexture::Update( FTime CurrentTime )
 	}
 	else
 		SetLastUpdateTime(CurrentTime);
+#endif
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// The first mipmap to use: the detail the client's settings give the texture's LOD set
+// (Client.uc's NoneDetail, TextureDetail, SkinDetail and UnusedDetails are one array of
+// LODSET_MAX bytes), within the mipmaps there are. (Stock 0x104653e0.)
+//
+INT UTexture::DefaultLOD()
+{
+	if( !__Client )
+		return 0;
+	return Min<BYTE>( Mips.Num()-1, (&__Client->NoneDetail)[LODSet] );
+}
+#else
 INT UTexture::DefaultLOD()
 {
     INT LOD;
@@ -79,6 +102,7 @@ INT UTexture::DefaultLOD()
 
     return (LOD);
 }
+#endif
 
 /*---------------------------------------------------------------------------------------
 	Texture animation.
@@ -198,7 +222,9 @@ static void SerializeMips( UTexture* Texture, FArchive& Ar, TArray<FMipmap>& Mip
 		INT NewNum;
 		Ar << AR_INDEX(NewNum);
 		Mips.Empty( NewNum );
+#if !U2_RETAIL
 		INT LOD = Texture->DefaultLOD();
+#endif
 #ifdef __PSX2_EE__
 		UBOOL LoadedAtLeastOne = false;
 		INT USize = Texture->USize;
@@ -213,8 +239,12 @@ static void SerializeMips( UTexture* Texture, FArchive& Ar, TArray<FMipmap>& Mip
 			// Commented out by Andrew: Never load texture data until texture upload time.
 			// This reduces peak memory usage a lot.
 			//!!vogel: needed for linear loading on XBox (and other consoles).
+#if U2_RETAIL	// (Stock 0x10468710: always lazy.)
+			GLazyLoad = 1;
+#else
 			if( !(GUglyHackFlags & 32) || (i<LOD) )
 				GLazyLoad = 1;
+#endif
 #ifdef __PSX2_EE__
 			// only load small enough mips, and large enough mips, and only the first 4
 			if (USize > MaxSize || VSize > MaxSize || USize < 8 || VSize < 8 || i > 3)
@@ -259,6 +289,15 @@ void UTexture::Serialize( FArchive& Ar )
 {
 	guard(UTexture::Serialize);
 	Super::Serialize( Ar );
+
+#if U2_RETAIL
+	// A byte Legend's licensee versions 6 to 11 saved here. (Stock 0x10469a20.)
+	if( Ar.LicenseeVer()>5 && Ar.LicenseeVer()<12 )
+	{
+		BYTE Unused=0;
+		Ar << Unused;
+	}
+#endif
 
 	// Empty algorithmic textures.
 	if( (Ar.IsSaving() || Ar.IsLoading()) && bParametric )
@@ -344,6 +383,11 @@ void UTexture::PostLoad()
 	}
 #endif
 
+#if U2_RETAIL
+	// A texture of no LOD set has one mipmap: the rest is dropped. (Stock 0x10468880.)
+	if( LODSet==LODSET_None )
+		Mips.Remove( 1, Mips.Num()-1 );
+#else
 	//!!vogel: better suited for low end machines.
 	MaxLOD = Mips.Num() - 1;
 	for( INT i=0; i<Mips.Num(); i++ )
@@ -354,6 +398,7 @@ void UTexture::PostLoad()
 			break;
 		}
 	}
+#endif
 
 	// Init animation.
 	Accumulator = 0;
@@ -369,6 +414,7 @@ void UTexture::Destroy()
 	Super::Destroy();
 	unguard;
 }
+#if !U2_RETAIL	// (Not in the retail game.)
 void UTexture::PostEditChange()
 {
 	guard(UTexture::PostEditChange);
@@ -376,6 +422,7 @@ void UTexture::PostEditChange()
     bRealtimeChanged = 1;
 	unguard;
 }
+#endif
 
 IMPLEMENT_CLASS(UTexture);
 
@@ -671,6 +718,7 @@ void UTexture::Clear( DWORD ClearFlags )
 	unguardobj;
 }
 
+#if !U2_RETAIL	// (Not in the retail game: neither is ArithOp.)
 //
 // Clear the texture to the specified color
 //
@@ -778,6 +826,7 @@ void UTexture::ArithOp( UTexture* Operand, ETextureArithOp Operation )
 
 	unguard;
 }
+#endif
 
 
 /*---------------------------------------------------------------------------------------
@@ -1775,7 +1824,11 @@ static void DXT5DecompressTexture32bpp(void *pSrcData, int x, int y, void *pDest
 FStaticTexture::FStaticTexture(UTexture* InTexture)
 {
 	Texture = InTexture;
+#if U2_RETAIL	// (Stock 0x104676d0: the texture's own number, not a running one.)
+	CacheId = MakeCacheID(CID_RenderTexture,Texture);
+#else
 	CacheId = MakeCacheID(CID_RenderTexture);
+#endif
 	LastRevision = 1;
 }
 
@@ -1824,6 +1877,9 @@ INT FStaticTexture::GetFirstMip()
 {
 #ifdef __PSX2_EE__
 	return Texture->PS2FirstMip;
+#elif U2_RETAIL
+	// (Stock 0x10466290: UTexture::DefaultLOD without its test of the client.)
+	return Min<BYTE>( Texture->Mips.Num()-1, (&UTexture::__Client->NoneDetail)[Texture->LODSet] );
 #else
 	INT FirstMip = Texture->DefaultLOD();
 	while( ((GetWidth() >> FirstMip) < 64) && ((GetHeight() >> FirstMip) < 64) && (FirstMip > 0) )
@@ -1928,6 +1984,19 @@ void FStaticTexture::GetTextureData(INT MipIndex,void* Dest,INT DestStride,EText
 
 	if( ColoredMips )
 	{
+#if U2_RETAIL
+		// (Stock 0x10466370: the colour runs from blue for the first mipmap to red for the last, and the
+		// 16 bit colour of the DXT blocks is the 555 one, in the block's upper half.)
+		INT		NumMips = Texture->Mips.Num();
+		INT		Middle = Abs( MipIndex - (NumMips / 2) / NumMips );
+		FLOAT	Fraction = MipIndex * 255.f / NumMips;
+		FColor	MipColor;
+		MipColor.B = (BYTE)(INT)( 255.f - Fraction );
+		MipColor.G = (BYTE)(INT)( Middle * 255.f );
+		MipColor.R = (BYTE)(INT)( Fraction );
+		MipColor.A = 128;
+		#define RETAIL_MIP_COLOR16	((QWORD)MipColor.HiColor555() << 32)
+#else
 		static FColor MipColors[12]=
 		{
 			FColor( 255, 0, 0, 128 ),
@@ -1945,12 +2014,12 @@ void FStaticTexture::GetTextureData(INT MipIndex,void* Dest,INT DestStride,EText
 		};
 
 		FColor& MipColor = MipColors[Clamp(MipIndex, 0, 11)];
+		#define RETAIL_MIP_COLOR16	((QWORD)MipColor.HiColor565())
+#endif
 
 		if( DestFormat == TEXF_DXT1 )
 		{
-			_WORD Color = MipColor.HiColor565();
-
-			QWORD	ColorPattern= (QWORD)Color;
+			QWORD	ColorPattern= RETAIL_MIP_COLOR16;
 	
 			INT		USize		= Max(Mipmap.USize,4),
 					VSize		= Max(Mipmap.VSize,4),
@@ -1970,9 +2039,7 @@ void FStaticTexture::GetTextureData(INT MipIndex,void* Dest,INT DestStride,EText
 		// Alpha is set to 0.5
 		else if( (DestFormat == TEXF_DXT3) || (DestFormat == TEXF_DXT5) )
 		{
-			_WORD Color = MipColor.HiColor565();
-
-			QWORD	ColorPattern= (QWORD)Color,
+			QWORD	ColorPattern= RETAIL_MIP_COLOR16,
 #if __GNUG__
 					AlphaPattern= (DestFormat == TEXF_DXT3) ? 0x7777777777777777LLU : 0x8081ffffffffffffLLU;
 #else

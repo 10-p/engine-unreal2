@@ -29,6 +29,7 @@ void UPrimitive::Serialize( FArchive& Ar )
 	unguard;
 }
 
+#if !U2_RETAIL	// (not in the retail engine)
 UBOOL UPrimitive::UseCylinderCollision( const AActor* Owner )
 {
 	guardSlow(UPrimitive::UseCylinderCollision);
@@ -36,6 +37,8 @@ UBOOL UPrimitive::UseCylinderCollision( const AActor* Owner )
 	return true;
 	unguardSlow;
 }
+#endif
+
 
 //
 // GetCollisionBoundingBox.

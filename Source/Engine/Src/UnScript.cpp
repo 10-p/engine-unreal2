@@ -21,22 +21,6 @@ Revision history:
 #define DEFAULTSCRIPTLINECOLOR FColor(255,0,0)
 #endif
 
-void AActor::execDebugClock( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execDebugClock);
-	P_FINISH;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_ScriptDebugTime));
-	unguard;
-}
-
-void AActor::execDebugUnclock( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execDebugUnclock);
-	P_FINISH;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_ScriptDebugTime));
-	unguard;
-}
-
 // 
 // Generalize animation retrieval to work for both skeletal meshes (animation sits in Actor->SkelAnim->AnimSeqs) and
 // classic meshes (Mesh->AnimSeqs) For backwards compatibility....
@@ -60,25 +44,12 @@ static FLOAT Splerp( FLOAT F )
 void AMover::physMovingBrush( FLOAT DeltaTime )
 {
 	guard(AMover::physMovingBrush);
+	// Stock 0x1041f040 (no anti-portals attached to movers in the retail game).
 
 	FVector OldLocation = Location;
 
 	INT NewKeyNum     = Clamp( (INT)KeyNum, (INT)0, (INT)ARRAY_COUNT(KeyPos) );
 	FLOAT TotalTime = DeltaTime;
-
-	if( bInterpolating )
-	{
-		// If we are moving, turn off all attached anti-portals
-
-		for (INT AP=0;AP<AntiPortals.Num();AP++)
-		{
-			if(AntiPortals(AP)->DrawType != DT_None)
-			{
-				AntiPortals(AP)->SetDrawType(DT_None);
-				AntiPortals(AP)->ClearRenderData();
-			}
-		}
-	}
 
 	while( bInterpolating && DeltaTime>0.0f )
 	{
@@ -118,20 +89,6 @@ void AMover::physMovingBrush( FLOAT DeltaTime )
 				// Just finished moving.
 				bInterpolating = 0;
 				eventKeyFrameReached();
-
-				if (NewKeyNum==0)
-				{
-					// If we have stopped at the intial frame, flag it
-
-					for (INT AP=0;AP<AntiPortals.Num();AP++)
-					{
-						if(AntiPortals(AP)->DrawType != DT_AntiPortal)
-						{
-							AntiPortals(AP)->SetDrawType(DT_AntiPortal);
-							AntiPortals(AP)->ClearRenderData();
-						}
-					}
-				}
 			}
 		}
 	}
@@ -234,18 +191,6 @@ void APlayerController::execGetPlayerNetworkAddress( FFrame& Stack, RESULT_DECL 
 	unguard;
 }
 
-void APlayerController::execGetServerNetworkAddress( FFrame& Stack, RESULT_DECL )
-{
-	guard(APlayerController::execGetPlayerNetworkAddress);
-	P_FINISH;
-
-	if( GetLevel() && GetLevel()->NetDriver && GetLevel()->NetDriver->ServerConnection )
-		*(FString*)Result = GetLevel()->NetDriver->ServerConnection->LowLevelGetRemoteAddress();
-	else
-		*(FString*)Result = TEXT("");
-	unguard;
-}
-
 void APlayerController::execCopyToClipboard( FFrame& Stack, RESULT_DECL )
 {
 	guard(APlayerController::execCopyToClipboard);
@@ -264,18 +209,6 @@ void APlayerController::execPasteFromClipboard( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
-void ALevelInfo::execDetailChange( FFrame& Stack, RESULT_DECL )
-{
-	guard(ALevelInfo::execDetailChange);
-
-	P_GET_BYTE(NewDetailMode);
-	P_FINISH;
-
-	XLevel->DetailChange((EDetailMode)NewDetailMode);
-
-	unguard;
-}
-
 void ALevelInfo::execGetLocalURL( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(ALevelInfo::execGetLocalURL);
@@ -283,20 +216,6 @@ void ALevelInfo::execGetLocalURL( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	*(FString*)Result = GetLevel()->URL.String();
-
-	unguardexecSlow;
-}
-
-void ALevelInfo::execIsDemoBuild( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(ALevelInfo::execIsDemoBuild);
-	P_FINISH;
-
-#if DEMOVERSION
-	*(UBOOL*)Result = 1;
-#else
-	*(UBOOL*)Result = 0;
-#endif
 
 	unguardexecSlow;
 }
@@ -312,28 +231,11 @@ void ALevelInfo::execGetAddressURL( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
-void ALevelInfo::execIsEntry( FFrame& Stack, RESULT_DECL )
-{
-	guard(ALevelInfo::execIsEntry);
-	P_FINISH;
-
-	*(UBOOL*)Result = 0;
-
-	if(!XLevel || !XLevel->Engine)
-		return;
-
-	UGameEngine* GameEngine = Cast<UGameEngine>(XLevel->Engine);
-
-	if( GameEngine &&  ( GameEngine->GLevel == GameEngine->GEntry ) )
-		*(UBOOL*)Result = 1;
-
-	unguard;
-}
-
 ///////////////////////////
 // Client-side functions //
 ///////////////////////////
 
+// Stock 0x10420100.
 void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 {
 	guard(APlayerController::execClientHearSound);
@@ -346,25 +248,16 @@ void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL(Attenuate);
 	P_FINISH;
 
-	FLOAT Volume = 0.001f * Parameters.X;
+	FLOAT Volume = Parameters.X;
 	FLOAT Radius = Parameters.Y;
-	FLOAT Pitch  = 0.001f * Parameters.Z;
-	if(	LocalPlayerController()	&& GetLevel()->Engine->Audio && Sound )
+	FLOAT Pitch  = Parameters.Z;
+	if(	Player && Player->IsA(UViewport::StaticClass()) && GetLevel()->Engine->Audio )
 	{
 		if( Actor && Actor->bDeleteMe )
 			Actor = NULL;
 
-		// First person sound attenuation hack.
-		INT Flags = 0;
-		if ( !Attenuate && Actor )
-		{
-			UViewport* Viewport = NULL;
-			if( GetLevel()->Engine->Audio )
-				Viewport = GetLevel()->Engine->Audio->GetViewport();
-			if( Viewport && Actor->IsOwnedBy( Viewport->Actor->GetViewTarget() ) )
-				Flags |= SF_No3D;
-		}
-		GetLevel()->Engine->Audio->PlaySound( Actor, Id, Sound, SoundLocation, Volume, Radius ? Radius : GAudioDefaultRadius, Pitch, Flags, 0.f );
+		INT Flags = Attenuate ? 0 : SF_No3D;
+		GetLevel()->Engine->Audio->PlaySound( Actor, Id, Sound, SoundLocation, Volume, Radius ? Radius : GAudioDefaultRadius, Pitch, Flags, 0.f, 0.f );
 	}
 	unguardexec;
 }
@@ -386,34 +279,39 @@ void AActor::execSleep( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10419280: FinishAnim( optional int Channel, optional bool bKillLoop ).
 void AActor::execFinishAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execFinishAnim);
 
 	P_GET_INT_OPTX(Channel, 0);
+	P_GET_UBOOL_OPTX(bKillLoop, 0);
 	P_FINISH;
 
 	LatentFloat = Channel;
-	StartAnimPoll();
+	StartAnimPoll( bKillLoop );
 	unguardexecSlow;
 }
 
-void AActor::StartAnimPoll()
+// Stock 0x10419370.
+void AActor::StartAnimPoll( INT bKillLoop )
 {
 	// Part of ending the zero-channel main animation.
 	if( Mesh )
 	{				
 		Mesh->MeshGetInstance(this);
-		if( MeshInstance->IsAnimLooping(LatentFloat) ) 
-			MeshInstance->AnimStopLooping(LatentFloat);
+		if( MeshInstance->IsAnimLooping((INT)LatentFloat) ) 
+			MeshInstance->AnimStopLooping((INT)LatentFloat);
 
 		// If animation is (re)playing, wait for it to finish.
-		if( IsAnimating(LatentFloat) && !MeshInstance->IsAnimPastLastFrame(LatentFloat) )
+		if( (bKillLoop && bAnimNoExist)
+		||	(IsAnimating((INT)LatentFloat) && !MeshInstance->IsAnimPastLastFrame((INT)LatentFloat)) )
 			GetStateFrame()->LatentAction = EPOLL_FinishAnim;
 	}	
 }
 
-void AController::StartAnimPoll()
+// Stock 0x10419430.
+void AController::StartAnimPoll( INT bKillLoop )
 {
 	if ( !Pawn )
 		return;
@@ -421,30 +319,27 @@ void AController::StartAnimPoll()
 	if( Pawn->Mesh )
 	{				
 		Pawn->Mesh->MeshGetInstance(this);
-		if( Pawn->MeshInstance->IsAnimLooping(LatentFloat) ) 
-			Pawn->MeshInstance->AnimStopLooping(LatentFloat);
+		if( Pawn->MeshInstance->IsAnimLooping((INT)LatentFloat) ) 
+			Pawn->MeshInstance->AnimStopLooping((INT)LatentFloat);
 
 		// If animation is (re)playing, wait for it to finish.
-		if( Pawn->IsAnimating(LatentFloat) && !Pawn->MeshInstance->IsAnimPastLastFrame(LatentFloat) )
+		if( (bKillLoop && bAnimNoExist)
+		||	(Pawn->IsAnimating((INT)LatentFloat) && !Pawn->MeshInstance->IsAnimPastLastFrame((INT)LatentFloat)) )
 			GetStateFrame()->LatentAction = EPOLL_FinishAnim;
 	}	
 }
 
 
-UBOOL AActor::CheckAnimFinished(INT Channel)
+// Stock 0x10419510.
+UBOOL AActor::CheckAnimFinished()
 {
-	if ( !Mesh )
-		return true;
-	Mesh->MeshGetInstance(this);
-	return ( !IsAnimating(Channel) || MeshInstance->IsAnimPastLastFrame(Channel) );
+	return bAnimFinished;
 }
 
-UBOOL AController::CheckAnimFinished(INT Channel)
+// Stock 0x10419520.
+UBOOL AController::CheckAnimFinished()
 {
-	if ( !Pawn || !Pawn->Mesh )
-		return true;
-	Pawn->Mesh->MeshGetInstance(this);
-	return ( !Pawn->IsAnimating(Channel) || Pawn->MeshInstance->IsAnimPastLastFrame(Channel) );
+	return !Pawn || Pawn->bAnimFinished;
 }
 
 void AActor::execFinishInterpolation( FFrame& Stack, RESULT_DECL )
@@ -476,11 +371,12 @@ void AActor::execPollSleep( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( AActor, EPOLL_Sleep, execPollSleep );
 
+// Stock 0x104195e0.
 void AActor::execPollFinishAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execPollFinishAnim);
 
-	if( CheckAnimFinished(LatentFloat) )
+	if( CheckAnimFinished() )
 		GetStateFrame()->LatentAction = 0;
 
 	unguardexecSlow;
@@ -498,61 +394,41 @@ void AActor::execPollFinishInterpolation( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( AActor, EPOLL_FinishInterpolation, execPollFinishInterpolation );
 
-/////////////////////////
-// Animation functions //
-/////////////////////////
-void AActor::execGetMeshName( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::GetMeshName);
-	P_FINISH;
-
-
-	if(Mesh)
-		*(FString*)Result = FString(Mesh->GetName());
-	else
-		*(FString*)Result = FString(TEXT(""));
-
-	unguard;
-}
-
-UBOOL AActor::PlayAnim(INT Channel,FName SequenceName, FLOAT PlayAnimRate, FLOAT TweenTime, INT Loop)
+// Stock 0x10419630.
+void AActor::PlayAnim(INT Channel,FName SequenceName, FLOAT PlayAnimRate, FLOAT TweenTime, INT Loop)
 {
 	guard(AActor::PlayAnim);
 
 	if( !Mesh )
 	{
-		if ( !bHidden )
-			debugf( NAME_Warning, TEXT("%s playanim (%s) with no mesh!"), GetName(), *SequenceName );
-		return 0;
+		debugf( NAME_Warning, TEXT("%s playanim with no mesh!"), GetName() );
+		return;
 	}
+	if( bStasis )
+		return;
 	Mesh->MeshGetInstance(this);
-	
-	//debugf( L"%7.3f %s::PlayAnim playing %s on channel %d for Mesh %s", TIMESECONDS, GetName(), *SequenceName, Channel, Mesh->GetName() );
-	
-	return MeshInstance->PlayAnim( Channel, SequenceName, PlayAnimRate, TweenTime, Loop );
+	bAnimLoopFinished = 0;
+	MeshInstance->PlayAnim( Channel, SequenceName, PlayAnimRate, TweenTime, Loop );
 	unguard;
 }
 
+// Stock 0x10419720.
 void AActor::execPlayAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execPlayAnim);
 
 	P_GET_NAME(SequenceName);
 	P_GET_FLOAT_OPTX(PlayAnimRate,1.f);
-	P_GET_FLOAT_OPTX(TweenTime,0.f); // NOTE: universal default was "-1.0f" for a long time... - Erik
+	P_GET_FLOAT_OPTX(TweenTime,0.f);
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
 
-#if 1 //NEW (mdf)
-	*(DWORD*)Result = PlayAnim(Channel,SequenceName, PlayAnimRate, TweenTime,0);
-#else
 	PlayAnim(Channel,SequenceName, PlayAnimRate, TweenTime,0);
-#endif
-
 	unguardexecSlow;
 }
 
 
+// Stock 0x10419880.
 void AActor::execLoopAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execLoopAnim);
@@ -563,14 +439,11 @@ void AActor::execLoopAnim( FFrame& Stack, RESULT_DECL )
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
 
-#if 1 //NEW (mdf)
-	*(DWORD*)Result = PlayAnim(Channel,SequenceName,PlayAnimRate,TweenTime,1);
-#else
 	PlayAnim(Channel,SequenceName,PlayAnimRate,TweenTime,1);
-#endif
 	unguardexecSlow;
 }
 
+// Stock 0x104199e0.
 void AActor::execTweenAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execTweenAnim);
@@ -580,12 +453,7 @@ void AActor::execTweenAnim( FFrame& Stack, RESULT_DECL )
 	P_GET_INT_OPTX(Channel, 0);
 	P_FINISH;
 
-#if 1 //NEW (mdf)
-	*(DWORD*)Result = PlayAnim(Channel,SequenceName,0.f,TweenTime,0);
-#else
 	PlayAnim(Channel,SequenceName,0.f,TweenTime,0);
-#endif
-
 	unguardexecSlow;
 }
 
@@ -601,59 +469,16 @@ void AActor::execIsAnimating( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10419bc0.
 void AActor::execStopAnimating( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execStopAnimating);
 
-	P_GET_UBOOL_OPTX(ClearAllButBase, 0);
 	P_FINISH;
 
 	// make all channels freeze in current pose
 	if( Mesh )
-	{
-		Mesh->MeshGetInstance(this);
-		
-		USkeletalMeshInstance* SkelInstance = Cast<USkeletalMeshInstance>(MeshInstance);
-		if(SkelInstance)
-			SkelInstance->StopAnimating(ClearAllButBase);
-		else
-		MeshInstance->StopAnimating();
-	}
-
-	unguardexecSlow;
-}
-
-// GDC-hackish..
-void AActor::execFreezeAnimAt( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow( AActor::execFreezeAtAnimFrame);
-	P_GET_FLOAT( Time );
-	P_GET_INT_OPTX( Channel, 0 )
-	P_FINISH;
-
-	if( Mesh) 
-	{
-		Mesh->MeshGetInstance(this);
-		MeshInstance->FreezeAnimAt( Time, Channel );
-	}
-
-	unguardexecSlow;
-}
-
-void AActor::execSetAnimFrame( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow( AActor::execSetAnimFrame);
-	P_GET_FLOAT( Frame );
-	P_GET_INT_OPTX( Channel, 0 )
-	P_GET_INT_OPTX( UnitFlag, 0 )
-	P_FINISH;
-
-	if( Mesh) 
-	{
-		Mesh->MeshGetInstance(this);
-		MeshInstance->SetAnimFrame( Channel, Frame, UnitFlag );
-	}
-
+		Mesh->MeshGetInstance(this)->StopAnimating();
 	unguardexecSlow;
 }
 
@@ -697,17 +522,18 @@ void AActor::execHasAnim( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x104203f0.
 void AActor::execLinkSkelAnim( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execLinkSkelAnim);	
+
 	P_GET_OBJECT(UMeshAnimation, NewAnim);
-	P_GET_OBJECT_OPTX(USkeletalMesh, NewMesh, NULL);
 	P_FINISH;	
 
 	// Set main skel anim for this instance.
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{
-		if(! ((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetSkelAnim( NewAnim, NewMesh ) ) 
+		if(! ((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetSkelAnim( NewAnim ) ) 
 			debugf(TEXT("Trying to assign invalid animation object or into a bad channel for MeshInstance [%s]"), Mesh->MeshGetInstance(this)->GetName());
 	}
 	unguardexecSlow;
@@ -745,62 +571,6 @@ static UBOOL MeshIsCompatible(UMesh* Mesh, UMesh* newMesh)
 }
 
 #endif // WITH_KARMA
-
-void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execLinkMesh);	
-	P_GET_OBJECT(UMesh, NewMesh);
-	P_GET_UBOOL_OPTX( bKeepAnim, 0);
-	P_FINISH;	
-
-	if ( Mesh != NewMesh )
-	{
-		if( NewMesh && NewMesh->IsA(USkeletalMesh::StaticClass()) )
-		{
-			// If we are currently in ragdoll, check the mesh has the same heirarchy before replacing it.
-			if(Mesh)
-			{
-#ifdef WITH_KARMA
-				USkeletalMeshInstance* inst = (USkeletalMeshInstance*)Mesh->MeshGetInstance(this);
-
-				// If we are currently running ragdoll, skeletons have to exactly match
-				if(Physics == PHYS_KarmaRagDoll && inst && inst->KSkelIsInitialised)
-				{
-					if( !MeshIsCompatible( Mesh, NewMesh ) )
-						return;
-				}
-#endif
-
-				//#Skel - Other subclasses need specific setmesh to update meshinstances properly.
-				if( bKeepAnim )
-					((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetMesh( NewMesh ); 
-			}
-		}
-		Mesh = NewMesh;
-		bNetDirty=true;
-
-		// FIXME temp hack - make this a script event
-		APawn *P = Cast<APawn>(this);
-		if ( P && (P->HeadScale != 1.f) )
-			P->eventSetHeadScale(P->HeadScale);
-	}
-	unguardexecSlow;
-}
-
-void AActor::execBoneRefresh( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execBoneRefresh);	
-	P_FINISH;		
-	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
-	{
-		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->ForceBoneRefresh();
-	}		
-	else
-	{
-		debugf( NAME_Warning, TEXT("Actor %s has no valid skeletal mesh yet !!!"),this->GetName()); //#SKEL
-	}
-	unguardexecSlow;
-}
 
 void AActor::execGetBoneCoords( FFrame& Stack, RESULT_DECL )
 {
@@ -898,16 +668,18 @@ void AActor::execGetRootRotationDelta( FFrame& Stack, RESULT_DECL )
 }
 
 
+// Stock 0x10420a40.
 void AActor::execLockRootMotion( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(AActor::execLockRootRotation);
-	P_GET_INT_OPTX(Lock,1);	
+	guardSlow(AActor::execLockRootMotion);
+
+	P_GET_INT(Lock);
 	P_FINISH;
 
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
-		((USkeletalMeshInstance*)MeshInstance)->LockRootMotion(Lock);
+		((USkeletalMeshInstance*)MeshInstance)->LockRootMotion( Lock );
 	}
 	unguardexecSlow;
 }
@@ -920,14 +692,13 @@ void AActor::execAnimBlendParams( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_OPTX(InRate,0.0f);
 	P_GET_FLOAT_OPTX(OutRate,0.0f);
 	P_GET_NAME_OPTX(StartBoneName, NAME_None);	
-	P_GET_UBOOL_OPTX(bGlobalPose, 0);
 	P_FINISH;
 
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
 	{				
 		Mesh->MeshGetInstance(this);
 		// Assign the blend parameters to the current AnimStage channel.
-		((USkeletalMeshInstance*)MeshInstance)->SetBlendParams( Channel, BlendAlpha, InRate, OutRate, StartBoneName, bGlobalPose );
+		((USkeletalMeshInstance*)MeshInstance)->SetBlendParams( Channel, BlendAlpha, InRate, OutRate, StartBoneName );	// (stock 0x10420b10)
 	}
 	unguardexecSlow;
 }
@@ -964,18 +735,18 @@ void AActor::execGetNotifyChannel( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;	
 }
 
+// Stock 0x10420ec0.
 void AActor::execEnableChannelNotify( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execEnableChannelNotify);
-	P_GET_INT(Channel);	
-	P_GET_INT_OPTX(Switch,1);	
+
+	P_GET_INT(Channel);
+	P_GET_INT(Switch);
 	P_FINISH;
 
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
-	{				
-		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->EnableChannelNotify(Channel,Switch);
-	}
-	unguardexecSlow;	
+		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->EnableChannelNotify( Channel, Switch );
+	unguardexecSlow;
 }
 
 void AActor::execSetBoneScale( FFrame& Stack, RESULT_DECL )
@@ -1039,42 +810,54 @@ void AActor::execSetBoneDirection( FFrame& Stack, RESULT_DECL )
 	P_GET_ROTATOR( BoneTurn );
 	P_GET_VECTOR_OPTX( BoneTrans, FVector(0.0f,0.0f,0.0f) );
 	P_GET_FLOAT_OPTX( Alpha, 1.0f ); 
-	P_GET_INT_OPTX( Space, 0 );   // 0 local, 1 global
 	P_FINISH;	
 
 	// Set or clear bone direction controller.
 	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass())) 
 	{
-		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetBoneDirection( BoneName, BoneTurn, BoneTrans, Alpha, Space);
+		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetBoneDirection( BoneName, BoneTurn, BoneTrans, Alpha );	// (stock 0x10421430)
 	}
 	unguardexecSlow;	
 }
 
 // native final function GetAnimParams( int Channel, out name Sequence, out float AnimFrame, out float AnimRate );
 
+// Stock 0x10419df0: with bDeprecated, the values Legend's Golem instance keeps for the old animation interface.
 void AActor::execGetAnimParams( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execGetAnimParams);
+
 	P_GET_INT(Channel);
 	P_GET_NAME_REF( OutSeqName );
 	P_GET_FLOAT_REF( OutAnimFrame );
 	P_GET_FLOAT_REF( OutAnimRate );
+	P_GET_FLOAT_REF( OutAnimBlend );
+	P_GET_UBOOL_OPTX( bDeprecated, 0 );
 	P_FINISH;	
 
 	*OutSeqName = NAME_None;
 	*OutAnimFrame = 0.0f;
 	*OutAnimRate = 0.0f;
-
+	*OutAnimBlend = 0.0f;
+	
 	if( Mesh )		
 	{	
-		Mesh->MeshGetInstance(this);
-
-		*OutSeqName = MeshInstance->GetActiveAnimSequence( Channel );
-		*OutAnimFrame = MeshInstance->GetActiveAnimFrame( Channel );
-		*OutAnimRate = MeshInstance->GetActiveAnimRate( Channel );
+		UMeshInstance* Inst = Mesh->MeshGetInstance(this);
+		if( bDeprecated )
+		{
+			*OutSeqName = Inst->GetDeprecatedAnimSequence( Channel );
+			*OutAnimFrame = Inst->GetDeprecatedAnimFrame( Channel );
+			*OutAnimRate = Inst->GetDeprecatedAnimRate( Channel );
+			*OutAnimBlend = Inst->GetDeprecatedAnimBlend( Channel );
+		}
+		else
+		{
+			*OutSeqName = Inst->GetActiveAnimSequence( Channel );
+			*OutAnimFrame = Inst->GetActiveAnimFrame( Channel );
+			*OutAnimRate = Inst->GetActiveAnimRate( Channel );
+			*OutAnimBlend = Inst->GetActiveAnimBlend( Channel );
+		}
 	}
-
-
 	unguardexecSlow;	
 }
 
@@ -1125,23 +908,6 @@ void AActor::execSetCollision( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
-void AActor::execOnlyAffectPawns( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execOnlyAffectPawns);
-
-	P_GET_UBOOL(bNewAffectPawns);
-	P_FINISH;
-
-	if( bCollideActors && (bNewAffectPawns != bOnlyAffectPawns))
-	{
-		SetCollision(false, bBlockActors, bBlockPlayers);
-		bOnlyAffectPawns = bNewAffectPawns;
-		SetCollision(true, bBlockActors, bBlockPlayers);
-	}
-
-	unguardexecSlow;
-}
-
 void AActor::execSetCollisionSize( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execSetCollisionSize);
@@ -1183,18 +949,6 @@ void AActor::execSetDrawScale( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
-void AActor::execSetStaticMesh( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execSetStaticMesh);
-
-	P_GET_OBJECT(UStaticMesh,NewStaticMesh);
-	P_FINISH;
-
-	SetStaticMesh(NewStaticMesh);
-
-	unguardexecSlow;
-}
-
 void AActor::execSetDrawType( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execSetDrawType);
@@ -1220,19 +974,9 @@ void AActor::execSetDrawScale3D( FFrame& Stack, RESULT_DECL )
 }
 
 #if 1 //NEW (mdf)
-void AActor::execSetNetDirty( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execSetNetDirty);
-
-	P_GET_UBOOL(bVal);
-	P_FINISH;
-
-	bNetDirty = bVal;
-
-	unguardexecSlow;
-}
 #endif
 
+// Stock 0x10425d70.
 void AActor::execGetClient( FFrame& Stack, RESULT_DECL )
 {
 	guard(AActor::execGetClient);
@@ -1241,54 +985,44 @@ void AActor::execGetClient( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
-///////////
-// Audio //
-///////////
+// Stock 0x104264d0.
 void AController::CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound, FVector Parameters, FLOAT Radius, UBOOL Attenuate)
 {
 	guardSlow(AController::CheckHearSound);
-
-	if ( Pawn && IsProbing(NAME_AIHearSound) && CanHearSound(Pawn->Location, SoundMaker, Radius) )
+	if ( Pawn && IsProbing(NAME_AIHearSound) && CanHearSound(Pawn->Location, SoundMaker, Radius, Parameters) )
 		eventAIHearSound( SoundMaker, Id, Sound, Pawn->Location, Parameters, Attenuate );
-
 	unguardSlow;
 }
 
 // Can hear audio sound being played
-UBOOL AController::CanHearSound(FVector HearSource, AActor* SoundMaker, FLOAT Radius)
+// Stock 0x104215f0 (the last parameter is not used there).
+UBOOL AController::CanHearSound(FVector HearSource, AActor* SoundMaker, FLOAT Radius, FVector& Parameters)
 {
 	guardSlow(AController::CanHearSound);
 
-	FVector SoundSourceLocation = SoundMaker->Location;
-	if ( SoundMaker->IsA(AWeapon::StaticClass()) && SoundMaker->Instigator )
-		SoundSourceLocation = SoundMaker->Instigator->Location;
-	if( !GetLevel()->IsAudibleAt( SoundSourceLocation, HearSource, SoundMaker, (ESoundOcclusion) SoundMaker->SoundOcclusion ) )
+	if( !GetLevel()->IsAudibleAt( SoundMaker->Location, HearSource, SoundMaker, (ESoundOcclusion) SoundMaker->SoundOcclusion ) )
 	{
 		FPointRegion Region1 = GetLevel()->Model->PointRegion( Level, HearSource );
-		FPointRegion Region2 = GetLevel()->Model->PointRegion( Level, SoundSourceLocation );
+		FPointRegion Region2 = GetLevel()->Model->PointRegion( Level, SoundMaker->Location );
 		Radius *= GetLevel()->CalculateRadiusMultiplier( Region1.ZoneNumber, Region2.ZoneNumber );
 	}
 
-	if(	(HearSource - SoundSourceLocation).SizeSquared() < Square( Radius * GAudioMaxRadiusMultiplier ) )
+	if(	(HearSource - SoundMaker->Location).SizeSquared() < Square( Radius * GAudioMaxRadiusMultiplier ) )
 		return true;
 	else 
 		return false;
-
 	unguardSlow;
 }
 
+// Stock 0x104265b0.
 void APlayerController::CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound, FVector Parameters, FLOAT Radius, UBOOL Attenuate )
 {
 	guardSlow(APlayerController::CheckHearSound);
 
-	FVector SoundSourceLocation = SoundMaker->Location;
-	if ( SoundMaker->IsA(AWeapon::StaticClass()) && SoundMaker->Instigator )
-		SoundSourceLocation = SoundMaker->Instigator->Location;
-	GetViewTarget();
-	FVector ParamModifier(1000.f,1.f,1000.f);
-	if ( CanHearSound(ViewTarget->Location, SoundMaker, Radius) || !Attenuate )
-		eventClientHearSound( SoundMaker, Id, Sound, SoundSourceLocation, Parameters * ParamModifier, Attenuate );
-
+	if( !ViewTarget )
+		ViewTarget = this;
+	if ( CanHearSound(ViewTarget->Location, SoundMaker, Radius, Parameters) || !Attenuate )
+		eventClientHearSound( SoundMaker, Id, Sound, SoundMaker->Location, Parameters, Attenuate );
 	unguardSlow;
 }
 
@@ -1514,34 +1248,6 @@ void AActor::execGetSoundDuration( FFrame& Stack, RESULT_DECL )
 }
 
 
-void APlayerController::execLeaveVoiceChat( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execLeaveVoiceChat);
-
-	P_FINISH;
-	
-	if( GetLevel()->Engine->Audio )
-		GetLevel()->Engine->Audio->LeaveVoiceChat();
-		
-	unguardexec;
-}
-
-void APlayerController::execChangeVoiceChatter( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execLeaveVoiceChat);
-
-	P_GET_INT(IpAddr);
-	P_GET_INT(Handle);
-	P_GET_UBOOL(Add);
-
-	P_FINISH;
-	
-	if( GetLevel()->Engine->Audio )
-		GetLevel()->Engine->Audio->ChangeVoiceChatter( IpAddr, Handle, Add );
-		
-	unguardexec;
-}
-
 //////////////
 // Movement //
 //////////////
@@ -1570,17 +1276,7 @@ void AActor::execSetLocation( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
-void AActor::execTestLocation( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execTestLocation);
-
-	P_GET_VECTOR(TestLocation);
-	P_FINISH;
-
-	*(DWORD*)Result = GetLevel()->FarMoveActor( this, TestLocation, 1 );
-	unguardexecSlow;
-}
-
+// Stock 0x10423000.
 void AActor::execSetRelativeLocation( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execSetLocation);
@@ -1593,15 +1289,15 @@ void AActor::execSetRelativeLocation( FFrame& Stack, RESULT_DECL )
 		RelativeLocation = NewLocation;
 		*(DWORD*)Result = 1;
 	}
-	else if ( Base )
+	else
 	{
-		FCoords Coords = GMath.UnitCoords / Base->Rotation;
-		NewLocation = Base->Location + NewLocation.X * Coords.XAxis + NewLocation.Y * Coords.YAxis + NewLocation.Z * Coords.ZAxis;
-		*(DWORD*)Result = GetLevel()->FarMoveActor( this, NewLocation,false,false,true );
 		if ( Base )
-			RelativeLocation = Location - Base->Location;
+		{
+			FCoords Coords = GMath.UnitCoords / Base->Rotation;
+			NewLocation = Base->Location + NewLocation.X * Coords.XAxis + NewLocation.Y * Coords.YAxis + NewLocation.Z * Coords.ZAxis;
+		}
+		*(DWORD*)Result = GetLevel()->FarMoveActor( this, NewLocation,false,false,true );
 	}
-
 	unguardexecSlow;
 }
 
@@ -1617,6 +1313,7 @@ void AActor::execSetRotation( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10423210.
 void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execSetRelativeRotation);
@@ -1633,61 +1330,61 @@ void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 	{
 		if ( Base )
 		{
-			if(bHardAttach && !bBlockActors && !bBlockPlayers)
-			{
-				FVector currentRelLoc;
-				currentRelLoc.X = HardRelMatrix.M[3][0];
-				currentRelLoc.Y = HardRelMatrix.M[3][1];
-				currentRelLoc.Z = HardRelMatrix.M[3][2];
-	
-				// We make a new HardRelMatrix using the new rotation and the existing position.
-				HardRelMatrix = FRotationMatrix(NewRotation) * FTranslationMatrix(currentRelLoc);
-
-				// Work out what the new child rotation is
-				FMatrix BaseTM = FRotationMatrix(Base->Rotation) * FTranslationMatrix(Base->Location);
-				FMatrix NewWorldTM = HardRelMatrix * BaseTM;
-				NewRotation = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
-			}
-			else
-			{
 			FCoords Coords = GMath.UnitCoords / Base->Rotation;
 			FCoords PartCoords = GMath.UnitCoords / NewRotation;
 			PartCoords = PartCoords * Coords.Transpose();
 			NewRotation = PartCoords.OrthoRotation();
-			}
 		}
 		FCheckResult Hit(1.0f);
 		*(DWORD*)Result = GetLevel()->MoveActor( this, FVector(0,0,0), NewRotation, Hit );
 	}
+
 	unguardexecSlow;
 }
 
 
-// 
-// Explicitly attach an object to / detach from an actor, thereby setting it as the base.
-//
+// Stock 0x10423460.
 void AActor::execAttachToBone( FFrame& Stack, RESULT_DECL )
 {
 	//native final function bool AttachToBone( actor Attachment, name BoneName );
 	guardSlow(AActor::execAttachToActorBone);	
+
 	P_GET_OBJECT(AActor,Attachment);
 	P_GET_NAME(BoneName);
 	P_FINISH;
-	
-	*(DWORD*)Result = AttachToBone( Attachment, BoneName );
 
+	*(DWORD*)Result = 0;
+	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
+	{
+		INT BoneIdx = ((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->MatchRefBone( BoneName );
+		if( BoneIdx >= 0 && Attachment && Attachment->IsValid() )
+		{
+			Attachment->AttachmentBone = BoneName;
+			Attachment->SetBase( this, FVector(0,0,1), 1 );
+			*(DWORD*)Result = 1;
+			return;
+		}
+		debugf( NAME_Warning, TEXT("AttachToBone: No bone named [%s] found in actor %s's skeleton."), *BoneName, GetName() );
+	}
 	unguardexecSlow;
 }
 
+// Stock 0x10423620.
 void AActor::execDetachFromBone( FFrame& Stack, RESULT_DECL )
 {
 	//native final function bool DetachFromBone( actor Attachment );
 	guardSlow(AActor::execDetachFromBone);
+
 	P_GET_OBJECT(AActor,Attachment);
 	P_FINISH;
 
-	*(DWORD*)Result = DetachFromBone( Attachment );
-
+	*(DWORD*)Result = 0;
+	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
+	{
+		Attachment->SetBase( NULL, FVector(0,0,1), 1 );
+		Attachment->AttachmentBone = NAME_None;
+		*(DWORD*)Result = 1;
+	}
 	unguardexecSlow;
 }
 
@@ -1713,6 +1410,7 @@ void AActor::execSetOwner( FFrame& Stack, RESULT_DECL )
 // Line tracing //
 //////////////////
 
+// Stock 0x10423740.
 void AActor::execTrace( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execTrace);
@@ -1724,40 +1422,24 @@ void AActor::execTrace( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(bTraceActors,bCollideActors);
 	P_GET_VECTOR_OPTX(TraceExtent,FVector(0,0,0));
 	P_GET_OBJECT_REF(UMaterial, Material);
+	P_GET_INT_OPTX(TraceFlags,0);
 	P_FINISH;
 
 	// Trace the line.
 	FCheckResult Hit(1.0f);
-	DWORD TraceFlags;
-	if( bTraceActors )
-		TraceFlags = TRACE_ProjTargets;
-	else
-		TraceFlags = TRACE_World;
-
+	if( !TraceFlags )
+		TraceFlags = bTraceActors ? TRACE_ProjTargets : TRACE_World;
 	if( Material )
 		TraceFlags |= TRACE_Material;
 
-	AActor *TraceActor = this;
-	AController *C = Cast<AController>(this);
-	if ( C && C->Pawn )
-		TraceActor = C->Pawn;
-	GetLevel()->SingleLineCheck( Hit, TraceActor, TraceEnd, TraceStart, TraceFlags, TraceExtent );
-
-#if 0 //DEBUG
-	UFunction* Caller = Cast<UFunction>( Stack.Node,CLASS_IsAUFunction );
-	debugf(TEXT("==> Trace by %s (%s)"),GetFullNameSafe(Caller),GetFullName());
-	GTempLineBatcher->AddLine( TraceStart, TraceEnd, FColor(0,255,0) );
-	if( Hit.Actor )
-		GTempLineBatcher->AddLine( TraceStart, Hit.Location, FColor(255,0,0) );
-//	GTempLineBatcher->AddLine( TraceStart, Hit.Location, FColor(0,255,0) );
-//	GTempLineBatcher->AddLine( Hit.Location, TraceEnd, FColor(255,0,0) );
-#endif
+	GetLevel()->SingleLineCheck( Hit, this, TraceEnd, TraceStart, TraceFlags, TraceExtent );
 
 	*(AActor**)Result = Hit.Actor;
 	*HitLocation      = Hit.Location;
 	*HitNormal        = Hit.Normal;
 	if( Material )
 		*Material = Hit.Material;
+
 	unguardexecSlow;
 }
 
@@ -1782,6 +1464,8 @@ void AActor::execFastTrace( FFrame& Stack, RESULT_DECL )
 // Spawn and Destroy //
 ///////////////////////
 
+// Stock 0x10423cd0. The order of the arguments the stock code gives ULevel::SpawnActor could not be read off the
+// decompile: Spawner as the defaults modifier and bSkipCollisionCheck as bNoCollisionFail is what their names say.
 void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execSpawn);
@@ -1792,10 +1476,10 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR_OPTX(SpawnLocation,Location);
 	P_GET_ROTATOR_OPTX(SpawnRotation,Rotation);
 	P_GET_ACTOR_OPTX(SpawnTemplate,NULL);
+	P_GET_ACTOR_OPTX(Spawner,NULL);
+	P_GET_UBOOL_OPTX(bSkipCollisionCheck,0);
 	P_FINISH;
 
-	// SCRIPTTIME FLOAT OldClock = GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles);
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
 	// Spawn and return actor.
 	AActor* Spawned = SpawnClass ? GetLevel()->SpawnActor
 	(
@@ -1804,21 +1488,16 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 		SpawnLocation,
 		SpawnRotation,
 		SpawnTemplate,
-		0,
+		bSkipCollisionCheck,
 		0,
 		SpawnOwner,
-		Instigator
+		Instigator,
+		Spawner
 	) : NULL;
 	if( Spawned && (SpawnName != NAME_None) )
 		Spawned->Tag = SpawnName;
 	*(AActor**)Result = Spawned;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles));
-	/* SCRIPTTIME
-	if ( Spawned )
-		debugf(TEXT("%s Spawned %s took %f"),GetName(),Spawned->GetName(), (GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles) - OldClock) * GSecondsPerCycle * 1000.0f);
-	else
-		debugf(TEXT("%s Failed spawn took %f"),GetName(),(GStats.DWORDStats(GEngineStats.STATS_Game_SpawningCycles) - OldClock) * GSecondsPerCycle * 1000.0f);
-	*/
+
 	unguardexecSlow;
 }
 
@@ -1894,11 +1573,22 @@ void AWarpZoneInfo::execUnWarp( FFrame& Stack, RESULT_DECL )
 	Native iterator functions.
 -----------------------------------------------------------------------------*/
 
+// The retail iterators first look for the level info's actor list of the class, "Actor" + the class name
+// (ALevelInfo::GetList): its actors are of the class already.
+static TArray<AActor*>* RetailActorList( ULevel* Level, UClass* BaseClass )
+{
+	TCHAR ListName[256];
+	appStrcpy( ListName, TEXT("Actor") );
+	appStrcat( ListName, BaseClass->GetName() );
+	FName List( ListName, FNAME_Find );
+	return (List!=NAME_None) ? Level->GetLevelInfo()->GetList( List ) : NULL;
+}
+
+// Stock 0x10426da0: through the level info's list of the class when there is one (see RetailActorList).
 void AActor::execAllActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execAllActors);
 
-	// Get the parms.
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_REF(OutActor);
 	P_GET_NAME_OPTX(TagName,NAME_None);
@@ -1907,6 +1597,27 @@ void AActor::execAllActors( FFrame& Stack, RESULT_DECL )
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
 
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( (TagName==NAME_None || TestActor->Tag==TagName) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
+
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
 		*OutActor = NULL;
@@ -1926,6 +1637,7 @@ void AActor::execAllActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x104271d0: goes through the level info's list of the class ("Actor" + the class name) when there is one.
 void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execDynamicActors);
@@ -1934,10 +1646,39 @@ void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 	P_GET_OBJECT(UClass,BaseClass);
 	P_GET_ACTOR_REF(OutActor);
 	P_GET_NAME_OPTX(TagName,NAME_None);
+	P_GET_FLOAT_OPTX(Radius,0.f);
+	P_GET_VECTOR_OPTX(Loc,Location);
 	P_FINISH;
-	
+
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor = GetLevel()->iFirstDynamicActor;
+
+	TCHAR ListName[256];
+	appStrcpy( ListName, TEXT("Actor") );
+	appStrcat( ListName, BaseClass->GetName() );
+	FName List( ListName, FNAME_Find );
+	TArray<AActor*>* Actors = (List!=NAME_None) ? GetLevel()->GetLevelInfo()->GetList( List ) : NULL;
+	if( Actors )
+	{
+		iActor = 0;
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<Actors->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*Actors)(iActor++);
+				if(	(Radius==0.f || (TestActor->Location - Loc).SizeSquared() < Radius*Radius)
+				&&	(TagName==NAME_None || TestActor->Tag==TagName) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
 
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
@@ -1945,7 +1686,9 @@ void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 		while( iActor<GetLevel()->Actors.Num() && *OutActor==NULL )
 		{
 			AActor* TestActor = GetLevel()->Actors(iActor++);
-			if(	TestActor && TestActor->IsA(BaseClass) && (TagName==NAME_None || TestActor->Tag==TagName) )
+			if(	TestActor && TestActor->IsA(BaseClass)
+			&&	(Radius==0.f || (TestActor->Location - Loc).SizeSquared() < Radius*Radius)
+			&&	(TagName==NAME_None || TestActor->Tag==TagName) )
 				*OutActor = TestActor;
 		}
 		if( *OutActor == NULL )
@@ -1958,6 +1701,7 @@ void AActor::execDynamicActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10427770: through the level info's list of the class when there is one (see RetailActorList).
 void AActor::execChildActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execChildActors);
@@ -1968,6 +1712,27 @@ void AActor::execChildActors( FFrame& Stack, RESULT_DECL )
 
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
+
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( TestActor->IsOwnedBy( this ) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
 
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
@@ -1988,6 +1753,7 @@ void AActor::execChildActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10427b20: through the level info's list of the class when there is one (see RetailActorList).
 void AActor::execBasedActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execBasedActors);
@@ -1998,6 +1764,27 @@ void AActor::execBasedActors( FFrame& Stack, RESULT_DECL )
 
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
+
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( TestActor->Base==this )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
 
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
@@ -2088,6 +1875,7 @@ void AActor::execTraceActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10427ed0: through the level info's list of the class when there is one (see RetailActorList).
 void AActor::execRadiusActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execRadiusActors);
@@ -2101,16 +1889,34 @@ void AActor::execRadiusActors( FFrame& Stack, RESULT_DECL )
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
 
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( (TestActor->Location - TraceLocation).SizeSquared() < Square(Radius + TestActor->CollisionRadius) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
+
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
 		*OutActor = NULL;
 		while( iActor<GetLevel()->Actors.Num() && *OutActor==NULL )
 		{
 			AActor* TestActor = GetLevel()->Actors(iActor++);
-			if
-			(	TestActor
-			&&	TestActor->IsA(BaseClass) 
-			&&	(TestActor->Location - TraceLocation).SizeSquared() < Square(Radius + TestActor->CollisionRadius) )
+			if(	TestActor && TestActor->IsA(BaseClass) && (TestActor->Location - TraceLocation).SizeSquared() < Square(Radius + TestActor->CollisionRadius) )
 				*OutActor = TestActor;
 		}
 		if( *OutActor == NULL )
@@ -2123,6 +1929,7 @@ void AActor::execRadiusActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10428380: the actors of a level info list are not checked for a clear line (only the plain search is).
 void AActor::execVisibleActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execVisibleActors);
@@ -2136,6 +1943,27 @@ void AActor::execVisibleActors( FFrame& Stack, RESULT_DECL )
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
 	FCheckResult Hit(1.f);
+
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( !TestActor->bHidden && (Radius==0.0f || (TestActor->Location-TraceLocation).SizeSquared() < Square(Radius)) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
 
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
@@ -2268,6 +2096,7 @@ void AActor::execCollidingActors( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// Stock 0x10428970: through the level info's list of the class when there is one (see RetailActorList).
 void AZoneInfo::execZoneActors( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AZoneInfo::execZoneActors);
@@ -2279,16 +2108,34 @@ void AZoneInfo::execZoneActors( FFrame& Stack, RESULT_DECL )
 	BaseClass = BaseClass ? BaseClass : AActor::StaticClass();
 	INT iActor=0;
 
+	TArray<AActor*>* List = RetailActorList( GetLevel(), BaseClass );
+	if( List )
+	{
+		PRE_ITERATOR;
+			// Fetch next actor in the iteration.
+			*OutActor = NULL;
+			while( iActor<List->Num() && *OutActor==NULL )
+			{
+				AActor* TestActor = (*List)(iActor++);
+				if( TestActor->IsInZone(this) )
+					*OutActor = TestActor;
+			}
+			if( *OutActor == NULL )
+			{
+				Stack.Code = &Stack.Node->Script(wEndOffset + 1);
+				break;
+			}
+		POST_ITERATOR;
+		return;
+	}
+
 	PRE_ITERATOR;
 		// Fetch next actor in the iteration.
 		*OutActor = NULL;
 		while( iActor<GetLevel()->Actors.Num() && *OutActor==NULL )
 		{
 			AActor* TestActor = GetLevel()->Actors(iActor++);
-			if
-			(	TestActor
-			&&	TestActor->IsA(BaseClass)
-			&&	TestActor->IsInZone(this) )
+			if(	TestActor && TestActor->IsA(BaseClass) && TestActor->IsInZone(this) )
 				*OutActor = TestActor;
 		}
 		if( *OutActor == NULL )
@@ -2376,7 +2223,7 @@ static inline void InternalProcessRemoteFunction
 {
 	guardSlow(InternalProcessRemoteFunction);
 	
-	GStats.DWORDStats(GEngineStats.STATS_Net_NumRPC)++;
+	Actor->XLevel->NumRPC++;
 	
 	// Make sure this function exists for both parties.
 	FClassNetCache* ClassCache = Connection->PackageMap->GetClassNetCache( Actor->GetClass() );
@@ -2450,15 +2297,15 @@ static inline void InternalProcessRemoteFunction
 	unguardSlow;
 }
 
-//
-// Return whether a function should be executed remotely.
-//
+// Stock 0x10429ce0. A function with the flag 0x00100000 (its retail name is not known; FUNC_Delegate in later
+// engines) goes from the server to every client that has the actor's channel.
 UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* Stack )
 {
 	guard(AActor::ProcessRemoteFunction);
+	const DWORD FUNC_RetailUnknown100000 = 0x00100000;
 
 	// Quick reject.
-	if( (Function->FunctionFlags & (FUNC_Static | FUNC_Interface)) || bDeleteMe )
+	if( (Function->FunctionFlags & FUNC_Static) || bDeleteMe )
 		return 0;
 	UBOOL Absorb = (Role<=ROLE_SimulatedProxy) && !(Function->FunctionFlags & (FUNC_Simulated | FUNC_Native));
 	if( GetLevel()->DemoRecDriver )
@@ -2473,11 +2320,11 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 		return Absorb;
 
 	// Check if the actor can potentially call remote functions.
-	// FIXME - cleanup finding top - or make function
-    APlayerController* Top = GetTopPlayerController();//Cast<APlayerController>(GetTopOwner());
+	APlayerController* Top = Cast<APlayerController>(GetTopOwner());
 	UNetConnection* ClientConnection = NULL;
 	if
 	(	(Role==ROLE_Authority)
+	&&	!(Function->FunctionFlags & FUNC_RetailUnknown100000)
 	&&	(Top==NULL || (ClientConnection=Cast<UNetConnection>(Top->Player))==NULL) )
 		return Absorb;
 
@@ -2489,19 +2336,33 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 	if( !Val )
 		return Absorb;
 
-	// Get the connection.
+	// Get the connections.
 	UBOOL           IsServer   = Level->NetMode==NM_DedicatedServer || Level->NetMode==NM_ListenServer;
 	UNetConnection* Connection = IsServer ? ClientConnection : GetLevel()->NetDriver->ServerConnection;
-	check(Connection);
+	TArray<UNetConnection*> Connections;
+	if( !(Function->FunctionFlags & FUNC_RetailUnknown100000) )
+		Connections.AddItem( Connection );
+	else
+		Connections = GetLevel()->NetDriver->ClientConnections;
 
-	// If saturated and function is unimportant, skip it.
-	if( !(Function->FunctionFlags & FUNC_NetReliable) && !Connection->IsNetReady(0) )
-		return 1;
+	for( INT i=0; i<Connections.Num(); i++ )
+	{
+		UNetConnection* C = Connections(i);
 
-	// Send function data to remote.
-	InternalProcessRemoteFunction( this, Connection, Function, Parms, Stack, IsServer );
+		// If saturated and function is unimportant, skip it.
+		if( !(Function->FunctionFlags & FUNC_NetReliable) && !C->IsNetReady(0) )
+			continue;
+		if( (Function->FunctionFlags & FUNC_RetailUnknown100000) && !C->ActorChannels.FindRef(this) )
+			continue;
+
+		// Send function data to remote.
+		InternalProcessRemoteFunction( this, C, Function, Parms, Stack, IsServer );
+	}
+
+	// On a listen server the function sent to all runs here as well.
+	if( (Function->FunctionFlags & FUNC_RetailUnknown100000) && Level->NetMode==NM_ListenServer )
+		return 0;
 	return 1;
-
 	unguardf(( TEXT("(%s)"), Function->GetFullName() ));
 }
 
@@ -2539,11 +2400,8 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 		return;
 
 	// Get the connection.
-	if( !GetLevel()->DemoRecDriver->ClientConnections.Num() )
-		return;
 	UNetConnection* Connection = GetLevel()->DemoRecDriver->ClientConnections(0);
-	if(!Connection )
-		return;
+	check(Connection);
 
 	// Send function data to remote.
 	BYTE* SavedCode = Stack ? Stack->Code : NULL;
@@ -2691,19 +2549,13 @@ void AVolume::execEncompasses( FFrame& Stack, RESULT_DECL )
 	Projectors
 ---------------------------------------------------------------------------------------*/
 
+// Stock 0x1042a160 (the reference is counted even when the actor has the projector already).
 void AActor::AttachProjector( AProjector* Projector )
 {
-	// Remove old projectors.
-
-	for(INT ProjectorIndex = 0;ProjectorIndex < Projectors.Num();ProjectorIndex++)
-		if(!Projectors(ProjectorIndex)->Render( Level->TimeSeconds ))
-			Projectors.Remove(ProjectorIndex--);
-
-	// Add the new projector.
-
 	Projectors.AddUniqueItem( Projector->RenderInfo->AddReference() );
 }
 
+// Stock 0x1042a1b0.
 void AActor::DetachProjector( AProjector* Projector )
 {
 	Projector->RenderInfo->RemoveReference();
@@ -2725,33 +2577,13 @@ AActor* AActor::GetProjectorBase()
 }
 
 
-//
-// Get collision bounding box of actor's primitive
-//
-FBox AActor::GetCollisionBoundingBox()
-{
-	guard(AActor::GetRenderBoundingSphere);
-
-	FMatrix	_LocalToWorld;
-
-	if(DrawType == DT_Mesh && Mesh)
-		_LocalToWorld = Mesh->MeshGetInstance(this)->MeshToWorld();
-	else
-		_LocalToWorld = LocalToWorld();
-
-	return GetPrimitive()->GetCollisionBoundingBox(this).TransformBy(_LocalToWorld);
-
-	unguard;
-}
-
-
+// Stock 0x103605a0: the primitive's box for the given owner, untransformed.
 void AActor::execGetCollisionBoundingBox( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execGetRenderBoundingSphere);
+	guard(AActor::execGetCollisionBoundingBox);
+	P_GET_ACTOR_OPTX(BoxOwner,NULL);
 	P_FINISH;
-
-	*(FBox*)Result = GetCollisionBoundingBox();
-
+	*(FBox*)Result = GetPrimitive()->GetCollisionBoundingBox( BoxOwner );
 	unguardexec;
 }
 
@@ -2782,130 +2614,13 @@ void AActor::execGetRenderBoundingSphere(FFrame& Stack,RESULT_DECL)
 //	AActor::execDrawDebugLine
 //
 
-void AActor::execDrawDebugLine(FFrame& Stack,RESULT_DECL)
-{
-	guard(AActor::execDrawDebugLine);
-
-	P_GET_VECTOR(LineStart);
-	P_GET_VECTOR(LineEnd);
-	P_GET_BYTE(R);
-	P_GET_BYTE(G);
-	P_GET_BYTE(B);
-	P_FINISH;
-
-	GTempLineBatcher->AddLine(LineStart, LineEnd, FColor(R, G, B));
-
-	unguard;
-}
-
 // jdf ---
 
-void AActor::execPlayFeedbackEffect( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execPlayFeedbackEffect);
-
-	P_GET_STR(EffectName);
-	P_FINISH;
-
-    PlayFeedbackEffect( TCHAR_TO_ANSI(*EffectName) );
-
-    unguardSlow;
-}
-
-void AActor::execStopFeedbackEffect( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execStopFeedbackEffect);
-
-    P_GET_STR_OPTX(EffectName, TEXT("@#$%!"));
-	P_FINISH;
-
-    if( EffectName.Len() )
-        StopFeedbackEffect( EffectName!=TEXT("@#$%!") ? TCHAR_TO_ANSI(*EffectName) : NULL );
-
-    unguardSlow;
-}
-
-void AActor::execForceFeedbackSupported( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execFeedbackEffectSupported);
-
-	P_GET_UBOOL_OPTX(Enable, 1);
-	P_FINISH;
-	void* hWnd = NULL;
-
-	if (Enable)
-	{
-		TObjectIterator<UEngine> EngineIt;
-		if
-		(	EngineIt
-		&&	EngineIt->Client
-		&&	EngineIt->Client->Viewports.Num() )
-			hWnd = EngineIt->Client->Viewports(0)->GetWindow();
-
-		InitForceFeedback(hInstance, hWnd);
-	}
-	else
-		ExitForceFeedback();
-
-    *(UBOOL*)Result = (UBOOL)GForceFeedbackAvailable;
-
-    unguardSlow;
-}
 // --- jdf
 
 /*---------------------------------------------------------------------------------------
 	CD Key Validation: MasterServer -> GameServer -> Client -> GameServer -> MasterServer
 ---------------------------------------------------------------------------------------*/
-
-//
-// Request a CD Key challenge response from the client.
-//
-void APlayerController::execClientValidate(FFrame& Stack,RESULT_DECL)
-{
-	guard(APlayerController::execClientValidate);
-	P_GET_STR( Challenge );
-	P_FINISH;
-//	eventServerValidationResponse( GetCDKeyHash(),  GetCDKeyResponse(*Challenge) );
-	unguard;
-}
-
-//
-// CD Key Challenge response received from the client.
-//
-void APlayerController::execServerValidationResponse(FFrame& Stack,RESULT_DECL)
-{
-	guard(APlayerController::execServerValidationResponse);
-	P_GET_STR( CDKeyHash );
-	P_GET_STR( Response );
-	P_FINISH;
-	UNetConnection* Conn = Cast<UNetConnection>(Player);
-	if( Conn )
-	{
-		// Store it in the connection.  The uplink will pick this up.
-		Conn->CDKeyHash     = CDKeyHash;
-		Conn->CDKeyResponse = Response;
-	}
-	unguard;
-}
-
-void AActor::execClock(FFrame& Stack,RESULT_DECL)
-{
-	guard(AActor::execClock);
-	P_GET_FLOAT_REF( Time );
-	P_FINISH;
-	clock(*Time);
-	unguard;
-}
-
-void AActor::execUnClock(FFrame& Stack,RESULT_DECL)
-{
-	guard(AActor::execUnClock);
-	P_GET_FLOAT_REF( Time );
-	P_FINISH;
-	unclock(*Time);
-	*Time = *Time * GSecondsPerCycle * 1000.f;
-	unguard;
-}
 
 #if 1 //NEW: (mdf) make it possible to toggle bStatic for summoninng
 void AActor::execSetClassStatic( FFrame& Stack, RESULT_DECL )
@@ -3163,6 +2878,17 @@ void AActor::execAddActor( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 #endif
+
+
+// Stock 0x103606b0.
+void AActor::execGetRenderBoundingBox( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execGetRenderBoundingBox);
+	P_GET_ACTOR_OPTX(BoxOwner,NULL);
+	P_FINISH;
+	*(FBox*)Result = GetPrimitive()->GetRenderBoundingBox( BoxOwner );
+	unguardexec;
+}
 
 /*-----------------------------------------------------------------------------
 	The End.

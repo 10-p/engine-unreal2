@@ -2,68 +2,82 @@
  FStatAccumulator.cpp
 
  Helper class for accumulating stats so we can track the running average, min
- and max for stats.
+ and max for stats. (As in the stock retail Engine.dll, 0x10350830 to
+ 0x10350960: the plain readers do not test for an empty accumulator, the
+ "Safe" ones do.)
 =============================================================================*/
 
 #include "EnginePrivate.h"
 #include "FStatAccumulator.h"
 
-#if 1 //NEW: Logging
-
 FStatAccumulator::FStatAccumulator()
 {
-	ClearStats();
+	MinStat = FLT_MAX;
+	MaxStat = FLT_MIN;
+	Total = 0.0;
+	NumStats = 0;
 }
 
 FStatAccumulator::~FStatAccumulator()
 {
-	//nothing?
 }
 
 FLOAT FStatAccumulator::AddStat( FLOAT Val )
-{ 
-	Total += Val; 
+{
+	FLOAT NewTotal = (FLOAT)Total + Val;	// (the stock code adds as floats)
 	NumStats++;
+	Total = NewTotal;
 
-	if( Val > MaxStat ) 
-		MaxStat = Val; 
-	if( Val < MinStat ) 
-		MinStat = Val; 
+	if( Val > MaxStat )
+		MaxStat = Val;
+	if( Val < MinStat )
+		MinStat = Val;
 
-	return (FLOAT)(Total/NumStats);
+	return NewTotal / (FLOAT)NumStats;
 }
 
 FLOAT FStatAccumulator::GetStatsAvg() const
-{ 
+{
+	return (FLOAT)Total / (FLOAT)NumStats;
+}
+
+FLOAT FStatAccumulator::GetStatsAvgSafe() const
+{
 	if( NumStats == 0 )
 		return 0.0f;
-	else
-		return Total/NumStats; 
+	return (FLOAT)Total / (FLOAT)NumStats;
 }
 
-FLOAT FStatAccumulator::GetStatsMin() const 		
+FLOAT FStatAccumulator::GetStatsMin() const
 {
-	if( NumStats == 0 ) 
-		return 0.0f;
-	else
-		return MinStat;
+	return MinStat;
 }
 
-FLOAT FStatAccumulator::GetStatsMax() const 		
+FLOAT FStatAccumulator::GetStatsMinSafe() const
 {
-	if( NumStats == 0 ) 
+	if( NumStats == 0 )
 		return 0.0f;
-	else
-		return MaxStat;
+	return MinStat;
+}
+
+FLOAT FStatAccumulator::GetStatsMax() const
+{
+	return MaxStat;
+}
+
+FLOAT FStatAccumulator::GetStatsMaxSafe() const
+{
+	if( NumStats == 0 )
+		return 0.0f;
+	return MaxStat;
 }
 
 void FStatAccumulator::ClearStats()
-{ 
-	MinStat = FLT_MAX; 
-	MaxStat = FLT_MIN; 
-	Total = 0.0; 
-	NumStats = 0; 
+{
+	MinStat = FLT_MAX;
+	MaxStat = FLT_MIN;
+	Total = 0.0;
+	NumStats = 0;
 }
-#endif
 
 // end of FStatAccumulator.cpp

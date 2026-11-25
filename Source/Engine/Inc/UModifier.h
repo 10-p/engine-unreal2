@@ -7,6 +7,9 @@
 virtual BYTE RequiredUVStreams() { return Material ? Material->RequiredUVStreams() : 1; }
 virtual UBOOL RequiresSorting() { return Material ? Material->RequiresSorting() : 0; }
 virtual UBOOL IsTransparent() { return Material ? Material->IsTransparent() : 0; }
+#if U2_RETAIL	// (stock 0x1030b7e0)
+virtual UBOOL RequiresNormal() { return Material ? Material->RequiresNormal() : 0; }
+#endif
 virtual INT MaterialUSize() { return Material ? Material->MaterialUSize() : 0; }
 virtual INT MaterialVSize() { return Material ? Material->MaterialVSize() : 0; }
 virtual void PreSetMaterial(FLOAT TimeSeconds) { if( Material ) Material->CheckFallback()->PreSetMaterial(TimeSeconds); }

@@ -602,7 +602,9 @@ void UActorChannel::Init( UNetConnection* InConnection, INT InChannelIndex, INT 
 	Level			= Connection->Driver->Notify->NotifyGetLevel();
 	RelevantTime	= Connection->Driver->Time;
 	LastUpdateTime	= Connection->Driver->Time - Connection->Driver->SpawnPrioritySeconds;
+#if !U2_RETAIL	// (not in the retail channel)
 	LastFullUpdateTime = -1.f;
+#endif
 	ActorDirty = false;
 	bActorMustStayDirty = false;
 	bActorStillInitial = false;
@@ -707,7 +709,9 @@ void UActorChannel::ReceivedNak( INT NakPacketId )
 		for( INT i=Retirement.Num()-1; i>=0; i-- )
 			if( Retirement(i).OutPacketId==NakPacketId && !Retirement(i).Reliable )
 				Dirty.AddUniqueItem(i);
+#if !U2_RETAIL	// (not in the stock function, 0x104752b0)
     ActorDirty = true; 
+#endif
 	unguard;
 }
 
@@ -760,6 +764,471 @@ void UActorChannel::SetChannelActor( AActor* InActor )
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Call the script function <Prefix>Recv<VarName> of an actor, if a name and a function of that kind exist:
+// the retail game's notification before ("Pre") and after ("Post") a variable arrives. (Stock 0x10474920.)
+//
+void UActorChannel::CallVarNotify( AActor* InActor, const TCHAR* Prefix, const TCHAR* VarName )
+{
+	FString FunctionName( Prefix );
+	FunctionName += TEXT("Recv");
+	FunctionName += VarName;
+
+	FName Name( *FunctionName, FNAME_Find );
+	if( Name!=NAME_None )
+	{
+		UFunction* Function = InActor->FindFunction( Name, 0 );
+		if( Function )
+			InActor->ProcessEvent( Function, NULL, NULL );
+	}
+}
+
+//
+// Handle receiving a bunch of data on this actor channel: the retail game's. (Stock 0x10476190.)
+//
+void UActorChannel::ReceivedBunch( FInBunch& Bunch )
+{
+	guard(UActorChannel::ReceivedBunch);
+	check(!Closing);
+	if ( Broken || bTornOff )
+		return;
+
+	// Initialize client if first time through.
+	FClassNetCache* ClassCache = NULL;
+	if( Actor==NULL )
+	{
+		guard(InitialClientActor);
+		if( !Bunch.bOpen )
+			appErrorf(TEXT("New actor channel received non-open packet: %i/%i/%i"),Bunch.bOpen,Bunch.bClose,Bunch.bReliable);
+
+		// Read class.
+		UObject* Object;
+		Bunch << Object;
+		AActor* InActor = Cast<AActor>( Object );
+		if( InActor==NULL )
+		{
+			// Transient actor.
+			UClass* ActorClass = Cast<UClass>( Object );
+			if (!ActorClass || !ActorClass->IsChildOf(AActor::StaticClass()))
+			{
+				// We are unsynchronized. Instead of crashing, let's try to recover.
+				GWarn->Logf(TEXT("Received invalid actor class"));
+				Broken = 1;
+				return;
+			}
+			check(ActorClass->IsChildOf(AActor::StaticClass()));
+
+			// The location comes the way the Location property is replicated.
+			FVector Location;
+			static UProperty* LocationProperty = FindField<UProperty>( ActorClass, TEXT("Location") );
+			LocationProperty->NetSerializeItem( Bunch, Connection->PackageMap, &Location );
+
+			InActor = Level->SpawnActor( ActorClass, NAME_None, Location, FRotator(0,0,0), NULL, 1, 1 );
+			CallVarNotify( InActor, TEXT("Post"), TEXT("Location") );
+			check(InActor);
+		}
+		debugf( NAME_DevNetTraffic, TEXT("      Spawn %s:"), InActor->GetFullName() );
+		SetChannelActor( InActor );
+		unguard;
+	}
+	else debugf( NAME_DevNetTraffic, TEXT("      Actor %s:"), Actor->GetFullName() );
+	ClassCache = Connection->PackageMap->GetClassNetCache(ActorClass);
+
+	// Owned by connection's player?
+	guard(SetNetMode);
+	Actor->bNetOwner = 0;
+	APlayerController* Top = Cast<APlayerController>( Actor->GetTopOwner() );
+	UPlayer* Player = Top ? Top->Player : NULL;
+
+	// Set quickie replication variables.
+	if( Connection->Driver->ServerConnection )
+	{
+		// We are the client.
+		if( Player && Player->IsA( UViewport::StaticClass() ) )
+			Actor->bNetOwner = 1;
+	}
+	else
+	{
+		// We are the server.
+		if( Player==Connection )
+			Actor->bNetOwner = 1;
+	}
+	unguard;
+
+	// Handle the data stream.
+	INT             RepIndex   = Bunch.ReadInt( ClassCache->GetMaxIndex() );
+	FFieldNetCache* FieldCache = Bunch.IsError() ? NULL : ClassCache->GetFromIndex( RepIndex );
+	while( FieldCache )
+	{
+		// Receive properties from the net: only a client takes them.
+		if( Actor->Level->NetMode==NM_Client )
+		{
+			guard(Properties);
+			UProperty* It;
+			while( FieldCache && (It=Cast<UProperty>(FieldCache->Field))!=NULL )
+			{
+				// Receive array index.
+				BYTE Element=0;
+				if( It->ArrayDim != 1 )
+					Bunch << Element;
+
+				// Pointer to destiation.
+				BYTE* DestActor  = (BYTE*)Actor;
+				BYTE* DestRecent = Recent.Num() ? &Recent(0) : NULL;
+
+				// A server takes no property values.
+				if( !Connection->Driver->ServerConnection )
+				{
+					debugfSlow( NAME_DevNet, TEXT("Received unwanted property value %s in %s"), It->GetName(), Actor->GetFullName() );
+					DestActor  = NULL;
+					DestRecent = NULL;
+				}
+
+				// Check property ordering.
+				check(Actor->GetClass()->NetPropertyMap);
+				FPropertyRetirement& Retire = Retirement( Actor->GetClass()->NetPropertyMap->Find( It->GetFName() )->Index + Element );
+				if( Bunch.PacketId>=Retire.InPacketId ) //!! problem with reliable pkts containing dynamic references, being retransmitted, and overriding newer versions. Want "OriginalPacketId" for retransmissions?
+				{
+					// Receive this new property.
+					Retire.InPacketId = Bunch.PacketId;
+				}
+				else
+				{
+					// Skip this property, because it's out-of-date.
+					debugfSlow( NAME_DevNet, TEXT("Received out-of-date %s"), It->GetName() );
+					DestActor  = NULL;
+					DestRecent = NULL;
+				}
+
+				// Tell the actor.
+				CallVarNotify( Actor, TEXT("Pre"), It->GetName() );
+				Actor->PreVarReceive( It->GetFName() );
+
+				// Receive property.
+				guard(ReceiveProperty);
+				FMemMark Mark(GMem);
+				INT   Offset = It->Offset + Element*It->ElementSize;
+				BYTE* Data   = DestActor ? (DestActor + Offset) : NewZeroed<BYTE>(GMem,It->ElementSize);
+				It->NetSerializeItem( Bunch, Connection->PackageMap, Data );
+				if( DestRecent )
+					It->CopySingleValue( DestRecent + Offset, Data );
+				Mark.Pop();
+				unguard;
+
+				// Successfully received it.
+				if( It->IsA(UObjectProperty::StaticClass()) )
+				{
+					// (As the stock DLL: the value shown is the recent one's, whether there is one or not.)
+					TCHAR Temp[1024];
+					It->ExportTextItem( Temp, DestRecent + It->Offset + Element*It->ElementSize, NULL, PPF_Localized );
+					debugf( NAME_DevNetTraffic, TEXT("         %s = %s"), It->GetName(), Temp );
+				}
+				else debugf( NAME_DevNetTraffic, TEXT("         %s"), It->GetName() );
+
+				// Tell the actor.
+				Actor->PostVarReceive( It->GetFName() );
+				CallVarNotify( Actor, TEXT("Post"), It->GetName() );
+
+				// Get next.
+				RepIndex   = Bunch.ReadInt( ClassCache->GetMaxIndex() );
+				FieldCache = Bunch.IsError() ? NULL : ClassCache->GetFromIndex( RepIndex );
+			}
+			unguard;
+		}
+
+		// Handle function calls.
+		if( FieldCache && Cast<UFunction>(FieldCache->Field) )
+		{
+			guard(RemoteCall);
+			FName Message = FieldCache->Field->GetFName();
+			UFunction* Function = Actor->FindFunction( Message );
+			check(Function);
+
+			// See if UnrealScript replication condition is met.
+			UBOOL Ignore=0;
+			UFunction* Test;
+			for( Test=Function; Test->GetSuperFunction() && Test->RepOffset==MAXWORD; Test=Test->GetSuperFunction() );
+			if( !Connection->Driver->ServerConnection )
+			{
+				guard(EvalRPCCondition);
+				Exchange(Actor->Role,Actor->RemoteRole);
+				DWORD Val=0;
+				FFrame( Actor, Test->GetOwnerClass(), Test->RepOffset, NULL ).Step( Actor, &Val );
+				Exchange(Actor->Role,Actor->RemoteRole);
+				if( !Val || !Actor->bNetOwner )
+				{
+					debugf( NAME_DevNet, TEXT("Received unwanted function %s in %s"), *Message, Actor->GetFullName() );
+					Ignore = 1;
+				}
+				unguard;
+			}
+			debugf( NAME_DevNetTraffic, TEXT("         Received RPC: %s"), *Message );
+
+			// Get the parameters.
+			FMemMark Mark(GMem);
+			BYTE* Parms = new(GMem,MEM_Zeroed,Function->ParmsSize)BYTE;
+			for( TFieldIterator<UProperty> It(Function); It && (It->PropertyFlags & (CPF_Parm|CPF_ReturnParm))==CPF_Parm; ++It )
+				if( Connection->PackageMap->ObjectToIndex(*It)!=INDEX_NONE )
+					if( Cast<UBoolProperty>(*It) || Bunch.ReadBit() ) 
+						It->NetSerializeItem(Bunch,Connection->PackageMap,Parms+It->Offset);
+
+			// Call the function.
+			if( !Ignore )
+			{
+				// The bClientDemoNetFunc flag gets cleared in ProcessDemoRecFunction
+				Actor->bClientDemoNetFunc = 1;
+				Actor->ProcessEvent( Function, Parms );
+			}
+
+			// Destroy the parameters.
+			//warning: highly dependent on UObject::ProcessEvent freeing of parms!
+			{for( UProperty* Destruct=Function->ConstructorLink; Destruct; Destruct=Destruct->ConstructorLinkNext )
+				if( Destruct->Offset < Function->ParmsSize )
+					Destruct->DestroyValue( Parms + Destruct->Offset );}
+			Mark.Pop();
+
+			// Next.
+			RepIndex   = Bunch.ReadInt( ClassCache->GetMaxIndex() );
+			FieldCache = Bunch.IsError() ? NULL : ClassCache->GetFromIndex( RepIndex );
+			unguard;
+		}
+		else if( FieldCache )
+		{
+			appErrorfSlow( TEXT("Invalid replicated field %i in %s"), RepIndex, Actor->GetFullName() );
+			return;
+		}
+	}
+
+	// Tear off an actor on the client-side
+	if ( Actor->bTearOff && (Actor->Level->NetMode == NM_Client) )
+	{
+		Actor->Role = ROLE_Authority;
+		Actor->RemoteRole = ROLE_None;
+		bTornOff = true;
+		Connection->ActorChannels.Remove( Actor );
+		Actor = NULL;
+		return;
+	}
+
+	// If this is the player's channel and the connection was pending, mark it open.
+	if
+	(	Connection->Driver
+	&&	Connection == Connection->Driver->ServerConnection
+	&&	Connection->State==USOCK_Pending
+	&&	Actor->bNetOwner
+	&&	Actor->IsA(APlayerController::StaticClass()) )
+	{
+		Connection->HandleClientPlayer( (APlayerController*)(Actor) ); 
+	}
+
+	unguardf(( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None")));
+}
+
+//
+// Replicate this channel's actor differences: the retail game's. (Stock 0x10476de0.)
+//
+void UActorChannel::ReplicateActor()
+{
+	guard(UActorChannel::ReplicateActor);
+	check(Actor);
+	check(!Closing);
+
+	// Create an outgoing bunch, and skip this actor if the channel is saturated.
+	FOutBunch Bunch( this, 0 );
+	if( Bunch.IsError() )
+		return;
+
+	// Send initial stuff.
+	if( OpenPacketId!=INDEX_NONE )
+	{
+		Actor->bNetInitial = 0;
+		if( !SpawnAcked && OpenAcked )
+			SpawnAcked = 1;
+	}
+	else
+	{
+		Actor->bNetInitial = 1;
+		Bunch.bClose    =  Actor->bNetTemporary;
+		Bunch.bReliable = !Actor->bNetTemporary;
+	}
+
+	// Get class network info cache.
+	FClassNetCache* ClassCache = Connection->PackageMap->GetClassNetCache(Actor->GetClass());
+	check(ClassCache);
+
+	// Owned by connection's player?
+	Actor->bNetOwner = 0;
+	APlayerController* Top = Cast<APlayerController>( Actor->GetTopOwner() );
+	UPlayer* Player = Top ? Top->Player : NULL;
+	UBOOL bRecordingDemo = Connection->Driver->IsA( UDemoRecDriver::StaticClass() );
+	UBOOL bClientDemo = bRecordingDemo && Actor->Level->NetMode == NM_Client;
+
+	// Set quickie replication variables.
+	if( bRecordingDemo )
+		Actor->bNetOwner = bClientDemo ? (Player && Cast<UViewport>(Player)!=NULL) : 1;
+	else
+		Actor->bNetOwner = Connection->Driver->ServerConnection ? (Player && Player->IsA(UViewport::StaticClass())) : Player==Connection;
+
+	// If initial, send init data.
+	if( Actor->bNetInitial && OpenedLocally )
+	{
+		guard(SendInitialActorData);
+		if( Actor->bStatic || Actor->bNoDelete )
+		{
+			// Persistent actor.
+			Bunch << Actor;
+		}
+		else
+		{
+			// Transient actor: its class, and its location the way the Location property is replicated.
+			Bunch << ActorClass;
+			static UProperty* LocationProperty = FindField<UProperty>( ActorClass, TEXT("Location") );
+			LocationProperty->NetSerializeItem( Bunch, Connection->PackageMap, &Actor->Location );
+			if( Recent.Num() )
+				((AActor*)&Recent(0))->Location = Actor->Location;
+		}
+		unguard;
+	}
+
+	// Save out the actor's RemoteRole, and downgrade it if necessary.
+	BYTE ActualRemoteRole=Actor->RemoteRole;
+	if( Actor->RemoteRole==ROLE_AutonomousProxy && ((Actor->Instigator && !Actor->Instigator->bNetOwner && !Actor->bNetOwner) || bRecordingDemo) )
+		Actor->RemoteRole=ROLE_SimulatedProxy;
+
+	Actor->bNetDirty = ActorDirty || Actor->bNetInitial;
+	Actor->bNetInitial = Actor->bNetInitial || bActorStillInitial; // for replication purposes, bNetInitial stays true until all properties sent
+	bActorMustStayDirty = false;
+	bActorStillInitial = false;
+	debugfSlow(NAME_DevNetTraffic,TEXT("Replicate %s: NetDirty %d Still Initial %d"),ActorClass->GetName(), Actor->bNetDirty,Actor->bNetInitial);
+
+	// Get memory for retirement list.
+	FMemMark Mark(GMem);
+	appMemzero( &RepEval(0), RepEval.Num() );
+	INT* Reps = New<INT>( GMem, Retirement.Num() ), *LastRep;
+	UBOOL		FilledUp = 0;
+
+	// Figure out which properties to replicate: the script's conditions (AActor::UCReplication), then the actor's own list.
+	BYTE*   CompareBin = Recent.Num() ? &Recent(0) : &ActorClass->Defaults(0);
+	LastRep            = Actor->UCReplication( CompareBin, &Retirement(0), Reps, Connection->PackageMap, this );
+	LastRep            = Actor->GetOptimizedRepList( CompareBin, &Retirement(0), LastRep, Connection->PackageMap, this );
+	check(!Bunch.IsError());
+
+	// Add dirty properties to list.
+	for( INT i=Dirty.Num()-1; i>=0; i-- )
+	{
+		INT D=Dirty(i);
+		INT* R;
+		for( R=Reps; R<LastRep; R++ )
+			if( *R==D )
+				break;
+		if( R==LastRep )
+			*LastRep++=D;
+	}
+
+	TArray<INT>  StillDirty;
+
+	// Replicate those properties.
+	guard(ReplicateThem);
+	for( INT* iPtr=Reps; iPtr<LastRep; iPtr++ )
+	{
+		// Get info.
+		FRepRecord* Rep    = &ActorClass->ClassReps(*iPtr);
+		UProperty*	It     = Rep->Property;
+		INT         Index  = Rep->Index;
+		INT         Offset = It->Offset + Index*It->ElementSize;
+
+		// Figure out field to replicate.
+		FFieldNetCache* FieldCache
+		=	It->GetFName()==NAME_Role
+		?	ClassCache->GetFromField(Connection->Driver->RemoteRoleProperty)
+		:	It->GetFName()==NAME_RemoteRole
+		?	ClassCache->GetFromField(Connection->Driver->RoleProperty)
+		:	ClassCache->GetFromField(It);
+		check(FieldCache);
+
+		// Send property name and optional array index.
+		FBitWriterMark Mark( Bunch );
+		Bunch.WriteInt( FieldCache->FieldNetIndex, ClassCache->GetMaxIndex() );
+		if( It->ArrayDim != 1 )
+		{
+			BYTE Element = Index;
+			Bunch << Element;
+		}
+
+		// Send property.
+		UBOOL Mapped = It->NetSerializeItem( Bunch, Connection->PackageMap, (BYTE*)Actor + Offset );
+		debugfSlow(NAME_DevNetTraffic,TEXT("   Send %s %i"),It->GetName(),Mapped);
+		if( !Bunch.IsError() )
+		{
+			// Update recent value.
+			if( Recent.Num() )
+			{
+				if( Mapped )
+					It->CopySingleValue( &Recent(Offset), (BYTE*)Actor + Offset );
+				else
+					StillDirty.AddItem(*iPtr);
+			}
+			Actor->XLevel->NumReps++;
+		}
+		else
+		{
+			// Stop the changes because we overflowed.
+			Mark.Pop( Bunch );
+			LastRep  = iPtr;
+			FilledUp = 1;
+			break;
+		}
+	}
+	unguard;
+
+	// If not empty, send and mark as updated.
+	if( Bunch.GetNumBits() )
+	{
+		guard(DoSendBunch);
+		INT PacketId = SendBunch( &Bunch, 1 );
+		for( INT* Rep=Reps; Rep<LastRep; Rep++ )
+		{
+			Dirty.RemoveItem(*Rep);
+			FPropertyRetirement& Retire = Retirement(*Rep);
+			Retire.OutPacketId = PacketId;
+			Retire.Reliable    = Bunch.bReliable;
+		}
+		if( Actor->bNetTemporary )
+		{
+			Connection->SentTemporaries.AddItem( Actor );
+		}
+		unguard;
+	}
+	for ( INT i=0; i<StillDirty.Num(); i++ )
+		Dirty.AddUniqueItem(StillDirty(i));
+
+	// If we evaluated everything, mark LastUpdateTime, even if nothing changed.
+	if ( FilledUp )
+	{
+		debugfSlow(NAME_DevNetTraffic,TEXT("Filled packet up before finishing %s still initial %d"),Actor->GetName(),bActorStillInitial);
+	}
+	else
+	{
+		LastUpdateTime = Connection->Driver->Time;
+	}
+
+	bActorStillInitial = Actor->bNetInitial && (FilledUp || bActorMustStayDirty);
+	ActorDirty = bActorMustStayDirty || FilledUp;
+
+	// Reset temporary net info.
+	Actor->bNetOwner  = 0;
+	Actor->RemoteRole = ActualRemoteRole;
+	Actor->bNetDirty = 0;
+
+	// (As the stock DLL: a channel that did not fill its packet is clean, whatever must stay dirty.)
+	if( !FilledUp )
+		ActorDirty = 0;
+
+	Mark.Pop();
+	unguardf(( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None")));;
+}
+#else
 //
 // Handle receiving a bunch of data on this actor channel.
 //
@@ -1293,6 +1762,8 @@ void UActorChannel::ReplicateActor()
 	Mark.Pop();
 	unguardf(( TEXT("(Actor %s)"), Actor ? Actor->GetName() : TEXT("None")));;
 }
+
+#endif
 
 //
 // Describe the actor channel.

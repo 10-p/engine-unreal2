@@ -11,77 +11,32 @@
 #include "EnginePrivate.h"
 #include "UnPath.h"
 
-void UReachSpec::Init()
+// (Stock 0x103f3790.)
+void UReachSpec::Init( FLOAT Radius, FLOAT Height, INT Flags )
 {
 	guard(UReachSpec::Init);
 	// Init everything here.
 	Start = End = NULL;
-	Distance = CollisionRadius = CollisionHeight = 0;
-	reachFlags = 0;
-	bPruned = 0;
-	bForced = 0;
+	Distance = 0;
+	CollisionRadius = (INT)Radius;
+	CollisionHeight = (INT)Height;
+	reachFlags = Flags;
 	MaxLandingVelocity = 0;
+	bPruned = 0;
+	bProscribed = 0;
+	bForced = 0;
 	unguard;
-};
+}
 
 
 /* Path Color
 returns the color to use when displaying this path in the editor
  */
-FPlane UReachSpec::PathColor()
-{
-	guard(UReachSpec::MonsterPath);
 
-	if ( reachFlags & R_FORCED ) // yellow for forced paths
-		return FPlane(1.f, 1.f, 0.f, 0.f);
-
-	if ( reachFlags & R_PROSCRIBED ) // red is reserved for proscribed paths
-		return FPlane(1.f, 0.f, 0.f, 0.f);
-
-	if ( reachFlags & R_SPECIAL )
-		return FPlane(1.f,0.f,1.f, 0.f);	// purple path = special (lift or teleporter)
-
-	if ( reachFlags & R_LADDER )
-		return FPlane(1.f,0.5f, 1.f,0.f);	// light purple = ladder
-
-	if ( (CollisionRadius >= MAXCOMMONRADIUS) && (CollisionHeight >= MINCOMMONHEIGHT)
-			&& !(reachFlags & R_FLY) )
-		return FPlane(1.f,1.f,1.f,0.f);  // white path = very wide
-
-	if ( (CollisionRadius >= COMMONRADIUS) && (CollisionHeight >= MINCOMMONHEIGHT)
-			&& !(reachFlags & R_FLY) )
-		return FPlane(0.f,1.f,0.f,0.f);  // green path = wide
-
-	return FPlane(0.f,0.f,1.f,0.f); // blue path = narrow
-	unguard;
-}
-
-int UReachSpec::BotOnlyPath()
-{
-	guard(UReachSpec::BotOnlyPath);
-
-	return ( CollisionRadius < MINCOMMONRADIUS );
-	
-	unguard;
-}
 /* 
 + adds two reachspecs - returning the combined reachability requirements and total distance 
 Note that Start and End are not set
 */
-UReachSpec* UReachSpec::operator+ (const UReachSpec &Spec) const
-{
-	guard(UReachSpec::operator+);
-	UReachSpec* Combined = ConstructObject<UReachSpec>(UReachSpec::StaticClass(),GetOuter(),NAME_None,RF_Public);
-	
-	Combined->CollisionRadius = Min(CollisionRadius, Spec.CollisionRadius);
-	Combined->CollisionHeight = Min(CollisionHeight, Spec.CollisionHeight);
-	Combined->reachFlags = (reachFlags | Spec.reachFlags);
-	Combined->Distance = Distance + Spec.Distance;
-	Combined->MaxLandingVelocity = ::Max(MaxLandingVelocity, Spec.MaxLandingVelocity);
-
-	return Combined; 
-	unguard;
-}
 /* operator <=
 Used for comparing reachspecs reach requirements
 less than means that this has easier reach requirements (equal or easier in all categories,
@@ -104,35 +59,6 @@ int UReachSpec::operator<= (const UReachSpec &Spec)
 Used for comparing reachspecs for choosing the best one
 does not compare start and end
 */
-int UReachSpec::operator== (const UReachSpec &Spec)
-{
-	guard(UReachSpec::operator ==);
-	int result = (Distance == Spec.Distance) && 
-		(CollisionRadius == Spec.CollisionRadius) &&
-		(CollisionHeight == Spec.CollisionHeight) &&
-		(reachFlags == Spec.reachFlags) &&
-		((MaxLandingVelocity <= TESTSTANDARDFALLSPEED) == (Spec.MaxLandingVelocity <= TESTSTANDARDFALLSPEED));
-	
-	return result; 
-	unguard;
-}
-
-void AScout::InitForPathing()
-{
-	guard(AScout::InitForPathing);
-
-	Physics = PHYS_Walking;
-	JumpZ = TESTJUMPZ; 
-	bCanWalk = 1;
-	bJumpCapable = 1;
-	bCanJump = 1;
-	bCanSwim = 1;
-	bCanClimbLadders = 1;
-	bCanFly = 0;
-	GroundSpeed = TESTGROUNDSPEED;
-	MaxFallSpeed = TESTMAXFALLSPEED;
-	unguard;
-}
 
 /* defineFor()
 initialize the reachspec for a  traversal from start actor to end actor.
@@ -148,7 +74,16 @@ int UReachSpec::defineFor(ANavigationPoint *begin, ANavigationPoint *dest, APawn
 	Start = begin;
 	End = dest;
 	AScout *Scout = Cast<AScout>(ScoutPawn);
-	Scout->InitForPathing();
+	// (the stock code sets the scout up here: 0x103f3e90)
+	Scout->Physics = PHYS_Walking;
+	Scout->JumpZ = 470.f;	// (the stock value; UnPath.h has XMP's TESTJUMPZ)
+	Scout->bCanWalk = 1;
+	Scout->bCanJump = 1;
+	Scout->bCanSwim = 1;
+	Scout->bCanClimbLadders = 1;
+	Scout->bCanFly = 0;
+	Scout->GroundSpeed = Scout->GetLevel()->GetLevelInfo()->PathsGroundSpeed;
+	Scout->MaxFallSpeed = TESTMAXFALLSPEED;
 	Start->PrePath();
 	End->PrePath();
 	debugf(TEXT("Define path from %s to %s"),begin->GetName(), dest->GetName());

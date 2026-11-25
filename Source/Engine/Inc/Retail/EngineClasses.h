@@ -2321,7 +2321,7 @@ class ENGINE_API AStaticMeshActor : public AActor
 {
 public:
     DECLARE_CLASS(AStaticMeshActor,AActor,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AStaticMeshActor)
+    #include "Retail/AStaticMeshActor.h"
 };
 
 
@@ -2869,7 +2869,7 @@ public:
     FLOAT MantleHeight;
     BITFIELD bMantling:1 GCC_PACK(4);
     DECLARE_CLASS(ALicenseePawn,APawn,0|CLASS_Config,Engine)
-    NO_DEFAULT_CONSTRUCTOR(ALicenseePawn)
+    #include "Retail/ALicenseePawn.h"
 };
 
 
@@ -3564,7 +3564,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_MantleBegin),NULL);
     }
     DECLARE_CLASS(ALicenseeController,AController,0|CLASS_Config,Engine)
-    NO_DEFAULT_CONSTRUCTOR(ALicenseeController)
+    #include "Retail/ALicenseeController.h"
 };
 
 #define UCONST_WaitingForPawnState WaitingForPawn
@@ -4691,7 +4691,7 @@ public:
     FLOAT TimerDuration GCC_PACK(4);
     FName ProximityTypes[8];
     DECLARE_CLASS(AScriptedLight,ALight,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AScriptedLight)
+    #include "Retail/AScriptedLight.h"
 };
 
 
@@ -4814,7 +4814,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_KArtUpdateParams),NULL);
     }
     DECLARE_CLASS(AKArt,AKActor,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AKArt)
+    #include "AKArt.h"
 };
 
 
@@ -4887,7 +4887,7 @@ public:
     FLOAT TimerDuration GCC_PACK(4);
     FLOAT InternalTimer;
     DECLARE_CLASS(AWaveGenerator,AActor,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AWaveGenerator)
+    #include "Retail/AWaveGenerator.h"
 };
 
 #define UCONST_DefaultGetFloatPrecision 3

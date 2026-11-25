@@ -155,7 +155,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		Parse( Text, TEXT("STATS="), RemoteStats );
 		Parse( Text, TEXT("SEC="),Sec);
 
-		CastChecked<UGameEngine>( Engine )->bCheatProtection = UBOOL(Sec);
+		// (XMP sets its cheat protection from SEC here; the retail engine has none. !!Not compared with the stock function.)
 
 		FURL PartialURL(URL);
 		PartialURL.Host = TEXT("");

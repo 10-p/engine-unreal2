@@ -37,42 +37,31 @@ void UPlayer::Destroy()
 UBOOL UPlayer::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UPlayer::Exec);
-	if ( !Actor )
-		return 0;
+	// (The retail game's order of who gets the command: stock UPlayer::Exec.)
+	check(Actor);
 	if( Actor->GetLevel()->Exec(Cmd,Ar) )
-	{
 		return 1;
-	}
 	if( Actor->Level && Actor->Level->Game && Actor->Level->Game->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
-	{
 		return 1;
-	}
-	if( Actor->CheatManager && Actor->CheatManager->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
-	{
+	if( Actor->myHUD && Actor->myHUD->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 		return 1;
-	}
+	if( Actor->ExecManagers.Num() )
+		for( INT i=0; i<Actor->ExecManagers.Num(); i++ )
+			if( Actor->ExecManagers(i) && Actor->ExecManagers(i)->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
+				return 1;
 	if( Actor->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
-	{
 		return 1;
-	}
-	if( Actor->PlayerInput && Actor->PlayerInput->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
-	{
-		return 1;
-	}
 	if( Actor->Pawn )
 	{
 		if( Actor->Pawn->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 			return 1;
 		if( Actor->Pawn->Weapon && Actor->Pawn->Weapon->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
 			return 1;
-		if( Actor->Pawn->SelectedItem && Actor->Pawn->SelectedItem->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
-			return 1;
+		for( AInventory* Inv=Actor->Pawn->Inventory; Inv; Inv=Inv->Inventory )
+			if( Inv!=Actor->Pawn->Weapon && Inv->ScriptConsoleExec(Cmd,Ar,Actor->Pawn) )
+				return 1;
 	}
-	if( Actor->GetLevel()->Engine->Exec(Cmd,Ar) )
-	{
-		return 1;
-	}
-	else return 0;
+	return Actor->GetLevel()->Engine->Exec(Cmd,Ar)!=0;
 	unguard;
 }
 IMPLEMENT_CLASS(UPlayer);

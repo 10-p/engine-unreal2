@@ -242,11 +242,14 @@ class ENGINE_API UViewport : public UPlayer
 	DWORD			Caps;			// Capabilities (CC_).
 	UBOOL			Current;		// If this is the current input viewport.
 	UBOOL			Dragging;		// Dragging mouse.
+#if U2_RETAIL
+	DWORD			ExtraPolyFlags;	// (0xa0, retail only) Additional poly flags associated with camera: UViewport::Lock sets it, PF_NoMerge in the zone and poly cut views.
+#endif
 	DWORD			Buttons;		// The current set of mouse buttons being held down (used in the editor)
 	FVector			OrigCursor;		// The position where the mouse was originally clicked in the viewport.
-	UBOOL			FullscreenOnly; // Engine requires desktop set to 32 bpp for windowed mode.
+	UBOOL			FullscreenOnly; // Engine requires desktop set to 32 bpp for windowed mode. (Retail 0xb4: the stock WinDrv.dll's TryRenderDevice stores RenDev->Is3dfx there.)
 #if U2_RETAIL
-	INT				RetailUnknownB4;		// (retail only)
+	// (Buttons and OrigCursor, 0xa4 to 0xb3, have XMP's names: no stock code read so far uses those 16 bytes.)
 	UBOOL			UseSoftwareRasterizer;	// (0xb8; set to 0 by the constructor)
 	FVector			TerrainPointAtLocation;	// The 3D location currently being pointed at on the terrain
 #else
@@ -369,6 +372,10 @@ class ENGINE_API UViewport : public UPlayer
 	void PopHit( UBOOL bForce );
 	UBOOL IsWire();
 	void ExecMacro( const TCHAR* Filename, FOutputDevice& Ar=*GLog );
+#if U2_RETAIL
+	// (retail only, exported) The TEXTURE IMPORT command: returns whether the texture existed before.
+	static INT ParseTexture( ULevel* Level, const TCHAR* Str, FName PkgName, FOutputDevice& Ar );
+#endif
 
 	// UViewport inlines.
 	BYTE* _Screen( INT X, INT Y )

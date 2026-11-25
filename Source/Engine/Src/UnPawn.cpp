@@ -22,98 +22,46 @@
 
 IMPLEMENT_CLASS(APawn);
 
-APawn* APawn::GetPlayerPawn() const
-{
-	guardSlow(APawn::GetPlayerPawn);
-
-	if ( !Controller || !Controller->IsAPlayerController() )
-		return NULL;
-
-	// Players must have player objects.
-	if ( ((APlayerController *)Controller)->Player == NULL )
-		return NULL;
-
-	return ((APawn *)this);
-	unguardSlow;
-}
-
-UBOOL APawn::ValidPawn()
-{
-	guard(ValidPawn);
-	return( !bDeleteMe && Health > 0 && !bHidden );
-	unguard;
-}
-
-UBOOL APawn::IsPlayer() 
+// Stock 0x103d72f0.
+UBOOL APawn::IsPlayer() const
 { 
 	return ( Controller && Controller->bIsPlayer ); 
 }
 
+// Stock 0x103d7c70.
 UBOOL APawn::IsHumanControlled() 
 { 
-	return ( Controller && Controller->IsAPlayerController() ); 
+	return ( Controller && Controller->IsA(APlayerController::StaticClass()) ); 
 }
 
+// Stock 0x103d7ca0.
 UBOOL APawn::IsLocallyControlled() 
 {
-	return ( Controller && Controller->LocalPlayerController() );
+	APlayerController* PC = Cast<APlayerController>(Controller);
+	return ( PC && PC->Player && PC->Player->IsA(UViewport::StaticClass()) );
 }
 
-inline UBOOL APawn::ShouldTrace(AActor *SourceActor, DWORD TraceFlags)
+// Stock 0x103082d0.
+UBOOL APawn::ShouldTrace(AActor *SourceActor, DWORD TraceFlags)
 {
-	// Skip actors without bShadowCast when raytracing for shadows.
-	if( !this->bShadowCast && (TraceFlags & TRACE_ShadowCast) )
-		return false;
-
-	if( this->bOnlyAffectPawns && SourceActor && !SourceActor->IsAPawn() )
-		return false;
-
-	if(TraceFlags & TRACE_AcceptProjectors)
-		return bAcceptsProjectors;
-
-	if((TraceFlags & 0x2000 /* TRACE_Corona */) && 
-		StaticMesh && DrawType == DT_StaticMesh)
-		return true;
-	
-	// inlined for speed on PS2
-	return (TraceFlags & 0x001 /*TRACE_Pawns*/);
+	return (TraceFlags & TRACE_Pawns);
 }
 
-UBOOL APawn::DelayScriptReplication(FLOAT LastFullUpdateTime) 
-{ 
-	guard(APawn::DelayScriptReplication);
-
-	return ( LastFullUpdateTime != Level->TimeSeconds );
-	unguard;
-}
-
+// Stock 0x103d7ce0.
 void APawn::NotifyAnimEnd( int Channel )
 {
-	if ( Mesh && Channel == 0 )
-    {
-        bWaitForAnim = false;
-		AnimAction = NAME_None;
-        if ( bPhysicsAnimUpdate && Level->NetMode != NM_DedicatedServer && bIsIdle && !bPlayedDeath)
-            PlayIdle();
-    }
-    
+	if ( Channel == 0 )
+	{
+		bAnimFinished = 1;
+		bAnimLoopFinished = 1;
+	}
+	if ( bStasis )
+		return;
+
 	if ( Controller && Controller->IsProbing(NAME_AnimEnd) )
 		Controller->eventAnimEnd(Channel);
 	else
 		eventAnimEnd(Channel);
-}
-
-void APawn::SetAnchor(ANavigationPoint *NewAnchor)
-{
-	guardSlow(SetAnchor);
-
-	Anchor = NewAnchor;
-	if ( Anchor )
-	{
-		LastValidAnchorTime = Level->TimeSeconds;
-		LastAnchor = Anchor;
-	}
-	unguardSlow;
 }
 
 #if 1 //NEW (mdf)
@@ -180,20 +128,21 @@ void AActor::execPlayerCanSeeMe( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
+// Stock 0x103d7d50.
 int AActor::TestCanSeeMe( APlayerController *Viewer )
 {
 	guard(AActor::TestCanSeeMe);
 
 	if ( !Viewer )
 		return 0;
-	if ( Viewer->GetViewTarget() == this )
+	if ( Viewer->ViewTarget == this )
 		return 1;
-
 	float distSq = (Location - Viewer->ViewTarget->Location).SizeSquared();
+
 	return ( (distSq < 100000.f * (CollisionRadius + 3.6)) 
 		&& (Viewer->bBehindView 
 			|| (Square(Viewer->Rotation.Vector() | (Location - Viewer->ViewTarget->Location)) >= 0.25f * distSq))
-		&& Viewer->LineOfSightTo(this) );
+		&& Viewer->LineOfSightTo(this, 0, 0, TRACE_World|TRACE_StopAtFirstHit) );
 
 	unguard;
 }
@@ -201,40 +150,6 @@ int AActor::TestCanSeeMe( APlayerController *Viewer )
 /*-----------------------------------------------------------------------------
 	Pawn related functions.
 -----------------------------------------------------------------------------*/
-
-void APawn::execValidPawn( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(APawn::execValidPawn);
-	P_GET_OBJECT(APawn,P);
-	P_FINISH;
-
-	*(UBOOL*)Result = P && P->ValidPawn();
-
-	unguardSlow;
-}
-
-void APawn::execForceCrouch( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(APawn::execForceCrouch);
-
-	P_FINISH;
-
-	Crouch(false);
-	unguardSlow;
-}
-void APawn::execReachedDestination( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(APawn::execReachedDestination);
-
-	P_GET_ACTOR(GoalActor);
-	P_FINISH;
-
-	if ( GoalActor )
-		*(DWORD*)Result = ReachedDestination(GoalActor->Location - Location, GoalActor);
-	else
-		*(DWORD*)Result = 0;
-	unguardSlow;
-}
 
 /*MakeNoise
 - check to see if other creatures can hear this noise
@@ -246,53 +161,60 @@ void AActor::execMakeNoise( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(Loudness);
 	P_FINISH;
 	
-	//debugf(" %s Make Noise with instigator", GetFullName(),Instigator->GetClass()->GetName());
-	if ( (Level->NetMode != NM_Client) && Instigator )
+	// Stock 0x103d7ee0.
+	clock(XLevel->HearCycles);
+	if ( (Level->NetMode != NM_Client) && Instigator && Instigator->Controller && !Instigator->Controller->IgnoredByOthers() )
 	{
 		if ( (Owner == Instigator) || (Instigator == this) )
 			Loudness *= Instigator->SoundDampening;
-		clock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
-		if ( Instigator->Visibility < 2 )
-			Loudness *= 0.3f;
 		CheckNoiseHearing(Loudness);
-		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_SeePlayerCycles));
 	}
+	unclock(XLevel->HearCycles);
 	unguardSlow;
 }
 
-//=================================================================================
-void APawn::setMoveTimer(FLOAT MoveSize)
+// Stock 0x103d8010.
+void APawn::setMoveTimer( FLOAT MoveSize, AActor* GoalActor )
 {
 	guard(APawn::setMoveTimer);
 
 	if ( !Controller )
 		return;
 
-	if ( DesiredSpeed == 0.f )
+	FLOAT MaxSpeed = 200.f;
+	switch( Physics )
+	{
+		case PHYS_Walking:
+		case PHYS_Falling:
+		case PHYS_Spider:	MaxSpeed = GroundSpeed; break;
+		case PHYS_Flying:
+		case PHYS_Swinging:	MaxSpeed = AirSpeed; break;
+		case PHYS_Swimming:	MaxSpeed = WaterSpeed; break;
+	}
+	MaxSpeed *= bIsWalking ? WalkingPct * DesiredSpeed : DesiredSpeed;
+
+	// Going for a pawn: come back soon to see where it is now.
+	if ( GoalActor && GoalActor->IsA(APawn::StaticClass()) && !Controller->MoveFinalDestinationActor )
+		Controller->MoveTimer = 1.2f;
+	else if ( MaxSpeed == 0.f )
 		Controller->MoveTimer = 0.5f;
+	else if ( Controller->MoveAtFinalDestinationDistance <= 0.f )
+		Controller->MoveTimer = 1.f + 1.5f * MoveSize/MaxSpeed;
 	else
 	{
-		FLOAT Extra = 2.f;
-		if ( bIsWalking || bIsCrouched )
-			Extra = ::Max(Extra, 1.f/WalkingPct);
-		Controller->MoveTimer = 0.5f + Extra * MoveSize/(DesiredSpeed * 0.6f * GetMaxSpeed()); 
+		// The move ends at a distance from its final destination (Legend).
+		FLOAT Dist = Controller->MoveFinalDestinationActor
+			? (Location - Controller->MoveFinalDestinationActor->Location).Size()
+			: (Location - Controller->Destination).Size();
+		if ( Dist < Controller->MoveAtFinalDestinationDistance )
+			Controller->MoveTimer = 0.1f + 1.1f * Controller->MoveAtFinalDestinationDistance/MaxSpeed;
+		else
+			Controller->MoveTimer = 0.1f + 1.1f * (Dist - Controller->MoveAtFinalDestinationDistance)/MaxSpeed;
 	}
+
 	if ( Controller->bPreparingMove && Controller->PendingMover )
-		Controller->MoveTimer += 2.0;
-	unguard;
-}
+		Controller->MoveTimer += 2.f;
 
-FLOAT APawn::GetMaxSpeed()
-{
-	guard(APawn::GetMaxSpeed);
-
-	FLOAT MaxSpeed = GroundSpeed; 
-
-	if (Physics == PHYS_Flying)
-		MaxSpeed = AirSpeed;
-	else if (Physics == PHYS_Swimming)
-		MaxSpeed = WaterSpeed;
-	return MaxSpeed;
 	unguard;
 }
 
@@ -309,7 +231,7 @@ void APawn::StartNewSerpentine(FVector Dir, FVector Start)
 		NewDir *= -1.f;
 	SerpentineDir = NewDir;
 
-	if ( !Controller->bAdvancedTactics )
+	if ( Controller->TacticalMoveType != 2 )	// (stock 0x103d8290)
 	{
 		SerpentineTime = 9999.f;
 		SerpentineDist = appFrand();
@@ -349,68 +271,42 @@ void APawn::ClearSerpentine()
 move Actor toward a point.  Returns 1 if Actor reached point
 (Set Acceleration, let physics do actual move)
 */
-UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
+// Stock 0x103dacd0. Returns an EMoveResult.
+BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 {
 	guard(APawn::moveToward);
 
 	if ( !Controller )
-		return false;
+		return MR_DestinationInvalid;
 
-	if ( Controller->bAdjusting )
-		GoalActor = NULL;
 	FVector Direction = Dest - Location;
-	FLOAT ZDiff = Direction.Z;
-
 	if (Physics == PHYS_Walking) 
 		Direction.Z = 0.f;
 	else if (Physics == PHYS_Falling)
 	{
 		// use air control if low grav
-		if ( (Velocity.Z < 0.f) && (PhysicsVolume->Gravity.Z > 0.9f * ((APhysicsVolume *)PhysicsVolume->GetClass()->GetDefaultObject())->Gravity.Z) )
+		if ( PhysicsVolume->Gravity.Z > 0.9 * ((APhysicsVolume *)PhysicsVolume->GetClass()->GetDefaultObject())->Gravity.Z )
 		{
-			if ( ZDiff > 0.f )
-		{
-				if ( ZDiff > 2.f * MAXJUMPHEIGHT )
-				{
-					Controller->MoveTimer = -1.f;
-					Controller->eventNotifyMissedJump();
-				}
-			}
-			else
-			{
-				if ( (Velocity.X == 0.f) && (Velocity.Y == 0.f) )
-					Acceleration = FVector(0.f,0.f,0.f);
-				else
-				{
-					FLOAT Dist2D = Direction.Size2D();
 			Direction.Z = 0.f;
-					Acceleration = Direction;
-					Acceleration = Acceleration.SafeNormal();
+			Acceleration = Direction.SafeNormal();
 			Acceleration *= AccelRate;
-					if ( (Dist2D < 0.5f * Abs(Direction.Z)) && ((Velocity | Direction) > 0.5f*Dist2D*Dist2D) )
-						Acceleration *= -1.f;
-
-					if ( Dist2D < (GoalActor ? ::Min(GoalActor->CollisionRadius, 1.5f*CollisionRadius) : 1.5f*CollisionRadius) )
-					{
-						Velocity.X = 0.f;
-						Velocity.Y = 0.f;
-					}
-				}
-			}
+			// falling, and the destination is well above: it will not be reached
+			if ( (Velocity.Z < 0.f) && (Dest.Z > Location.Z + 100.f) )
+				return MR_DestinationInvalid;
 		}
-		return false; // don't end move until have landed
 	}
 	else if ( (Physics == PHYS_Ladder) && OnLadder )
 	{
-		if ( ReachedDestination(Dest - Location, GoalActor) )
+		if ( ReachedDestination(Dest - Location, GoalActor, 0) )
 		{
 			Acceleration = FVector(0.f,0.f,0.f);
+			if ( !GoalActor )
+				return MR_DestinationReached;
 
 			// if Pawn just reached a navigation point, set a new anchor
-			ANavigationPoint *Nav = Cast<ANavigationPoint>(GoalActor);
-			if ( Nav )
-				SetAnchor(Nav);
-			return true;
+			if ( GoalActor->IsA(ANavigationPoint::StaticClass()) )
+				Anchor = Cast<ANavigationPoint>(GoalActor);
+			return (GoalActor == Controller->MoveFinalDestinationActor) ? MR_DestinationReachedFinal : MR_DestinationReached;
 		}
 		Acceleration = Direction.SafeNormal();
 		if ( GoalActor && (OnLadder != GoalActor->PhysicsVolume)
@@ -418,48 +314,51 @@ UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 			&& (GoalActor->Location.Z < Location.Z) )
 			setPhysics(PHYS_Falling);
 		Acceleration *= LadderSpeed;
-		return false;
+		// (the stock code goes on from here as for the other kinds of movement)
 	}
+
 	if ( Controller->MoveTarget && Controller->MoveTarget->IsA(APickup::StaticClass()) 
 		 && (Abs(Location.Z - Controller->MoveTarget->Location.Z) < CollisionHeight)
 		 && (Square(Location.X - Controller->MoveTarget->Location.X) + Square(Location.Y - Controller->MoveTarget->Location.Y) < Square(CollisionRadius)) )
 		 Controller->MoveTarget->eventTouch(this);
-	
+
 	FLOAT Distance = Direction.Size();
 	INT bGlider = ( !bCanStrafe && ((Physics == PHYS_Flying) || (Physics == PHYS_Swimming)) );
-	FCheckResult Hit(1.f);
 
-	if ( ReachedDestination(Dest - Location, GoalActor) )
-	{
-		if ( !bGlider )
-			Acceleration = FVector(0.f,0.f,0.f);
+	// close enough to where the whole move ends (Legend)
+	UBOOL bAtFinal = Controller->MoveTarget
+		&& AtDestinationActor( Controller->MoveFinalDestinationActor, Controller->MoveAtFinalDestinationDistance );
 
-		// if Pawn just reached a navigation point, set a new anchor
-		ANavigationPoint *Nav = Cast<ANavigationPoint>(GoalActor);
-		if ( Nav )
-			SetAnchor(Nav);
-		return true;
-	}
-	else if ( (Physics == PHYS_Walking) && (Distance < CollisionRadius)
-			&& (!GoalActor || ((ZDiff > CollisionHeight + 2.f * UCONST_MAXSTEPHEIGHT)
-				&& !GetLevel()->SingleLineCheck(Hit, this, Dest, Location, TRACE_World))) )
+	if ( !bAtFinal && !ReachedDestination(Dest - Location, GoalActor, 1) )
 	{
-		// failed - below target
-		return true;
-	}
-	else if ( bGlider )
-		Direction = Rotation.Vector();
-	else if ( Distance > 0.f )
-	{
-		Direction = Direction/Distance;
-		if ( Controller->CurrentPath )
+		if ( bGlider )
+			Direction = Rotation.Vector();
+		else if ( Distance > 0.f )
 		{
-			if ( SerpentineTime > 0.f )
+			Direction = Direction/Distance;
+			if ( bSmoothTurns && Controller->CurrentPath )
 			{
-				SerpentineTime -= AvgPhysicsTime;
+				if ( SerpentineTime > 0.f )
+				{
+					SerpentineTime -= AvgPhysicsTime;
+					if ( SerpentineTime <= 0.f )
+						StartNewSerpentine(Controller->CurrentPathDir,Controller->CurrentPath->Start->Location);
+					else if ( SerpentineDist > 0.f )
+					{
+						if ( Distance < 2.f * SerpentineDist )
+							ClearSerpentine();
+						else
+						{
+							FVector Start = Controller->CurrentPath->Start->Location;
+							FVector LineDir = Location - (Start + (Controller->CurrentPathDir | (Location - Start)) * Controller->CurrentPathDir);
+							if ( (LineDir.SizeSquared() >= SerpentineDist * SerpentineDist) && ((LineDir | SerpentineDir) > 0.f) )
+								Direction = (Dest - Location + SerpentineDir*SerpentineDist).SafeNormal();
+							else
+								Direction = (Direction + 0.2f * SerpentineDir).SafeNormal();
+						}
+					}
+				}
 				if ( SerpentineTime <= 0.f )
-					StartNewSerpentine(Controller->CurrentPathDir,Controller->CurrentPath->Start->Location);
-				else if ( SerpentineDist > 0.f )
 				{
 					if ( Distance < 2.f * SerpentineDist )
 						ClearSerpentine();
@@ -468,58 +367,73 @@ UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 						FVector Start = Controller->CurrentPath->Start->Location;
 						FVector LineDir = Location - (Start + (Controller->CurrentPathDir | (Location - Start)) * Controller->CurrentPathDir);
 						if ( (LineDir.SizeSquared() >= SerpentineDist * SerpentineDist) && ((LineDir | SerpentineDir) > 0.f) )
-							Direction = (Dest - Location + SerpentineDir*SerpentineDist).SafeNormal();
+							StartNewSerpentine(Controller->CurrentPathDir,Start);
 						else
-							Direction = (Direction + 0.2f * SerpentineDir).SafeNormal();
+							Direction = (Direction + SerpentineDir).SafeNormal();
 					}
 				}
 			}
-			if ( SerpentineTime <= 0.f )
+		}
+
+		Acceleration = Direction * AccelRate;
+
+		// going for a living pawn: within melee range is there
+		if ( (Controller->MoveAtFinalDestinationDistance <= 0.f) && Controller->MoveTarget && Controller->MoveTarget->IsA(APawn::StaticClass()) )
+		{
+			APawn* Target = (APawn*)Controller->MoveTarget;
+			if ( (Target->Health > 0) && (Distance < CollisionRadius + Target->CollisionRadius + 0.8f * MeleeRange) )
 			{
-				if ( Distance < 2.f * SerpentineDist )
-					ClearSerpentine();
-				else
-				{
-					FVector Start = Controller->CurrentPath->Start->Location;
-					FVector LineDir = Location - (Start + (Controller->CurrentPathDir | (Location - Start)) * Controller->CurrentPathDir);
-					if ( (LineDir.SizeSquared() >= SerpentineDist * SerpentineDist) && ((LineDir | SerpentineDir) > 0.f) )
-						StartNewSerpentine(Controller->CurrentPathDir,Start);
-					else
-						Direction = (Direction + SerpentineDir).SafeNormal();
-				}
+				Controller->MoveTimer = -1.f;
+				if ( !GoalActor )
+					return MR_DestinationReached;
+				return (GoalActor == Controller->MoveFinalDestinationActor) ? MR_DestinationReachedFinal : MR_DestinationReached;
 			}
 		}
-	}
 
-	Acceleration = Direction * AccelRate;
+		FLOAT speed = Velocity.Size(); 
 
-	if ( !Controller->bAdjusting && Controller->MoveTarget && Controller->MoveTarget->IsA(APawn::StaticClass()) )
-	{
-		if (Distance < CollisionRadius + Controller->MoveTarget->CollisionRadius + 0.8f * MeleeRange)
-			return true;
-		return false;
-	}
+		if ( !bGlider && (speed > 100.f) )
+		{
+			FVector VelDir = Velocity/speed;
+			Acceleration -= 0.2f * (1 - (Direction | VelDir)) * speed * (VelDir - Direction); 
+		}
+		if ( Distance >= 1.4 * AvgPhysicsTime * speed )
+			return MR_Continue;
 
-	FLOAT speed = Velocity.Size(); 
-
-	if ( !bGlider && (speed > 100.f) )
-	{
-		FVector VelDir = Velocity/speed;
-		Acceleration -= 0.2f * (1 - (Direction | VelDir)) * speed * (VelDir - Direction); 
-	}
-	if ( Distance < 1.4f * AvgPhysicsTime * speed )
-	{
+		// slow pawn as it nears its destination to prevent overshooting
 		if ( !bReducedSpeed ) //haven't reduced speed yet
 		{
-			DesiredSpeed = 0.51f * DesiredSpeed;
 			bReducedSpeed = 1;
+			DesiredSpeed = 0.5 * DesiredSpeed;
 		}
 		if ( speed > 0 )
 			DesiredSpeed = Min(DesiredSpeed, 200.f/speed);
-		if ( bGlider ) 
-			return true;
+		if ( !bGlider || (Controller->MoveAtFinalDestinationDistance > 0.f) )
+			return MR_Continue;
+
+		Controller->MoveTimer = -1.f;
+		if ( !GoalActor )
+			return MR_DestinationReached;
+		return (GoalActor == Controller->MoveFinalDestinationActor) ? MR_DestinationReachedFinal : MR_DestinationReached;
 	}
-	return false;
+
+	// if Pawn just reached a navigation point, set a new anchor
+	if ( GoalActor && GoalActor->IsA(ANavigationPoint::StaticClass()) )
+		Anchor = Cast<ANavigationPoint>(GoalActor);
+	if ( !bGlider )
+		Acceleration = FVector(0.f,0.f,0.f);
+	Controller->MoveTimer = -1.f;
+
+	if ( !bAtFinal && (!GoalActor || (GoalActor != Controller->MoveFinalDestinationActor)) )
+		return MR_DestinationReached;
+
+	// a move that ends at a distance stops where it is
+	if ( Controller->MoveAtFinalDestinationDistance > 0.f )
+	{
+		Velocity = FVector(0.f,0.f,0.f);
+		Controller->Destination = Location;
+	}
+	return MR_DestinationReachedFinal;
 	unguard;
 }
 
@@ -527,32 +441,26 @@ UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 rotate Actor toward a point.  Returns 1 if target rotation achieved.
 (Set DesiredRotation, let physics do actual move)
 */
-void APawn::rotateToward(AActor *Focus, FVector FocalPoint)
+// Stock 0x103d84f0.
+void APawn::rotateToward( const FVector& FocalPoint )
 {
 	guard(APawn::rotateToward);
-	if ( bRollToDesired || (Physics == PHYS_Spider) )
+
+	if ( Physics == PHYS_Spider )
 		return;
-	if ( !bCanStrafe 
-		&& ((Physics == PHYS_Flying) 
-			|| (Physics == PHYS_Swimming)) )
+
+	// a flying or swimming pawn that cannot strafe goes where it faces
+	if ( !bCanStrafe && ((Physics == PHYS_Flying) || (Physics == PHYS_Swimming)) )
 		Acceleration = Rotation.Vector() * AccelRate;
 
-	if ( Focus )
-	{
-		ANavigationPoint *NavFocus = Cast<ANavigationPoint>(Focus);
-		if ( NavFocus && Controller && Controller->CurrentPath && (Controller->MoveTarget == NavFocus) && !Velocity.IsZero() )
-			FocalPoint = Focus->Location - Controller->CurrentPath->Start->Location + Location;
-		else
-			FocalPoint = Focus->Location;
-	}
-	FVector Direction = FocalPoint - Location;
-
-	// Rotate toward destination
-	DesiredRotation = Direction.Rotation();
+	DesiredRotation = (FocalPoint - Location).Rotation();
 	DesiredRotation.Yaw = DesiredRotation.Yaw & 65535;
-	if ( (Physics == PHYS_Walking) && (!Controller || !Controller->MoveTarget || !Controller->MoveTarget->IsA(APawn::StaticClass())) )
+	if ( Physics == PHYS_Walking )
+	{
+		if ( Controller && Controller->MoveTarget && Controller->MoveTarget->IsA(APawn::StaticClass()) )
+			return;
 		DesiredRotation.Pitch = 0;
-
+	}
 	unguard;
 }
 
@@ -585,44 +493,29 @@ UBOOL AScout::HurtByVolume(AActor *A)
 	unguard;
 }
 
-int APawn::actorReachable(AActor *Other, UBOOL bKnowVisible, UBOOL bNoAnchorCheck)
+// Stock 0x103de9d0.
+int APawn::actorReachable(AActor *Other, UBOOL bKnowVisible, UBOOL bNoAnchorCheck, FLOAT MaxDistSq)
 {
 	guard(APawn::actorReachable);
 
-	if ( !Other || Other->bDeleteMe )
-		return 0;
-
-	if ( (Other->Physics == PHYS_Flying) && !bCanFly )
+	if ( !Other )
 		return 0;
 
 	// If goal is on the navigation network, check if it will give me reachability
 	AActor *RealActor = NULL;
-	APickup * PickupDest = Cast<APickup>(Other);
-	if ( PickupDest && PickupDest->myMarker )
+	if ( Other->IsA(APickup::StaticClass()) && ((APickup*)Other)->myMarker )
 	{
 		RealActor = Other;
-		Other = PickupDest->myMarker;
+		Other = ((APickup*)Other)->myMarker;
 	}
-	ANavigationPoint *Nav = Cast<ANavigationPoint>(Other);
-	if ( Nav )
+	if ( !bNoAnchorCheck && Other->IsA(ANavigationPoint::StaticClass()) && (CollisionRadius <= 100.0) )
 	{
-		FVector Dir = Other->Location - Location;
-		if ( !bNoAnchorCheck )
-	{
-			if ( ReachedDestination(Dir,Nav) )
-		{
-				Anchor = Nav;
-				return 1;
-		}
-			if ( ValidAnchor() )
-			{
-				UReachSpec* Path = Anchor->GetReachSpecTo(Nav);
-				return ( Path && Path->supports(CollisionRadius,CollisionHeight,calcMoveFlags(),MaxFallSpeed) );			
-			}
-		}
-		if ( (Dir.SizeSquared() > 0.5f * MAXPATHDISTSQ) && !GIsEditor )
-			return 0;
-	}	
+		// standing on the navigation point that is the goal
+		FLOAT Radius = ::Max( CollisionRadius, 48.f );
+		if ( ValidAnchor() && (Anchor == Other)
+			&& (Square(Anchor->Location.X - Location.X) + Square(Anchor->Location.Y - Location.Y) < Radius*Radius) )
+			return 1;
+	}
 	if ( RealActor )
 		Other = RealActor;
 
@@ -631,12 +524,12 @@ int APawn::actorReachable(AActor *Other, UBOOL bKnowVisible, UBOOL bNoAnchorChec
 
 	if ( !GIsEditor ) 
 	{
-		// Use the navigation network if more than MAXPATHDIST units to goal
-		if( distsq > MAXPATHDISTSQ ) 
+		// Use the navigation network if too far from the goal
+		if( distsq > MaxDistSq ) 
 			return 0;
 		if ( HurtByVolume(Other) ) 
 			return 0;
-		if ( Other->PhysicsVolume && Other->PhysicsVolume->bWaterVolume )
+		if ( Other->PhysicsVolume->bWaterVolume )
 		{
 			if ( !bCanSwim )
 				return 0;
@@ -665,29 +558,7 @@ int APawn::actorReachable(AActor *Other, UBOOL bKnowVisible, UBOOL bNoAnchorChec
 	}
 	FVector realLoc = Location;
 	FVector aPoint = Other->Location; //adjust destination
-	if ( Other->Physics == PHYS_Falling )
-	{
-		// check if ground below it
-		FCheckResult Hit(1.f);
-		GetLevel()->SingleLineCheck(Hit, this, Other->Location - FVector(0.f,0.f,400.f), Other->Location, TRACE_World);
-		if ( Hit.Time == 1.f )
-			return false;
-		aPoint = Hit.Location + FVector(0.f,0.f,CollisionRadius + UCONST_MAXSTEPHEIGHT);
-		if ( GetLevel()->FarMoveActor(this, aPoint, 1) )
-		{
-			aPoint = Location;
-			GetLevel()->FarMoveActor(this, realLoc,1,1);
-			FVector	ViewPoint = Location;
-			ViewPoint.Z += BaseEyeHeight; //look from eyes
-			GetLevel()->SingleLineCheck(Hit, this, aPoint, ViewPoint, TRACE_World);
-			if( Hit.Time!=1.f && Hit.Actor!=Other )
-				return 0;
-		}
-		else
-			return 0;
-	}
-	else if ( ((CollisionRadius > Other->CollisionRadius) || (CollisionHeight > Other->CollisionHeight)) 
-				&& GetLevel()->FarMoveActor(this, aPoint, 1) )
+	if ( GetLevel()->FarMoveActor(this, aPoint, 1) )
 	{
 		aPoint = Location;
 		GetLevel()->FarMoveActor(this, realLoc,1,1);
@@ -696,7 +567,8 @@ int APawn::actorReachable(AActor *Other, UBOOL bKnowVisible, UBOOL bNoAnchorChec
 	unguard;
 }
 
-int APawn::pointReachable(FVector aPoint, int bKnowVisible)
+// Stock 0x103dedc0.
+int APawn::pointReachable(FVector aPoint, int bKnowVisible, FLOAT MaxDistSq)
 {
 	guard(APawn::pointReachable);
 
@@ -704,7 +576,7 @@ int APawn::pointReachable(FVector aPoint, int bKnowVisible)
 	{
 		FVector Dir2D = aPoint - Location;
 		Dir2D.Z = 0.f;
-		if (Dir2D.SizeSquared() > MAXPATHDISTSQ) 
+		if (Dir2D.SizeSquared() > MaxDistSq) 
 			return 0;
 	}
 
@@ -732,112 +604,32 @@ int APawn::pointReachable(FVector aPoint, int bKnowVisible)
 
 /* Crouch()
 */
-void APawn::Crouch(INT bTest)
-{
-	guard(APawn::Crouch);
 
-	if ( (CollisionHeight == CrouchHeight) && (CollisionRadius == CrouchRadius) )
-		return;
-
-	FVector DefaultPrePivot = GetClass()->GetDefaultActor()->PrePivot;
-	FLOAT OldHeight = CollisionHeight;
-	FLOAT OldRadius = CollisionRadius;
-	SetCollisionSize(CrouchRadius, CrouchHeight); // change collision height and/or radius
-	UBOOL bEncroached = false;
-
-	FLOAT HeightAdjust = OldHeight - CrouchHeight;
-	if ( !bTest && ((CrouchRadius > OldRadius) || (CrouchHeight > OldHeight)) )
-	{
-		FMemMark Mark(GMem);
-		FCheckResult* FirstHit = GetLevel()->Hash->ActorEncroachmentCheck( GMem, 
-			this, Location - FVector(0,0,HeightAdjust), Rotation, TRACE_Pawns | TRACE_Movers | TRACE_Others, 0 );	
-		for( FCheckResult* Test = FirstHit; Test!=NULL; Test=Test->GetNext() )
-			if ( (Test->Actor != this) && IsBlockedBy(Test->Actor) )
-			{
-				bEncroached = true;
-				break;
-			}
-		Mark.Pop();
-	}
-	if ( bEncroached )
-	{
-		PrePivot = DefaultPrePivot;
-		SetCollisionSize(OldRadius,OldHeight);
-		return;
-	}
-
-
-	GetLevel()->FarMoveActor(this, Location - FVector(0,0,HeightAdjust), bTest,false,true); //move collision box down
-	if ( !bTest )
-	{
-		PrePivot = DefaultPrePivot + FVector(0,0,HeightAdjust); // move mesh within collision box
-		bNetDirty = true; // prepivot and bIsCrouched replication controlled by bNetDirty
-		bIsCrouched = true;
-		eventStartCrouch(HeightAdjust);
-	}
-
-
-	unguard;
-}
-
-void APawn::UnCrouch(INT bTest)
-{
-	guard(APawn::UnCrouch);
-
-	// see if space to uncrouch
-	FCheckResult Hit(1.f);
-	FLOAT HeightAdjust = ((AActor *)(GetClass()->GetDefaultObject()))->CollisionHeight - CollisionHeight;
-
-	UBOOL bEncroached = false;
-	SetCollisionSize(((AActor*)(GetClass()->GetDefaultObject()))->CollisionRadius, ((AActor *)(GetClass()->GetDefaultObject()))->CollisionHeight);
-	if ( !bTest )
-	{
-		FMemMark Mark(GMem);
-		FCheckResult* FirstHit = GetLevel()->Hash->ActorEncroachmentCheck( GMem, 
-			this, Location + FVector(0.f,0.f,HeightAdjust), Rotation, TRACE_Pawns | TRACE_Movers | TRACE_Others, 0 );	
-		for( FCheckResult* Test = FirstHit; Test!=NULL; Test=Test->GetNext() )
-			if ( (Test->Actor != this) && IsBlockedBy(Test->Actor) )
-			{
-				bEncroached = true;
-				break;
-			}
-		Mark.Pop();
-	}
-
-	if ( bEncroached || !GetLevel()->FarMoveActor(this, Location + FVector(0.f,0.f,HeightAdjust), bTest,false,true) )
-		SetCollisionSize(CrouchRadius, CrouchHeight);
-	else
-	{
-		// space enough to uncrouch, so stand up
-		if ( !bTest )
-		{
-			PrePivot = GetClass()->GetDefaultActor()->PrePivot;
-			bNetDirty = true; // prepivot and bIsCrouched replication controlled by bNetDirty
-			bIsCrouched = false;
-			eventEndCrouch(HeightAdjust);
-		}
-	}
-	
-	unguard;
-}
-
+// Stock 0x103de7d0: a standing pawn that can crouch is tested crouched (the stance change is a test move: the
+// size, the place and the stance are put back by hand).
 int APawn::Reachable(FVector aPoint, AActor* GoalActor)
 {
 	guard(APawn::Reachable);
 
 	UBOOL bShouldUncrouch = false;
 	INT Result = 0;
-	if ( bCanCrouch && !bIsCrouched )
+	FVector OldLocation(0,0,0);
+	FLOAT OldRadius = 1.f, OldHeight = 1.f, OldPrePivotZ = 0.f;
+	if ( bCanCrouch && IsStanding() )
 	{
 		// crouch for reach test
+		OldLocation = Location;
+		OldRadius = CollisionRadius;
+		OldHeight = CollisionHeight;
+		OldPrePivotZ = PrePivot.Z;
 		bShouldUncrouch = true;
-		Crouch(1);
+		AttemptStanceChange( 2, 1 );
 	}
 	if ( PhysicsVolume->bWaterVolume )
 		Result = swimReachable(aPoint, 0, GoalActor);
 	else if ( PhysicsVolume->IsA(ALadderVolume::StaticClass()) )
 		Result = ladderReachable(aPoint, 0, GoalActor);
-	else if ( (Physics == PHYS_Walking) || (Physics == PHYS_Swimming) || (Physics == PHYS_Ladder) || (Physics == PHYS_Falling) ) 
+	else if ( (Physics == PHYS_Walking) || (Physics == PHYS_Swimming) || (Physics == PHYS_Ladder) ) 
 		Result = walkReachable(aPoint, 0, GoalActor);
 	else if (Physics == PHYS_Flying)
 		Result = flyReachable(aPoint, 0, GoalActor);
@@ -845,7 +637,10 @@ int APawn::Reachable(FVector aPoint, AActor* GoalActor)
 	if ( bShouldUncrouch )
 	{
 		//return to full height
-		UnCrouch(1);
+		PrePivot.Z = OldPrePivotZ;
+		GetLevel()->FarMoveActor( this, OldLocation, 1, 1 );
+		SetCollisionSize( OldRadius, OldHeight );
+		Stance = 1;
 	}
 	return Result;
 	unguard;
@@ -855,7 +650,9 @@ int APawn::Reachable(FVector aPoint, AActor* GoalActor)
 	ReachedDestination()
 	Return true if sufficiently close to destination.
 */
-UBOOL APawn::ReachedDestination(FVector Dir, AActor* GoalActor)
+// Stock 0x103d8b50. With bCheckFinal, a move that ends at a distance from its final destination (Legend) is
+// tested against that distance.
+UBOOL APawn::ReachedDestination(FVector Dir, AActor* GoalActor, bool bCheckFinal)
 {
 	guard(APawn::ReachedDestination);
 
@@ -865,8 +662,19 @@ UBOOL APawn::ReachedDestination(FVector Dir, AActor* GoalActor)
 	FLOAT DownThreshold = CollisionHeight;
 	FLOAT Threshold = CollisionRadius;
 
-	if ( GoalActor )
+	if ( !GoalActor )
 	{
+		if ( bCheckFinal && Controller && (Controller->MoveAtFinalDestinationDistance > 0.f) )
+			return AtDestinationPoint( Location + Dir, Controller->MoveAtFinalDestinationDistance );
+		FLOAT NavHeight = ((AActor *)(ANavigationPoint::StaticClass()->GetDefaultObject()))->CollisionHeight;
+		UpThreshold += NavHeight;
+		DownThreshold += NavHeight;
+	}
+	else
+	{
+		if ( bCheckFinal && Controller && (GoalActor == Controller->MoveFinalDestinationActor) && (Controller->MoveAtFinalDestinationDistance > 0.f) )
+			return AtDestinationActor( Controller->MoveFinalDestinationActor, Controller->MoveAtFinalDestinationDistance );
+
 		// Navigation points must have their center reached for efficient navigation
 		if ( GoalActor->IsA(ANavigationPoint::StaticClass()) )
 		{
@@ -884,14 +692,14 @@ UBOOL APawn::ReachedDestination(FVector Dir, AActor* GoalActor)
 				return false;
 			}
 
-			UpThreshold = ::Max<FLOAT>(UpThreshold,2.f + GoalActor->CollisionHeight - CollisionHeight + UCONST_MAXSTEPHEIGHT);
-			DownThreshold = ::Max<FLOAT>(DownThreshold, 2.f + CollisionHeight + UCONST_MAXSTEPHEIGHT - GoalActor->CollisionHeight);
+			UpThreshold = ::Max<FLOAT>(UpThreshold,2.f + GoalActor->CollisionHeight - CollisionHeight + MaxStepHeight);
+			DownThreshold = ::Max<FLOAT>(DownThreshold, 2.f + CollisionHeight + MaxStepHeight - GoalActor->CollisionHeight);
 		}
 		else if ( GoalActor->IsA(APawn::StaticClass()) )
 		{
 			UpThreshold = ::Max(UpThreshold,GoalActor->CollisionHeight);
 			if ( GoalActor->Physics == PHYS_Falling )
-				UpThreshold += 2.f * MAXJUMPHEIGHT;
+				UpThreshold += 188.f;	// (stock constant; XMP: 2 * MAXJUMPHEIGHT = 192)
 			DownThreshold = ::Max(DownThreshold,GoalActor->CollisionHeight);
 			Threshold = CollisionRadius + ::Min(1.5f * CollisionRadius, MeleeRange) + GoalActor->CollisionRadius;
 		}
@@ -937,6 +745,33 @@ UBOOL APawn::ReachedDestination(FVector Dir, AActor* GoalActor)
 	}
 	return true;
 	unguard;
+}
+
+// Stock 0x103d8a70: within Dist of the actor on the ground plane (plus both radii for a pawn), heights overlapping.
+INT APawn::AtDestinationActor( const AActor* Dest, FLOAT Dist )
+{
+	if ( !Dest || (Dist <= 0.f) )
+		return 0;
+	FVector Dir = Dest->Location - Location;
+	if ( Abs(Dir.Z) <= Dest->CollisionHeight + CollisionHeight )
+	{
+		if ( Dest->IsA(APawn::StaticClass()) )
+			Dist += Dest->CollisionRadius + CollisionRadius;
+		if ( Dir.Size2D() <= Dist )
+			return 1;
+	}
+	return 0;
+}
+
+// Stock 0x103d89e0.
+INT APawn::AtDestinationPoint( const FVector& Dest, FLOAT Dist )
+{
+	if ( Dist <= 0.f )
+		return 0;
+	FVector Dir = Dest - Location;
+	if ( (Abs(Dir.Z) <= CollisionHeight) && (Dir.Size2D() <= Dist) )
+		return 1;
+	return 0;
 }
 
 /* ladderReachable()
@@ -1257,94 +1092,11 @@ int APawn::walkReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 	unguard;
 }
 
-int APawn::jumpReachable(FVector Dest, int reachFlags, AActor* GoalActor)
-{
-	guard(APawn::jumpReachable);
-
-	// debugf(TEXT("Jump reach to %f %f %f from %f %f %f"),Dest.X,Dest.Y,Dest.Z,Location.X,Location.Y, Location.Z);
-	FVector OriginalPos = Location;
-	reachFlags = reachFlags | R_JUMP;
-	if ( jumpLanding(Velocity, 1) == TESTMOVE_Stopped ) 
-		return 0;
-	int success = walkReachable(Dest, reachFlags, GoalActor);
-	GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
-	return success;
-	unguard;
-}
-
 /* jumpLanding()
 determine landing position of current fall, given testVel as initial velocity.
 Assumes near-zero acceleration by pawn during jump (make sure creatures do this in script 
 - e.g. no air control)
 */
-ETestMoveResult APawn::jumpLanding(FVector testVel, int movePawn)
-{
-	guard(APawn::jumpLanding);
-
-	FVector OriginalPos = Location;
-	int landed = 0;
-	int ticks = 0;
-	FLOAT tickTime = 0.1f;
-	//debugf("Jump vel %f %f %f", testVel.X, testVel.Y, testVel.Z);
-	while ( !landed )
-	{
-		FLOAT NetFluidFriction = PhysicsVolume->bWaterVolume ? PhysicsVolume->FluidFriction : 0.f;
-		testVel = testVel * (1 - NetFluidFriction * tickTime) + PhysicsVolume->Gravity * tickTime; // FIXME - why not *0.5 for gravity?
-		FVector Adjusted = (testVel + PhysicsVolume->ZoneVelocity) * tickTime;
-		FCheckResult Hit(1.f);
-		GetLevel()->MoveActor(this, Adjusted, Rotation, Hit, 1, 1);
-		if( PhysicsVolume->bWaterVolume ) 
-			landed = 1;
-		else if ( testVel.Z < -1.f * MaxFallSpeed )
-		{
-			landed = 1;
-			GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
-		}
-		else if(Hit.Time < 1.f)
-		{
-			if( Hit.Normal.Z >= UCONST_MINFLOORZ )
-				landed = 1;
-			else
-			{
-				FVector OldHitNormal = Hit.Normal;
-				FVector Delta = (Adjusted - Hit.Normal * (Adjusted | Hit.Normal)) * (1.f - Hit.Time);
-				if( (Delta | Adjusted) >= 0 )
-				{
-					GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
-					if (Hit.Time < 1.f) //hit second wall
-					{
-						if (Hit.Normal.Z >= UCONST_MINFLOORZ)
-							landed = 1;	
-						FVector DesiredDir = Adjusted.SafeNormal();
-						TwoWallAdjust(DesiredDir, Delta, Hit.Normal, OldHitNormal, Hit.Time);
-						GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
-						if (Hit.Normal.Z >= UCONST_MINFLOORZ)
-							landed = 1;
-					}
-				}
-			}
-		}
-		ticks++;
-		if ( (Region.ZoneNumber == 0) || (ticks > 35) ) 
-		{
-			GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
-			landed = 1;
-		}
-	}
-
-	AScout *S = Cast<AScout>(this);
-	if ( S )
-		S->MaxLandingVelocity = ::Max(S->MaxLandingVelocity, -1.f * testVel.Z);
-	FVector Landing = Location;
-	if (!movePawn)
-		GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
-
-	if ( Landing != OriginalPos )
-		return TESTMOVE_Moved;
-	else
-		return TESTMOVE_Stopped;
-	unguard;
-}
 
 ETestMoveResult APawn::FindJumpUp(FVector Direction)
 {
@@ -1369,62 +1121,6 @@ ETestMoveResult APawn::FindJumpUp(FVector Direction)
 
 	return success;
 
-	unguard;
-}
-
-FVector AActor::SuggestFallVelocity(FVector Dest, FVector Start, FLOAT XYSpeed, FLOAT BaseZ, FLOAT JumpZ, FLOAT MaxXYSpeed)
-{
-	guard(AActor::SuggestFallVelocity);
-
-	FVector SuggestedVelocity = Dest - Start;
-	FLOAT DistZ = SuggestedVelocity.Z;
-	SuggestedVelocity.Z = 0.f;
-	FLOAT XYDist = SuggestedVelocity.Size();
-	if ( (XYDist == 0.f) || (XYSpeed == 0.f) )
-		return FVector(0.f,0.f,::Max(BaseZ,JumpZ));
-	SuggestedVelocity = SuggestedVelocity/XYDist;
-
-	// check for negative gravity
-	if ( PhysicsVolume->Gravity.Z >= 0 ) 
-		return (SuggestedVelocity * XYSpeed);
-
-	FLOAT GravityZ = 0.5f * PhysicsVolume->Gravity.Z;
-
-	//determine how long I might be in the air 
-	FLOAT ReachTime = XYDist/XYSpeed; 	
-
-	// reduce time in low grav if above dest
-	if ( (DistZ < 0.f) && (PhysicsVolume->Gravity.Z > ((APhysicsVolume *)(PhysicsVolume->GetClass()->GetDefaultActor()))->Gravity.Z) )
-	{
-		// reduce by time to fall DistZ
-		ReachTime = ReachTime - appSqrt(DistZ/GravityZ);
-	}
-
-	// calculate starting Z velocity so end at dest Z position
-	SuggestedVelocity.Z = DistZ/ReachTime - GravityZ * ReachTime;
-
-	if ( (DistZ > 0.f) && (PhysicsVolume->Gravity.Z <= ((APhysicsVolume *)(PhysicsVolume->GetClass()->GetDefaultActor()))->Gravity.Z) )
-		SuggestedVelocity.Z += 50.f;
-
-	if ( SuggestedVelocity.Z < BaseZ )
-	{
-		// reduce XYSpeed
-		// solve quadratic for ReachTime
-		ReachTime = (-1.f * BaseZ + appSqrt(BaseZ * BaseZ + 4.f * GravityZ * DistZ))/(2.f * GravityZ);
-		ReachTime = ::Max(ReachTime, 0.05f);
-		XYSpeed = Min(MaxXYSpeed,XYDist/ReachTime);
-		SuggestedVelocity.Z = BaseZ;
-	}
-	else if ( SuggestedVelocity.Z > BaseZ + JumpZ )
-	{
-		XYSpeed *= (BaseZ + JumpZ)/SuggestedVelocity.Z;
-		SuggestedVelocity.Z = BaseZ + JumpZ;
-	}
-
-	SuggestedVelocity.X *= XYSpeed;
-	SuggestedVelocity.Y *= XYSpeed;
-
-	return SuggestedVelocity;
 	unguard;
 }
 
@@ -1519,17 +1215,6 @@ ETestMoveResult APawn::FindBestJump(FVector Dest)
 	//debugf("New Loc %f %f %f success %d",Location.X, Location.Y, Location.Z, success);
 	// FIXME? - if failed, imagine with no jumpZ (step out first)
 	return success;
-	unguard;
-}
-
-ETestMoveResult APawn::HitGoal(AActor *GoalActor)
-{
-	guard(APawn::HitGoal);
-
-	if ( GoalActor->IsA(ANavigationPoint::StaticClass()) )
-		return TESTMOVE_Stopped;
-
-	return TESTMOVE_HitGoal; 
 	unguard;
 }
 
@@ -1925,12 +1610,12 @@ UBOOL APawn::Pick3DWallAdjust(FVector WallHitNormal)
 	unguard;
 }
 
+// Stock 0x103d7a20.
 int APawn::calcMoveFlags()
 {
 	guardSlow(APawn::calcMoveFlags);
-	return ( R_FORCED + bCanWalk * R_WALK + bCanFly * R_FLY + bCanSwim * R_SWIM + bJumpCapable * R_JUMP 
-			+ Controller->bCanOpenDoors * R_DOOR + Controller->bCanDoSpecial * R_SPECIAL 
-			+ Controller->bIsPlayer * R_PLAYERONLY + bCanClimbLadders * R_LADDER); 
+	return ( bCanWalk * R_WALK + bCanFly * R_FLY + bCanSwim * R_SWIM + bCanJump * R_JUMP 
+			+ bCanOpenDoors * R_DOOR + bCanDoSpecial * R_SPECIAL + bCanClimbLadders * R_LADDER ); 
 	unguardSlow;
 }
 
@@ -1938,23 +1623,20 @@ int APawn::calcMoveFlags()
 	Networking functions.
 -----------------------------------------------------------------------------*/
 
-FLOAT APawn::GetNetPriority( FVector& ViewPos, FVector& ViewDir, AActor* Recent, FLOAT Time, FLOAT Lag )
+// Stock 0x103d7a70.
+FLOAT APawn::GetNetPriority( AActor* Sent, FLOAT Time, FLOAT Lag )
 {
 	guard(APawn::GetNetPriority);
-
 	if
 	(	Controller
 	&&	Controller->bIsPlayer
-	&&	Recent
-	&&	Physics==PHYS_Walking
-	&&	!Recent->bNetOwner
-	&&  Recent->bHidden==bHidden )
+	&&	Sent
+	&&	!Sent->bNetOwner
+	&&	Weapon==((APawn*)Sent)->Weapon
+	&&  Sent->bHidden==bHidden
+	&&	Physics==PHYS_Walking )
 	{
-		FLOAT LocationError = ((Recent->Location+(Time+0.5f*Lag)*Recent->Velocity) - (Location+0.5f*Lag*Velocity)).SizeSquared();
-		FVector Dir = Location - ViewPos;
-		if ( (ViewDir | Dir) < 0.f )
-			LocationError *= 0.2f;
-
+		FLOAT LocationError = ((Sent->Location+(Time+0.5f*Lag)*Sent->Velocity) - (Location+0.5f*Lag*Velocity)).Size();
 		// Note: Lags and surges in position occur for other players because of
 		// ServerMove/ClientAdjustPosition temporal wobble.
 		Time = Time*0.5f + 2.f*LocationError / GroundSpeed;
@@ -1991,464 +1673,16 @@ void APawn::ZeroMovementAlpha(INT iStart, INT iEnd, FLOAT StepSize)
 	unguard;
 }
 
-#if 1 //NEW (mdf) 2199 code
-void APawn::UpdateMovementAnimation( FLOAT DeltaSeconds )
-{
-	guard(APawn::UpdateMovementAnimation);
-
-	//debugf( L"%s APawn::UpdateMovementAnimation  Health: %d  AnimAction: %s", GetFullName(), Health, *AnimAction );
-	
-    if ( Level->NetMode == NM_DedicatedServer )
-		return;
-
-    if( bPlayedDeath )
-        return;
-
-    if (Level->TimeSeconds - LastRenderTime > 1.0)
-    {
-        FootRot = Rotation.Yaw;
-        FootTurning = false;
-        FootStill = false;
-        return;
-    }
-
-	Mesh->MeshGetInstance(this);
-    if (MeshInstance == NULL)
-        return;
-
-    BaseEyeHeight = ((APawn *)(GetClass()->GetDefaultActor()))->BaseEyeHeight;
-
-    if ( bIsIdle && Physics != OldPhysics )
-    {
-        bWaitForAnim = false;
-    }
-
-    if ( !bWaitForAnim )
-    {
-        if ( Physics == PHYS_Swimming )
-	    {
-            BaseEyeHeight *= 0.7f;
-            UpdateSwimming();
-	    }
-        else if ( Physics == PHYS_Falling || Physics == PHYS_Flying )
-        {
-            BaseEyeHeight *= 0.7f;
-            UpdateInAir();
-        }
-        else if ( Physics == PHYS_Walking )
-        {
-            UpdateOnGround();
-        }
-    }
-    
-    if ( Physics != PHYS_Walking )
-        bIsIdle = false;
-
-    OldPhysics = Physics;
-    OldVelocity = Velocity;
-
-    if (bDoTorsoTwist)
-        UpdateTwistLook( DeltaSeconds );
-
-    unguard;
-}
-
-void APawn::UpdateSwimming( void )
-{
-	if( Health > 0 )
-	{
-		if ( (Velocity.X*Velocity.X + Velocity.Y*Velocity.Y) < 2500.0f )
-			PlayAnim(0, IdleSwimAnim, 1.0f, 0.1f, true);
-		else
-			PlayAnim(0, SwimAnims[Get4WayDirection()], 1.0f, 0.1f, true);
-	}
-}
-
-void APawn::UpdateInAir( void )
-{
-	FName NewAnim;
-    bool bUp, bDodge;
-    float DodgeSpeedThresh;
-    int Dir;
-    float XYVelocitySquared;
-
-#if 1 //NEW (mdf) fix?    
-	if( Health <= 0 )
-		return;
-#endif
-
-	//HERES( "UpdateInAir" );
-    XYVelocitySquared = (Velocity.X*Velocity.X)+(Velocity.Y*Velocity.Y);
-
-    bDodge = false;
-    if ( OldPhysics == PHYS_Walking )
-    {
-        DodgeSpeedThresh = ((GroundSpeed*DodgeSpeedFactor) + GroundSpeed) * 0.5f;
-        if ( XYVelocitySquared > DodgeSpeedThresh*DodgeSpeedThresh )
-        {
-            bDodge = true;
-        }
-    }
-
-    bUp = (Velocity.Z >= 0.0f);
-
-    if (XYVelocitySquared >= 20000.0f)
-    {
-        Dir = Get4WayDirection();
-
-        if (bDodge)
-        {
-            NewAnim = DodgeAnims[Dir];
-            bWaitForAnim = true;
-        }
-        else if (bUp)
-        {
-            NewAnim = TakeoffAnims[Dir];
-        }
-        else
-        {
-			//HERES( "UpdateInAir -- select AirAnim" );
-            NewAnim = AirAnims[Dir];
-        }
-    }
-    else
-    {
-        if (bUp)
-        {
-            NewAnim = TakeoffStillAnim;
-        }
-        else
-        {
-            NewAnim = AirStillAnim;
-        }
-    }
-
-	//debugf( L"UpdateInAir selected %s", *NewAnim );
-	
-	if ( NewAnim != MeshInstance->GetActiveAnimSequence(0) )
-    {
-		//debugf( L"UpdateInAir playing %s", *NewAnim );
-    	PlayAnim(0, NewAnim, 1.0f, 0.1f, false);
-    }
-}
-
-void APawn::UpdateOnGround( void )
-{
-#if 1 //NEW (mdf) fix? We don't "tear off" our carcasses  
-	//debugf( L"UpdateOnGround:  Health: %d  bPlayedDeath: %d  AnimAction: %s  DeathAnim: %s", Health, bPlayedDeath, *AnimAction, *DeathAnim );
-	if( Health <= 0 )
-	{
-		// hack
-		if( DeathAnim != NAME_None )
-		{			
-			Mesh->MeshGetInstance(this);
-
-			if( !bCanBeRevived )
-			{
-				// force last frame of death?
-				// must be an easier way?
-				HMeshAnim Anim = MeshInstance->GetAnimNamed( DeathAnim );
-				FLOAT NumFrames = MeshInstance->AnimGetFrameCount( Anim );
-				
-				FLOAT AnimFrame = (NumFrames-1.0f)/NumFrames;
-				MeshInstance->AnimForcePose( DeathAnim, AnimFrame, AnimFrame ); //wtf: 1.0f ==> get frame somewhere in middle of animation?
-				MeshInstance->StopAnimating();
-			}
-			else if( MeshInstance && !MeshInstance->IsAnimating(0) )
-			{
-				// play a looping wounded animation while player can be revived or mercy killed
-				FName PostDeathAnim;
-				if( DeathAnim == TEXT("DeathB") )
-					PostDeathAnim = TEXT("NotWellB");
-				else if( DeathAnim == TEXT("DeathF") )
-					PostDeathAnim = TEXT("NotWellF");
-				else if( DeathAnim == TEXT("DeathL") )
-					PostDeathAnim = TEXT("NotWellL");
-				else if( DeathAnim == TEXT("DeathR") )
-					PostDeathAnim = TEXT("NotWellR");
-					
-				PlayAnim( 0, PostDeathAnim, 1.0f, 0.1f, true );
-			}
-		}
-		return;
-	}
-#endif
-
-    // just landed
-    if ( OldPhysics == PHYS_Falling || OldPhysics == PHYS_Flying )
-    {
-        PlayLand();
-    }
-    // standing still
-    else if ( Velocity.SizeSquared() < 2500.0f /*&& Acceleration.SizeSquared() < 0.01f*/ )
-    {
-        if (!bIsIdle || FootTurning || bIsCrouched != bWasCrouched)
-        {
-            IdleTime = Level->TimeSeconds;
-            PlayIdle();
-        }
-        bWasCrouched = bIsCrouched;
-        bIsIdle = true;
-    }
-    // running
-    else
-    {
-        if ( bIsIdle  )
-            bWaitForAnim = false;
-
-        PlayRunning();
-        bIsIdle = false;
-    }
-}
-
-void APawn::PlayIdle( void )
-{
-#if 1 //NEW (mdf) fix?    
-	if( Health <= 0 )
-		return;
-#endif
-
-    if (FootTurning)
-    {
-        if (TurnDir == 1)
-        {
-            if (bIsCrouched)
-    		    PlayAnim(0, CrouchTurnRightAnim, 1.0f, 0.1f, true);
-            else
-    		    PlayAnim(0, TurnRightAnim, 1.0f, 0.1f, true);
-        }
-        else
-        {
-            if (bIsCrouched)
-    		    PlayAnim(0, CrouchTurnLeftAnim, 1.0f, 0.1f, true);
-            else
-        	    PlayAnim(0, TurnLeftAnim, 1.0f, 0.1f, true);
-        }
-    }
-    else
-    {
-        if (bIsCrouched)
-        {
-            PlayAnim(0, IdleCrouchAnim, 1.0f, 0.1f, true);
-        }
-        else
-        {
-            if (Level->TimeSeconds - IdleTime < 5.0f && IdleWeaponAnim != NAME_None)
-            {
-                PlayAnim(0, IdleWeaponAnim, 1.0f, 0.25f, true);
-            }
-            else
-            {
-	            PlayAnim(0, IdleRestAnim, 1.0f, 0.25f, true);
-            }
-        }
-    }
-}
-
-void APawn::PlayRunning( void )
-{
-	FName NewAnim;
-    int NewAnimDir;
-    float AnimSpeed;
-
-    NewAnimDir = Get4WayDirection();
-
-    AnimSpeed = 1.1f * ((APawn *)(GetClass()->GetDefaultActor()))->GroundSpeed;
-    if (bIsCrouched)
-    {
-        NewAnim = CrouchAnims[NewAnimDir];
-        AnimSpeed *= WalkingPct;
-    }
-    else if (bIsWalking)
-    {
-        NewAnim = WalkAnims[NewAnimDir];
-        AnimSpeed *= WalkingPct;
-    }
-    else
-    {
-        NewAnim = MovementAnims[NewAnimDir];
-    }
-
-    PlayAnim(0, NewAnim, Velocity.Size() / AnimSpeed, 0.1f, true);
-    OldAnimDir = NewAnimDir;
-}
-
-void APawn::PlayLand( void )
-{
-    if (!bIsCrouched && Health > 0 )
-    {
-        PlayAnim(0, LandAnims[Get4WayDirection()], 1.0f, 0.1f, false);
-        bWaitForAnim = true;
-    }
-}
-
-
-void APawn::execGet4WayDirection( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execGet4WayDirection);
-	P_FINISH;
-    *(int*)Result = Get4WayDirection();
-    unguardSlow;
-}
-
-int APawn::Get4WayDirection( void )
-{
-    float forward, right;
-    FVector V;
-    int dir;
-
-    V = Velocity;
-    V.Z = 0.0f;
-
-    if ( V.IsNearlyZero() )
-		return 0;
-
-	FCoords Coords = GMath.UnitCoords / Rotation;
-    V.Normalize();
-    forward = Coords.XAxis | V;
-    if (forward > 0.82f) // 55 degrees
-        dir = 0;
-    else if (forward < -0.82f)
-        dir = 1;
-    else
-    {
-        right = Coords.YAxis | V;
-        if (right > 0.0f)
-            dir = 3;
-        else
-            dir = 2;
-    }
-	return dir;
-}
-
-
-// ----- torso twisting ----- //
-void APawn::execSetTwistLook( FFrame& Stack, RESULT_DECL )
-{
-	P_GET_INT(twist);
-	P_GET_INT(look);
-	P_FINISH;
-    SetTwistLook(twist, look);
-}
-
-void APawn::SetTwistLook( int twist, int look )
-{
-    FRotator r;
-
-    if (!bDoTorsoTwist)
-        return;
-
-    r.Yaw = -twist;
-    r.Pitch = 0;
-    r.Roll = 0;
-    MeshInstance->SetBoneRotation(RootBone, r, 0, 1.0f);
-
-    r.Yaw = -twist / 3;
-    r.Pitch = 0;
-    r.Roll = look / 4;
-    ((USkeletalMeshInstance*)MeshInstance)->SetBoneDirection(HeadBone, r, FVector(0.0f,0.0f,0.0f), 1.0f, 0);
-    ((USkeletalMeshInstance*)MeshInstance)->SetBoneDirection(SpineBone1, r, FVector(0.0f,0.0f,0.0f), 1.0f, 0);
-    ((USkeletalMeshInstance*)MeshInstance)->SetBoneDirection(SpineBone2, r, FVector(0.0f,0.0f,0.0f), 1.0f, 0);
-}
-
-void APawn::UpdateTwistLook( float DeltaTime )
-{
-    int t, look;
-
-    if (Level->TimeSeconds - LastRenderTime > 1.0)
-    {
-        FootRot = Rotation.Yaw;
-        FootTurning = false;
-        FootStill = false;
-    }
-    else
-    {
-        t = (Rotation.Yaw - FootRot) & 65535;
-        if (t > 32768) t -= 65536;
-
-        
-        if ((Velocity.X * Velocity.X + Velocity.Y * Velocity.Y) < 1000 && Physics == PHYS_Walking)
-        {
-            if (!FootStill)
-            {
-                FootStill = true;
-                FootRot = Rotation.Yaw;
-				t = 0;
-            }
-        }
-        else
-        {
-            if (FootStill)
-            {
-                FootStill = false;
-                FootTurning = true;
-            }
-        }
-
-        if (FootTurning)
-        {
-            if (t > 12000)
-            {
-                FootRot = Rotation.Yaw - 12000;
-                t = 12000;
-            }
-            else if (t > 2048)
-            {
-                FootRot += 16384*DeltaTime;
-            }
-            else if (t < -12000)
-            {
-                FootRot = Rotation.Yaw + 12000;
-                t = -12000;
-            }
-            else if (t < -2048)
-            {
-                FootRot -= 16384*DeltaTime;
-            }
-            else
-            {
-                if (!FootStill)
-                    t = 0;
-                FootTurning = false;
-            }
-            FootRot = FootRot & 65535;
-        }
-        else if (FootStill)
-        {
-            if (t > 10923)
-            {
-                TurnDir = 1;
-                FootTurning = true;
-            }
-            else if (t < -10923)
-            {
-                TurnDir = -1;
-                FootTurning = true;
-            }
-        }
-        else
-        {
-            t = 0;
-        }
-
-        look = ViewPitch * 256;     
-        if (look > 32768) look -= 65536;
-
-        SetTwistLook(t, look);
-    }
-}
-#else
 /* UpdateMovementAnimation()
 When bPhysicsAnimUpdate is true, movement animations are smoothly blended based on the 
 current physics status of the pawn.  Scripts set up an array of movement animations to 
 use based on the current movement mode.  This code also executes for pawns on network clients,
 resulting in good quality animations on the client without any animation property replication.
+Stock 0x103dd470 (the code of build 829: no script notifications, the rates come from MovementAnimRate).
 */ 
-/*
 #define RIGHTTURNCHANNEL 2
 #define LEFTTURNCHANNEL 3
 #define FIRSTMOVEMENTCHANNEL 4
-
 void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 {
 	guard(APawn::UpdateMovementAnimation);
@@ -2477,37 +1711,15 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 		}
 		SkMeshInstance->EnableChannelNotify(FIRSTMOVEMENTCHANNEL,true);
 	}
-	// fixme - if not recently rendered, skip blending (except for zeroing out) secondary anims?
+
 	FLOAT StepSize = DeltaSeconds/BlendChangeTime;
 
 	if ( bTearOff )
 	{
-		// assume dead if bTearOff
-		if ( !bPlayedDeath )
-			eventPlayDying(HitDamageType,TakeHitLocation);
 		ZeroMovementAlpha(RIGHTTURNCHANNEL,FIRSTMOVEMENTCHANNEL+8,StepSize);
 		return;
 	}
 
-	// check for physics status transitions
-	if ( (bWasCrouched != bIsCrouched) || (bWasWalking != bIsWalking) )
-	{
-		eventChangeAnimation();
-		bWasCrouched = bIsCrouched;
-		bWasWalking = bIsWalking;
-	}
-	if ( (OldPhysics==PHYS_Falling) != (Physics==PHYS_Falling) )
-	{
-		if ( Physics == PHYS_Walking )
-			eventPlayLandingAnimation(Velocity.Z);
-		else if ( bWasOnGround && (Velocity.Z > 0) )
-			eventPlayJump();
-		else
-			eventPlayFalling();
-	}
-	if ( (Physics != OldPhysics) && (Physics != PHYS_Falling) )
-		eventChangeAnimation();
-	
 	OldPhysics = Physics;
 	bWasOnGround = (Physics == PHYS_Walking);
 
@@ -2515,24 +1727,21 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 		ZeroMovementAlpha(RIGHTTURNCHANNEL,FIRSTMOVEMENTCHANNEL+8,StepSize);
 	else if ( Acceleration.IsZero() )
 	{
-		if ( !OldAcceleration.IsZero() && (Physics != PHYS_Falling) )
-			eventChangeAnimation();
-
 		ZeroMovementAlpha(FIRSTMOVEMENTCHANNEL, FIRSTMOVEMENTCHANNEL+8,StepSize);
+
 		// play turning in place animation if needed
 		Rotation.Yaw = Rotation.Yaw & 65535;
-		if ( Rotation.Yaw - OldRotYaw > 32768 )
-			OldRotYaw += 65536;
-		else if ( OldRotYaw - Rotation.Yaw > 32768 )
-			OldRotYaw -= 65536;
+		FLOAT Yaw = (FLOAT)Rotation.Yaw;
+		if ( Yaw - OldRotYaw > 32768.f )
+			OldRotYaw += 65536.f;
+		else if ( OldRotYaw - Yaw > 32768.f )
+			OldRotYaw -= 65536.f;
 
-		// FIXME - make turning in place work for net play
 		if ( (Physics == PHYS_Walking) && (Role > ROLE_SimulatedProxy) ) 
 		{
-			FLOAT TurnRate = FLOAT(Rotation.Yaw - OldRotYaw)/DeltaSeconds;
+			FLOAT TurnRate = (Yaw - OldRotYaw)/DeltaSeconds;
 			UBOOL bTurningRight = ( TurnRate > 1000.f );
 			UBOOL bTurningLeft = ( TurnRate < -1000.f );
-
 			if ( bTurningRight )
 			{
 				SkMeshInstance->SetAnimSequence(RIGHTTURNCHANNEL,TurnRightAnim);
@@ -2551,8 +1760,8 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 			else
 				ZeroMovementAlpha(LEFTTURNCHANNEL,LEFTTURNCHANNEL+1,StepSize);
 		}
-		if ( OldRotYaw != Rotation.Yaw )
-			OldRotYaw = Rotation.Yaw;
+		if ( OldRotYaw != (FLOAT)Rotation.Yaw )
+			OldRotYaw = (FLOAT)Rotation.Yaw;
 	}
 	else
 	{
@@ -2572,48 +1781,21 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 		LeftDir = LeftDir.SafeNormal();
 		FLOAT ForwardPct = (LookDir | AccelDir);
 		FLOAT LeftPct = (LeftDir | AccelDir);
-		FLOAT BlendedMovementAnimRate = 1.f;
 		FLOAT ForwardPctSq = ForwardPct * ForwardPct;
 		FLOAT LeftPctSq = LeftPct * LeftPct;
 
-		if ( ForwardPctSq > 0.f )
-		{
-			ForwardPctSq = 1.f;
-			if ( LeftPctSq > 0.1f )
-				LeftPctSq = (ForwardPct > 0.f) 
-							? LeftPctSq + ForwardStrafeBias * (1.f - LeftPctSq)
-							: LeftPctSq + BackwardStrafeBias * (1.f - LeftPctSq);
-		}
-
-		// FIXME - temp hack while playing with movement rates
-		BlendedMovementAnimRate = GetMaxSpeed()/BaseMovementRate;
-
-		// force all animations to play at the dominant frame rate
-		FLOAT BlendedFrameRate = 0.f;
-		INT BlendCount = 0;
-		if ( ForwardPct != 0.f )
-		{
-			BlendCount++;
-			BlendedFrameRate = (ForwardPct > 0.f) 
-								? SkMeshInstance->GetAnimRateOnChannel(FIRSTMOVEMENTCHANNEL)
-								: SkMeshInstance->GetAnimRateOnChannel(FIRSTMOVEMENTCHANNEL+2);
-		}
-		if ( LeftPct != 0.f )
-		{
-			BlendCount++;
-			BlendedFrameRate += (LeftPct > 0.f) 
-								? SkMeshInstance->GetAnimRateOnChannel(FIRSTMOVEMENTCHANNEL+1)
-								: SkMeshInstance->GetAnimRateOnChannel(FIRSTMOVEMENTCHANNEL+3);
-		}
-		BlendedMovementAnimRate *= ((BlendCount == 2) ? BlendedFrameRate * 0.5f : BlendedFrameRate);
+		// the rate between the rates of the two directions in use
+		FLOAT ForwardShare = ForwardPctSq / (LeftPctSq + ForwardPctSq);
+		FLOAT ForwardRate = (ForwardPct >= 0.f) ? MovementAnimRate[0] : MovementAnimRate[2];
+		FLOAT LeftRate    = (LeftPct >= 0.f)    ? MovementAnimRate[1] : MovementAnimRate[3];
+		FLOAT BlendedMovementAnimRate = (1.f - ForwardShare) * LeftRate + ForwardShare * ForwardRate;
 
 		// blend between changes in animation set
 		// note that this won't look perfect for multiple quick changes
 		for ( INT i=FIRSTMOVEMENTCHANNEL; i<FIRSTMOVEMENTCHANNEL+4; i++ )
 			if ( MovementAnims[i-FIRSTMOVEMENTCHANNEL] != SkMeshInstance->GetAnimSequence(i) )
 			{
-				if ( SkMeshInstance->GetBlendAlpha(i+4) < SkMeshInstance->GetBlendAlpha(i) )
-					SkMeshInstance->CopyAnimation(i,i+4);
+				SkMeshInstance->CopyAnimation(i,i+4);
 				SkMeshInstance->SetAnimSequence(i,MovementAnims[i-FIRSTMOVEMENTCHANNEL]);
 			}
 
@@ -2621,21 +1803,21 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 		if ( ForwardPct >= 0.f )
 		{
 			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL,ForwardPctSq,StepSize);
-			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+1,0.f,StepSize);
+			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+2,0.f,StepSize);
 		}
 		else
 		{
 			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL,0.f,StepSize);
-			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+1,ForwardPctSq,StepSize);
+			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+2,ForwardPctSq,StepSize);
 		}
 		if ( LeftPct >= 0.f )
 		{
-			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+2,LeftPctSq,StepSize);
+			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+1,LeftPctSq,StepSize);
 			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+3,0.f,StepSize);
 		}
 		else
 		{
-			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+2,0.f,StepSize);
+			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+1,0.f,StepSize);
 			SkMeshInstance->UpdateBlendAlpha(FIRSTMOVEMENTCHANNEL+3,LeftPctSq,StepSize);
 		}
 		for ( INT i=FIRSTMOVEMENTCHANNEL+4; i<FIRSTMOVEMENTCHANNEL+8; i++ )
@@ -2643,17 +1825,12 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 
 		// synchronize animation frame and rate
 		for ( INT i=FIRSTMOVEMENTCHANNEL; i<FIRSTMOVEMENTCHANNEL+8; i++ )
-			SkMeshInstance->SetAnimRate(i,BlendedMovementAnimRate/SkMeshInstance->GetAnimRateOnChannel(i));
-
-		// FIXME - update animframes to keep synchronized - is this needed?
-		FLOAT SynchFrame = SkMeshInstance->GetAnimFrame(FIRSTMOVEMENTCHANNEL);
+			SkMeshInstance->SetAnimRate(i,BlendedMovementAnimRate);
 		for ( INT i=FIRSTMOVEMENTCHANNEL+1; i<FIRSTMOVEMENTCHANNEL+8; i++ )
-			SkMeshInstance->SetAnimFrame(i,SynchFrame);
+			SkMeshInstance->SetAnimFrame(i,SkMeshInstance->GetAnimFrame(FIRSTMOVEMENTCHANNEL));
 	}
 	unguard;
 }
-*/
-#endif
 
 /*-----------------------------------------------------------------------------
 	The End.

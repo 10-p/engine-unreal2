@@ -1,0 +1,803 @@
+/*=============================================================================
+	Retail/GlmLib.h: what Engine uses of the Golem library (GlmLib.dll,
+	Legend's mesh and animation system of the retail Unreal II), import only.
+
+	The library has no source and no headers here. Engine.dll imports 84 names
+	from it (functions and the classes Engine derives from: analysis/
+	engine-work/d/engine-glm-imports.txt) and otherwise talks to it through
+	the virtual tables of its objects. What is declared here:
+
+	- the functions and static members Engine imports by name, with the
+	  parameters their exported names give;
+	- the interfaces Engine calls through, slot by slot at the offsets the
+	  stock Engine.dll uses. GlmLib exports no names for the functions of its
+	  abstract classes (REntEntity's table is 38 pure calls), so a slot's name
+	  here is ours, chosen from what the caller does with it, and marked
+	  (name?) unless a text of the library or an exported implementation
+	  gives it. Slots nothing here calls yet are RetailSlotNN.
+
+	The particle systems (ParticleSystems.dll) and the game DLL (U2.dll) use
+	the same declarations: vertex evaluation, models, nodes and attachments
+	were read from their stock code.
+=============================================================================*/
+
+#ifndef _INC_RETAIL_GLMLIB
+#define _INC_RETAIL_GLMLIB
+
+#define GLMLIB_API DLL_IMPORT
+
+namespace GLM
+{
+	class RClass;
+	class REntEntity;
+	class IEntAnim;
+	class ILibApp;
+	class ILogTarget;
+	class RGemWorkspaceFolder;
+
+	/*-------------------------------------------------------------------------
+		Functions Engine.dll imports by name.
+	-------------------------------------------------------------------------*/
+
+	enum ELogLevel { LOGLEVEL_0, LOGLEVEL_1, LOGLEVEL_2 };	// (ULegendMesh::StaticInit passes 2)
+
+	GLMLIB_API void LIB_SetApp( ILibApp* App );
+	GLMLIB_API void LOG_Init( ELogLevel Level, unsigned long Flags );
+	GLMLIB_API unsigned long LOG_AddTarget( ILogTarget* Target );
+	GLMLIB_API void LOG_Logf( char* Format, ... );
+	GLMLIB_API void LOG_Shutdown();
+	GLMLIB_API void TIME_Init();
+	GLMLIB_API void TIME_Shutdown();
+	GLMLIB_API bool PLG_Init( const char* Path );
+	GLMLIB_API bool PLG_Shutdown();
+	GLMLIB_API void GEM_Init();
+	GLMLIB_API void GEM_Shutdown();
+	GLMLIB_API void ENT_Init();
+	GLMLIB_API void ENT_Shutdown();
+
+	/*-------------------------------------------------------------------------
+		Vectors, frames, vertex evaluation, models, nodes and attachments: the
+		part the particle systems and the game DLL use (read from the stock
+		ParticleSystems.dll and U2.dll; it was Source/ParticleSystems/Inc/
+		ParticleLegendMesh.h, where the reasons for each name are).
+	-------------------------------------------------------------------------*/
+
+	// A vector, a rotation and a frame of the Golem library (its axes: see GolemToUnreal).
+	struct VVec3
+	{
+		FLOAT x, y, z;
+		VVec3() {}
+		VVec3( FLOAT InX, FLOAT InY, FLOAT InZ ) : x(InX), y(InY), z(InZ) {}
+	};
+	struct VMat3
+	{
+		VVec3 R0, R1, R2;	// rows
+	};
+	class VBox3;	// (only named by the node functions Engine imports; nothing here reads one)
+	class VCoords3	// (a class, as the names GlmLib.dll exports say: ...ABVVCoords3@2@...)
+	{
+	public:
+		VMat3 r;	// rotation
+		VVec3 t;	// translation
+		VVec3 s;	// scale
+		VCoords3()
+		{
+			r.R0=VVec3(1,0,0); r.R1=VVec3(0,1,0); r.R2=VVec3(0,0,1);
+			t=VVec3(0,0,0);
+			s=VVec3(1,1,1);
+		}
+	};
+	// V, given in the frame C, in the frame that holds C.
+	inline VVec3 operator<<( const VVec3& V, const VCoords3& C )
+	{
+		FLOAT X=V.x*C.s.x, Y=V.y*C.s.y, Z=V.z*C.s.z;
+		return VVec3
+		(	X*C.r.R0.x + Y*C.r.R1.x + Z*C.r.R2.x + C.t.x
+		,	X*C.r.R0.y + Y*C.r.R1.y + Z*C.r.R2.y + C.t.y
+		,	X*C.r.R0.z + Y*C.r.R1.z + Z*C.r.R2.z + C.t.z
+		);
+	}
+	// The frame A, given in the frame C, in the frame that holds C.
+	inline VCoords3 operator<<( const VCoords3& A, const VCoords3& C )
+	{
+		VCoords3 R;
+		#define GLM_ROW(Row) \
+			R.r.Row.x = A.r.Row.x*C.r.R0.x + A.r.Row.y*C.r.R1.x + A.r.Row.z*C.r.R2.x; \
+			R.r.Row.y = A.r.Row.x*C.r.R0.y + A.r.Row.y*C.r.R1.y + A.r.Row.z*C.r.R2.y; \
+			R.r.Row.z = A.r.Row.x*C.r.R0.z + A.r.Row.y*C.r.R1.z + A.r.Row.z*C.r.R2.z;
+		GLM_ROW(R0) GLM_ROW(R1) GLM_ROW(R2)
+		#undef GLM_ROW
+		R.t = A.t << C;
+		R.s = VVec3( A.s.x*C.s.x, A.s.y*C.s.y, A.s.z*C.s.z );
+		return R;
+	}
+	// The frame A, given in the frame that holds C, in the frame C: the other way round. (Written from the stock
+	// Engine.dll's ULegendMeshInstance::Render, which has it inline for an A of no rotation, translation or scale:
+	// the rows on C's rows, the translation less C's on C's rows over C's scale, the scale over C's.)
+	inline VCoords3 operator>>( const VCoords3& A, const VCoords3& C )
+	{
+		VCoords3 R;
+		#define GLM_ROW(Row) \
+			R.r.Row.x = A.r.Row.x*C.r.R0.x + A.r.Row.y*C.r.R0.y + A.r.Row.z*C.r.R0.z; \
+			R.r.Row.y = A.r.Row.x*C.r.R1.x + A.r.Row.y*C.r.R1.y + A.r.Row.z*C.r.R1.z; \
+			R.r.Row.z = A.r.Row.x*C.r.R2.x + A.r.Row.y*C.r.R2.y + A.r.Row.z*C.r.R2.z;
+		GLM_ROW(R0) GLM_ROW(R1) GLM_ROW(R2)
+		#undef GLM_ROW
+		FLOAT X=A.t.x-C.t.x, Y=A.t.y-C.t.y, Z=A.t.z-C.t.z;
+		R.t = VVec3
+		(	(X*C.r.R0.x + Y*C.r.R0.y + Z*C.r.R0.z) / C.s.x
+		,	(X*C.r.R1.x + Y*C.r.R1.y + Z*C.r.R1.z) / C.s.y
+		,	(X*C.r.R2.x + Y*C.r.R2.y + Z*C.r.R2.z) / C.s.z
+		);
+		R.s = VVec3( A.s.x/C.s.x, A.s.y/C.s.y, A.s.z/C.s.z );
+		return R;
+	}
+
+	// What an entity is asked to work out for its vertices (REntEntity::EntityVertexEval): a buffer for each
+	// kind of vertex data, filled where its flags say so.
+	enum { ENTVEBF_Evaluate = 1 };
+	struct CEntVertexEvalBuffer
+	{
+		DWORD	mFlags;
+		void*	mData;
+		void*	mData2;		// (name?) the third argument of Init: the particle systems pass NULL
+		DWORD	mFirst;
+		DWORD	mCount;
+		DWORD	mUnknown;
+		void Init( DWORD InFlags, void* InData, void* InData2, DWORD InFirst, DWORD InCount )
+		{
+			mFlags=InFlags; mData=InData; mData2=InData2; mFirst=InFirst; mCount=InCount; mUnknown=0;
+		}
+	};
+	struct CEntVertexEval
+	{
+		CEntVertexEvalBuffer	mPoints;
+		// (Engine's ULegendMeshInstance::RefreshVertexCache fills the points, the normals and the texture
+		// coordinates of stage 0, each buffer's mUnknown with the model level's evaluation style of that kind
+		// (0 for the coordinates); it sets bit 0 of mUnknown[0] and keeps mUnknown[1] from one evaluation of an
+		// entity to the next.)
+		CEntVertexEvalBuffer	mNormals;
+		CEntVertexEvalBuffer	mUnknownBuffers[2];
+		CEntVertexEvalBuffer	mTexUVs[8];
+		DWORD					mUnknown[2];
+		CEntVertexEval() { appMemzero( this, sizeof(*this) ); }
+	};
+
+	// A model's vertex (which point it is at) and triangle.
+	struct SEntModelVertex
+	{
+		_WORD	mPointIndex;
+		_WORD	mNormalIndex;	// (Engine's RefreshVertexCache reads the normal by it)
+		_WORD	mUnknown[2];
+	};
+	struct SEntModelTrisTri
+	{
+		_WORD	mUnknown;
+		_WORD	mVerts[3];
+	};
+
+	class IEntModelTris
+	{
+	public:
+		virtual DWORD TrisGetTriangleCount()=0;	// slot 0 (+0x0)
+		virtual SEntModelTrisTri* TrisGetTriangles()=0;	// slot 1 (+0x4)
+	};
+	// The primitives of a level of detail: what the render device draws (names: RGemTrianglesData::CTriLevel's
+	// exported functions, stock GlmLib.dll table 0x1021f490).
+	class IEntModelPrims
+	{
+	public:
+		virtual DWORD PrimsGetBatchCount()=0;						// slot 0 (+0x0)
+		virtual struct SEntModelPrimsBatch* PrimsGetBatches()=0;		// slot 1 (+0x4)
+		virtual DWORD PrimsGetCommandCount()=0;						// slot 2 (+0x8)
+		virtual struct SEntModelPrimsCommand* PrimsGetCommands()=0;	// slot 3 (+0xc)
+		virtual DWORD PrimsGetIndexCount()=0;						// slot 4 (+0x10)
+		virtual _WORD* PrimsGetIndices()=0;							// slot 5 (+0x14)
+	};
+	// (Names: RGemTrianglesData::CTriLevel's exported functions, stock GlmLib.dll table 0x1021f4b0.)
+	class IEntModelLevel
+	{
+	public:
+		virtual DWORD LevelGetIndex()=0;				// slot 0 (+0x0)
+		virtual FLOAT LevelGetDetail()=0;				// slot 1 (+0x4)
+		virtual DWORD LevelGetVertexCount()=0;			// slot 2 (+0x8)
+		virtual DWORD LevelGetPointCount()=0;			// slot 3 (+0xc)
+		virtual DWORD LevelGetNormalCount()=0;			// slot 4 (+0x10)
+		virtual DWORD LevelGetPointEvalStyle()=0;		// slot 5 (+0x14)
+		virtual DWORD LevelGetNormalEvalStyle()=0;		// slot 6 (+0x18)
+		virtual IEntModelTris* LevelGetTris()=0;	// slot 7 (+0x1c)
+		virtual IEntModelPrims* LevelGetPrims()=0;		// slot 8 (+0x20)
+		virtual class IEntModelLinks* LevelGetLinks()=0;	// slot 9 (+0x24)
+	};
+	// (Names: RGemModel's exported functions, stock GlmLib.dll table 0x1021f5a8.)
+	class IEntModel
+	{
+	public:
+		virtual DWORD ModelGetVertexCount()=0;			// slot 0 (+0x0)
+		virtual SEntModelVertex* ModelGetVertices()=0;	// slot 1 (+0x4)
+		virtual DWORD ModelGetTextureStageCount()=0;	// slot 2 (+0x8)
+		virtual _WORD* ModelGetVertexUVs( DWORD Stage )=0;	// slot 3 (+0xc): for each vertex the index of its texture coordinates
+		virtual DWORD ModelGetLevelCount()=0;			// slot 4 (+0x10)
+		virtual IEntModelLevel* ModelGetLevel( DWORD Index )=0;	// slot 5 (+0x14)
+		virtual IEntModelLevel* ModelGetLevelForDetail( FLOAT Detail )=0;	// slot 6 (+0x18)
+		virtual class IEntModelSkin* ModelGetSkin()=0;	// slot 7 (+0x1c)
+	};
+
+	// A node of an entity (a bone). It is an item of a tree (TDatTreeItem<REntNode>, at +0x14): the stock DLL
+	// imports the four Tree functions below from GlmLib.dll; they are written out here, from GlmLib's code,
+	// so this package links without an import library of GlmLib.
+	class REntNode;
+	struct TDatTreeLink
+	{
+		TDatTreeLink*	mPrev;
+		TDatTreeLink*	mNext;
+		REntNode*		mOwner;
+	};
+	class REntNode
+	{
+	public:
+		virtual void REntNode_Slot0()=0;
+		virtual void REntNode_Slot1()=0;
+		virtual void REntNode_Slot2()=0;
+		virtual void REntNode_Slot3()=0;
+		// (Slots 4 to 16 are named by RGemBoneHierarchyNode's exported functions, stock table 0x1021f4d8.)
+		virtual bool NodeSetEntity( class REntEntity* Entity )=0;	// slot 4 (+0x10)
+		virtual class REntEntity* NodeGetEntity()=0;	// slot 5 (+0x14)
+		virtual bool NodeSetIndex( unsigned long Index )=0;	// slot 6 (+0x18)
+		virtual DWORD NodeGetIndex()=0;	// slot 7 (+0x1c)
+		virtual bool NodeSetName( const char* Name )=0;	// slot 8 (+0x20)
+		virtual const char* NodeGetName()=0;	// slot 9 (+0x24) (U2.dll's weapon asks its hand node's name)
+		virtual bool NodeSetCoords( const VCoords3& Coords, bool bUnknown )=0;	// slot 10 (+0x28)
+		virtual VCoords3 NodeGetCoords( bool bUnknown )=0;	// slot 11 (+0x2c) (Engine: true for the frame in the entity, false for the node's own)
+		virtual bool NodeSetBoundingBox( const VBox3& Box )=0;	// slot 12 (+0x30)
+		virtual VBox3 NodeGetBoundingBox()=0;	// slot 13 (+0x34)
+		virtual bool NodeSetBlend( FLOAT Blend )=0;	// slot 14 (+0x38)
+		virtual FLOAT NodeGetBlend()=0;	// slot 15 (+0x3c)
+		virtual REntNode* NodeClone()=0;	// slot 16 (+0x40)
+		BYTE			mUnknown[0x10];
+		// TDatTreeItem<REntNode>:
+		TDatTreeLink	mParentLink;	// (name?) this node in the list of its parent's children
+		REntNode*		mParent;
+		TDatTreeLink	mChildren;		// the list of children: a ring through this
+		REntNode* TreeGetParent()
+		{
+			return mParent;
+		}
+		bool TreeHasChildren()
+		{
+			return mChildren.mNext != &mChildren;
+		}
+		DWORD TreeGetChildCount()
+		{
+			DWORD Count=0;
+			for( TDatTreeLink* Link=mChildren.mNext; Link!=&mChildren; Link=Link->mNext )
+				Count++;
+			return Count;
+		}
+		REntNode* TreeGetChild( DWORD Index )
+		{
+			TDatTreeLink* Link=mChildren.mNext;
+			for( ; Link!=&mChildren && Index; Index-- )
+				Link = Link->mNext;
+			return Link!=&mChildren ? Link->mOwner : NULL;
+		}
+	};
+
+	// Something attached to an entity at one of its nodes (a weapon in a hand).
+	class REntEntity;
+	class REntAttachment
+	{
+	public:
+		virtual void REntAttachment_Slot0()=0;
+		virtual void REntAttachment_Slot1()=0;
+		virtual void REntAttachment_Slot2()=0;
+		virtual void REntAttachment_Slot3()=0;
+		virtual void REntAttachment_Slot4()=0;
+		virtual void REntAttachment_Slot5()=0;
+		virtual void REntAttachment_Slot6()=0;
+		virtual void REntAttachment_Slot7()=0;
+		virtual void REntAttachment_Slot8()=0;
+		virtual void REntAttachment_Slot9()=0;
+		virtual void REntAttachment_Slot10()=0;
+		virtual REntNode* AttachmentGetNode()=0;		// (name?) the node it is attached at, or NULL	// slot 11 (+0x2c)
+		virtual void REntAttachment_Slot12()=0;
+		virtual REntEntity* AttachmentGetEntity()=0;	// (name?) the attached entity	// slot 13 (+0x34)
+		virtual void REntAttachment_Slot14()=0;
+		virtual void REntAttachment_Slot15()=0;
+		virtual VCoords3 AttachmentGetCoords( bool bUnknown )=0;	// (name?) its frame at that node	// slot 16 (+0x40)
+		virtual void REntAttachment_Slot17()=0;
+		virtual DWORD AttachmentGetFlags()=0;	// (name?) bit 0: it has a saved state of its own	// slot 18 (+0x48)
+		virtual void REntAttachment_Slot19()=0;
+		virtual void REntAttachment_Slot20()=0;
+		virtual void REntAttachment_Slot21()=0;
+		virtual void REntAttachment_Slot22()=0;
+		virtual VCoords3 AttachmentModifiersUpdateCoords( const VCoords3& Coords )=0;	// slot 23 (+0x5c)
+	};
+
+	/*-------------------------------------------------------------------------
+		Interfaces, by the slots the stock Engine.dll calls.
+	-------------------------------------------------------------------------*/
+
+	// The properties of an animation (IEntAnim::AnimGetProps): values by name and index.
+	// "NotifyCount", "NotifyTime", "AnimGroupName", "AnimBaseName", "AnimSlotName", "AnimVersion",
+	// "AnimWeaponExt", "AnimPostureExt" are the names ULegendMeshInstance asks for.
+	class RObject;
+	class IEntProps	// (name?)
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual void RetailSlot04()=0;
+		virtual void RetailSlot08()=0;
+		virtual void RetailSlot0c()=0;
+		// +0x10 (name?): a handle of the Index-th value of that name. The stock callers push the default of the
+		// Get call that takes the handle before they call this one, which makes it look like a third argument.
+		virtual DWORD PropFind( const char* Name, INT Index )=0;
+		virtual void RetailSlot14()=0;
+		virtual void RetailSlot18()=0;
+		virtual void RetailSlot1c()=0;
+		virtual void RetailSlot20()=0;
+		virtual void RetailSlot24()=0;
+		virtual void RetailSlot28()=0;
+		virtual void RetailSlot2c()=0;
+		virtual void RetailSlot30()=0;
+		virtual void RetailSlot34()=0;
+		virtual void RetailSlot38()=0;
+		virtual void RetailSlot3c()=0;
+		virtual INT PropGetInt( DWORD Handle, INT Default )=0;					// +0x40 (name?)
+		virtual void RetailSlot44()=0;
+		virtual FLOAT PropGetFloat( DWORD Handle, FLOAT Default )=0;				// +0x48 (name?)
+		virtual void RetailSlot4c()=0;
+		virtual const char* PropGetString( DWORD Handle, const char* Default )=0;	// +0x50 (name?)
+		virtual void RetailSlot54()=0;
+		virtual RObject* PropGetObject( DWORD Handle, RObject* Default )=0;		// +0x58 (name?) e.g. "Model", "AttachBlueprint"
+	};
+
+	// An animation of an entity: what UMeshInstance's HMeshAnim is for a Golem mesh.
+	class IEntAnim	// (name?)
+	{
+	public:
+		virtual const char* AnimGetName()=0;		// +0x00 (name?)
+		virtual FLOAT AnimGetFrameCount()=0;		// +0x04 (name?)
+		virtual FLOAT AnimGetRate()=0;				// +0x08 (name?)
+		// +0x0c: what runs the animation on an entity. (The library's own names of this class's functions are
+		// RGemScriptsData::CScript's exports: EntScriptGetName, EntScriptGetFrameCount, EntScriptGetFrameRate,
+		// EntScriptSpawnProcess, EntScriptGetAttributes, EntScriptGetGroup; the class is IEntScript there.)
+		virtual class IEntScriptProcess* EntScriptSpawnProcess( REntEntity* Entity )=0;
+		virtual IEntProps** AnimGetProps()=0;		// +0x10 (name?) (the stock code reads the table through one more pointer)
+	};
+
+	// An animation running on an entity (IEntScript::EntScriptSpawnProcess makes it; the entity keeps two for each
+	// channel, the current one and the one it blends out of). The class's name is an exported one; its functions
+	// have none: the names are ours (name?), the slots and parameters are those of the library's only class of
+	// it (stock GlmLib.dll table 0x102258c0, parameters from each function's `ret N`).
+	class IEntScriptProcess
+	{
+	public:
+		virtual void ProcessDestroy()=0;									// +0x00 (deletes it)
+		virtual IEntAnim* ProcessGetScript()=0;								// +0x04
+		virtual REntEntity* ProcessGetEntity()=0;							// +0x08
+		virtual DWORD ProcessGetThreadCount()=0;							// +0x0c
+		virtual void* ProcessGetThread( DWORD Index )=0;					// +0x10
+		virtual void ProcessSetFrame( FLOAT Frame )=0;						// +0x14 (in frames of the script)
+		virtual FLOAT ProcessGetFrame()=0;									// +0x18
+		virtual void ProcessSetBlend( FLOAT Blend )=0;						// +0x1c (kept within 0 and 1)
+		virtual FLOAT ProcessGetBlend()=0;									// +0x20
+		virtual void ProcessSetBlendTime( FLOAT Seconds )=0;				// +0x24
+		virtual FLOAT ProcessGetBlendTime()=0;								// +0x28
+		virtual void ProcessSetFlags( DWORD Flags )=0;						// +0x2c
+		virtual DWORD ProcessGetFlags()=0;									// +0x30
+		virtual void RetailSlot34()=0;
+		virtual void ProcessAddNotify( FLOAT Time, const char* Text )=0;	// +0x38
+		virtual DWORD ProcessGetNotifyCount()=0;							// +0x3c
+		virtual FLOAT ProcessGetNotifyTime( DWORD Index )=0;				// +0x40
+		virtual const char* ProcessGetNotifyText( DWORD Index )=0;			// +0x44
+		virtual bool ProcessUpdate()=0;										// +0x48 (runs its threads at the frame set)
+	};
+
+	// The agent of an entity: the character's channels (each runs one bound action), inputs (named values the
+	// game sets) and actions. Slots as ULegendMeshInstance's Agent* functions call them; all names are ours
+	// (name?) except AgentExecuteImmediateAction, which a text of the library gives.
+	class IEntAgent;
+	class IEntAgentAction
+	{
+	public:
+		virtual const char* ActionGetName()=0;						// +0x00
+		virtual FLOAT ActionCall( IEntAgent* Agent )=0;				// +0x04
+	};
+	class IEntAgentChannel
+	{
+	public:
+		// (Stock GlmLib.dll table 0x1022202c: 15 slots; parameters from each function's `ret N`.)
+		virtual DWORD ChannelGetIndex()=0;							// +0x00
+		virtual const char* ChannelGetName()=0;						// +0x04
+		virtual const char* ChannelGetScriptName()=0;				// +0x08
+		virtual FLOAT ChannelGetScriptRate()=0;						// +0x0c the rate the channel's script is played at
+		virtual FLOAT ChannelGetScriptBlendTime()=0;				// +0x10 the time it blends in over
+		virtual DWORD ChannelGetFlags()=0;							// +0x14 bit 0: loop; 1: play again; 3 to 6: flags of the process
+		virtual IEntAgentChannel* ChannelGetSyncChannel()=0;		// +0x18 the channel this one starts in step with, or NULL
+		virtual FLOAT ChannelGetStartFraction()=0;					// +0x1c where in the script it starts (0 to 1)
+		virtual DWORD ChannelGetNotifyCount()=0;					// +0x20
+		virtual FLOAT ChannelGetNotifyTime( DWORD Index )=0;		// +0x24
+		virtual const char* ChannelGetNotifyText( DWORD Index )=0;	// +0x28
+		virtual FLOAT ChannelGetBoundTime()=0;						// +0x2c
+		virtual IEntAgentAction* ChannelGetBoundAction()=0;			// +0x30
+		virtual DWORD ChannelGetBoundLevel()=0;						// +0x34
+		virtual bool ChannelReset()=0;								// +0x38
+	};
+	class IEntAgentInput
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual const char* InputGetName()=0;						// +0x04
+		virtual DWORD InputGetValueCount()=0;						// +0x08
+		virtual const char* InputGetValueName( DWORD Index )=0;		// +0x0c
+		virtual bool InputSetCurValue( const char* Value )=0;		// +0x10
+		virtual const char* InputGetCurValue()=0;					// +0x14
+		virtual bool InputSetFlags( DWORD Flags )=0;				// +0x18 (bit 0: locked)
+		virtual DWORD InputGetFlags()=0;							// +0x1c
+	};
+	class IEntAgent
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual void RetailSlot04()=0;
+		virtual void RetailSlot08()=0;
+		virtual void AgentUpdate( FLOAT DeltaSeconds )=0;			// +0x0c (ULegendMeshInstance::UpdateAnimation; `ret 4`)
+		virtual void RetailSlot10()=0;
+		virtual DWORD AgentGetChannelCount()=0;						// +0x14
+		virtual IEntAgentChannel* AgentGetChannel( DWORD Index )=0;	// +0x18
+		virtual void RetailSlot1c()=0;
+		virtual DWORD AgentGetInputCount()=0;						// +0x20
+		virtual IEntAgentInput* AgentGetInput( DWORD Index )=0;		// +0x24
+		virtual IEntAgentInput* AgentGetInputNamed( const char* Name )=0;	// +0x28
+		virtual DWORD AgentGetActionCount()=0;						// +0x2c
+		virtual IEntAgentAction* AgentGetAction( DWORD Index )=0;	// +0x30
+		virtual IEntAgentAction* AgentGetActionNamed( const char* Name )=0;	// +0x34
+		virtual FLOAT AgentExecuteImmediateAction( const char* Text )=0;	// +0x38
+	};
+
+	// An entity: an instance of a Golem model with its nodes, animations and agent. REntEntity's table in
+	// GlmLib.dll is RObject's four functions (slot 2 the deleting destructor, slot 3 GetClass) and 38 pure ones,
+	// which have no exported names: the names here are from the retail code XMP's particle source keeps in
+	// comments (EntityGetModel, EntityGetOriginCoords, EntityGetNodeCount, EntityGetNode, EntityGetPointCount,
+	// EntityVertexEval) or ours, marked (name?).
+	class REntEntity
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual void RetailSlot04()=0;
+		virtual void* DeletingDestructor( DWORD Flags )=0;	// +0x08: ULegendMeshInstance::SetEntity deletes the old entity with (1)
+		virtual RClass* GetClass()=0;						// +0x0c (exported name)
+		virtual void EntitySetOwner( void* Owner )=0;		// +0x10 (name?) ULegendMeshInstance::GetEntity gives the instance
+		virtual void* EntityGetOwner()=0;					// +0x14 (name?) the ULegendMeshInstance, for Engine's entities
+		virtual IEntModel* EntityGetModel()=0;				// +0x18
+		virtual IEntAgent* EntityGetAgent()=0;				// +0x1c (name?) NULL when the entity has none
+		virtual VCoords3 EntityGetOriginCoords()=0;			// +0x20
+		virtual void EntitySetOriginCoords( const VCoords3& Coords )=0;	// +0x24 (name?)
+		virtual INT EntityGetAnimCount()=0;							// +0x28 (name?)
+		virtual IEntAnim* EntityGetAnimIndexed( INT Index )=0;		// +0x2c (name?)
+		virtual IEntAnim* EntityGetAnimNamed( const char* Name )=0;	// +0x30 (name?)
+		// The script processes of the entity's channels: for each channel the current one (bOld false) and the
+		// one being blended out (bOld true). Names ours (name?); parameters from RGemEntity's functions (stock
+		// GlmLib.dll 0x100bfb50, 0x100c2640 `ret 0xc`, 0x100c2980 `ret 8`, which read the last one as a byte).
+		virtual DWORD EntityGetChannelCount()=0;								// +0x34
+		virtual bool EntitySetChannelProcess( DWORD Channel, class IEntScriptProcess* Process, bool bOld )=0;	// +0x38
+		virtual class IEntScriptProcess* EntityGetChannelProcess( DWORD Channel, bool bOld )=0;	// +0x3c
+		virtual void RetailSlot40()=0;
+		virtual void RetailSlot44()=0;
+		virtual void RetailSlot48()=0;
+		virtual DWORD EntityGetNodeCount()=0;									// +0x4c
+		virtual bool EntitySetNode( DWORD Index, REntNode* Node )=0;			// +0x50 (name?) puts a node at an index (the entity grows; stock GlmLib.dll 0x100c2a70, `ret 8`)
+		virtual REntNode* EntityGetNode( DWORD Index, bool bDefinition )=0;		// +0x54
+		virtual REntNode* EntityGetNodeNamed( const char* Name, bool bDefinition )=0;	// +0x58 (name?)
+		virtual void RetailSlot5c()=0;
+		virtual void RetailSlot60()=0;
+		virtual DWORD EntityGetAttachmentCount()=0;							// +0x64 (name?)
+		virtual void RetailSlot68()=0;
+		virtual REntAttachment* EntityGetAttachmentIndexed( DWORD Index )=0;	// +0x6c (name?)
+		virtual REntAttachment* EntityGetAttachment( const char* Name )=0;		// +0x70 (name?)
+		virtual DWORD EntityGetPointCount()=0;									// +0x74
+		virtual void RetailSlot78()=0;
+		virtual void RetailSlot7c()=0;
+		virtual void RetailSlot80()=0;
+		virtual void RetailSlot84()=0;
+		virtual bool EntityVertexEval( CEntVertexEval& Eval )=0;				// +0x88
+		virtual IEntProps* EntityGetProps()=0;									// +0x8c (name?) the entity's values by name: "Model", "Material", "AttachBlueprint"...
+		virtual bool EntitySetProperty( const char* Name, class REntPropertyObject* Object, DWORD RetailUnknown )=0;	// +0x90 (name?) "MaterialInfo", "KarmaSetup", "KarmaImpulse"
+		virtual void RetailSlot94()=0;
+		virtual void RetailSlot98()=0;
+		virtual void RetailSlot9c()=0;
+		virtual void EntityLoadState( class IFileRead* File )=0;				// +0xa0 (name?) from the memory file ULegendMeshInstance::SerializeState keeps (`ret 4`)
+		virtual void EntitySaveState( class IFileWrite* File )=0;				// +0xa4 (name?) (`ret 4`)
+	};
+
+	/*-------------------------------------------------------------------------
+		The library's objects that Engine derives from or makes itself. Their
+		functions are imported one by one (the names GlmLib.dll exports and the
+		stock Engine.dll imports), not class by class: the first two functions
+		of RObject's table are inline in the library's headers (the stock
+		Engine.dll has its own copies, 0x103a11d0 and an empty one).
+		Tables: analysis/glmlib/CLASSES.md.
+	-------------------------------------------------------------------------*/
+
+	// The library's allocator (MEM_GetAlloc): slots as the stock Engine.dll calls them.
+	class IMemAlloc
+	{
+	public:
+		virtual void* MemAlloc( DWORD Size )=0;					// +0x00
+		virtual void* MemRealloc( void* Ptr, DWORD Size )=0;	// +0x04
+		virtual void MemFree( void* Ptr )=0;					// +0x08
+	};
+	GLMLIB_API IMemAlloc* MEM_GetAlloc();
+
+	// The library's files. A file that reads and writes is two interfaces over one shared base (the stock
+	// Engine.dll reaches the base through the table of offsets at +4 of the object, as a virtual base is
+	// reached). The class names are exported ones (MEM_CreateMemoryFile, DISK_OpenFileRead); the functions have
+	// no names: ours (name?), slots and parameters from the memory file's tables (stock GlmLib.dll 0x1021a660
+	// for the base, 0x1021a684 reading, 0x1021a680 writing).
+	class IFile
+	{
+	public:
+		virtual bool FileClose()=0;								// +0x00 (deletes the file object)
+		virtual bool RetailSlot04()=0;
+		virtual bool FileSeek( DWORD Position )=0;				// +0x08
+		virtual bool RetailSlot0c()=0;
+		virtual bool RetailSlot10()=0;
+		virtual DWORD FileTell()=0;								// +0x14
+		virtual DWORD FileGetSize()=0;							// +0x18
+		virtual void* FileGetData()=0;							// +0x1c (a memory file's bytes, NULL when empty)
+	};
+	class IFileRead : public virtual IFile
+	{
+	public:
+		virtual bool FileRead( void* Buffer, DWORD Size )=0;	// +0x00
+	};
+	class IFileWrite : public virtual IFile
+	{
+	public:
+		virtual bool FileWrite( void* Buffer, DWORD Size )=0;	// +0x00
+	};
+	class IFileReadWrite : public IFileRead, public IFileWrite
+	{
+	};
+	// (With no memory given: an empty file that grows as it is written.)
+	GLMLIB_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, unsigned long Size );
+
+	// The application the library runs in (LIB_SetApp). The slots are what the library's LIB_GetAppName,
+	// LIB_GetAppVersion, LIB_Quit, LIB_Errorf, LIB_Argc and LIB_Argv call.
+	class ILibApp
+	{
+	public:
+		virtual const char* AppGetName( bool bLong )=0;		// +0x00
+		virtual FLOAT AppGetVersion()=0;					// +0x04
+		virtual void AppQuit()=0;							// +0x08
+		virtual void AppError( const char* Text )=0;		// +0x0c
+		virtual DWORD AppArgc()=0;							// +0x10
+		virtual const char* AppArgv( DWORD Index )=0;		// +0x14
+	};
+
+	// Where the library's log lines go (LOG_AddTarget). The first two slots are empty in Engine's target
+	// (names ours); the third gets each line.
+	class ILogTarget
+	{
+	public:
+		virtual void LogTargetOpen()=0;						// +0x00 (name?)
+		virtual void LogTargetClose()=0;					// +0x04 (name?)
+		virtual void LogTargetWrite( const char* Text )=0;	// +0x08 (name?)
+	};
+
+	// A string of the library (16 bytes; an empty one is three zeroes and a 1: stock Engine.dll 0x103a11f0).
+	class CDatString
+	{
+	public:
+		char*	mData;
+		DWORD	mLength;
+		DWORD	mMax;
+		DWORD	mGrow;
+		CDatString() : mData(NULL), mLength(0), mMax(0), mGrow(1) {}
+	};
+	// A shared, counted name of the library's files and items.
+	class CGemRefString
+	{
+	public:
+		void* mRef;
+		GLMLIB_API CGemRefString( const char* Text );
+		GLMLIB_API ~CGemRefString();
+		GLMLIB_API CGemRefString& operator=( const char* Text );
+		GLMLIB_API const char* operator*() const;
+	};
+
+	// A class of the library's own type system. Table slots as the stock Engine.dll calls them.
+	class RClass
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual void RetailSlot04()=0;
+		virtual void RetailSlot08()=0;
+		virtual void RetailSlot0c()=0;
+		// +0x10: gives a new class its name, parent and maker (name?). Engine registers "RMaterialInfoProp" and
+		// "RVertexCacheProp" with it.
+		virtual void ClassInit( const char* Name, RClass* Parent, DWORD Flags, class RObject* (*StaticNew)() )=0;
+		GLMLIB_API static RClass* StaticNew();
+		GLMLIB_API void AddInterface( RClass* Interface, unsigned long Offset );
+	};
+	class RGemObjectClass : public RClass {};
+
+	// The base of the library's objects (0x14 bytes).
+	class RObject
+	{
+	public:
+		virtual CDatString RefPtrOwnerGetName() { return CDatString(); }	// +0x00 (stock Engine.dll 0x103a11d0)
+		virtual void RefPtrOwnerPtrModified() {}							// +0x04
+	protected:
+		GLMLIB_API virtual ~RObject();										// +0x08
+	public:
+		virtual RClass* GetClass()=0;										// +0x0c
+		GLMLIB_API void* Cast( RClass* Class );
+		BYTE	mRefPtrOwner[0x10];
+	};
+
+	// An item of the library's tree of files ("workspace"): folders, files and what is in them.
+	class RGemTreeItem : public RObject
+	{
+	public:
+		GLMLIB_API virtual void RefPtrOwnerPtrModified();
+		GLMLIB_API virtual const char* GemItemGetName();						// +0x10
+		GLMLIB_API virtual const CGemRefString& GemItemGetNameRef();			// +0x14
+		GLMLIB_API virtual void GemItemSetName( const CGemRefString& Name );	// +0x18
+		virtual CDatString GemItemGetFullName( bool bUnknown )=0;				// +0x1c
+		virtual bool GemItemGetModified()=0;									// +0x20
+		virtual unsigned long GemItemGetImageListIndex( bool bUnknown )=0;		// +0x24
+		// TDatTreeItem<RGemTreeItem>, as REntNode has it: this item among its parent's children, the parent,
+		// and the ring of its own children (which ends at a link without an owner).
+		struct FTreeLink
+		{
+			FTreeLink*		mPrev;
+			FTreeLink*		mNext;
+			RGemTreeItem*	mOwner;
+		};
+		FTreeLink		mParentLink;	// 0x14
+		RGemTreeItem*	mParent;		// 0x20
+		FTreeLink		mChildren;		// 0x24 (mChildren.mNext, at 0x28, is the first child's link)
+	};
+	class RGemFolder : public RGemTreeItem
+	{
+	public:
+		GLMLIB_API virtual bool GemItemGetModified();
+		GLMLIB_API static RClass* StaticGetClass();
+		BYTE	mUnknown30[0x38-0x30];
+	};
+	class RGemFile
+	{
+	public:
+		GLMLIB_API static RClass* StaticGetClass();
+	};
+	// What an entity is made from: a model with its animations and scripts, in a file of the workspace. The
+	// maker of entities is inside it, at 0x90 (ULegendMeshInstance::GetEntity).
+	class IEntFactory	// (name?)
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual REntEntity* FactoryCreateEntity( const char* Name )=0;	// +0x04 (name?) Name: the actor's Tag text, or NULL
+	};
+	class RGemBlueprintBase
+	{
+	public:
+		GLMLIB_API static RGemObjectClass* StaticGetClass();
+	};
+	class RGemModel
+	{
+	public:
+		GLMLIB_API static RGemObjectClass* StaticGetClass();
+	};
+
+	// The workspace: the tree of Golem files the meshes come from ("U2.gws"), 0xd4 bytes. Engine makes its own
+	// class of it (stock table 0x10525ee4: nothing replaced but the destructor).
+	class RGemWorkspaceFolder : public RGemFolder
+	{
+	public:
+		GLMLIB_API RGemWorkspaceFolder();
+		GLMLIB_API virtual ~RGemWorkspaceFolder();
+		GLMLIB_API virtual CDatString RefPtrOwnerGetName();
+		GLMLIB_API virtual RClass* GetClass();
+		GLMLIB_API virtual CDatString GemItemGetFullName( bool bUnknown );
+		GLMLIB_API virtual unsigned long GemItemGetImageListIndex( bool bUnknown );
+		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void operator delete( void* Ptr );
+		GLMLIB_API bool GemWorkspaceLoad( const char* FileName );
+		GLMLIB_API const char* GemWorkspaceGetRoot();
+		GLMLIB_API unsigned long GemWorkspaceFlush( float Seconds );
+		BYTE	mUnknown38[0xd0-0x38];
+		FLOAT	mTime;					// 0xd0: the workspace's clock, in seconds: the stock UGameEngine::Tick (0x103938f0) adds each frame's time, and GemWorkspaceFlush lets go of what was not used for the seconds it is given
+	};
+
+	// Something an entity carries by name (REntEntity's property calls): 0x14 bytes, an RObject.
+	class REntPropertyObject : public RObject
+	{
+	public:
+		GLMLIB_API REntPropertyObject();
+		GLMLIB_API virtual ~REntPropertyObject();
+		GLMLIB_API static RClass* StaticGetClass();
+	};
+
+	// The library's own node class (0xbc bytes). Engine makes nodes of a class of its own derived from it (stock
+	// table 0x10526760: nothing replaced but the destructor) for the satellites of a character. It is an REntNode
+	// (RObject's four functions, then the thirteen of REntNode): declared from RObject here so that the names
+	// Engine imports come out, and handed to the library as the REntNode it is with Node().
+	class RGemBoneHierarchyNode : public RObject
+	{
+	public:
+		GLMLIB_API RGemBoneHierarchyNode();
+		GLMLIB_API virtual ~RGemBoneHierarchyNode();
+		GLMLIB_API virtual RClass* GetClass();
+		GLMLIB_API virtual bool NodeSetEntity( REntEntity* Entity );
+		GLMLIB_API virtual REntEntity* NodeGetEntity();
+		GLMLIB_API virtual bool NodeSetIndex( unsigned long Index );
+		GLMLIB_API virtual unsigned long NodeGetIndex();
+		GLMLIB_API virtual bool NodeSetName( const char* Name );
+		GLMLIB_API virtual const char* NodeGetName();
+		GLMLIB_API virtual bool NodeSetCoords( const VCoords3& Coords, bool bUnknown );
+		GLMLIB_API virtual VCoords3 NodeGetCoords( bool bUnknown );
+		GLMLIB_API virtual bool NodeSetBoundingBox( const VBox3& Box );
+		GLMLIB_API virtual VBox3 NodeGetBoundingBox();
+		GLMLIB_API virtual bool NodeSetBlend( float Blend );
+		GLMLIB_API virtual float NodeGetBlend();
+		GLMLIB_API virtual REntNode* NodeClone();
+		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void operator delete( void* Ptr );
+		REntNode* Node() { return (REntNode*)this; }
+		BYTE	mUnknown14[0xbc-0x14];
+	};
+
+	// What an entity needs to become a ragdoll: the property "KarmaSetup" (0x74 bytes; Engine's class of it,
+	// stock table 0x1052608c, replaces nothing but the destructor). Members as ULegendMeshInstance::GetEntity
+	// fills them; the Karma types are the SDK's (declared as plain pointers here: this header does not include it).
+	class RKarmaSetupProp : public REntPropertyObject
+	{
+	public:
+		GLMLIB_API RKarmaSetupProp();
+		GLMLIB_API virtual ~RKarmaSetupProp();
+		GLMLIB_API virtual RClass* GetClass();
+		GLMLIB_API static RClass* StaticGetClass();
+		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void operator delete( void* Ptr );
+		BYTE	mUnknown14[0x50-0x14];
+		void*	mOwner;				// 0x50: the actor
+		void*	mFramework;			// 0x54: McdFrameworkID* (the address of Engine's)
+		void*	mSpace;				// 0x58: McdSpaceID* (of the level)
+		void*	mBridge;			// 0x5c: MstBridgeID*
+		void*	mWorld;				// 0x60: MdtWorldID*
+		void*	mMemoryApi;			// 0x64: the SDK's MeMemoryAPI of Engine
+		void*	mPoolApi;			// 0x68: the SDK's MePoolAPI of Engine
+		void	(__cdecl* mCallback)( INT Event, class IEntKarmaEvent* Info );	// 0x6c: Engine's answer to the ragdoll's events
+		void*	mCallbackOwner;		// 0x70: the actor again
+	};
+	// What the events of a ragdoll are about (the callback's second argument): slots as stock Engine.dll
+	// 0x1039eea0 calls them; names ours (name?).
+	class IEntKarmaEvent
+	{
+	public:
+		virtual REntEntity* EventGetEntity()=0;		// +0x00
+		virtual void* EventGetOwner()=0;			// +0x04 the actor given in the set-up
+		virtual bool EventIsRoot()=0;				// +0x08 (!!meaning not settled: true for the entity the actor itself follows)
+	};
+	// An impulse waiting for the ragdoll: the property "KarmaImpulse" (0x24 bytes; Engine's class of it, stock
+	// table 0x1052607c).
+	class RKarmaImpulseProp : public REntPropertyObject
+	{
+	public:
+		GLMLIB_API RKarmaImpulseProp();
+		GLMLIB_API virtual ~RKarmaImpulseProp();
+		GLMLIB_API virtual RClass* GetClass();
+		GLMLIB_API static RClass* StaticGetClass();
+		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void operator delete( void* Ptr );
+		BYTE	mUnknown14[0x24-0x14];
+	};
+}
+
+#endif
+
+/*-----------------------------------------------------------------------------
+	The End.
+-----------------------------------------------------------------------------*/

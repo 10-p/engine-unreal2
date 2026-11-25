@@ -1,20 +1,30 @@
 /*=============================================================================
-	UnCanvas.cpp: Unreal canvas rendering.
-	Copyright 1997-1999 Epic Games, Inc. All Rights Reserved.
+	UnCanvas.cpp: Unreal canvas rendering: the retail Unreal II's.
 
-Revision history:
-	* Created by Tim Sweeney
-	* 31/3/99 Updated revision history - Jack Porter
+	The retail canvas is the engine's canvas of build 829: every tile and
+	every string makes its own FCanvasUtil batch (no shared one), fonts have no
+	kerning and no scaling, and the script's DrawTile, DrawTileClipped, DrawText
+	and DrawTextClipped are virtual functions of the canvas (slots 30 and 38 to
+	40). XMP's later additions (scaled and justified text and tiles, the
+	string wrapper) are not in it.
+
+	Written from the stock Engine.dll, function by function; each one has its
+	stock address.
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "UnRender.h"
+
+// The time the canvas takes is the level's (ULevel::CanvasCycles), not the script's that called it.
+#define CANVAS_CLOCK	UnClockScriptCycles(); clock(Viewport->Actor->GetLevel()->CanvasCycles);
+#define CANVAS_UNCLOCK	unclock(Viewport->Actor->GetLevel()->CanvasCycles); ClockScriptCycles();
 
 /*-----------------------------------------------------------------------------
 	UCanvas scaled sprites.
 -----------------------------------------------------------------------------*/
 
 //
-// Draw arbitrary aligned rectangle.
+// Draw arbitrary aligned rectangle. (Stock 0x10376b00.)
 //
 void UCanvas::DrawTile
 (
@@ -34,33 +44,21 @@ void UCanvas::DrawTile
 {
 	guard(UCanvas::DrawTile);
 
-    if ( !pCanvasUtil || !Material )
-        return;
-
 	// Don't let empty textures get drawn (see TextureArray).
-	if( !Material->MaterialUSize() || !Material->MaterialVSize() )
+	if( !Material || !Material->MaterialUSize() || !Material->MaterialVSize() )
 		return;
 
-    UMaterial* PrevMaterial = Material; 
+	FCanvasUtil	CanvasUtil(Viewport,Viewport->RI);
 
-	if( Cast<UTexture>(Material) )
+	// A plain texture is drawn with the canvas' style.
+	if( Material->IsA(UTexture::StaticClass()) )
 	{
 		DECLARE_STATIC_UOBJECT( UFinalBlend, FinalBlend, {} );
-
-        static BYTE LastStyle = STY_None;
-        static UMaterial *LastMaterial = NULL;
-
-        if( (Style != LastStyle) || (Material != LastMaterial) )
-        {
-            pCanvasUtil->Flush();
-            LastStyle = Style;
-            LastMaterial = Material;
-        }
-
 		FinalBlend->Material = Material;
 		FinalBlend->TwoSided = 0;
 		FinalBlend->ZWrite = 0;
 		FinalBlend->ZTest = 0;
+		FinalBlend->AlphaTest = 0;
 
 		switch( Style )
 		{
@@ -68,48 +66,87 @@ void UCanvas::DrawTile
 			FinalBlend->FrameBufferBlending = FB_Overwrite;
 			FinalBlend->AlphaTest = 1;
 			FinalBlend->AlphaRef = 127;
-			Material = FinalBlend;				
+			Material = FinalBlend;
 			break;
 		case STY_Translucent:
 			FinalBlend->FrameBufferBlending = FB_Translucent;
+			Material = FinalBlend;
+			break;
+		case STY_Brighten:
+			FinalBlend->FrameBufferBlending = FB_Brighten;
 			FinalBlend->AlphaTest = 0;
-			Material = FinalBlend;				
+			Material = FinalBlend;
 			break;
 		case STY_Modulated:
 			FinalBlend->FrameBufferBlending = FB_Modulate;
-			FinalBlend->AlphaTest = 0;
-			Material = FinalBlend;				
-			break;
-		case STY_Alpha:
-			FinalBlend->FrameBufferBlending = FB_AlphaBlend;
-			FinalBlend->AlphaTest = 1;
-			FinalBlend->AlphaRef = 0;
-			Material = FinalBlend;				
-			break;
-		case STY_Additive:
-			FinalBlend->FrameBufferBlending = FB_Brighten;
-			FinalBlend->AlphaTest = 1;
-			FinalBlend->AlphaRef = 0;
-			Material = FinalBlend;				
-			break;
-		case STY_Subtractive:
-			FinalBlend->FrameBufferBlending = FB_Darken;
-			FinalBlend->AlphaTest = 0;
-			Material = FinalBlend;				
+			Material = FinalBlend;
 			break;
 		}
-
-        if( Style == 255 || PrevMaterial->IsA(UCombiner::StaticClass()) || PrevMaterial->IsA(UShader::StaticClass()) || PrevMaterial->IsA(UFinalBlend::StaticClass()) ) 
-            Material = PrevMaterial;
 	}
-	
-	pCanvasUtil->DrawTile(X,Y,X + XL,Y + YL,U,V,U + UL,V + VL,0.0f,Material,Color);
+
+	CanvasUtil.DrawTile(X,Y,X + XL,Y + YL,U,V,U + UL,V + VL,0.0f,Material,FColor(Color));
 
 	unguard;
 }
 
 //
-// Draw titling pattern.
+// The script's DrawTile: at the canvas' position, which it moves on. (Stock 0x10374910.)
+//
+void UCanvas::DrawTile( UTexture* Tex, FLOAT XL, FLOAT YL, FLOAT U, FLOAT V, FLOAT UL, FLOAT VL )
+{
+	guard(UCanvas::DrawTileEx);
+	if( !Tex )
+	{
+		debugf( TEXT("DrawTile: Missing Texture") );
+		return;
+	}
+	CANVAS_CLOCK
+	if( Style!=STY_None )
+		DrawTile( Tex, OrgX+CurX, OrgY+CurY, XL, YL, U, V, UL, VL, Z, Color.Plane(), FPlane(0,0,0,0) );
+	CANVAS_UNCLOCK
+	CurX += XL + SpaceX;
+	CurYL = Max(CurYL,YL);
+	unguard;
+}
+
+//
+// The script's DrawTileClipped: the part of the tile that is inside the clipping region. (Stock 0x10374d20.)
+//
+void UCanvas::DrawTileClipped( UTexture* Tex, FLOAT XL, FLOAT YL, FLOAT U, FLOAT V, FLOAT UL, FLOAT VL )
+{
+	guard(UCanvas::DrawTileClipped);
+
+	if( !Tex )
+	{
+		debugf( TEXT("DrawTileClipped: Missing Texture") );
+		return;
+	}
+
+	// Clip to ClipX and ClipY.
+	if( XL > 0 && YL > 0 )
+	{
+		if( CurX<0 )
+			{FLOAT C=CurX*UL/XL; U-=C; UL+=C; XL+=CurX; CurX=0;}
+		if( CurY<0 )
+			{FLOAT C=CurY*VL/YL; V-=C; VL+=C; YL+=CurY; CurY=0;}
+		if( XL>ClipX-CurX )
+			{UL+=(ClipX-CurX-XL)*UL/XL; XL=ClipX-CurX;}
+		if( YL>ClipY-CurY )
+			{VL+=(ClipY-CurY-YL)*VL/YL; YL=ClipY-CurY;}
+
+		CANVAS_CLOCK
+		if( Style!=STY_None )
+			DrawTile( Tex, OrgX+CurX, OrgY+CurY, XL, YL, U, V, UL, VL, Z, Color.Plane(), FPlane(0,0,0,0) );
+		CANVAS_UNCLOCK
+		CurX += XL + SpaceX;
+		CurYL = Max(CurYL,YL);
+	}
+
+	unguard;
+}
+
+//
+// Draw titling pattern. (Stock 0x10374010.)
 //
 void UCanvas::DrawPattern
 (
@@ -133,14 +170,14 @@ void UCanvas::DrawPattern
 
 //
 // Draw a scaled sprite.  Takes care of clipping.
-// XSize and YSize are in pixels.
+// XSize and YSize are in pixels. (Stock 0x10374130.)
 //
 void UCanvas::DrawIcon
 (
 	UMaterial*			Material,
-	FLOAT				ScreenX, 
-	FLOAT				ScreenY, 
-	FLOAT				XSize, 
+	FLOAT				ScreenX,
+	FLOAT				ScreenY,
+	FLOAT				XSize,
 	FLOAT				YSize,
 	FLOAT				Z,
 	FPlane				Color,
@@ -152,10 +189,34 @@ void UCanvas::DrawIcon
 	unguard;
 }
 
+//
+// The outline of a rectangle, at the canvas' Z. (Stock 0x103744b0.)
+//
+void UCanvas::DrawRectangle( INT X, INT Y, INT Width, INT Height, FColor C )
+{
+	guard(UCanvas::DrawRectangle);
+	FLineBatcher LineBatcher(Viewport->RI,1);
+	FLOAT X1=X, Y1=Y, X2=X+Width, Y2=Y+Height;
+	LineBatcher.DrawLine( FVector(X1,Y1,Z), FVector(X2,Y1,Z), C );
+	LineBatcher.DrawLine( FVector(X2,Y1,Z), FVector(X2,Y2,Z), C );
+	LineBatcher.DrawLine( FVector(X2,Y2,Z), FVector(X1,Y2,Z), C );
+	LineBatcher.DrawLine( FVector(X1,Y2,Z), FVector(X1,Y1,Z), C );
+	unguard;
+}
+
+// (Both do nothing in the stock DLL: they share the code of an empty function.)
+void UCanvas::GetDrawBounds( INT& X, INT& Y, INT& Width, INT& Height )
+{
+}
+void UCanvas::SetDrawBounds( INT X, INT Y, INT Width, INT Height )
+{
+}
+
 /*-----------------------------------------------------------------------------
 	Clip window.
 -----------------------------------------------------------------------------*/
 
+// (Stock 0x10374230.)
 void UCanvas::SetClip( INT X, INT Y, INT XL, INT YL )
 {
 	guard(UCanvas::SetClip);
@@ -170,40 +231,44 @@ void UCanvas::SetClip( INT X, INT Y, INT XL, INT YL )
 	unguard;
 }
 
+// (Stock 0x103110b0.)
+void UCanvas::SetFont( UFont* InFont, INT Unknown )
+{
+	Font = InFont;
+}
+
 /*-----------------------------------------------------------------------------
 	UCanvas basic text functions.
 -----------------------------------------------------------------------------*/
 
 //
-// Draw a string of characters.
+// Draw a string of characters, with a batch for every texture of the font.
 // - returns pixels drawn
+// (Stock 0x10376d20.)
 //
 static INT DrawString
 (
-	UCanvas*		Canvas, 
-	UFont*			Font, 
-    FLOAT           ScaleX, 
-    FLOAT           ScaleY, 
-	INT				DrawX, 
+	UCanvas*		Canvas,
+	UFont*			Font,
+	INT				DrawX,
 	INT				DrawY,
-	const TCHAR*	Text, 
-	FPlane			Color, 
-	UBOOL			bClip, 
+	const TCHAR*	Text,
+	FPlane			Color,
+	UBOOL			bClip,
 	UBOOL			bHandleApersand
 )
 {
 	guardSlow(DrawString);
 
-    if ( !Canvas->pCanvasUtil ) 
-        return 0;
-
-    int i;
+	TArray<FCanvasUtil> CanvasUtils;
+	for( INT t=0; t<Font->Textures.Num(); t++ )
+		new(CanvasUtils)FCanvasUtil(Canvas->Viewport,Canvas->Viewport->RI);
 
 	// Draw all characters in string.
 	INT LineX = 0;
 	INT bDrawUnderline = 0;
 	INT UnderlineWidth = 0;
-	for( i=0; Text[i]; i++ )
+	for( INT i=0; Text[i]; i++ )
 	{
 		INT bUnderlineNext = 0;
 		INT Ch = (TCHARU)Font->RemapChar(Text[i]);
@@ -216,7 +281,7 @@ static INT DrawString
 			if( Text[i]=='&' )
 			{
 				if( !Text[i+1] )
-					break; 
+					break;
 				if( Text[i+1]!='&' )
 				{
 					bUnderlineNext = 1;
@@ -229,7 +294,7 @@ static INT DrawString
 		if( Ch < Font->Characters.Num() )
 		{
 			FFontCharacter& Char = Font->Characters(Ch);
-		UTexture* Tex;
+			UTexture* Tex;
 			if( Char.TextureIndex < Font->Textures.Num() && (Tex=Font->Textures(Char.TextureIndex))!=NULL )
 			{
 				// Compute character width.
@@ -257,21 +322,28 @@ static INT DrawString
 						if( X        < 0.f           ) { CU-=X; CUSize+=X; X=0;  }
 						if( Y        < 0.f           ) { CV-=Y; CVSize+=Y; Y=0;  }
 						if( X+CUSize > Canvas->ClipX ) { CUSize=(INT) (Canvas->ClipX-X); }
-						if( Y+CVSize > Canvas->ClipY ) { CVSize=(INT) (Canvas->ClipY-Y); } 
+						if( Y+CVSize > Canvas->ClipY ) { CVSize=(INT) (Canvas->ClipY-Y); }
 					}
 
 					FLOAT		TileX = Canvas->OrgX + X,
 								TileY = Canvas->OrgY + Y;
-
-                    Canvas->DrawTile( Tex, appRound(TileX), appRound(TileY), appRound(CUSize * ScaleX), appRound(CVSize * ScaleY),
-                                      appRound(CU), appRound(CV), appRound(CUSize), appRound(CVSize), 0.0F, Color, FPlane(0,0,0,0) );
+					CanvasUtils(Char.TextureIndex).DrawTile(
+						TileX,TileY,
+						TileX + CUSize,TileY + CVSize,
+						CU,CV,
+						CU + CUSize,CV + CVSize,
+						0.0f,
+						Tex,
+						FColor(Color)
+						);
 				}
+
 				// Update underline status.
 				if( bDrawUnderline )
 					CharWidth = UnderlineWidth;
 
 				if( !bUnderlineNext )
-					LineX += (INT)((FLOAT)(CharWidth + Canvas->SpaceX + Font->Kerning) * ScaleX); 
+					LineX += (INT) (CharWidth + Canvas->SpaceX);
 				else
 					UnderlineWidth = Char.USize;
 
@@ -281,7 +353,6 @@ static INT DrawString
 	}
 
 	return LineX;
-
 	unguardSlow;
 }
 
@@ -294,7 +365,6 @@ static inline void GetCharSize( UFont* Font, TCHAR InCh, INT& Width, INT& Height
 	Width = 0;
 	Height = 0;
 	INT Ch    = (TCHARU)Font->RemapChar(InCh);
-
 	if( Ch < Font->Characters.Num() )
 	{
 		FFontCharacter& Char = Font->Characters(Ch);
@@ -304,137 +374,35 @@ static inline void GetCharSize( UFont* Font, TCHAR InCh, INT& Width, INT& Height
 	unguardSlow;
 }
 
-// Notice: This will actually append to the array for continous wrapping, does not support tabs yet
-void UCanvas::WrapStringToArray( const TCHAR *Text, TArray<FString> *OutArray, float Width, UFont *pFont, TCHAR EOL)
+//
+// The size of a string in one line: the widths of its characters and the tallest one, with the font's padding.
+// UCanvas::TextSize and UConsole::TextSize are this (one piece of code in the stock DLL: 0x10377290).
+//
+static void StaticTextSize( UFont* Font, const TCHAR* Text, FLOAT &XL, FLOAT &YL )
 {
-	check(Text != NULL);
-	check(OutArray != NULL);
-
-	const TCHAR *LastText;
-
-	if (*Text == '\0')
-		return;
-
-	if (pFont == NULL)
-		pFont = this->Font;
-
-	TCHAR CurrColour[5] = { 0, 0, 0, 0, 0 }; // default to black
-	UBOOL UseColour = 0;
-
-	do
+	if( Font )
 	{
-		while (*Text == EOL)
-		{
-		INT iAdded = OutArray->AddZeroed();
-
-			(*OutArray)(iAdded) = FString(TEXT(""));
-			Text++;
-		}
-		if (*Text==0)
-			break;
-
-		LastText = Text;
-
-		FString ColourStart;
-		if(UseColour)
-			ColourStart = FString( CurrColour );
-		else
-			ColourStart = FString(TEXT(""));
-
-		INT iCleanWordEnd=0, iTestWord;
-		INT TestXL=0, CleanXL=0, Skip=0;
-		UBOOL GotWord=0;
-		for( iTestWord=0; Text[iTestWord]!=0 && Text[iTestWord]!=EOL; )
+		INT W = 0, H = 0;
+		for( ; *Text; Text++ )
 		{
 			INT ChW, ChH;
-			
-			if ( int(Text[iTestWord])==27 )		// Skip over color codes
-				Skip=4;
-
-			if (!Skip)
-			{
-			GetCharSize(pFont, Text[iTestWord], ChW, ChH);
-				TestXL              += (INT) ((FLOAT)(ChW + SpaceX + pFont->Kerning)); // gam
-		
-			if( TestXL>Width )
-				break;
-			}
-			else
-			{
-				// Read colour code.
-				CurrColour[4-Skip] = Text[iTestWord];
-				UseColour = 1;
-
-				Skip--;
-			}
-
-
-			iTestWord++;
-			UBOOL WordBreak = Text[iTestWord]==' ' || Text[iTestWord]==EOL || Text[iTestWord]==0;
-			if( WordBreak || !GotWord )
-			{
-				iCleanWordEnd = iTestWord;
-				CleanXL       = TestXL;
-				GotWord       = GotWord || WordBreak;
-			}
+			GetCharSize( Font, *Text, ChW, ChH );
+			W += ChW;
+			if( H < ChH )
+				H = ChH;
 		}
-
-		if( iCleanWordEnd==0 )
-		{
-			if (*Text != 0)
-			{
-			INT iAdded = OutArray->AddZeroed();
-
-				if (Text == LastText)
-				{
-					(*OutArray)(iAdded) = ColourStart + FString::Printf(TEXT("%c"), Text);
-					Text++;
-				}
-				else
-					(*OutArray)(iAdded) = FString(TEXT(""));
-			}
-		}
-		else
-		{
-		FString TextLine(Text);
-		INT iAdded = OutArray->AddZeroed();
-			(*OutArray)(iAdded) = ColourStart + TextLine.Left(iCleanWordEnd);
-		}
-		Text += iCleanWordEnd;
-
-		// Skip whitespace after word wrap.
-		while( *Text==' ' )
-			Text++;
-
-		if (*Text == EOL)
-			Text++;
+		XL = Font->XPad + W;
+		YL = Font->YPad + H;
 	}
-	while( *Text );
 }
-
-void UCanvas::execWrapStringToArray( FFrame& Stack, RESULT_DECL )
-{
-	guard(UCanvas::execWrapStringToArray);
-	P_GET_STR(InText);
-	P_GET_TARRAY_REF(OutArray, FString);
-	P_GET_FLOAT(Width);
-	P_GET_STR_OPTX(EOL, TEXT("|"));
-	P_FINISH;
-
-	WrapStringToArray(*InText, OutArray, Width, NULL, EOL[0]);
-
-	unguard;
-}
-IMPLEMENT_FUNCTION( UCanvas, -1, execWrapStringToArray );
 
 //
-// Compute size and optionally print text with word wrap.
+// Compute size and optionally print text with word wrap. (Stock 0x103772b0.)
 //!!For the next generation, redesign to ignore CurX,CurY.
 //
-void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Text ) 
+void VARARGS UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, UBOOL Center, const TCHAR* Text )
 {
 	guard(UCanvas::WrappedPrint);
-
 	if( ClipX<0 || ClipY<0 )
 		return;
 	check(Font);
@@ -445,15 +413,15 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 	do
 	{
 		INT iCleanWordEnd=0, iTestWord;
-		INT TestXL=(INT)CurX, CleanXL=0;
+		INT TestXL= (INT) CurX, CleanXL=0;
 		INT TestYL=0,    CleanYL=0;
 		UBOOL GotWord=0;
 		for( iTestWord=0; Text[iTestWord]!=0 && Text[iTestWord]!='\n'; )
 		{
 			INT ChW, ChH;
-			GetCharSize(Font, Text[iTestWord], ChW, ChH);
-			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX); 
-			TestYL               = (INT) ((FLOAT)(Max( TestYL, ChH + (INT)SpaceY)) * ScaleY); 
+			GetCharSize( Font, Text[iTestWord], ChW, ChH );
+			TestXL              += (INT) (ChW + SpaceX);
+			TestYL               = Max(TestYL,(INT) (ChH + SpaceY));
 			if( TestXL>ClipX )
 				break;
 			iTestWord++;
@@ -473,8 +441,8 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 		if( Style!=STY_None && OrgY+CurY<Viewport->SizeY && OrgY+CurY+CleanYL>0 )
 		{
 			FString TextLine(Text);
-			INT LineX = Center ? (INT) (CurX+(ClipX-CleanXL)/2) : (INT) (CurX);
-			LineX += DrawString( this, Font, ScaleX, ScaleY, LineX, (INT) CurY, *(TextLine.Left(iCleanWordEnd)), DrawColor, 0, 0 );
+			INT LineX = Center ? (INT) (CurX+(ClipX-CleanXL)/2) : (INT) CurX;
+			LineX += DrawString( this, Font, LineX, (INT) CurY, *(TextLine.Left(iCleanWordEnd)), DrawColor, 0, 0 );
 			CurX = LineX;
 		}
 
@@ -490,17 +458,13 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 			Text++;
 	}
 	while( *Text );
-
-	unguardf(( TEXT("(%s)"), Text ));
+	unguard;
 }
 
-/*-----------------------------------------------------------------------------
-	UCanvas derived text functions.
------------------------------------------------------------------------------*/
-
 //
-// Calculate the size of a string built from a font, word wrapped
-// to a specified region.
+// Calculate the length of a string built from a font, starting at a specified
+// position and counting up to the specified number of characters (-1 = infinite).
+// (Stock 0x10377640.)
 //
 void VARARGS UCanvas::WrappedStrLenf( UFont* Font, INT& XL, INT& YL, const TCHAR* Fmt, ... )
 {
@@ -508,12 +472,12 @@ void VARARGS UCanvas::WrappedStrLenf( UFont* Font, INT& XL, INT& YL, const TCHAR
 	GET_VARARGS( Text, ARRAY_COUNT(Text), Fmt, Fmt );
 
 	guard(UCanvas::WrappedStrLenf);
-	WrappedPrint( STY_None, XL, YL, Font, 1.0F, 1.0F, 0, Text ); 
+	WrappedPrint( STY_None, XL, YL, Font, 0, Text );
 	unguard;
 }
 
 //
-// Wrapped printf.
+// Wrapped printf. (Stock 0x103776f0.)
 //
 void VARARGS UCanvas::WrappedPrintf( UFont* Font, UBOOL Center, const TCHAR* Fmt, ... )
 {
@@ -522,128 +486,80 @@ void VARARGS UCanvas::WrappedPrintf( UFont* Font, UBOOL Center, const TCHAR* Fmt
 
 	guard(UCanvas::WrappedPrintf);
 	INT XL=0, YL=0;
-	WrappedPrint( STY_Normal, XL, YL, Font, 1.0F, 1.0F, Center, Text ); 
+	WrappedPrint( STY_Normal, XL, YL, Font, Center, Text );
 	unguard;
 }
 
 //
-// Calculate the size of a string built from a font, word wrapped
-// to a specified region.
+// The script's DrawText: wrapped text at the canvas' position, which it moves on. (Stock 0x103777b0.)
 //
-void VARARGS UCanvas::WrappedStrLenf( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, INT& XL, INT& YL, const TCHAR* Fmt, ... ) 
+void UCanvas::DrawText( FString Text, INT CR )
 {
-	TCHAR Text[4096];
-	GET_VARARGS( Text, ARRAY_COUNT(Text), Fmt, Fmt );
-
-	guard(UCanvas::WrappedStrLenf);
-	WrappedPrint( STY_None, XL, YL, Font, ScaleX, ScaleY, 0, Text ); 
-	unguard;
-}
-
-//
-// Wrapped printf.
-//
-void VARARGS UCanvas::WrappedPrintf( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Fmt, ... ) 
-{
-	TCHAR Text[4096];
-	GET_VARARGS( Text, ARRAY_COUNT(Text), Fmt, Fmt );
-
-	guard(UCanvas::WrappedPrintf);
-	INT XL=0, YL=0;
-	WrappedPrint( STY_Normal, XL, YL, Font, ScaleX, ScaleY, Center, Text ); 
-	unguard;
-}
-
-void StaticClippedStrLen( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, FLOAT SpaceX, INT& XL, INT& YL, const TCHAR* Text )
-{
-	XL = 0;
-	YL = 0;
-
-	if (Font == NULL)
-		return;
-
-	for( INT i=0; Text[i]; i++)
+	guard(UCanvas::DrawText);
+	if( !Font )
 	{
-    	INT W, H;
-
-		GetCharSize( Font, Text[i], W, H );
-
-		if( Text[i + 1] )
-	        W = (INT)((FLOAT)(W + SpaceX + Font->Kerning) * ScaleX);
-		else
-			W = (INT)((FLOAT)(W) * ScaleX);
-
-        H = (INT)((FLOAT)(H) * ScaleY);
-		
-		XL += W;
-		if(YL < H)
-			YL = H;	
+		debugf( NAME_Warning, TEXT("DrawText: No font") );
+		return;
 	}
+	CANVAS_CLOCK
+	INT XL=0, YL=0;
+	if( Style!=STY_None )
+		WrappedPrint( (ERenderStyle)Style, XL, YL, Font, bCenter, *Text );
+	CurX += XL;
+	CurYL = Max(CurYL,(FLOAT)YL);
+	if( CR )
+	{
+		CurX  = 0;
+		CurY += CurYL;
+		CurYL = 0;
+	}
+	CANVAS_UNCLOCK
+	unguard;
 }
 
-void UCanvas::ClippedStrLen( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, INT& XL, INT& YL, const TCHAR* Text )
+//
+// The script's DrawTextClipped: one line, clipped to the clipping region. (Stock 0x10377930.)
+//
+void UCanvas::DrawTextClipped( FString Text, INT bCheckHotKey )
 {
-	if (Font == NULL)
-		Font = this->Font;
-
-	StaticClippedStrLen( Font, ScaleX, ScaleY, SpaceX, XL, YL, Text );
-}
-
-void UCanvas::ClippedPrint( UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Text )
-{
+	guard(UCanvas::DrawTextClipped);
+	if( !Font )
+	{
+		debugf( TEXT("DrawTextClipped: No font") );
+		return;
+	}
 	FPlane DrawColor = Color.Plane();
-	DrawString( this, Font, ScaleX, ScaleY, (INT) CurX, (INT) CurY, Text, DrawColor, 1, 0 );
+	CANVAS_CLOCK
+	DrawString( this, Font, (INT) CurX, (INT) CurY, *Text, DrawColor, 1, bCheckHotKey );
+	CANVAS_UNCLOCK
+	unguard;
 }
 
+// (Stock 0x10377290.)
 void UCanvas::TextSize( UFont* Font, const TCHAR* Text, FLOAT &XL, FLOAT &YL )
 {
-	INT XLi, YLi;
-	StaticClippedStrLen( Font, 1.f, 1.f, 0.f, XLi, YLi, Text );
-	XL = XLi;
-	YL = YLi;
+	StaticTextSize( Font, Text, XL, YL );
 }
 
+// (The same code in the stock DLL.)
 void UConsole::TextSize( UFont* Font, const TCHAR* Text, FLOAT &XL, FLOAT &YL )
 {
-	INT XLi, YLi;
-	StaticClippedStrLen( Font, 1.f, 1.f, 0.f, XLi, YLi, Text );
-	XL = XLi;
-	YL = YLi;
+	StaticTextSize( Font, Text, XL, YL );
 }
 
 /*-----------------------------------------------------------------------------
 	UCanvas object functions.
 -----------------------------------------------------------------------------*/
 
+// (Stock 0x10374260.)
 void UCanvas::Init( UViewport* InViewport )
 {
-	guard(UCanvas::UCanvas);
+	guard(UCanvas::Init);
 	Viewport = InViewport;
-
-	// Load default fonts
-	if( !TinyFont )
-		TinyFont	= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *TinyFontName, NULL, LOAD_NoWarn, NULL ) );
-	if( !TinyFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Tiny font %s"), *TinyFontName);
-		TinyFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
-	if( !SmallFont )
-		SmallFont	= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *SmallFontName, NULL, LOAD_NoWarn, NULL ) );
-	if( !SmallFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Small font %s"), *SmallFontName);
-		SmallFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
-	if( !MedFont )
-		MedFont		= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *MedFontName, NULL, LOAD_NoWarn, NULL ) );
-	if( !MedFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Medium font %s"), *MedFontName);
-		MedFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
 	unguard;
 }
+
+// (Stock 0x103746c0.)
 void UCanvas::Update()
 {
 	guard(UCanvas::Update);
@@ -652,20 +568,8 @@ void UCanvas::Update()
 	eventReset();
 
 	// Copy size parameters from viewport.
-	ClipX = Viewport->SizeX;
-	SizeX = (INT) ClipX;
-	ClipY = Viewport->SizeY;
-	SizeY = (INT) ClipY;
-
-    if ( !pCanvasUtil )
-        pCanvasUtil = new FCanvasUtil(&Viewport->RenderTarget,Viewport->RI);
-
-	if( GIsOpenGL )
-		pCanvasUtil->CanvasToScreen = FTranslationMatrix(FVector(-Viewport->SizeX / 2.0f,-Viewport->SizeY / 2.0f,0.0f)) * FScaleMatrix(FVector(2.0f / Viewport->SizeX,-2.0f / Viewport->SizeY,1.0f));
-	else
-		pCanvasUtil->CanvasToScreen = FTranslationMatrix(FVector(-Viewport->SizeX / 2.0f - 0.5f,-Viewport->SizeY / 2.0f - 0.5f,0.0f)) * FScaleMatrix(FVector(2.0f / Viewport->SizeX,-2.0f / Viewport->SizeY,1.0f));
-	pCanvasUtil->ScreenToCanvas = pCanvasUtil->CanvasToScreen.Inverse();
-    pCanvasUtil->RI = Viewport->RI;
+	ClipX = SizeX = Viewport->SizeX;
+	ClipY = SizeY = Viewport->SizeY;
 
 	unguard;
 }
@@ -674,10 +578,10 @@ void UCanvas::Update()
 	UCanvas natives.
 -----------------------------------------------------------------------------*/
 
+// (Stock 0x10374270.)
 void UCanvas::execStrLen( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execStrLen);
-
 	P_GET_STR(InText);
 	P_GET_FLOAT_REF(XL);
 	P_GET_FLOAT_REF(YL);
@@ -689,56 +593,33 @@ void UCanvas::execStrLen( FFrame& Stack, RESULT_DECL )
 	OldCurY = (INT) CurY;
 	CurX = 0;
 	CurY = 0;
-	WrappedStrLenf( Font, 1.f, 1.f, XLi, YLi, TEXT("%s"), *InText ); 
+	WrappedStrLenf( Font, XLi, YLi, TEXT("%s"), *InText );
 	CurY = OldCurY;
 	CurX = OldCurX;
 	*XL = XLi;
 	*YL = YLi;
 
-	unguard;
+	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 464, execStrLen );
 
+// (Stock 0x10374780.)
 void UCanvas::execDrawText( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawText);
 	P_GET_STR(InText);
 	P_GET_UBOOL_OPTX(CR,1);
 	P_FINISH;
-
-	if( Style == STY_None ) 
-        return;
-
-	if( !Font )
-	{
-		Stack.Logf( NAME_Warning, TEXT("DrawText: No font") ); 
-		return;
-	}
-	INT XL=0, YL=0;
-//	unclock(GScriptCycles);
-//	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-	if( Style!=STY_None )
-		WrappedPrint( (ERenderStyle)Style, XL, YL, Font, 1.f, 1.f, bCenter, *InText ); 
-    
-//    unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//	clock(GScriptCycles);
-	CurX += XL;
-	CurYL = Max(CurYL,(FLOAT)YL);
-	if( CR )
-	{
-		CurX  = 0;
-		CurY += CurYL;
-		CurYL = 0;
-	}
-
+	DrawText( InText, CR );
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 465, execDrawText );
 
+// (Stock 0x10374a90.)
 void UCanvas::execDrawTile( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawTile);
-	P_GET_OBJECT(UMaterial,Mat);
+	P_GET_OBJECT(UTexture,Tex);
 	P_GET_FLOAT(XL);
 	P_GET_FLOAT(YL);
 	P_GET_FLOAT(U);
@@ -746,87 +627,50 @@ void UCanvas::execDrawTile( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(UL);
 	P_GET_FLOAT(VL);
 	P_FINISH;
-	if( !Mat )
-	{
-		Stack.Logf( TEXT("DrawTile: Missing Material") );
-		return;
-	}
-//	unclock(GScriptCycles);
-//	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-	if( Style!=STY_None ) DrawTile
-	(
-		Mat,
-		OrgX+CurX,
-		OrgY+CurY,
-		XL,
-		YL,
-		U,
-		V,
-		UL,
-		VL,
-		Z,
-		Color.Plane(),
-		FPlane(0,0,0,0)
-	);
-//	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//	clock(GScriptCycles);
-	CurX += XL + SpaceX;
-	CurYL = Max(CurYL,YL);
+	DrawTile( Tex, XL, YL, U, V, UL, VL );
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 466, execDrawTile );
 
-void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT DisplayFOV )
-{
-    guard(UCanvas::DrawActor)
-
-    if ( pCanvasUtil ) 
-        pCanvasUtil->Flush();
-
-    if ( !Actor ) 
-		return;
-	AActor*		CameraActor = Viewport->Actor;
-	FVector		CameraLocation = Viewport->Actor->Location;
-	FRotator	CameraRotation = Viewport->Actor->Rotation;
-
-	Viewport->Actor->eventPlayerCalcView(CameraActor,CameraLocation,CameraRotation);
-
-//	unclock(GScriptCycles);
-//	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-	INT OldRendMap;
-	OldRendMap = Viewport->Actor->RendMap;
-	if( WireFrame )
-		Viewport->Actor->RendMap = REN_Wire;
-	if( ClearZ )
-		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,0);
-    FActorSceneNode(Viewport,&Viewport->RenderTarget,Actor,CameraActor,CameraLocation,CameraRotation,DisplayFOV).Render(Viewport->RI);
-	Viewport->Actor->RendMap = OldRendMap;
-//	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//	clock(GScriptCycles);
-
-    unguard;
-}
-
+// (Stock 0x10376030.)
 void UCanvas::execDrawActor( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawActor);
-
-	P_GET_OBJECT(AActor, Actor);
+	P_GET_OBJECT(AActor,Actor);
 	P_GET_UBOOL(WireFrame);
-	P_GET_UBOOL_OPTX(ClearZ, 0);
+	P_GET_UBOOL_OPTX(ClearZ,0);
 	P_GET_FLOAT_OPTX(DisplayFOV,Viewport->Actor->FovAngle);
 	P_FINISH;
 
-    DrawActor( Actor, WireFrame, ClearZ, DisplayFOV ); 
+	// Determine the camera actor, location and rotation.
+	AActor*		CameraActor		= Viewport->Actor;
+	FVector		CameraLocation	= CameraActor->Location;
+	FRotator	CameraRotation	= CameraActor->Rotation;
+	Viewport->Actor->eventPlayerCalcView(CameraActor,CameraLocation,CameraRotation);
 
+	CANVAS_CLOCK
+
+	// Save the rendering mode: a wireframe actor is drawn with the viewport's mode changed.
+	INT SavedRendMap = Viewport->Actor->RendMap;
+	if( WireFrame )
+		Viewport->Actor->RendMap = REN_Wire;
+	if( ClearZ )
+		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,0,0);
+
+	FActorSceneNode(Viewport,Actor,CameraActor,CameraLocation,CameraRotation,DisplayFOV).Render(Viewport->RI);
+
+	Viewport->Actor->RendMap = SavedRendMap;
+
+	CANVAS_UNCLOCK
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 467, execDrawActor );
 
+// (Stock 0x10374f90.)
 void UCanvas::execDrawTileClipped( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawTileClipped);
-	P_GET_OBJECT(UMaterial,Mat);
+	P_GET_OBJECT(UTexture,Tex);
 	P_GET_FLOAT(XL);
 	P_GET_FLOAT(YL);
 	P_GET_FLOAT(U);
@@ -834,81 +678,24 @@ void UCanvas::execDrawTileClipped( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(UL);
 	P_GET_FLOAT(VL);
 	P_FINISH;
-
-	if( !Mat )
-	{
-		Stack.Logf( TEXT("DrawTileClipped: Missing Material") );
-		return;
-	}
-
-
-	// Clip to ClipX and ClipY
-	if( XL > 0 && YL > 0 )
-	{		
-		if( CurX<0 )
-			{FLOAT C=CurX*UL/XL; U-=C; UL+=C; XL+=CurX; CurX=0;}
-		if( CurY<0 )
-			{FLOAT C=CurY*VL/YL; V-=C; VL+=C; YL+=CurY; CurY=0;}
-		if( XL>ClipX-CurX )
-			{UL+=(ClipX-CurX-XL)*UL/XL; XL=ClipX-CurX;}
-		if( YL>ClipY-CurY )
-			{VL+=(ClipY-CurY-YL)*VL/YL; YL=ClipY-CurY;}
-	
-//		unclock(GScriptCycles);
-//		clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-		if( Style!=STY_None ) 
-			DrawTile
-			(
-				Mat,
-				OrgX+CurX,
-				OrgY+CurY,
-				XL,
-				YL,
-				U,
-				V,
-				UL,
-				VL,
-				Z,
-				Color.Plane(),
-				FPlane(0,0,0,0)
-			);
-//		unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//		clock(GScriptCycles);
-
-		CurX += XL + SpaceX;
-		CurYL = Max(CurYL,YL);
-	}
-
+	DrawTileClipped( Tex, XL, YL, U, V, UL, VL );
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 468, execDrawTileClipped );
 
+// (Stock 0x10375220.)
 void UCanvas::execDrawTextClipped( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawTextClipped);
 	P_GET_STR(InText);
 	P_GET_UBOOL_OPTX(CheckHotKey, 0);
 	P_FINISH;
-
-	if( !Font )
-	{
-		Stack.Logf( TEXT("DrawTextClipped: No font") ); 
-		return;
-	}
-
-	check(Font);
-
-	FPlane DrawColor = Color.Plane();
-//	unclock(GScriptCycles);
-//	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-	DrawString( this, Font, 1.f, 1.f, (INT) CurX, (INT) CurY, *InText, DrawColor, 1, CheckHotKey ); 
-//	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//	clock(GScriptCycles);
-
+	DrawTextClipped( InText, CheckHotKey );
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 469, execDrawTextClipped );
 
+// (Stock 0x10377a90.)
 void UCanvas::execTextSize( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execTextSize);
@@ -917,18 +704,12 @@ void UCanvas::execTextSize( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_REF(YL);
 	P_FINISH;
 
-	INT XLi, YLi;
-
 	if( !Font )
 	{
-		Stack.Logf( TEXT("TextSize: No font") ); 
+		Stack.Logf( TEXT("TextSize: No font") );
 		return;
 	}
-
-	ClippedStrLen( Font, 1.f, 1.f, XLi, YLi, *InText );
-	
-	*XL = XLi;
-	*YL = YLi;
+	TextSize( Font, *InText, *XL, *YL );
 
 	unguardexec;
 }
@@ -938,23 +719,23 @@ void UConsole::execTextSize( FFrame& Stack, RESULT_DECL )
 {
 	guard(UConsole::execTextSize);
 	P_GET_OBJECT(UFont,Font);
-	P_GET_STR(Text);
+	P_GET_STR(InText);
 	P_GET_FLOAT_REF(XL);
 	P_GET_FLOAT_REF(YL);
 	P_FINISH;
 
-	if( Font )
-		TextSize( Font, *Text, *XL, *YL );
-	else
+	if( !Font )
+	{
 		Stack.Logf( TEXT("TextSize: No font") );
+		return;
+	}
+	TextSize( Font, *InText, *XL, *YL );
 
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UConsole, INDEX_NONE, execTextSize );
 
-// execDrawPortal
-// Written by Andrew Scheidecker
-// Edited by Brandon Reinhart
+// (Stock 0x103753b0.)
 void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 {
 	guard(UCanvas::execDrawPortal);
@@ -970,415 +751,126 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	// Save state.
-
-//	unclock(GScriptCycles);
-//	clock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
+	CANVAS_CLOCK
 	Viewport->RI->PushState();
 
 	FLOAT	SavedFovAngle = Viewport->Actor->FovAngle;
 
 	// Clear the portal viewport.
-
-	FCanvasUtil(&Viewport->RenderTarget,Viewport->RI).DrawTile(
+	FCanvasUtil(Viewport,Viewport->RI).DrawTile(
 		X,Y,
 		X + Width,Y + Height,
 		0,0,
 		0,0,
 		1,
 		NULL,
-//!!MAT		PF_NoZTest,
 		FColor(0,0,0)
 		);
 
 	Viewport->RI->SetViewport(X,Y,Width,Height);
 
 	// Render the scene.
-
-	FCameraSceneNode	SceneNode(Viewport,&Viewport->RenderTarget,CamActor,CamLocation,CamRotation,FOV);
+	FCameraSceneNode	SceneNode(Viewport,CamActor,CamLocation,CamRotation,FOV);
 
 	Viewport->Actor->FovAngle = FOV;
 
 	SceneNode.Render(Viewport->RI);
 
 	// Restore state.
-
 	Viewport->Actor->FovAngle = SavedFovAngle;
 	Viewport->RI->PopState();
-//	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
-//	clock(GScriptCycles);
+	CANVAS_UNCLOCK
 
 	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, 480, execDrawPortal );
 
-void UCanvas::execDrawTileStretched( FFrame& Stack, RESULT_DECL )
+// (Stock 0x10375870.)
+void UCanvas::execGetDrawBounds( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::execDrawTileStretched);
-
-	P_GET_OBJECT(UMaterial,Mat);
-	P_GET_FLOAT(AWidth);
-	P_GET_FLOAT(AHeight);
+	guard(UCanvas::execGetDrawBounds);
+	P_GET_INT_REF(X);
+	P_GET_INT_REF(Y);
+	P_GET_INT_REF(Width);
+	P_GET_INT_REF(Height);
 	P_FINISH;
-
-	DrawTileStretched(Mat,CurX, CurY, AWidth, AHeight);
-
-	unguard;
-
+	GetDrawBounds( *X, *Y, *Width, *Height );
+	unguardexec;
 }
-IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileStretched );
+IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execGetDrawBounds );
 
-void UCanvas::DrawTileStretched(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT AWidth, FLOAT AHeight)
+// (Stock 0x10375b20.)
+void UCanvas::execSetDrawBounds( FFrame& Stack, RESULT_DECL )
 {
-
-	guard(UCanvas::DrawTileStretched);
-
-	CurX = Left;
-	CurY = Top;
-
-	if( !Mat )
-	{
-		debugf( TEXT("DrawTile: Missing Material") );
-		return;
-	}
-	
-	if (Style==NULL)
-		return;
-
-	// Get the size of the image
-
-	FLOAT mW = Mat->MaterialUSize();
-	FLOAT mH = Mat->MaterialVSize();
-
-	// Get the midpoints of the image
-
-	FLOAT MidX = appFloor(mW/2);
-	FLOAT MidY = appFloor(mH/2);
-
-	// Grab info about the scaled image
-
-	FLOAT SmallTileW = AWidth - mW;
-	FLOAT SmallTileH = AHeight - mH;
-	FLOAT fX, fY;		// Used to shrink
-
-	// Draw the spans first
-
-		// Top and Bottom
-
-	if (mW<AWidth)
-	{
-		fX = MidX;
-
-		if (mH>AHeight)
-			fY = AHeight/2;
-		else
-			fY = MidY;
-
-		DrawTile(Mat, CurX+fX,	CurY,					SmallTileW,		fY,		MidX,	0,			1,		fY,	0, Color, FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+fX,	CurY+AHeight-fY,		SmallTileW,		fY,		MidX,	mH-fY,		1,		fY,	0, Color, FPlane(0,0,0,0));
-	}
-	else
-		fX = AWidth / 2;
-
-		// Left and Right
-
-	if (mH<AHeight)
-	{
-
-		fY = MidY;
-
-		DrawTile(Mat, CurX,				CurY+fY,	fX,	SmallTileH,		0,		fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
-		DrawTile(Mat, CurX+AWidth-fX,	CurY+fY,	fX,	SmallTileH,		mW-fX,	fY, fX,	1,	0,	Color,	FPlane(0,0,0,0));
-
-	}
-	else
-		fY = AHeight / 2; 
-
-		// Center
-
-	if ( (mH<AHeight) && (mW<AWidth) )
-		DrawTile(Mat, CurX+fX, CurY+fY, SmallTileW, SmallTileH, fX, fY, 1, 1, 0, Color, FPlane(0,0,0,0));
-
-	// Draw the 4 corners.
-
-	DrawTile(Mat, CurX,				CurY,				fX, fY, 0,		0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY,				fX, fY,	mW-fX,	0,		fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX,				CurY+AHeight-fY,	fX, fY, 0,		mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
-	DrawTile(Mat, CurX+AWidth-fX,	CurY+AHeight-fY,	fX, fY,	mW-fX,	mH-fY,	fX, fY, 0,Color,FPlane(0,0,0,0));
-
-	unguard;
-}
-void UCanvas::execDrawTileScaled( FFrame& Stack, RESULT_DECL )
-{
-	guard(UCanvas::execDrawTileStretched);
-
-	P_GET_OBJECT(UMaterial,Mat);
-	P_GET_FLOAT(NewXScale);
-	P_GET_FLOAT(NewYScale);
+	guard(UCanvas::execSetDrawBounds);
+	P_GET_INT(X);
+	P_GET_INT(Y);
+	P_GET_INT(Width);
+	P_GET_INT(Height);
 	P_FINISH;
-
-	DrawTileScaled(Mat,CurX,CurY,NewXScale,NewYScale);
-
-	unguard;
-
+	SetDrawBounds( X, Y, Width, Height );
+	unguardexec;
 }
+IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execSetDrawBounds );
 
-IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileScaled );
-
-
-void UCanvas::DrawTileBound(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT Width, FLOAT Height)
+// (Stock 0x10375d00.)
+void UCanvas::execDrawRectangle( FFrame& Stack, RESULT_DECL )
 {
-	guard(UCanvas::DrawTileBound);
-
-	if (!Mat)
-		debugf(TEXT("DrawTileBound: Missing Material"));
-
-	if (Style==NULL)
-		return;
-
-	DrawTile( Mat, Left, Top, Width, Height, 0, 0, Width, Height, 0, Color, FPlane(0,0,0,0));
-
-	unguard;
-}
-
-void UCanvas::DrawTileScaleBound(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT Width, FLOAT Height)
-{
-	guard(UCanvas::DrawTileScaleBound);
-
-	if (!Mat)
-		debugf(TEXT("DrawTileScaleBound: Missing Material"));
-
-	if (Style==NULL)
-		return;
-
-	FLOAT mW = Mat->MaterialUSize();
-	FLOAT mH = Mat->MaterialVSize();
-
-	DrawTile( Mat, Left, Top, Width, Height, 0, 0, mW, mH, 0, Color, FPlane(0,0,0,0));
-
-	unguard;
-}
-
-IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTileJustified );
-
-void UCanvas::execDrawTileJustified( FFrame& Stack, RESULT_DECL )
-{
-	guard(UCanvas::execDrawTileJustified);
-	P_GET_OBJECT(UMaterial,Mat);
-	P_GET_BYTE(Just);
-	P_GET_FLOAT(AWidth);
-	P_GET_FLOAT(AHeight);
+	guard(UCanvas::execDrawRectangle);
+	P_GET_INT(X);
+	P_GET_INT(Y);
+	P_GET_INT(Width);
+	P_GET_INT(Height);
+	P_GET_STRUCT_OPTX(FColor,C,FColor(0,255,0,255));
 	P_FINISH;
-
-	DrawTileJustified(Mat, CurX, CurY, AWidth, AHeight, Just);
-
-	unguard;
+	DrawRectangle( X, Y, Width, Height, C );
+	unguardexec;
 }
+IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execDrawRectangle );
 
-
-// Justification is: 0 = left/top, 1 = Center, 2 = bottom/right
-void UCanvas::DrawTileJustified(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT Width, FLOAT Height, BYTE Justification)
-{
-	guard(UCanvas::DrawTileScaleBound);
-
-	if (!Mat)
-		debugf(TEXT("DrawTileScaleBound: Missing Material"));
-
-	if (Style==NULL)
-		return;
-
-	FLOAT mW = Mat->MaterialUSize();
-	FLOAT mH = Mat->MaterialVSize();
-
-	if (mW <= 0.0 || mH <= 0.0)
-		return;
-
-	// Find scaling proportions
-	FLOAT MatProps = mH/mW;
-	FLOAT BndProps = Height/Width;
-
-	if (MatProps == BndProps)
-		DrawTile( Mat, Left, Top, Width, Height, 0, 0, mW, mH, 0, Color, FPlane(0,0,0,0));
-	else if (MatProps > BndProps)	// Stretch to fit Height
-	{
-	FLOAT NewWidth = Width * BndProps / MatProps;
-	FLOAT NewLeft = Left;
-
-		if (Justification == 1)			// Centered
-			NewLeft += ((Width - NewWidth) / 2.0);
-		else if (Justification == 2)	// RightBottom
-			NewLeft += Width - NewWidth;
-
-		DrawTile( Mat, NewLeft, Top, NewWidth, Height, 0, 0, mW, mH, 0, Color, FPlane(0,0,0,0));
-	}
-	else							// Stretch to fit Width
-	{
-	FLOAT NewHeight = Height * MatProps / BndProps;
-	FLOAT NewTop = Top;
-
-		if (Justification == 1)			// Centered
-			NewTop += ((Height - NewHeight) / 2.0);
-		else if (Justification == 2)	// RightBottom
-			NewTop += Height - NewHeight;
-
-		DrawTile( Mat, Left, NewTop, Width, NewHeight, 0, 0, mW, mH, 0, Color, FPlane(0,0,0,0));
-	}
-	unguard;
-}
-
-void UCanvas::DrawTileScaled(UMaterial* Mat, FLOAT Left, FLOAT Top, FLOAT NewXScale, FLOAT NewYScale)
-{
-	guard(UCanvas::DrawTileScaled);
-
-	if( !Mat )
-	{
-		debugf( TEXT("DrawTile: Missing Material") );
-		return;
-	}
-	
-	if (Style==NULL)
-		return;
-
-	FLOAT mW = Mat->MaterialUSize();
-	FLOAT mH = Mat->MaterialVSize();
-
-	DrawTile( Mat, Left, Top, mW*NewXScale, mH*NewYScale, 0, 0, mW, mH, 0, Color, FPlane(0,0,0,0));
-
-	unguard;
-}
-
-IMPLEMENT_FUNCTION( UCanvas, -1, execDrawTextJustified );
-
-void UCanvas::execDrawTextJustified( FFrame& Stack, RESULT_DECL )
-{
-	guard(UCanvas::execDrawTextJustified);
-	P_GET_STR(InText);
-	P_GET_BYTE(Just);
-	P_GET_FLOAT(X1);
-	P_GET_FLOAT(Y1);
-	P_GET_FLOAT(X2);
-	P_GET_FLOAT(Y2);
-	P_FINISH;
-
-	DrawTextJustified(Just,X1,Y1,X2,Y2, TEXT("%s"),*InText);
-
-	unguard;
-}
-
-
-void VARARGS UCanvas::DrawTextJustified(BYTE Justification, FLOAT x1, FLOAT y1, FLOAT x2, FLOAT y2, const TCHAR* Fmt, ... )
-{
-	guard(UCanvas::DrawTextJustified);
-	
-	TCHAR Text[4096];
-	GET_VARARGS( Text, ARRAY_COUNT(Text), Fmt, Fmt );
-
-	INT XL,YL;
-	CurX = 0;
-	CurY = 0;
-	ClippedStrLen(  Font, 1.0f,1.0f, XL, YL, Text );
-
-	// Adjust the Y so the Font is centered in the bounding box
-	CurY = ((y2-y1) / 2) - (YL/2);
-
-	if (Justification == 0)						// Left
-		CurX = 0;
-	else if (Justification == 1)				// Center
-	{
-		if( XL > x2-x1 ) // align left when there's no room
-			CurX = 0;
-		else
-			CurX = ((x2-x1) / 2) - (XL/2);
-	}
-	else if (Justification == 2)				// Right
-		CurX = (x2-x1) - XL;
-
-	INT OldClipX = ClipX;
-	INT OldClipY = ClipY;
-	INT OldOrgX = OrgX;
-	INT OldOrgY = OrgY;
-
-	// Clip to box
-	OrgX = x1;
-	OrgY = y1;
-	ClipX = x2-x1;
-	ClipY = y2-y1;
-
-	ClippedPrint(Font, 1.0f, 1.0f, false, Text);
-
-	ClipX = OldClipX;
-	ClipY = OldClipY;
-	OrgX = OldOrgX;
-	OrgY = OldOrgY;
-
-
-	unguard;
-
-}
-
-// Converts a world location in to Screen X/Y coordinates
-// NOTE: code taken from UIteraction::execWorldToScreen
+//
+// Translate a world vector in to X/Y screen coordinates. (Stock 0x10376380.)
+//
 void UCanvas::execProject(FFrame& Stack,RESULT_DECL)
 {
 	guard(UCanvas::execProject);
 	P_GET_VECTOR(V);
-
-	//NOTE: can we get the viewport from Engine->Client->Viewports array?
-	if (!Viewport)
-	{
-		*(FVector*)Result = FVector();
-		debugf(TEXT("UCanvas::execProject: Unable to get viewport"));
-		return;
-	}
-
-	APlayerController*	CameraActor = Viewport->Actor;
-
-	P_GET_VECTOR_OPTX(CameraLocation, CameraActor->Location);	// CameraLocation and CameraRotation can be used
-	P_GET_ROTATOR_OPTX(CameraRotation, CameraActor->Rotation);	// to project to any viewpoint
 	P_FINISH;
 
-	AActor*		ViewActor = NULL;
+	APlayerController*	CameraActor		= Viewport->Actor;
+	FVector				CameraLocation	= CameraActor->Location;
+	FRotator			CameraRotation	= CameraActor->Rotation;
+	AActor*				ViewActor		= CameraActor;
 
 	CameraActor->eventPlayerCalcView(ViewActor,CameraLocation,CameraRotation);
 
-	FCameraSceneNode	SceneNode(Viewport, &Viewport->RenderTarget, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
-	FCanvasUtil			CanvasUtil(&Viewport->RenderTarget, Viewport->RI);
+	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
+	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
 
 	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(V));
 
-	unguard;
+	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execProject );
 
-// Translate X/Y screen coordinates in to a world vector
-// NOTE: code taken from UIteraction::execWorldToScreen
+//
+// Translate X/Y screen coordinates in to a world vector. (Stock 0x103766f0.)
+//
 void UCanvas::execDeProject(FFrame& Stack,RESULT_DECL)
 {
 	guard(UCanvas::execDeProject);
-
 	P_GET_VECTOR(V);
-
-	//NOTE: can we get the viewport from Engine->Client->Viewports array?
-	if (!Viewport)
-	{
-		*(FVector*)Result = FVector();
-		debugf(TEXT("UCanvas::execProject: Unable to get viewport"));
-		return;
-	}
-
-
-	APlayerController*	CameraActor = Viewport->Actor;
-
-
-	P_GET_VECTOR_OPTX(CameraLocation, CameraActor->Location);	// CameraLocation and CameraRotation can be used
-	P_GET_ROTATOR_OPTX(CameraRotation, CameraActor->Rotation);	// to deproject from any viewpoint
 	P_FINISH;
 
-	AActor*				ViewActor = NULL;
+	APlayerController*	CameraActor		= Viewport->Actor;
+	FVector				CameraLocation	= CameraActor->Location;
+	FRotator			CameraRotation	= CameraActor->Rotation;
+	AActor*				ViewActor		= CameraActor;
 
 	CameraActor->eventPlayerCalcView(ViewActor,CameraLocation,CameraRotation);
 
-	FCameraSceneNode	SceneNode(Viewport, &Viewport->RenderTarget, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
-	FCanvasUtil			CanvasUtil(&Viewport->RenderTarget, Viewport->RI);
+	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
+	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
 
 	FPlane	P(CanvasUtil.CanvasToScreen.TransformFVector(V),NEAR_CLIPPING_PLANE);
 	FVector Direction = SceneNode.Deproject(P);
@@ -1386,14 +878,12 @@ void UCanvas::execDeProject(FFrame& Stack,RESULT_DECL)
 	Direction.SafeNormal();
 	*(FVector*)Result = Direction;
 
-	unguard;
+	unguardexec;
 }
 IMPLEMENT_FUNCTION( UCanvas, INDEX_NONE, execDeProject );
-
 
 IMPLEMENT_CLASS(UCanvas);
 
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
-

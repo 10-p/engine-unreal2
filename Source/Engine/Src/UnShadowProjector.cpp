@@ -36,6 +36,61 @@ void UShadowBitmapMaterial::Destroy()
 }
 
 //
+//	UShadowBitmapMaterial::SetRes (retail only, stock 0x1030a4b0) - the square size of the shadow's texture.
+//
+
+void UShadowBitmapMaterial::SetRes(INT Res)
+{
+	USize = VSize = UClamp = VClamp = Res;
+}
+
+void UShadowBitmapMaterial::execSetRes( FFrame& Stack, RESULT_DECL )
+{
+	guard(UShadowBitmapMaterial::execSetRes);
+	P_GET_INT(Res);
+	P_FINISH;
+	SetRes(Res);
+	unguard;
+}
+
+//
+//	UShadowBitmapMaterial::GetShadowLocation (retail only, stock 0x1042b9d0) - the point the shadow is taken at:
+//	five units above the actor, or the first node of its Golem mesh.
+//
+
+FVector UShadowBitmapMaterial::GetShadowLocation()
+{
+	guard(UShadowBitmapMaterial::GetShadowLocation);
+
+	FVector	Result = ShadowActor->Location + FVector(0,0,5);
+
+	if(ShadowActor->DrawType == DT_Mesh && ShadowActor->Mesh)
+	{
+		ULegendMeshInstance*	MeshInstance = Cast<ULegendMeshInstance>(ShadowActor->Mesh->MeshGetInstance(ShadowActor));
+
+		if(MeshInstance)
+		{
+			HMeshNode	Node = MeshInstance->GetNodeIndexed(0,0);
+
+			if(Node)
+				Result = MeshInstance->NodeGetTranslation(Node,(EMeshNodeRelType)0);
+		}
+	}
+
+	return Result;
+
+	unguard;
+}
+
+void UShadowBitmapMaterial::execGetShadowLocation( FFrame& Stack, RESULT_DECL )
+{
+	guard(UShadowBitmapMaterial::execGetShadowLocation);
+	P_FINISH;
+	*(FVector*)Result = GetShadowLocation();
+	unguard;
+}
+
+//
 //	UShadowBitmapMaterial::GetRenderInterface
 //
 
@@ -161,7 +216,7 @@ public:
 		RI->SetPrecacheMode( PrecacheMode );
 	}
 
-	virtual void SetMaterial(UMaterial* Material,FString* ErrorString,UMaterial** ErrorMaterial,INT* NumPasses)
+	virtual void SetMaterial(UMaterial* Material,FString* ErrorString,UMaterial** ErrorMaterial)
 	{
 		UShader*	Shader = Cast<UShader>(Material);
 
@@ -240,6 +295,27 @@ public:
 		RI->DrawPrimitive(PrimitiveType,FirstIndex,NumPrimitives,MinIndex,MaxIndex);
 	}
 
+	// (Retail only: Legend's dynamic streams and the Golem mesh draw; passed on as they come.)
+	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F )
+	{
+		return RI->LockDynamicStreamEx( A, B, C, D, E, F );
+	}
+
+	virtual void UnlockDynamicStreamEx( DWORD A )
+	{
+		RI->UnlockDynamicStreamEx( A );
+	}
+
+	virtual void SetVertexShaderEx( DWORD A, DWORD B )
+	{
+		RI->SetVertexShaderEx( A, B );
+	}
+
+	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G )
+	{
+		RI->DrawGolemMesh( A, B, C, D, E, F, G );
+	}
+
 	virtual void SetPointSprite( UBOOL EnablePointSprite )
 	{
 		RI->SetPointSprite( EnablePointSprite );
@@ -259,7 +335,7 @@ class ENGINE_API FShadowSceneNode : public FActorSceneNode
 public:
 
 	// Constructor.
-    FShadowSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* InActor,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV) : FActorSceneNode(InViewport,InRenderTarget,InActor,CameraActor,CameraLocation,CameraRotation,CameraFOV)
+    FShadowSceneNode(UViewport* InViewport,AActor* InActor,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV) : FActorSceneNode(InViewport,InActor,CameraActor,CameraLocation,CameraRotation,CameraFOV)
     {
     }
 
@@ -270,13 +346,6 @@ public:
         return FActorSceneNode::FilterAttachment(AttachedActor);
     }
 
-	virtual FSceneNode* GetLodSceneNode()
-	{
-		if(Viewport->LodSceneNode)
-			return Viewport->LodSceneNode;
-		else
-			return this;
-	}
 };
 
 //
@@ -320,15 +389,16 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
             Viewport->Actor->eventPlayerCalcView(CameraActor,CameraLocation,CameraRotation);
         }
 
-		USkeletalMeshInstance*	MeshInstance = (ShadowActor->DrawType == DT_Mesh && ShadowActor->Mesh) ? Cast<USkeletalMeshInstance>(ShadowActor->Mesh->MeshGetInstance(ShadowActor)) : NULL;
-
-		FVector ShadowLocation = MeshInstance ? MeshInstance->GetBoneCoords(0).Origin : ShadowActor->Location + FVector(0,0,5),
-				FrustumOrigin = ShadowLocation + LightDirection * LightDistance;
+		// (Retail, stock 0x1042c240: the frustum's origin is the material's own - the script sets it, from
+		// GetShadowLocation - and the fade is measured from the actor's place.)
+		FVector ShadowLocation = ShadowActor->Location;
 
 		Viewport->Actor->Location = FrustumOrigin;
 		Viewport->Actor->Rotation = (-LightDirection).Rotation();
-		//Viewport->SizeX = USize;
-		//Viewport->SizeY = VSize;
+		// (Retail: the scene node and the canvas take their size from the viewport, so it is given the
+		// shadow texture's for the time of the drawing - stock UShadowBitmapMaterial::Get, 0x1042b9xx.)
+		Viewport->SizeX = USize;
+		Viewport->SizeY = VSize;
 		Viewport->ScaleX = Viewport->ScaleY = 1.0f;
 		Viewport->bRenderCinematics = 0;
 		Viewport->Actor->ShowFlags &= ~SHOW_Projectors;
@@ -354,7 +424,7 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 			// Render the actor into the shadow texture.
 
 			FShadowBitmapRenderInterface	ShadowRI(RI,ShadowDarkness * ShadowAtten);
-			FShadowSceneNode				SceneNode(Viewport,TempRenderTarget,ShadowActor,Viewport->Actor,Viewport->Actor->Location,Viewport->Actor->Rotation,LightFOV);
+			FShadowSceneNode				SceneNode(Viewport,ShadowActor,Viewport->Actor,Viewport->Actor->Location,Viewport->Actor->Rotation,LightFOV);
 
 			RI->Clear(1,FColor(128,128,128,255),1,1.0f,1,~DEPTH_COMPLEXITY_MASK(Viewport));
 			SceneNode.Render(&ShadowRI); 
@@ -408,7 +478,7 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 
 				for(INT Y = 0;Y < 3;Y++)
 					for(INT X = 0;X < 3;X++)
-						FCanvasUtil(ShadowTexture,RI).DrawTile(
+						FCanvasUtil(Viewport,RI).DrawTile(
 							0,
 							0,
 							USize,

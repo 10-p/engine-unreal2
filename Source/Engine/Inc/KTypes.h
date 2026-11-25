@@ -61,9 +61,14 @@ typedef struct _KarmaTriListData
     // Memory to store computed triangle normals (if necessary).
 	// We assume if we share normals, we can share tri userdata
     MeVector3       normal_memory[KTRILIST_SIZE];
+#if !U2_RETAIL	// (retail: triangles carry no data of their own; num_norm is at 0x12008 of this struct)
 	KarmaTriUserData tri_list_udata[KTRILIST_SIZE];
+#endif
     int             num_norm;
 }KarmaTriListData;
+#if U2_RETAIL
+static_assert( sizeof(KarmaTriListData)==0x1200c && __builtin_offsetof(KarmaTriListData,num_tri)==0x6000 && __builtin_offsetof(KarmaTriListData,num_vert)==0xf004, "the retail KarmaTriListData" );
+#endif
 
 void ENGINE_API KarmaTriListDataInit(KarmaTriListData* list);
 

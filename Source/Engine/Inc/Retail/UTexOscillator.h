@@ -7,5 +7,4 @@
 
 	// UTexModifier interface
 	virtual FMatrix* GetMatrix();
-	// UObject interface
-	virtual void PostEditChange();
+	// (No PostEditChange of its own in the retail game.)

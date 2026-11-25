@@ -13,11 +13,11 @@ void ALevelInfo::CheckForErrors()
 {
 	guard(ALevelInfo::CheckForErrors);
 
-	if ( !bPathsRebuilt )
+	if ( PathsRebuiltStamp < RequiredPathsRebuiltStamp )	// (stock 0x10385300)
 		GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("Paths need to be rebuilt!") ) );
 	//if ( !Screenshot )
 	//	GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("No screenshot for this level!") ) );
-	if ( Title.Len() == 0 )
+	if ( Title.Len() == 0 && Level->bVerboseWarnings )
 		GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("No title for this level!") ) );
 	unguard;
 }
@@ -36,7 +36,7 @@ void AActor::CheckForErrors()
 	if ( GetClass()->GetDefaultActor()->bNoDelete && !bNoDelete )
 		GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("%s bNoDelete false, but is bNoDelete by default - map will fail in netplay"), GetName() ) );
 
-	if ( Event != NAME_None )
+	if ( Event != NAME_None && (!IsA(ATriggers::StaticClass()) || !((ATriggers*)this)->bTriggerNPCs) )	// (stock 0x10385500)
 	{
 		INT bSuccess = 0;
 
@@ -61,14 +61,14 @@ void AActor::CheckForErrors()
 		for ( INT i=0; i<GetLevel()->Actors.Num(); i++)
 		{
 			AActor *A = GetLevel()->Actors(i); 
-			if ( A && !A->bDeleteMe && ((A->Tag == AttachTag) || (A->GetFName() == AttachTag)) )
+			if ( A && !A->bDeleteMe && (A->Tag == AttachTag) )
 			{
 				bSuccess = 1;
 				break;
 			}
 		}
 		if ( !bSuccess )
-			GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("No Actor with Tag or Name corresponding to this Actor's AttachTag"));
+			GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("No Actor with Tag corresponding to this Actor's AttachTag"));
 	}
 
 	// check if placed in same location as another actor of same class
@@ -97,9 +97,15 @@ void AActor::CheckForErrors()
 	if(LightEffect == LE_WateryShimmer || LightEffect == LE_FireWaver || LightEffect == LE_TorchWaver || LightEffect == LE_CloudCast)
 		GWarn->MapCheck_Add(MCTYPE_WARNING,this,*FString::Printf(TEXT("%s : Obsolete LightEffect"),GetName()));
 
-#ifdef WITH_KARMA
-	KCheckActor(this);
-#endif
+	// (Legend) Names the old tools gave.
+	if( !appStrnicmp( GetName(), TEXT("U2PATROLPOINT"), appStrlen(TEXT("U2PATROLPOINT")) ) )
+		GWarn->MapCheck_Add( MCTYPE_ERROR, this, *FString::Printf(TEXT("%s : should be renamed (use fixnames command)"), GetName() ) );
+	if( !appStrnicmp( GetName(), TEXT("U2HOLDSPOT"), appStrlen(TEXT("U2HOLDSPOT")) ) )
+		GWarn->MapCheck_Add( MCTYPE_ERROR, this, *FString::Printf(TEXT("%s : should be renamed (use fixnames command)"), GetName() ) );
+
+	// (The stock code has Karma's check inline: KCheckActor's one test.)
+	if( Physics == PHYS_Karma && !KParams && !IsA(AKConstraint::StaticClass()) )
+		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("Actor using PHYS_Karma has no KParams.") );
 
 	unguard;
 }
@@ -182,73 +188,24 @@ void ATerrainInfo::CheckForErrors()
 	unguard;
 }
 
+// (Stock 0x10385d70.)
 void APawn::CheckForErrors()
 {
 	guard(APawn::CheckForErrors);
-
 	AActor::CheckForErrors();
-
-	if ( AIScriptTag != NAME_None )
-	{
-		INT bSuccess = 0;
-
-		// make sure actor with matching tag for all events
-		for ( INT i=0; i<GetLevel()->Actors.Num(); i++)
-		{
-			AAIScript *A = Cast<AAIScript>(GetLevel()->Actors(i)); 
-			if ( A && !A->bDeleteMe && (A->Tag == AIScriptTag) )
-			{
-				bSuccess = 1;
-				break;
-			}
-		}
-		if ( !bSuccess )
-			GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("No AIScript with Tag corresponding to this Pawn's AIScriptTag"));
-	}
 	unguard;
 }
 
+// (Stock 0x10385de0.)
 void ANavigationPoint::CheckForErrors()
 {
 	guard(ANavigationPoint::CheckForErrors);
 
 	AActor::CheckForErrors();
 
-	if( !GetLevel()->GetLevelInfo()->bHasPathNodes )
-			return;
-
-	if ( PathList.Num() == 0 )
-		GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("No paths from %s"), GetName() ) );
-
 	if ( ExtraCost < 0 )
-		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("Extra Cost cannot be less than zero!") );
+		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("ExtraCost cannot be less than zero!") );
 
-	unguard;
-}
-
-void APickup::CheckForErrors()
-{
-	guard(APickup::CheckForErrors);
-
-	AActor::CheckForErrors();
-
-    if( !myMarker )
-	{
-		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("No inventory spot for this pickup!") );
-        return;
-	}
-
-	FCheckResult Hit(1.f);
-	GetLevel()->SingleLineCheck( Hit, this, myMarker->Location, Location, TRACE_World|TRACE_StopAtFirstHit );
-
-	if ( Hit.Actor )
-		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("Pickup embedded in collision geometry!") );
-	else
-	{
-		GetLevel()->SingleLineCheck( Hit, this, Location, myMarker->Location, TRACE_World|TRACE_StopAtFirstHit, FVector(2.f,2.f,2.f) );
-		if ( Hit.Actor )
-			GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("Pickup embedded in collision geometry!") );
-	}
 	unguard;
 }
 

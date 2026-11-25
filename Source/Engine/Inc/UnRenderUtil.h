@@ -253,6 +253,20 @@ public:
 		FColor Color
 		);
 
+#if U2_RETAIL
+	// DrawQuad - Buffers a textured quadrilateral for rendering: four corners, each with its texture coordinates
+	// (retail only, stock 0x1040d9b0).
+	void DrawQuad(
+		FLOAT X1,FLOAT Y1,FLOAT U1,FLOAT V1,
+		FLOAT X2,FLOAT Y2,FLOAT U2,FLOAT V2,
+		FLOAT X3,FLOAT Y3,FLOAT U3,FLOAT V3,
+		FLOAT X4,FLOAT Y4,FLOAT U4,FLOAT V4,
+		FLOAT Z,
+		UMaterial* Material,
+		FColor Color
+		);
+#endif
+
 	// DrawString - Buffers a string for rendering.  Returns the width of the string rendered.
 	INT DrawString(
 		INT StartX,
@@ -304,7 +318,9 @@ public:
 	// FIndexBuffer interface.
 	virtual INT GetSize();
 	virtual void GetContents(INDEXDATA* Data);
+#if !U2_RETAIL	// (retail: 16 bit indices, no such function)
 	XMP_VIRTUAL INT GetIndexSize();
+#endif
 };
 
 

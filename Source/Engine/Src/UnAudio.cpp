@@ -18,97 +18,23 @@ Revision history:
 void FSoundData::Load()
 {
 	guard(FSoundData::Load);
-	UBOOL Loaded = SavedPos>0;
-
-	guard(0);
+	// (The retail engine only loads the data: stock FSoundData::Load. XMP's resampling for a "low quality sound"
+	// setting is not in it, nor is that setting in the retail audio interface.)
 	TLazyArray<BYTE>::Load();
 	unguard;
+}
 
-	if( Loaded && (Owner->FileType != FName(TEXT("PS2"))) )
-	{
-		// Calculate our duration.
-		guard(1);
-		guard(callingGetPerioid);
-		Owner->Duration = GetPeriod();
-		unguard;
-		unguard;
+/*-----------------------------------------------------------------------------
+	UAudioSubsystem: the two functions of the interface the engine itself has
+	(empty in the stock Engine.dll).
+-----------------------------------------------------------------------------*/
 
-		// Derive these from the exposed 'low quality' preference setting.
-		INT Force8Bit = 0;
-		INT ForceHalve = 0;
-		guard(3);
-		if( Owner->Audio && Owner->Audio->LowQualitySound() && !GIsEditor )
-		{
-			Force8Bit = 1;
-			ForceHalve = 1;
-		}
-		unguard;
+void UAudioSubsystem::CleanUp()
+{
+}
 
-		// Frequencies below this sample rate will NOT be downsampled.
-		DWORD FreqThreshold = 22050;
-
-		// Reduce sound frequency and/or bit depth if required.
-		if( Force8Bit || ForceHalve )
-		{		
-			// If ReadWaveInfo returns true, all relevant Wave chunks were found and 
-			// all pointers in the WaveInfo structure have been successfully initialized.			
-			guard(4);
-			FWaveModInfo WaveInfo;
-			if( WaveInfo.ReadWaveInfo(*this) && WaveInfo.SampleDataSize>4  ) 
-			{				
-				// Three main conversions:
-				// * Halving the frequency -> simple 0.25, 0.50, 0.25 kernel. 
-				// * Reducing bit-depth 8->16  
-				// * Both in one sweep.  
-				//
-				// Important: Wave data ALWAYS padded to use 16-bit alignment even
-				// though the number of bytes in pWaveDataSize may be odd.	
-				UBOOL ReduceBits = ((Force8Bit) && (*WaveInfo.pBitsPerSample == 16));
-				UBOOL ReduceFreq = ((ForceHalve) && (*WaveInfo.pSamplesPerSec >= FreqThreshold));
-				if( ReduceBits && ReduceFreq )
-				{
-					// Convert 16-bit sample to 8 bit and halve the frequency too.
-					guard(5);
-					WaveInfo.HalveReduce16to8();
-					unguard;
-				}
-				else if (ReduceBits && (!ReduceFreq))
-				{	
-					// Convert 16-bit sample down to 8-bit.
-					guard(6);
-					WaveInfo.Reduce16to8();
-					unguard;
-				}
-				else if( ReduceFreq )
-				{
-					// Just halve the frequency. Separate cases for 16 and 8 bits.
-					guard(7);
-					WaveInfo.HalveData();
-					unguard;
-				}
-				guard(8);
-				WaveInfo.UpdateWaveData( *this );
-				unguard;
-			}
-			unguard;
-		}
-
-		// Register it.
-		guard(2);
-		Owner->OriginalSize = Num();
-		if( Owner->Audio && !GIsEditor )
-			Owner->Audio->RegisterSound( Owner );
-		unguard;
-	} else if ( Loaded && (Owner->FileType == FName(TEXT("PS2"))) ) {
-		// Register it.
-		guard(RegisterSound);
-		Owner->Duration = GetPeriod();
-		Owner->OriginalSize = Num();
-		if( Owner->Audio && !GIsEditor )
-			Owner->Audio->RegisterSound( Owner );
-		unguard;
-	}
-	unguard;
+void UAudioSubsystem::PrintStats()
+{
 }
 
 FLOAT FSoundData::GetPeriod()
@@ -170,6 +96,15 @@ void USound::PostLoad()
 	Super::PostLoad();
 	unguard;
 };
+
+#if U2_RETAIL
+// (Stock 0x1036d8b0: nothing but its guard.)
+void USound::PS2Convert()
+{
+	guard(USound::PS2Convert);
+	unguard;
+}
+#endif
 
 UAudioSubsystem* USound::Audio;
 

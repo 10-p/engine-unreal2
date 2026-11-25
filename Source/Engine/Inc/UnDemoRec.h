@@ -52,6 +52,17 @@ class ENGINE_API UDemoRecDriver : public UNetDriver
 	FString			DemoFilename;
 	FStringNoInit	DemoSpectatorClass;
 	FArchive*		FileAr;
+#if U2_RETAIL
+	// (The retail driver, the engine's of build 829: offsets 0xb4 to 0xcc, from the stock InitConnect, InitBase,
+	// TickDispatch and Exec.)
+	UBOOL			ClientThirdPerson;	// 0xb4: the "3rdperson" option of the playback URL
+	UBOOL			TimeBased;			// 0xb8: "timebased": packets are played by the driver's time, not by frame number
+	UBOOL			NoFrameCap;			// 0xbc: "noframecap"
+	UBOOL			DemoEnded;			// 0xc0
+	UBOOL			Loop;				// 0xc4
+	INT				FrameNum;			// 0xc8
+	FURL            LoopURL;			// 0xcc
+#else
 	UBOOL			NoFrameCap;
 	UBOOL			DemoEnded;
 	UBOOL			Loop;
@@ -63,6 +74,7 @@ class ENGINE_API UDemoRecDriver : public UNetDriver
 	FURL            LoopURL;
 	DOUBLE			LastClientRecordTime; // for capping client-side demo recording FPS.
 	FLOAT			DemoRecMultiFrameDeltaTime;
+#endif
 
 	// Constructors.
 	void StaticConstructor();
@@ -74,7 +86,9 @@ class ENGINE_API UDemoRecDriver : public UNetDriver
 	UBOOL InitConnect( FNetworkNotify* InNotify, FURL& ConnectURL, FString& Error );
 	UBOOL InitListen( FNetworkNotify* InNotify, FURL& ConnectURL, FString& Error );
 	void TickDispatch( FLOAT DeltaTime );
+#if !U2_RETAIL
     virtual UBOOL IsDemoDriver() { return 1; } // sjs
+#endif
 
 	// FExec interface.
 	INT Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
@@ -83,7 +97,9 @@ class ENGINE_API UDemoRecDriver : public UNetDriver
 	UBOOL InitBase( UBOOL Connect, FNetworkNotify* InNotify, FURL& ConnectURL, FString& Error );
 	ULevel* GetLevel();
 	void SpawnDemoRecSpectator( UNetConnection* Connection );
+#if !U2_RETAIL	// (not in the retail driver)
 	UBOOL UpdateDemoTime( FLOAT* DeletaTime );
+#endif
 };
 
 /*-----------------------------------------------------------------------------

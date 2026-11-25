@@ -6,7 +6,11 @@
 		* Created by Andrew Scheidecker
 =============================================================================*/
 
+#if U2_RETAIL
+#define STATICMESH_VERSION 8	// (the version the stock UStaticMesh::Build gives a mesh)
+#else
 #define STATICMESH_VERSION 9
+#endif
 
 //
 //	FStaticMeshVertex
@@ -329,7 +333,7 @@ public:
 				<< MinIndex
 				<< MaxIndex;
 		}
-		else if(Ar.Ver() < 112)
+		else if(Ar.LicenseeVer() < 13)	// (retail: Epic's package version 112 change is Legend's licensee version 13; stock operator<<, 0x10346270)
 		{
 			FStaticMeshVertexStream		VertexStream;
 			FRawIndexBuffer				IndexBuffer,
@@ -345,9 +349,6 @@ public:
 				<< VertexStream
 				<< IndexBuffer
 				<< WireframeIndexBuffer;
-
-			if(Ar.Ver() >= 111)
-				Ar	<< UVStreams;
 		}
 		else
 		{
@@ -390,21 +391,29 @@ public:
 //	FStaticMeshCollisionTriangle
 //
 
+// (The retail collision data is the earlier generation: every triangle with its plane and its three side
+// planes, 80 bytes, and nodes with whole indices and a float box, 44 bytes - the sizes the stock
+// UStaticMesh::Serialize counts. No collision tags.)
 struct ENGINE_API FStaticMeshCollisionTriangle
 {
 public:
 
-	_WORD		VertexIndices[3];
+	FPlane		Plane;
+	FPlane		SidePlanes[3];
+	INT			VertexIndices[3];
 	INT			MaterialIndex;
-	INT			CollisionTag;
 
 	// Serializer.
 
 	ENGINE_API friend FArchive& operator<<(FArchive& Ar,FStaticMeshCollisionTriangle& T)
 	{
-		return Ar	<< T.VertexIndices[0]
-					<< T.VertexIndices[1]
-					<< T.VertexIndices[2]
+		return Ar	<< T.Plane
+					<< T.SidePlanes[0]
+					<< T.SidePlanes[1]
+					<< T.SidePlanes[2]
+					<< AR_INDEX(T.VertexIndices[0])
+					<< AR_INDEX(T.VertexIndices[1])
+					<< AR_INDEX(T.VertexIndices[2])
 					<< AR_INDEX(T.MaterialIndex);
 	}
 };
@@ -415,20 +424,19 @@ public:
 
 struct ENGINE_API FStaticMeshCollisionNode
 {
-	_WORD	TriangleIndex,
+	INT		TriangleIndex,
 			CoplanarIndex,
 			ChildIndices[2];
-
-	CBox	BoundingBox;
+	FBox	BoundingBox;
 
 	// Serializer.
 
 	ENGINE_API friend FArchive& operator<<(FArchive& Ar,FStaticMeshCollisionNode& N)
 	{
-		return Ar	<< N.TriangleIndex
-					<< N.CoplanarIndex
-					<< N.ChildIndices[0]
-					<< N.ChildIndices[1]
+		return Ar	<< AR_INDEX(N.TriangleIndex)
+					<< AR_INDEX(N.CoplanarIndex)
+					<< AR_INDEX(N.ChildIndices[0])
+					<< AR_INDEX(N.ChildIndices[1])
 					<< N.BoundingBox;
 	}
 };
@@ -548,14 +556,18 @@ public:
 	virtual void Serialize(FArchive& Ar);
 	virtual void PostLoad();
 	virtual void Destroy();
+#if !U2_RETAIL	// (the retail UStaticMesh keeps UObject's)
 	XMP_VIRTUAL void Rename( const TCHAR* NewName=NULL, UObject* NewOuter=NULL );
+#endif
 
 	// UPrimitive interface.
 
 	virtual FBox GetRenderBoundingBox(const AActor* Owner);
 	virtual FSphere GetRenderBoundingSphere(const AActor* Owner);
 	virtual FBox GetCollisionBoundingBox(const AActor* Owner) const;
+#if !U2_RETAIL	// (not in the retail engine: its UPrimitive has no such function; only the fluid surface's primitive has one, of its own)
 	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
+#endif
 
 	virtual void Illuminate(AActor* Owner,UBOOL ChangedOnly);
 
@@ -582,7 +594,12 @@ public:
 		return Material;
 	}
 
+#if U2_RETAIL
+	// (retail: with NoCollision no collision triangles are made; the engine itself passes 0)
+	void Build(INT NoCollision = 0);
+#else
 	void Build();
+#endif
 
 	// Query to find triangles
 	void TriangleSphereQuery(AActor* Owner, FSphere& sphere, TArray<FStaticMeshCollisionTriangle*> &triangles);	

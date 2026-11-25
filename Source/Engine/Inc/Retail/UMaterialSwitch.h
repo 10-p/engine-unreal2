@@ -6,4 +6,4 @@
 =============================================================================*/
 
 	virtual void PostEditChange();
-	virtual UBOOL CheckCircularReferences( TArray<class UMaterial*>& History );
+	// (No CheckCircularReferences of its own in the retail game: UModifier's.)

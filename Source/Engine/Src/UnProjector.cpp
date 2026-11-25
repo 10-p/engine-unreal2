@@ -5,11 +5,18 @@
 
 #include "EnginePrivate.h"
 #include <float.h>
+
+// Constructing in memory that is there already (AProjector::Attach renews its render info so).
+enum ERetailInPlace { RetailInPlace };
+inline void* operator new( size_t Size, void* Mem, ERetailInPlace ) { return Mem; }
+inline void operator delete( void*, void*, ERetailInPlace ) {}
+
 //
 // FProjectorRenderInfo::GetMaterial
 //
 
-UMaterial* FProjectorRenderInfo::GetMaterial(FSceneNode* SceneNode,AActor* Owner,UMaterial* BaseMaterial)
+// (stock 0x103f1cb0, the second function of the render info's table)
+UMaterial* FProjectorRenderInfo::GetMaterial(FSceneNode* SceneNode,UMaterial* BaseMaterial)
 {
 	guard(FProjectorRenderInfo::GetMaterial);
 
@@ -53,10 +60,16 @@ UMaterial* FProjectorRenderInfo::GetMaterial(FSceneNode* SceneNode,AActor* Owner
 	else if(BaseFinalBlend)
 		TwoSided = BaseFinalBlend->TwoSided;
 
+	// (Retail: of a shader only the diffuse material is projected.)
+	UMaterial*		Projected = Material;
+
+	if(Cast<UShader>(Material))
+		Projected = Cast<UShader>(Material)->Diffuse;
+
 	for(INT FallbackIndex = 0;FallbackIndex < 3;FallbackIndex++)
 	{
 		ProjectorMaterialFallbacks[FallbackIndex]->Gradient = GradientTexture;
-		ProjectorMaterialFallbacks[FallbackIndex]->Projected = (Highlight && UseTarget && UseTarget==Owner) ? Highlight : Material;
+		ProjectorMaterialFallbacks[FallbackIndex]->Projected = Projected;
 		ProjectorMaterialFallbacks[FallbackIndex]->BaseMaterial = BaseMaterial;
 		ProjectorMaterialFallbacks[FallbackIndex]->BaseMaterialBlending = MaterialBlendingOp;
 		ProjectorMaterialFallbacks[FallbackIndex]->FrameBufferBlending = FrameBufferBlendingOp;
@@ -88,6 +101,7 @@ UMaterial* FProjectorRenderInfo::GetMaterial(FSceneNode* SceneNode,AActor* Owner
 -----------------------------------------------------------------------------*/
 UProjectorPrimitive* GProjectorPrimitive = NULL;
 
+#if !U2_RETAIL	// (not in the retail engine)
 UBOOL UProjectorPrimitive::UseCylinderCollision( const AActor* Owner )
 {
 	guardSlow(UProjectorPrimitive::UseCylinderCollision);
@@ -95,6 +109,8 @@ UBOOL UProjectorPrimitive::UseCylinderCollision( const AActor* Owner )
 	return false;
 	unguardSlow;
 }
+#endif
+
 
 FBox UProjectorPrimitive::GetCollisionBoundingBox( const AActor* Actor ) const
 {
@@ -362,7 +378,6 @@ FProjectorRenderInfo::FProjectorRenderInfo( AProjector* InProjector, FLOAT InExp
 	Expires					= InExpires;
 	LastRenderTime			= 0;
 	Material				= InProjector->ProjTexture;
-	Highlight				= InProjector->Highlight;
 	MaterialBlendingOp		= (EProjectorBlending) InProjector->MaterialBlendingOp;
 	FrameBufferBlendingOp	= (EProjectorBlending) InProjector->FrameBufferBlendingOp;
 	Matrix					= InProjector->Matrix;
@@ -422,16 +437,75 @@ void AProjector::execAbandonProjector( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
+void AProjector::execInitializeProjector( FFrame& Stack, RESULT_DECL )
+{
+	guard(AProjector::execInitializeProjector);
+	P_FINISH;
+	InitializeProjector();
+	unguard;
+}
+
+//
+//	AProjector::AbandonProjector (stock 0x103ee5b0) - what the retail game's decals call to leave a projector behind
+//	for a time. (It counts the lifetime from the clock of the program, not from the level's time as the script
+//	native does.)
+//
+
+void AProjector::AbandonProjector( FLOAT Lifetime )
+{
+	guard(AProjector::AbandonProjector);
+	if( RenderInfo && Lifetime != 0.f )
+		RenderInfo->Expires = appSeconds() + Lifetime;
+	Abandon();
+	unguard;
+}
+
+//
+//	AProjector::InitializeProjector (stock 0x103eeb50) - what Projector.PostBeginPlay does in the script of other
+//	games: attach, and a projector that is static in the level leaves its projection behind and goes.
+//
+
+void AProjector::InitializeProjector()
+{
+	guard(AProjector::InitializeProjector);
+
+	Attach();
+
+	if( bLevelStatic )
+	{
+		AbandonProjector( 0.f );
+		XLevel->DestroyActor( this, 0, 0 );
+	}
+
+	if( bProjectActor )
+		SetCollision( 1, 0, 0 );
+
+	unguard;
+}
+
+//
+//	AProjector::UpdateParticleMaterial (stock 0x103f1410) - fills one projector entry of a particle material.
+//
+
+void AProjector::UpdateParticleMaterial( UParticleMaterial* ParticleMaterial, INT Index )
+{
+	guard(AProjector::UpdateParticleMaterial);
+
+	FParticleProjectorInfo&	Info = ParticleMaterial->Projectors[Index];
+
+	Info.BitmapMaterial	= Cast<UBitmapMaterial>(ProjTexture);
+	Info.Matrix			= Matrix;
+	Info.Projected		= FOV != 0;
+	Info.BlendMode		= FrameBufferBlendingOp;
+
+	unguard;
+}
+
 void AProjector::execAttachActor( FFrame& Stack, RESULT_DECL )
 {
 	guard(AProjector::execAttachActor);
 	P_GET_OBJECT(AActor,Actor);
 	P_FINISH;
-	if( !RenderInfo )
-	{
-		RenderInfo = new(TEXT("FProjectorRenderInfo")) FProjectorRenderInfo(this);
-		RenderInfo->AddReference();
-	}
 	if( RenderInfo && Actor ) 
 	{
 		// Remove old projectors.
@@ -465,22 +539,6 @@ void AProjector::execDetachActor( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
-void AProjector::execCalcMatrix( FFrame& Stack, RESULT_DECL )
-{
-	guard(AProjector::execCalcMatrix);
-	P_FINISH;
-	CalcMatrix();
-	unguard;
-}
-
-UBOOL AProjector::ShouldTrace(AActor *SourceActor, DWORD TraceFlags)
-{
-	if(TraceFlags & TRACE_Projectors)
-		return 1;
-	return Super::ShouldTrace(SourceActor, TraceFlags);
-}
-
-//!! fixme replace with Andrew's UnMath changes
 void MatrixMultiply( FMatrix& Q, const FMatrix& M, const FMatrix& N )
 {
 	for( int i=0; i<4; i++ ) // row
@@ -607,7 +665,6 @@ void AProjector::CalcMatrix()
 	{
 		RenderInfo->Matrix = Matrix;
 		RenderInfo->InverseMatrix = Matrix.Inverse();
-		RenderInfo->UseTarget = UseTarget;
 	}
 
 	unguard;
@@ -1017,10 +1074,8 @@ void AProjector::Attach()
 {
 	guard(AProjector::Attach);
 	
-	if( (UTexture::__Client && (!UTexture::__Client->Projectors || !UTexture::__Client->Engine->GRenDev->SupportsZBIAS))  
-	||  !ProjTexture 
-	||  Level->NetMode == NM_DedicatedServer
-	)
+	// (stock 0x103f3160)
+	if( !ProjTexture )
 		return;
 
 	CalcMatrix();
@@ -1029,6 +1084,16 @@ void AProjector::Attach()
 	{
 		OldLocation = Location;
 		SetZone( 0, 1 );
+	}
+
+	if( RenderInfo )
+	{
+		// (Retail: a projector that is attached already only renews its render info, in place, for those that
+		// hold it.)
+		INT	ReferenceCount = RenderInfo->ReferenceCount;
+		new(RenderInfo,RetailInPlace) FProjectorRenderInfo(this);
+		RenderInfo->ReferenceCount = ReferenceCount;
+		return;
 	}
 
 	RenderInfo = new(TEXT("FProjectorRenderInfo")) FProjectorRenderInfo(this);
@@ -1052,10 +1117,10 @@ void AProjector::Attach()
 								MaxX = appFloor(LocalBoundingBox.Max.X),
 								MinY = appFloor(LocalBoundingBox.Min.Y),
 								MaxY = appFloor(LocalBoundingBox.Max.Y),
-								MinSectorX = MinX / T->TerrainSectorSize,
-								MaxSectorX = MaxX / T->TerrainSectorSize,
-								MinSectorY = MinY / T->TerrainSectorSize,
-								MaxSectorY = MaxY / T->TerrainSectorSize;
+								MinSectorX = MinX / TERRAINSECTORSIZE,
+								MaxSectorX = MaxX / TERRAINSECTORSIZE,
+								MinSectorY = MinY / TERRAINSECTORSIZE,
+								MaxSectorY = MaxY / TERRAINSECTORSIZE;
 
 				for(INT Y = MinSectorY;Y <= MaxSectorY;Y++)
 				{
@@ -1067,14 +1132,14 @@ void AProjector::Attach()
 							{
 								UTerrainSector*	S = T->Sectors(X + Y * T->SectorsX);
 
-								if(S->BoundingBox.Intersect(Box))
+								if(FBox(S->Bounds,8).Intersect(Box))
 									S->AttachProjector(
 										this,
 										RenderInfo,
-										Clamp(MinX - X * T->TerrainSectorSize,0,S->QuadsX - 1),
-										Clamp(MinY - Y * T->TerrainSectorSize,0,S->QuadsY - 1),
-										Clamp(MaxX - X * T->TerrainSectorSize,0,S->QuadsX - 1),
-										Clamp(MaxY - Y * T->TerrainSectorSize,0,S->QuadsY - 1)
+										Clamp(MinX - X * TERRAINSECTORSIZE,0,S->QuadsX - 1),
+										Clamp(MinY - Y * TERRAINSECTORSIZE,0,S->QuadsY - 1),
+										Clamp(MaxX - X * TERRAINSECTORSIZE,0,S->QuadsX - 1),
+										Clamp(MaxY - Y * TERRAINSECTORSIZE,0,S->QuadsY - 1)
 										);
 							}
 						}
@@ -1101,10 +1166,10 @@ void AProjector::Attach()
 			{
 				FMemMark Mark(GMem);
 				FCheckResult* Hit = Level->XLevel->Hash->ActorEncroachmentCheck( GMem, 
-					this, Location, Rotation, TRACE_AcceptProjectors, 0 );
+					this, Location, Rotation, 0 );
 				for( ;Hit; Hit=Hit->GetNext() )
 				{
-					if( Hit->Actor->bAcceptsProjectors && ( ProjectTag==NAME_None || Hit->Actor->Tag==ProjectTag ) )
+					if( Hit->Actor->bAcceptsProjectors && ( ProjectTag==NAME_None || Hit->Actor->Tag==ProjectTag ) && Hit->Actor->Tag!=ExcludedActorsTag )
 					{
 						if( bProjectStaticMesh && Hit->Actor->StaticMesh )
 						{
@@ -1123,7 +1188,7 @@ void AProjector::Attach()
 		}
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_Projector_AttachCycles) += (appCycles() - attachCycles);
+	RETAIL_STAT(XLevel->Engine->Stats,0x144) += (appCycles() - attachCycles);
 
 	unguard;
 }

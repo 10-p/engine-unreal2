@@ -266,12 +266,18 @@ class ENGINE_API URenderDevice : public USubsystem
 
 	// URenderDevice low-level functions that drivers must implement.
 	virtual UBOOL Init()=0;
+#if U2_RETAIL	// (retail: five parameters, as the stock UNullRenderDevice::SetRes is exported)
+	virtual UBOOL SetRes( UViewport* Viewport, INT NewX, INT NewY, UBOOL Fullscreen, INT ColorBytes=0 )=0;
+#else
 	virtual UBOOL SetRes( UViewport* Viewport, INT NewX, INT NewY, UBOOL Fullscreen, INT ColorBytes=0,UBOOL bSaveSize=true)=0;
+#endif
 	virtual void Exit( UViewport* Viewport )=0;
 
 	virtual void Flush( UViewport* Viewport )=0;
 	virtual void FlushResource( QWORD CacheId )=0;
+#if !U2_RETAIL	// (not in the retail table: UpdateGamma follows FlushResource in the stock D3DDrv.dll and Engine.dll)
 	virtual UBOOL ResourceCached( QWORD CacheId ) { return 0; }
+#endif
 
 	virtual void UpdateGamma( UViewport* Viewport )=0;
 	virtual void RestoreGamma()=0;
@@ -283,6 +289,13 @@ class ENGINE_API URenderDevice : public USubsystem
 	virtual void Present( UViewport* Viewport ) = 0;
 
 	virtual void ReadPixels( UViewport* Viewport, FColor* Pixels )=0;
+#if U2_RETAIL
+	// (retail only, slots 40 and 41 of the stock drivers' tables) The driver's lines for the statistics display
+	// (FStats::Render, "Hardware:"), separated by line feeds; and whether it can draw a texture format.
+	virtual FString GetStats( INT Mode, FLOAT PerFrame )=0;
+	// (SupportsTextureFormat, slot 41 of the stock drivers' tables, is not URenderDevice's: the stock Engine.dll's
+	// table of this class ends with GetStats. Each driver declares it as its own first virtual function.)
+#endif
 	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) XMP_PURE
 	XMP_VIRTUAL FRenderCaps* GetRenderCaps() XMP_PURE
 

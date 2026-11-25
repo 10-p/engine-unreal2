@@ -17,20 +17,15 @@ IMPLEMENT_CLASS(AFluidSurfaceOscillator);
 
 const DOUBLE MyU2Rad = (DOUBLE)0.000095875262;
 
+// (Retail: the client's FluidSurfaceDetail setting; zero is the simple surface that does not move. Stock code has
+// the test inline, e.g. in AFluidSurfaceInfo::Tick 0x1038bda0.)
 inline UBOOL UsingLowDetail(AFluidSurfaceInfo* Fluid)
 {
-	ULevel* level = Fluid->GetLevel();
-	if(!level)
+	ULevel* level = Fluid->XLevel;
+	if(!level || !level->Engine || !level->Engine->Client)
 		return 0;
 
-	ALevelInfo* info = level->GetLevelInfo();
-	if(!info)
-		return 0;
-
-	if(info->PhysicsDetailLevel == PDL_Low)
-		return 1;
-	else
-		return 0;
+	return level->Engine->Client->FluidSurfaceDetail == 0;
 }
 
 /* ********************* UFLUIDSURFACEPRIM ***************** */
@@ -366,41 +361,7 @@ void AFluidSurfaceInfo::RebuildClampedBitmap()
 	appMemset( &Verts0(0), 0, FluidXSize * FluidYSize * sizeof(FLOAT) );
 	appMemset( &Verts1(0), 0, FluidXSize * FluidYSize * sizeof(FLOAT) );
 
-	// Iterate over 'touching actors' list, checking for blocking volumes.
-	// JTODO: This isn't very effecient.
-	for (INT i=0; i<GetLevel()->Actors.Num(); i++)
-	{
-		AActor* actor = GetLevel()->Actors(i);
-
-		// If this actor is a blocking volume, or has (and is using) simple collision model, check fluid against it.
-		ABlockingVolume* bvol = Cast<ABlockingVolume>(actor);
-
-		if(	actor && !actor->bDeleteMe && (
-			( bvol && bvol->bClampFluid ) || 
-			(actor->IsA(AStaticMeshActor::StaticClass()) && actor->StaticMesh && actor->StaticMesh->CollisionModel && actor->StaticMesh->UseSimpleBoxCollision) ) )
-		{
-			for(x=1; x<FluidXSize-1; x++)
-			{
-				for(y=1; y<FluidYSize-1; y++)
-				{
-					// Dont bother doing point test if this vertex is already clamped.
-					if(!GetClampedBitmap(x,y))
-					{
-						FCheckResult TestHit(1.f);
-
-						FVector posWorld = GetVertexPosWorld(x, y);
-
-						UBOOL noHit = actor->GetPrimitive()->PointCheck(
-							TestHit, actor, posWorld, FVector(0, 0, 0), 0);
-
-						if(!noHit)
-							SetClampedBitmap(x, y, 1);
-					}
-				}
-			}
-		}
-	}
-
+	// (The retail game does not clamp the fluid against blocking volumes and static meshes.)
 
 	// Check fluid surface against level BSP and terrain (if present).
 	// We dont check the border - those are implicitly clamped.
@@ -477,7 +438,6 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 			return;
 	}
 
-	INT	StartTime = appCycles();
 
 	if( FluidXSize > 0 && FluidYSize > 0 && Verts0.Num() > 0)
 	{
@@ -573,7 +533,6 @@ void AFluidSurfaceInfo::Render(FDynamicActor* Actor,
 		nevel.DrawBox(FluidBoundingBox.TransformBy(LocalToWorld()), FColor(255,255,255));
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Fluid_RenderCycles ) += (appCycles() - StartTime);
 
 	unguard;
 }
@@ -815,7 +774,6 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 	}
 
 	// Update water surface simulation
-	INT	StartUpdateTime = appCycles();
 
 	INT x, y;
 	FLOAT curve;
@@ -881,7 +839,6 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 			}
 		}
 
-		GStats.DWORDStats( GEngineStats.STATS_Fluid_SimulateCycles ) += (appCycles() - StartUpdateTime);
 	}
 	// RECT GRID
 	else
@@ -912,7 +869,6 @@ void AFluidSurfaceInfo::UpdateSimulation( FLOAT DeltaTime )
 		
 		
 		
-		GStats.DWORDStats( GEngineStats.STATS_Fluid_SimulateCycles ) += (appCycles() - StartUpdateTime);
 	}
 
 	unguard;
@@ -1024,7 +980,6 @@ void AFluidSurfaceInfo::SimpleFillVertexBuffer(void* Dest)
 {
 	guard(AFluidSurfaceInfo::SimpleFillVertexBuffer);
 
-	INT StartVertGenTime = appCycles();
 
 	FFluidSurfaceVertex* Vertex = (FFluidSurfaceVertex*)Dest;
 	const FVector defNorm = FVector(0, 0, 1);
@@ -1075,7 +1030,6 @@ void AFluidSurfaceInfo::SimpleFillVertexBuffer(void* Dest)
 	Vertex->V			= VOffset + VTiles;
 	Vertex->Color		= Color;
 
-	GStats.DWORDStats( GEngineStats.STATS_Fluid_VertexGenCycles ) += (appCycles() - StartVertGenTime);
 
 	unguard;
 }
@@ -1084,7 +1038,6 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 {
 	guard(AFluidSurfaceInfo::FillVertexBuffer);
 
-	INT StartVertGenTime = appCycles();
 
 	FFluidSurfaceVertex* VArray = (FFluidSurfaceVertex*)Dest;
 	FFluidSurfaceVertex* Vertex = VArray;
@@ -1445,12 +1398,11 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		}				
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Fluid_VertexGenCycles ) += (appCycles() - StartVertGenTime);
 
 	unguard;
 }
 
-void AFluidSurfaceInfo::SimpleFillIndexBuffer(void* Data)
+void AFluidSurfaceInfo::SimpleFillIndexBuffer(INDEXDATA* Data)
 {
 	guard(AFluidSurfaceInfo::SimpleFillIndexBuffer);
 
@@ -1467,7 +1419,7 @@ void AFluidSurfaceInfo::SimpleFillIndexBuffer(void* Data)
 	unguard;
 }
 
-void AFluidSurfaceInfo::FillIndexBuffer(void* Data)
+void AFluidSurfaceInfo::FillIndexBuffer(INDEXDATA* Data)
 {
 	guard(AFluidSurfaceInfo::FillIndexBuffer);
 

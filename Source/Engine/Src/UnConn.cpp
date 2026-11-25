@@ -878,8 +878,10 @@ void UNetConnection::Tick()
 
 	// Handle timeouts.
 	FLOAT Timeout = Driver->InitialConnectTimeout;
-	if ( (State!=USOCK_Pending) && Actor && (Actor->bPendingDestroy || Actor->bShortConnectTimeOut) )
-		Timeout = Actor->bPendingDestroy ? 2.f : Driver->ConnectionTimeout;
+	// (!!Unreal Tournament's form: the retail PlayerController has neither bPendingDestroy nor bShortConnectTimeOut.
+	// Not compared with the stock UNetConnection::Tick yet.)
+	if( State!=USOCK_Pending )
+		Timeout = Driver->ConnectionTimeout;
 	if( Driver->Time - LastReceiveTime > Timeout )
 	{
 		// Timeout.

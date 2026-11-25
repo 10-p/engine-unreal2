@@ -34,17 +34,59 @@ UMaterial::UMaterial()
 {
 }
 
+#if U2_RETAIL
+//
+// The surface kind TextureTypes.ini gives a name: that of the first entry of TextureTypeMap whose
+// TextureString the name starts with, whatever the case; the list ends at the first empty string.
+// TT_Default (0) when there is none. (Stock 0x103bd220 and 0x103be1f0.)
+//
+static BYTE GetTextureTypeFromName( UObject* Object )
+{
+	guard(GetTextureTypeFromName);
+	UTextureTypes* Types = (UTextureTypes*)UTextureTypes::StaticClass()->GetDefaultObject();
+	if( !Types )
+		return 0;
+	FString Name = Object->GetName();
+	if( Name.Len() )
+	{
+		for( INT i=0; i<UCONST_MaxTextureTypeMaps; i++ )
+		{
+			FTTextureTypeMap& Map = Types->TextureTypeMap[i];
+			if( !Map.TextureString.Len() )
+				return 0;
+			if( Map.TextureString.Caps() == Name.Left(Map.TextureString.Len()).Caps() )
+				return Map.TextureType;
+		}
+	}
+	return 0;
+	unguard;
+}
+#endif
+
 void UMaterial::Serialize( FArchive& Ar )
 {
 	//!!vogel: material duplication code hack.
 	if( !(GUglyHackFlags & 8) )
 		Super::Serialize( Ar );
 
+#if U2_RETAIL
+	// The kind of surface: saved since Legend's version 12, and whenever a material is loaded or saved the
+	// name prefixes of TextureTypes.ini say it again. (Stock 0x103be2b0.)
+	if( Ar.LicenseeVer() > 11 )
+		Ar << TextureType;
+	if( Ar.IsSaving() || Ar.IsLoading() )
+	{
+		BYTE NamedType = GetTextureTypeFromName( this );
+		if( NamedType )
+			TextureType = NamedType;
+	}
+#else
 	if( Ar.LicenseeVer() > 0x00 )
 	{
 		BYTE TextureType;
 		Ar << TextureType;
 	}
+#endif
 }
 
 UMaterial* UMaterial::CheckFallback()
@@ -69,6 +111,94 @@ void UMaterial::ClearFallbacks()
 	}
 	unguard;
 }
+
+#if U2_RETAIL
+//
+// The material a line check hit, by the actor it hit (AActor::GetHitTexture), and the kind of surface
+// that is: TT_None when there is no actor or no material. (Stock 0x1041edc0; U2.dll's impact handlers call it.)
+//
+ETextureType UMaterial::GetHitTextureType( const FCheckResult& Hit )
+{
+	if( Hit.Actor )
+	{
+		UMaterial* HitMaterial = Hit.Actor->GetHitTexture( Hit );
+		if( HitMaterial )
+			return (ETextureType)HitMaterial->TextureType;
+	}
+	return TT_None;
+}
+
+// (Stock 0x1041edf0.)
+void UMaterial::execGetHitTextureType( FFrame& Stack, RESULT_DECL )
+{
+	guard(UMaterial::execGetHitTextureType);
+	P_GET_STRUCT(FCheckResult,Hit);
+	P_FINISH;
+
+	if( Hit.Actor )
+	{
+		UMaterial* HitMaterial = Hit.Actor->GetHitTexture( Hit );
+		if( HitMaterial )
+		{
+			*(BYTE*)Result = HitMaterial->TextureType;
+			return;
+		}
+	}
+	*(BYTE*)Result = TT_None;
+
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UMaterial, 1089, execGetHitTextureType );
+
+// (Stock 0x1041eec0.)
+void UMaterial::execGetHitTexture( FFrame& Stack, RESULT_DECL )
+{
+	guard(UMaterial::execGetHitTexture);
+	P_GET_STRUCT(FCheckResult,Hit);
+	P_FINISH;
+
+	*(UMaterial**)Result = Hit.Actor ? Hit.Actor->GetHitTexture( Hit ) : NULL;
+
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UMaterial, 1090, execGetHitTexture );
+
+//
+// Start the time of a material's texture modifiers again, Value seconds ago: its own when it is one, and
+// that of every material its object properties name. (Stock 0x103bead0.)
+//
+static void ResetMaterialModifiers( UObject* Material, FLOAT Value )
+{
+	if( Material && Material->IsA(UTexModifier::StaticClass()) )
+		((UTexModifier*)Material)->ModifyTimer = appSeconds() - Value;
+
+	for( TFieldIterator<UObjectProperty> It(Material->GetClass()); It; ++It )
+	{
+		if( It->PropertyClass->IsChildOf(UMaterial::StaticClass()) )
+		{
+			for( INT i=0; i<It->ArrayDim; i++ )
+			{
+				UObject* Other = *(UObject**)((BYTE*)Material + It->Offset + i*It->ElementSize);
+				if( Other && Other!=Material )
+					ResetMaterialModifiers( Other, Value );
+			}
+		}
+	}
+}
+
+// (Stock 0x103bf530.)
+void UMaterial::execResetModifiers( FFrame& Stack, RESULT_DECL )
+{
+	guard(UMaterial::execResetModifiers);
+	P_GET_FLOAT_OPTX(Value,0.f);
+	P_FINISH;
+
+	ResetMaterialModifiers( this, Value );
+
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UMaterial, INDEX_NONE, execResetModifiers );
+#endif
 
 IMPLEMENT_CLASS(UMaterial);
 
@@ -145,8 +275,10 @@ UBOOL UShader::RequiresSorting()
 	return 
 		(OutputBlending == OB_Normal && Opacity)	||
 		 OutputBlending == OB_Modulate				||
+#if !U2_RETAIL	// (The retail EOutputBlending has neither.)
 		 OutputBlending == OB_Brighten				||
 		 OutputBlending == OB_Darken				||
+#endif
 		 OutputBlending == OB_Translucent;
 }
 
@@ -317,6 +449,7 @@ IMPLEMENT_CLASS(UConstantMaterial);
 IMPLEMENT_CLASS(UConstantColor);
 
 
+#if !U2_RETAIL	// (The retail UFadeColor::GetColor is the code of UConstantColor::GetColor: Color1, in its header.)
 FColor UFadeColor::GetColor(FLOAT TimeSeconds)
 {
 	guard(UFadeColor::GetColor);
@@ -341,6 +474,8 @@ FColor UFadeColor::GetColor(FLOAT TimeSeconds)
 
 	unguard;
 }
+
+#endif
 
 IMPLEMENT_CLASS(UFadeColor);
 
@@ -425,8 +560,17 @@ void UTexModifier::SetValidated( UBOOL InValidated )
 		Material->SetValidated(InValidated);
 }
 
+#if U2_RETAIL
+// (Stock 0x103bdb50.)
+UBOOL UTexModifier::RequiresNormal()
+{
+	return TexCoordSource==TCS_WorldEnvMapCoords || TexCoordSource==TCS_CameraEnvMapCoords;
+}
+#endif
+
 IMPLEMENT_CLASS(UTexModifier);
 
+#if !U2_RETAIL	// (Not in the retail game.)
 //
 // UTexPannerTriggered
 //
@@ -460,9 +604,32 @@ FMatrix* UTexPannerTriggered::GetMatrix(FLOAT TimeSeconds)
 }
 IMPLEMENT_CLASS(UTexPannerTriggered);
 
+#endif
+
 //
 // UTexPanner
 //
+#if U2_RETAIL
+//
+// The retail game's texture modifiers take the time themselves: the seconds since their ModifyTimer, which
+// Material.ResetModifiers sets. (Stock 0x103bdb90.)
+//
+FMatrix* UTexPanner::GetMatrix()
+{
+	FVector D = PanDirection.Vector();
+	DOUBLE Su = (appSeconds() - ModifyTimer) * PanRate * D.X;
+	DOUBLE Sv = (appSeconds() - ModifyTimer) * PanRate * D.Y;
+	FLOAT  du = Su - (INT)Su;
+	FLOAT  dv = Sv - (INT)Sv;
+	M = FMatrix (
+					FPlane(1,0,0,0),
+					FPlane(0,1,0,0),
+					FPlane(du,dv,1,0),
+					FPlane(0,0,0,1)
+				);
+	return &M; 
+}
+#else
 #define TEXPANNER_PANMAX 1024
 FMatrix* UTexPanner::GetMatrix(FLOAT TimeSeconds)
 {
@@ -479,12 +646,17 @@ FMatrix* UTexPanner::GetMatrix(FLOAT TimeSeconds)
 				);
 	return &M; 
 }
+#endif
 IMPLEMENT_CLASS(UTexPanner);
 
 //
 // UTexScaler
 //
+#if U2_RETAIL	// (Stock 0x103bdca0.)
+FMatrix* UTexScaler::GetMatrix()
+#else
 FMatrix* UTexScaler::GetMatrix(FLOAT TimeSeconds)
+#endif
 {
 	M = FMatrix (
 					FPlane(1.f/UScale,0,0,0),
@@ -499,6 +671,23 @@ IMPLEMENT_CLASS(UTexScaler);
 //
 // UTexRotator
 //
+#if U2_RETAIL
+// (Stock 0x103be320.)
+FMatrix* UTexRotator::GetMatrix()
+{
+	if( ConstantRotation )
+	{
+		FRotator R = Rotation * (FLOAT)(appSeconds() - ModifyTimer);
+		R.Pitch	&= 0xFFFF;
+		R.Yaw	&= 0xFFFF;
+		R.Roll	&= 0xFFFF;
+		M = FRotationMatrix(R);
+	}
+	else
+		M = FRotationMatrix(Rotation);
+	return &M;
+}
+#else
 FMatrix* UTexRotator::GetMatrix(FLOAT TimeSeconds)
 {
 	switch( TexRotationType)
@@ -551,8 +740,10 @@ FMatrix* UTexRotator::GetMatrix(FLOAT TimeSeconds)
 
 	return &M; 
 }
+#endif
 IMPLEMENT_CLASS(UTexRotator);
 
+#if !U2_RETAIL	// (Not in the retail game.)
 //
 // UTexOscillatorTriggered
 //
@@ -586,9 +777,45 @@ FMatrix* UTexOscillatorTriggered::GetMatrix(FLOAT TimeSeconds)
 }
 IMPLEMENT_CLASS(UTexOscillatorTriggered);
 
+#endif
+
 //
 // UTexOscillator
 //
+#if U2_RETAIL
+// (Stock 0x103bdd90.)
+FMatrix* UTexOscillator::GetMatrix()
+{
+	M = FMatrix::Identity;
+
+	DOUBLE Su = (appSeconds() - ModifyTimer) * UOscillationRate;
+	DOUBLE Sv = (appSeconds() - ModifyTimer) * VOscillationRate;
+	FLOAT  du = appSin( ((Su - (INT)Su) + UOscillationPhase) * (2.0 * PI) ) * UOscillationAmplitude;
+	FLOAT  dv = appSin( ((Sv - (INT)Sv) + VOscillationPhase) * (2.0 * PI) ) * VOscillationAmplitude;
+
+	switch( UOscillationType )
+	{
+	case OT_Pan:
+		M.M[2][0] = du;
+		break;
+	case OT_Stretch:
+		M.M[0][0] = 1.f + du;
+		break;
+	}
+
+	switch( VOscillationType )
+	{
+	case OT_Pan:
+		M.M[2][1] = dv;
+		break;
+	case OT_Stretch:
+		M.M[1][1] = 1.f + dv;
+		break;
+	}
+
+	return &M;
+}
+#else
 void UTexOscillator::PostEditChange()
 {
 	guard(UTexOscillator::PostEditChange);
@@ -693,12 +920,17 @@ FMatrix* UTexOscillator::GetMatrix(FLOAT TimeSeconds)
 	
 	return &M;
 }
+#endif
 IMPLEMENT_CLASS(UTexOscillator);
 
 //
 // UTexEnvMap.
 //
+#if U2_RETAIL	// (Stock 0x103bde90.)
+FMatrix* UTexEnvMap::GetMatrix()
+#else
 FMatrix* UTexEnvMap::GetMatrix(FLOAT TimeSeconds)
+#endif
 {
 	switch(EnvMapType)
 	{
@@ -719,6 +951,7 @@ IMPLEMENT_CLASS(UTexEnvMap);
 //
 IMPLEMENT_CLASS(UTexMatrix);
 
+#if !U2_RETAIL	// (Neither is in the retail game.)
 //
 // UTexCoordSource
 //
@@ -738,6 +971,8 @@ IMPLEMENT_CLASS(UTexCoordSource);
 //
 
 IMPLEMENT_CLASS(UVertexColor);
+
+#endif
 
 //
 // UFinalBlend.
@@ -790,6 +1025,7 @@ IMPLEMENT_CLASS(UFinalBlend);
 //
 // UMaterialSwitch
 //
+#if !U2_RETAIL	// (The retail UMaterialSwitch leaves it to UModifier.)
 UBOOL UMaterialSwitch::CheckCircularReferences( TArray<UMaterial*>& History )
 {
 	guard(UMaterialSwitch::CheckCircularReferences);
@@ -808,6 +1044,8 @@ UBOOL UMaterialSwitch::CheckCircularReferences( TArray<UMaterial*>& History )
 	unguard;
 }
 
+#endif
+
 void UMaterialSwitch::PostEditChange()
 {
 	guard(UMaterialSwitch::PostEditChange);
@@ -818,6 +1056,7 @@ void UMaterialSwitch::PostEditChange()
 
 IMPLEMENT_CLASS(UMaterialSwitch)
 
+#if !U2_RETAIL	// (Neither is in the retail game.)
 //
 // UMaterialSequence
 //
@@ -935,6 +1174,8 @@ IMPLEMENT_CLASS(UMaterialSequence);
 //
 IMPLEMENT_CLASS(UOpacityModifier);
 
+
+#endif
 
 /*----------------------------------------------------------------------------
 	ConvertPolyFlagsToMaterial
@@ -1083,6 +1324,7 @@ UMaterial* UMaterial::ConvertPolyFlagsToMaterial( UMaterial* InMaterial, DWORD I
 	unguard;
 }
 
+#if !U2_RETAIL	// (Not in the retail game.)
 IMPLEMENT_CLASS(UHardwareShader)
 
 UHardwareShader::UHardwareShader()
@@ -1133,6 +1375,8 @@ void UHardwareShader::InitDuplicate()
 		PixelShaders[i] = new(TEXT("FPixelShader")) FPixelShader(this, i);
 	}
 }
+
+#endif
 
 //
 // UTextureArray
@@ -1257,6 +1501,14 @@ void UTextureArray::Serialize( FArchive &Ar )
 {
 	guard(UTextureArray::Serialize);
 	Super::Serialize(Ar);
+#if U2_RETAIL
+	// (Stock 0x103bfaf0: a table Legend's versions before 18 saved, read and dropped.)
+	if( Ar.LicenseeVer() < 18 )
+	{
+		TMap<UTexture*,INT> ReferenceTable;
+		Ar << ReferenceTable;
+	}
+#endif
 /*!!MERGE
 	if( Ar.LicenseeVer()<LVERSION_LEGACY_TEXTUREARRAY_SUPPORT )
 	{

@@ -9,8 +9,14 @@ typedef FLOAT ( *NodeEvaluator ) (ANavigationPoint*, APawn*, FLOAT);
 	// Constructors.
 	APawn() {}
 
+#if U2_RETAIL
+	// (retail only; exported by the stock Engine.dll, what the script's GetAimRotation calls; U2.dll's weapon
+	// aims its effects with it)
+	FRotator GetAimRotation();
+#endif
+
 	// AActor interface.
-	APawn* GetPlayerPawn() const; 
+	APawn* GetPlayerPawn() const;
 	FLOAT GetNetPriority( FVector& ViewPos, FVector& ViewDir, AActor* Sent, FLOAT Time, FLOAT Lag );
 	XMP_VIRTUAL UBOOL DelayScriptReplication(FLOAT LastFullUpdateTime);
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );

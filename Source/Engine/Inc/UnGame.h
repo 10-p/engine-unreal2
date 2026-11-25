@@ -76,8 +76,14 @@ class ENGINE_API UGameEngine : public UEngine
 	virtual void UpdateConnectingMessage();
 	virtual void BuildServerMasterMap( UNetDriver* NetDriver, ULevel* InLevel );
 	virtual void NotifyLevelChange();
+#if U2_RETAIL
+	virtual void UpdateProgress();		// (retail only, slot 60) the loading bar
+	void StaticConstructor();			// (retail only) the ServerActors and ServerPackages settings
+	void Exit();						// (retail only: UEngine's virtual)
+#endif
 	void FixUpLevel();
 
+#if !U2_RETAIL	// (XMP's package checks: the retail engine has none)
 	//@@Cheat Protection
 
 	UBOOL CheckForRogues();					// Check to see if any rogue packages (not in Package Map) exist
@@ -93,6 +99,7 @@ class ENGINE_API UGameEngine : public UEngine
 	void DefaultMD5();	// Make sure the MD5's of everything in EditPackages is added
 
 	FString InitSpecial(const TCHAR* Special);	// Performs a full MD5 on a given filename
+#endif
 
 };
 

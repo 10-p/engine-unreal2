@@ -22,11 +22,8 @@ struct FProjectorRenderInfo
 	INT					ReferenceCount;		// Number of surfaces, actors etc referencing this data structure
 	DOUBLE				LastRenderTime;		// Time of last render
 	DOUBLE				Expires;			// Time the projector can be removed, 0 = never
-	UMaterial*			Material;
-	UMaterial*			Highlight;
+	UMaterial*			Material;			// 0x1c (retail: the object starts with a function table; no highlight or use target)
 	UTexture*			GradientTexture;
-
-	AActor*				UseTarget;
 
 	BYTE				MaterialBlendingOp,
 						FrameBufferBlendingOp;
@@ -39,7 +36,7 @@ struct FProjectorRenderInfo
 	DWORD				ProjectorFlags;
 
 	FProjectorRenderInfo( AProjector* InProjector, FLOAT InExpires = 0 );
-	~FProjectorRenderInfo()
+	virtual ~FProjectorRenderInfo()
 	{
 		check(ReferenceCount==0);
 	}
@@ -55,19 +52,8 @@ struct FProjectorRenderInfo
 	}
 	inline UBOOL Render( DOUBLE Now )
 	{
-        if( 
-			Expires!=0 
-		&&  (		UTexture::__Client->Decals==0 
-				// (XMP also tests its Projectors setting here; the retail client has none.)
-				||	UTexture::__Client->Engine->GRenDev->SupportsZBIAS==0
-			) 
-		)
-        {
-            RemoveReference();
-			return 0;
-        }
-
-		// See if this decal has expired.  If so, remove it.
+		// (As the stock code has it inline, e.g. in ATerrainInfo::Render: a projector that never expires is
+		// always drawn; one that does is dropped when its time is over or when it was last drawn too long ago.)
 		if( Expires!=0 && (Expires<=Now || (LastRenderTime!=0.0f && (Now-LastRenderTime>DECALREMOVETIME))) )
 		{
 			RemoveReference();
@@ -77,7 +63,7 @@ struct FProjectorRenderInfo
 		LastRenderTime = Now;
 		return 1;
 	}
-	UMaterial* GetMaterial(class FSceneNode* SceneNode,AActor* Owner,UMaterial* BaseMaterial);
+	virtual UMaterial* GetMaterial(class FSceneNode* SceneNode,UMaterial* BaseMaterial);
 	
 	ENGINE_API friend FArchive& operator<<( FArchive& Ar, FProjectorRenderInfo* Info )
 	{
@@ -117,7 +103,9 @@ class ENGINE_API UProjectorPrimitive : public UPrimitive
 	DECLARE_CLASS(UProjectorPrimitive,UPrimitive,0,Engine);
 
 	// UPrimitive interface
+#if !U2_RETAIL	// (not in the retail engine: its UPrimitive has no such function; only the fluid surface's primitive has one, of its own)
 	XMP_VIRTUAL UBOOL UseCylinderCollision( const AActor* Owner );
+#endif
 	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
 	virtual UBOOL PointCheck
 	(
@@ -139,8 +127,10 @@ class ENGINE_API UProjectorPrimitive : public UPrimitive
 	);
 	virtual void Destroy();
 	
+#if !U2_RETAIL	// (the retail projector primitive keeps UPrimitive's)
 	virtual FVector GetEncroachExtent(AActor* Owner) { return GetCollisionBoundingBox(Owner).GetExtent(); }
 	virtual FVector GetEncroachCenter(AActor* Owner) { return GetCollisionBoundingBox(Owner).GetCenter(); }
+#endif
 };
 
 /*-----------------------------------------------------------------------------

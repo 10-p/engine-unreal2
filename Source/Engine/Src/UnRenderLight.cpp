@@ -87,9 +87,47 @@ void FDynamicLight::Update()
 
 		Dynamic = 1;
 	}
-	else if ( Actor->LightType == LT_FadeOut )
+	else if(Actor->LightType == LT_Scripted)
 	{
-		Intensity = ::Min(1.f,1.5f*(1.f - Actor->LifeFraction()));
+		// (Retail, stock 0x10407460: a scripted light takes brightness and colour from its script.)
+		AScriptedLight*	ScriptedLight = Cast<AScriptedLight>(Actor);
+
+		if(ScriptedLight)
+		{
+			Intensity = ScriptedLight->SL_Brightness;
+			BaseColor = FPlane(ScriptedLight->SL_Color.X,ScriptedLight->SL_Color.Y,ScriptedLight->SL_Color.Z,0.0f);
+		}
+	}
+	else if(Actor->LightType == LT_PawnProximity && !GIsEditor && Actor->CollisionRadius > 0.0f)
+	{
+		// (Retail: a light that follows the nearest pawn's distance, measured against its collision cylinder. The
+		// stock code multiplies the result by a constant that is zero - 0x10504eec - so the light, and the actor's
+		// glow that is set from it, stay dark; kept as it is.)
+		AController*	Nearest = NULL;
+		FLOAT			NearestDistanceSquared = 0.0f;
+
+		Intensity = 0.0f;
+
+		for(AController* Controller = Actor->XLevel->GetLevelInfo()->ControllerList;Controller;Controller = Controller->nextController)
+		{
+			FLOAT	DistanceSquared = (Actor->Location - Controller->Pawn->Location).SizeSquared();
+
+			if(!Nearest || DistanceSquared < NearestDistanceSquared)
+			{
+				Nearest = Controller;
+				NearestDistanceSquared = DistanceSquared;
+			}
+		}
+
+		if(Nearest)
+		{
+			FLOAT	Distance = appSqrt(NearestDistanceSquared) - Actor->CollisionHeight;
+
+			if(Distance < Actor->CollisionRadius)
+				Intensity = Clamp(1.0f - Distance / Actor->CollisionRadius,0.0f,1.0f) * 0.0f;
+		}
+
+		Actor->ScaleGlow = Intensity;
 	}
 	Color = BaseColor * (Actor->LightBrightness / 255.0f) * Intensity * Actor->Level->Brightness;
 
@@ -110,7 +148,7 @@ void FDynamicLight::Update()
 	Alpha = 1.0f;
 
 	Dynamic = Actor->bDynamicLight;
-	Changed = !Actor->bDynamicLight && (Actor->bLightChanged || Actor->bDeleteMe);
+	Changed = Actor->bDynamicLight && (Actor->bLightChanged || Actor->bDeleteMe);	// (retail)
 
 	Revision = Actor->RenderRevision;
 }
@@ -888,7 +926,6 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 {
 	guard(FLightMap::GetTextureData);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_LightMap_Cycles));
 
 	UModel*		Model = Level->Model;
 	FBspSurf&	Surf = Model->Surfs(iSurf);
@@ -1079,8 +1116,6 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 
 	CacheItem->Unlock();
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_LightMap_Cycles));
-	GStats.DWORDStats(GEngineStats.STATS_LightMap_Updates)++;
 
 	unguard;
 }

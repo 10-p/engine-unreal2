@@ -11,14 +11,7 @@
 =============================================================================*/
 
 #include "U2.h"
-#include "ParticleLegendMesh.h"		// (the Golem mesh: ULegendMesh, ULegendMeshInstance, GLM::REntEntity)
-
-// The index of the node a Golem mesh holds its weapon at, which the stock DLLs read at 0x8c of ULegendMesh
-// (AActor::execMeshGetNodeWeapon in Engine.dll reads the same). Our ULegendMesh declares no members yet.
-static inline DWORD LegendMeshNodeWeapon( ULegendMesh* LegendMesh )
-{
-	return *(DWORD*)((BYTE*)LegendMesh + 0x8c);
-}
+// (The Golem mesh - ULegendMesh, ULegendMeshInstance, GLM::REntEntity - is Engine's: UnLegendMesh.h.)
 
 /*-----------------------------------------------------------------------------
 	AU2Weapon.
@@ -170,7 +163,7 @@ FString AU2Weapon::MeshGetNodeWeapon( UMesh* InMesh )
 			GLM::REntEntity* Entity = Inst->GetEntity(0);
 			if( Entity )
 			{
-				GLM::REntNode* Node = Entity->EntityGetNode( LegendMeshNodeWeapon(LegendMesh), false );
+				GLM::REntNode* Node = Entity->EntityGetNode( LegendMesh->NodeWeapon, false );
 				if( Node )
 					return appFromAnsi( Node->NodeGetName() );
 			}

@@ -279,6 +279,7 @@ void UModel::Destroy()
 	unguard;
 }
 
+#if !U2_RETAIL	// (the retail UModel keeps UObject's)
 void UModel::Rename( const TCHAR* InName, UObject* NewOuter )
 {
 	guard(UModel::Rename);
@@ -291,6 +292,8 @@ void UModel::Rename( const TCHAR* InName, UObject* NewOuter )
 
 	unguard;
 }
+#endif
+
 
 IMPLEMENT_CLASS(UModel);
 
@@ -660,7 +663,7 @@ void UModel::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,FRenderInter
 
 		// Draw the brush vertices.
 
-		FCanvasUtil	CanvasUtil(&SceneNode->Viewport->RenderTarget,RI);
+		FCanvasUtil	CanvasUtil(SceneNode->Viewport,RI);
 
 		for(INT PolygonIndex = 0;PolygonIndex < Model->Polys->Element.Num();PolygonIndex++)
 		{
@@ -720,14 +723,6 @@ void UModel::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,FRenderInter
 		POP_HIT(SceneNode->Viewport);
 	}
 
-#ifdef WITH_KARMA
-	// If this is a blocking volume set up to kBlockKarma - draw the collision.
-	if(Actor->bBlockKarma && Actor->getKModel())
-	{
-		McdModelID model = Actor->getKModel();
-		KModelDraw(model, KGData->DebugDrawOpt, KLineDraw);
-	}
-#endif
 
 	unguard;
 }

@@ -9,17 +9,12 @@
     virtual MdtConstraintID getKConstraint();	// (not const in the retail table)
     virtual McdModelID getKModel();	// (the retail AActor's is not const)
 
-	XMP_VIRTUAL void physKarma(FLOAT DeltaTime);
 
 	virtual void PostEditChange();
-	virtual void PostEditMove();
 
     virtual void KUpdateConstraintParams();
 	
 	virtual void CheckForErrors(); // used for checking that this constraint is valid buring map build
 	virtual void RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA);
-	virtual UBOOL CheckOwnerUpdated();
 
-	XMP_VIRTUAL void preKarmaStep(FLOAT DeltaTime) {};
-	XMP_VIRTUAL void postKarmaStep() {};
 #endif

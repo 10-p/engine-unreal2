@@ -663,6 +663,7 @@ struct FBatchReference
 #include "UnVoiceChat.h"		// Voice chat declarations.
 #include "KTypes.h"             // Public Karma integration types.
 #if U2_RETAIL
+#include "Retail/UnActorTypes.h"		// (types the retail actor classes' functions take)
 #include "Retail/EngineClasses.h"		// All actor classes.
 #else
 #include "EngineClasses.h"		// All actor classes.
@@ -685,6 +686,9 @@ struct FBatchReference
 #include "UnRender.h"			// High-level rendering definitions.
 #include "UnProjector.h"		// Projected textures and Decals.
 #include "UnMesh.h"				// Mesh base.
+#if U2_RETAIL
+#include "UnLegendMesh.h"		// Golem meshes (retail only).
+#endif
 #include "UnLodMesh.h"			// LOD mesh base class.
 #include "UnSkeletalMesh.h"		// Skeletal animated mesh.
 #include "UnVertMesh.h"			// Vertex animated mesh.

@@ -84,6 +84,19 @@ public:
 	virtual class FWarpZoneSceneNode* GetWarpZoneSceneNode() { return NULL; }
 };
 
+#if U2_RETAIL
+//
+//	FSimpleSceneNode - a scene node of the viewport alone, which renders nothing: what the console is drawn in
+//	while a level loads (retail only; the stock Engine.dll exports it, UGameEngine::UpdateProgress uses it).
+//
+class ENGINE_API FSimpleSceneNode : public FSceneNode
+{
+public:
+	FSimpleSceneNode(UViewport* InViewport) : FSceneNode(InViewport) {}
+	virtual void Render(FRenderInterface* RI) {}
+};
+#endif
+
 //
 //  FDynamicLight
 //
@@ -164,7 +177,7 @@ public:
 	DWORD		StencilMask;
 
 	// Constructors/destructor.
-	FLevelSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget);
+	FLevelSceneNode(UViewport* InViewport);
 	FLevelSceneNode(FLevelSceneNode* InParent,INT InViewZone,FMatrix LocalToParent);
 	virtual ~FLevelSceneNode();
 
@@ -180,6 +193,10 @@ public:
 	virtual void Render(FRenderInterface* RI);
 
 	virtual FLevelSceneNode* GetLevelSceneNode() { return this; }
+
+	// (Retail: slot 12. A camera scene node takes the new field of view and updates its matrices; the stock
+	// FDynamicActor::Render calls it for actors with their own field of view.)
+	virtual void SetFOV( FLOAT NewFOV );
 };
 
 //
@@ -190,7 +207,7 @@ class ENGINE_API FCameraSceneNode : public FLevelSceneNode
 public:
 
 	// Constructor/destructor.
-	FCameraSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
+	FCameraSceneNode(UViewport* InViewport,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
 	virtual ~FCameraSceneNode();
 
 	// FSceneNode interface.
@@ -199,9 +216,7 @@ public:
 	virtual FCameraSceneNode* GetCameraSceneNode() { return this; }
 
 	// Allows changing parameters on the fly.
-#if U2_RETAIL	// (Slot 12 of the retail FCameraSceneNode's table.)
 	virtual void SetFOV( FLOAT NewFOV );
-#endif
 	virtual void UpdateMatrices();
 
 	FRotator	ViewRotation;
@@ -216,7 +231,7 @@ class ENGINE_API FPlayerSceneNode : public FCameraSceneNode
 public:
 
 	// Constructor.
-	FPlayerSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
+	FPlayerSceneNode(UViewport* InViewport,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
 
 	// FSceneNode interface.
 	virtual void Render(FRenderInterface* RI);
@@ -232,7 +247,7 @@ public:
 	AActor*	RenderActor;
 
 	// Constructor.
-	FActorSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* InActor,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
+	FActorSceneNode(UViewport* InViewport,AActor* InActor,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
 
 	// FSceneNode interface.
 	virtual void Render(FRenderInterface* RI);
@@ -461,29 +476,13 @@ public:
 #define MAX_CORONA_LIGHTS 64
 struct FCoronaRender
 {
+	// (The retail renderer: entries of 12 bytes at 4, the frame's lights at 0x304, LastTime at 0x404, and three
+	// virtual functions - stock table 0x10531654.)
 	struct FCoronaInfo
 	{
 		AActor* Actor;
 		INT		iActor;
 		FLOAT   Bright;
-		DOUBLE	LastTrace;
-		UBOOL	LastOccluded;
-
-		FCoronaInfo()
-		: Actor(NULL)
-		, Bright(0)
-		, iActor(0)
-		, LastTrace(0)
-		, LastOccluded(0)
-		{}
-
-		FCoronaInfo( AActor* InActor, FLOAT InBright, INT IniActor, DOUBLE InLastTrace, UBOOL InLastOccluded )
-		: Actor(InActor)
-		, Bright(InBright)
-		, iActor(IniActor)
-		, LastTrace(InLastTrace)
-		, LastOccluded(InLastOccluded)
-		{}
 	};
 
 	FCoronaInfo	CoronaLights[MAX_CORONA_LIGHTS];
@@ -496,7 +495,6 @@ struct FCoronaRender
 
 	FCoronaRender();
 
-	virtual UBOOL IsOccluded( FLevelSceneNode* SceneNode, AActor* Light );
 	virtual void AddVisibleLight( AActor* Light );
 	virtual void AddCoronaLight( FLevelSceneNode* SceneNode, AActor* Light, FLOAT Delta );
 	virtual void RenderCoronas( FLevelSceneNode* SceneNode, FRenderInterface* RI );

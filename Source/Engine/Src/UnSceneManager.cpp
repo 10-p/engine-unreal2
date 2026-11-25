@@ -16,13 +16,10 @@
 IMPLEMENT_CLASS(ASceneManager);
 
 IMPLEMENT_CLASS(UMatObject);
-IMPLEMENT_CLASS(UMeshObject);
 
 IMPLEMENT_CLASS(UMatAction);
 IMPLEMENT_CLASS(UActionMoveCamera);
 IMPLEMENT_CLASS(UActionPause);
-
-IMPLEMENT_CLASS(AMatDemoActor);
 
 IMPLEMENT_CLASS(UMatSubAction);
 IMPLEMENT_CLASS(USubActionFade);
@@ -30,7 +27,6 @@ IMPLEMENT_CLASS(USubActionTrigger);
 IMPLEMENT_CLASS(USubActionParticleTrigger);
 IMPLEMENT_CLASS(USubActionConsoleCommand);
 IMPLEMENT_CLASS(USubActionFOV);
-IMPLEMENT_CLASS(USubActionCameraShake);
 IMPLEMENT_CLASS(USubActionOrientation);
 IMPLEMENT_CLASS(USubActionGameSpeed);
 IMPLEMENT_CLASS(USubActionSceneSpeed);
@@ -66,30 +62,6 @@ void UMatAction::PostEditChange()
 	if( GMatineeTools.GetCurrent() )
 		GMatineeTools.GetCurrent()->PreparePath();
 #endif
-	unguard;
-}
-
-void UMatAction::PostLoad()
-{
-	guard(UMatAction::PostLoad);
-	Super::PostLoad();
-
-	// Remove references to dead actors
-	if( IntPoint && IntPoint->bDeleteMe )
-		IntPoint = NULL;
-
-	unguard;
-}
-
-void USubActionOrientation::PostLoad()
-{
-	guard(USubActionOrientation::PostLoad);
-	Super::PostLoad();
-
-	// Remove references to dead actors
-	if( CamOrientation.LookAt && CamOrientation.LookAt->bDeleteMe )
-		CamOrientation.LookAt = NULL;
-
 	unguard;
 }
 
@@ -151,454 +123,6 @@ struct MatAnimSimEvent
 	FLOAT StartFrame;
 };
 
-//
-// Limited editor-only animated actor preview support. Basically this tries to fake
-// what would happen in a real in-engine scene, so obviously much of the action 
-// which relies on cause-and-effect events won't work, or won't sync properly.
-// Must reside here since in-editor matinee preview window uses ASceneManager::Tick for its 'play' mode.
-//
-void ASceneManager::InitializePreviewActors()
-{
-	 if( !GIsEditor ) return;
-
-	 // Work with the actor list that's declared in MatineePreview.h...
-	 FPreviewCinActorList* SimStoryBook = &(GMatineeTools.PCAList);
-		 
-	 // Clear PCA List ?
-	 if( SimStoryBook->CastList.Num() )
-		 CleanupPreviewActors();
-	 
-	 debugf(TEXT("Refreshing Matinee-preview simulated animation storybook."));
-
-	//      >> Workings:
-	//       - Get list of all triggers: look through current scene's actions, and see which ones trigger an event; for those events, record the triggers.
-	//       - Get list of all "UnrealScriptedSequence" AIScripts which contain a WaitForEvent that matches a recorded triggerevent.
-	//       - get list of all actors: the APAwn ones that have an AIScriptTag.
-	//       - Now make sure any actor that receives a playanim becomes part of the SimStoryBook and has its 'movement script' intialized.
-	//
-	//       - Spawn the temporary actors and hide the 'real' ones.
-	// 
-	//       * - Play the relevant states in UpdateViewerFromPct. When pawns are hidden, you could show it with skeletons or wireframe...( Additional instance trick ?)
-	//         - This may happen at any stage(Slider!) So characters may have to move to any Sequence/animframe state, and hidden/shown state any time.
-	//
-	//       <<- Clean up all cinematic (and unhide the pawns..-> preferably with an INSTANCE trick which doesn't affect the level at all. ) 
-	//	
-
-    TArray<APawn*> TempPawns;
-	TArray<FName>  TempPawnScriptTags;
-	 // All pawns that may have AIScript tags.	
-	for( TObjectIterator<APawn> It; It; ++It )
-	{
-		APawn*  TestPawn = *It;		
-		if( TestPawn->AIScriptTag != NAME_None )
-		{
-			// Accumulate aiscript-linked pawns.
-			TempPawns.AddItem(TestPawn);
-			TempPawnScriptTags.AddItem(TestPawn->AIScriptTag);
-			//debugf(TEXT("AIscript tag for pawn %s is %s "),TestPawn->GetName(),*(TestPawn->AIScriptTag) );
-		}
-	}
-
-	TArray<FName>  TempMatineeTriggers;
-	TArray<FLOAT>  TempMatineeTriggerTimes;
-
-	//
-	// Default playerstart trigger ?!?!?
-	//
-	//
-
-	/*
-	// Default scene EventStart trigger ?
-	if( EventStart != NAME_None )
-	{
-		TempMatineeTriggers.AddItem( EventStart );
-		TempMatineeTriggerTimes.AddItem( 0.0f );
-		//debugf(TEXT("EventStartTrigger for time: %f trigger: [%s] "),0.0f,*EventStart);
-	}
-	*/
-	
-	// Accumulate all subactions->triggers..	
-	for( INT i=0; i<SubActions.Num(); i++)
-	{
-		USubActionTrigger* SAT = Cast<USubActionTrigger>( SubActions(i) );
-		if ( SAT && (SAT->EventName != NAME_None) )
-		{
-			TempMatineeTriggers.AddItem( SAT->EventName );
-			TempMatineeTriggerTimes.AddItem( SAT->PctStarting );
-			//debugf(TEXT("SubActiontrigger for time: %f - %f  trigger: [%s] "), SAT->PctStarting, SAT->PctEnding, *(SAT->EventName) ); 
-		}
-	}
-	
-	// Depend on SetSceneStartTime being called earlier so that SubActions array has been filled.
-
-	TArray<MatAnimSimEvent> SimEvents;
-	
-	// Find UnrealScriptedSequence, which has the Actions array...
-	for( TObjectIterator<AAIScript> It; It; ++It )
-	{	
-		// Is it a class ScriptedSequence - and a proper instance ? 			
-		FString ClassName = It->GetClass()->GetName();		
-		if( ClassName == TEXT("UnrealScriptedSequence") )
-		{					
-			// debugf(TEXT("Found UnrealScriptedSequence AIScript: [%s]"), It->GetName() ); 
-			// debugf(TEXT("With (Events)Tag: [%s]"),*( ((AAIScript*)(*It))->Tag) );
-			FName EventScriptTag = ((AAIScript*)(*It))->Tag;
-
-			FArray* NewArray = NULL;		
-			INT     ElementSize = 0;
-
-			if( (*It)->FindArrayProperty(TEXT("Actions"), &NewArray, &ElementSize ) )
-			{		
-				// Record any WAITFOREVENT/PLAYANIM pair.
-				FName MatAnimWaitsFor = NAME_None;
-				FLOAT MatAnimRate = 0.0f;
-				FLOAT MatStartFrame = 0.0f;
-				FName MatAnimSequence = NAME_None;				
-
-				//debugf(TEXT("Found Actions array, elementsize: %i"), ElementSize );
-				for( INT i=0;i<NewArray->Num();i++ )
-				{					
-					UObject** Obj = (UObject**)( (BYTE*)NewArray->GetData() + i * ElementSize );
-					{
-						// debugf(TEXT("Found array item [%s] class [%s]"), (*Obj)->GetName(),(*Obj)->GetClass()->GetName() );						
-						FString ClassName = (*Obj)->GetClass()->GetName();
-						if( ClassName == TEXT("Action_WAITFOREVENT") )
-						{
-							FName EventName;
-							if( (*Obj)->FindFNameProperty( TEXT("ExternalEvent"), &EventName ) )
-							{
-								MatAnimWaitsFor = EventName;
-								//debugf(TEXT("EventTag found: [%s]"),*EventName);
-							}								
-						}
-						if( ClassName == TEXT("Action_PLAYANIM") )
-						{
-							FName SequenceName;
-							if( (*Obj)->FindFNameProperty( TEXT("BaseAnim"), &SequenceName ) )
-							{
-								MatAnimSequence = SequenceName;
-								//debugf(TEXT("PlayAnim action found. BaseAnim sequence: [%s]"),*SequenceName );							
-							}
-							FLOAT AnimRate;
-							if( (*Obj)->FindFloatProperty( TEXT("AnimRate"), &AnimRate ) )
-							{
-								MatAnimRate = AnimRate;
-								//debugf(TEXT("PlayAnim action found. BaseAnim sequence: [%s]"),*SequenceName );							
-							}
-							FLOAT StartFrame;
-							if( (*Obj)->FindFloatProperty( TEXT("StartFrame"), &StartFrame ) )
-							{
-								MatStartFrame = StartFrame;								
-							}
-						}						
-						if( ClassName == TEXT("Action_DESTROYPAWN") ) // should hide it, from whenever this action occurs...
-						{
-						}
-						if( ClassName == TEXT("ACTION_WAITFORANIMEND") ) //
-						{
-							// Figure out playtime of last anim ?
-						}
-						if( ClassName == TEXT("Action_WAITFORTIMER") ) // float PauseTime
-						{
-							// Not supported - so don't play anything hereafter, by invalidating this scripts stored tag...
-							EventScriptTag = NAME_None;
-						}
-						if( ClassName == TEXT("ACTION_FreezeOnAnimEnd") ) //
-						{
-						}
-					}
-
-					// Any animation sequence without a preceding waitforevent will be ignored.
-					if( (MatAnimSequence != NAME_None) && (MatAnimWaitsFor == NAME_None ) )
-					{
-						MatAnimSequence = NAME_None;
-						MatAnimRate = 0.0f;
-					}
-
-					// If a WaitsFor and AnimSequence pair has been found,
-					// Commit it to the array here.  
-					if( (MatAnimSequence != NAME_None) && (MatAnimWaitsFor != NAME_None ) )
-					{
-						//debugf(TEXT("Recording action from Aiscript %s EventScrTag: %s Event: %s  PlayAnim: (%s) "),((AAIScript*)(*It))->GetName(),*EventScriptTag,*MatAnimWaitsFor,*MatAnimSequence);
-
-						MatAnimSimEvent TempEvent;
-						TempEvent.ScriptTag =  EventScriptTag;
-						TempEvent.WaitsFor = MatAnimWaitsFor;
-						TempEvent.Sequence = MatAnimSequence;
-						TempEvent.Rate = MatAnimRate;
-						TempEvent.StartFrame = MatStartFrame; 
-						TempEvent.Time = 0; // Match later..
-						SimEvents.AddItem( TempEvent );
-						
-						MatAnimWaitsFor = NAME_None;
-						MatAnimSequence = NAME_None;
-						MatAnimRate = 0.0f;
-					}					
-				}					
-			}
-		}
-	}	
-
-	//
-	// Knit together events, triggers, and aiscripted pawns into the 'action sequences' that contain the state
-	// of any actor at any time so we can scrub through arbitrary time frames.
-	//
-	
-	// Hook up aiscript event times with triggers.
-	for( INT s=0; s< SimEvents.Num(); s++)
-	{
-	    SimEvents(s).Time = 0.0f;
-		//debugf(TEXT("Trying to find anim event time for waitfor %s"),*SimEvents(s).WaitsFor ); 
-
-		// Link up event with matinee trigger:
-		for( INT m=0; m< TempMatineeTriggers.Num(); m++ ) 
-		{
-			if( SimEvents(s).WaitsFor == TempMatineeTriggers(m) )
-			{
-				// Match between 'waitforevent' and Matinee 'trigger event' found.
-				SimEvents(s).Time = TempMatineeTriggerTimes(m);
-			}
-		}
-		//debugf(TEXT("Found anim event time for waitfor %s is %f "),*SimEvents(s).WaitsFor,SimEvents(s).Time ); 
-	}	
-
-	// For each actor, establish an actions list.
-	for( INT p=0; p< TempPawns.Num(); p++ )
-	{	
-		// Add pawn to the cin preview list.		 
-		INT CastIndex = SimStoryBook->CastList.AddZeroed();
-		SimStoryBook->CastList(CastIndex).SourceActor = TempPawns(p);
-		SimStoryBook->CastList(CastIndex).TempActor = NULL;			
-
-		// Any Pawnscripts matches for this pawn ?
-		for( INT s=0; s< SimEvents.Num(); s++)
-		{
-			if( SimEvents(s).ScriptTag == TempPawnScriptTags(p) )
-			{	
-				// This tagged anim event is relevant for our pawn.												
-				INT ActionIndex = SimStoryBook->CastList(CastIndex).Actions.AddZeroed();					
-				FPreviewAction* Action = &(SimStoryBook->CastList(CastIndex).Actions(ActionIndex));					
-				Action->StartTime   = SimEvents(s).Time;
-				Action->BaseAnimSeq = SimEvents(s).Sequence;
-				Action->AnimRate    = SimEvents(s).Rate; 
-				Action->StartFrame  = SimEvents(s).StartFrame;
-				//debugf(TEXT("Action for %s time %f rate %f animseq [%s] ScrTag(%s)"),TempPawns(p)->GetName(),Action->StartTime,Action->AnimRate,*Action->BaseAnimSeq, *TempPawnScriptTags(p)); //#SKEL
-			}
-		}
-
-		// Delete pawn from the scrub-movie-script if it had no sequences, or if it does not have an animatable (LOD) Mesh....
-		if(! SimStoryBook->CastList(CastIndex).Actions.Num() || 
-			!SimStoryBook->CastList(CastIndex).SourceActor->Mesh ||
-			!SimStoryBook->CastList(CastIndex).SourceActor->Mesh->IsA(ULodMesh::StaticClass())
-			)
-		{
-			// Remove any actions for this actor...
-			SimStoryBook->CastList(CastIndex).Actions.Empty();
-			// Remove actor from cast.
-			SimStoryBook->CastList.Remove(CastIndex);
-		}
-	}
-
-	//	
-	// Hide the real ones: make sure all have instances, and make the original ones wireframe.
-	//
-	for( INT a=0; a<SimStoryBook->CastList.Num(); a++)
-	{		
-		//debugf(TEXT("CINEMATICPREVIEW Prepared actor: [%s] Actions: [%i]"),SimStoryBook->CastList(a).SourceActor->GetName(), SimStoryBook->CastList(a).Actions.Num() ); 	
-		AActor* OrigActor = SimStoryBook->CastList(a).SourceActor;	
-		// Spawn demo-only actor.
-		// The fact that they're AMatDemoActors marks them as
-		// expendable, not to be saved with the level..
-		AActor* CinActor = GetLevel()->SpawnActor( AMatDemoActor::StaticClass() ); 
-		if( CinActor )
-		{
-			SimStoryBook->CastList(a).TempActor = CinActor;				
-
-			// Update internal level-array indices (for checking freshness each frame..)
-			SimStoryBook->CastList(a).SourceActorIndex = GetLevel()->Actors.FindItemIndex( OrigActor );
-			SimStoryBook->CastList(a).TempActorIndex = GetLevel()->Actors.FindItemIndex( CinActor );
-			SimStoryBook->CastList(a).CurrentMesh = OrigActor->Mesh;
-			
-			// Initialize everything else visually relevant.
-			//CinActor->Location = OrigActor->Location;
-			CinActor->Mesh = OrigActor->Mesh;
-			CinActor->DrawScale = OrigActor->DrawScale;				
-			CinActor->Rotation = OrigActor->Rotation;
-			CinActor->DrawScale3D = OrigActor->DrawScale3D;
-			CinActor->AmbientGlow = OrigActor->AmbientGlow;
-			CinActor->DrawType = OrigActor->DrawType;
-			
-			GetLevel()->FarMoveActor( CinActor, OrigActor->Location );
-			//CinActor->SetDrawType(DT_Mesh); // Also adds actor to hash.
-
-			// Initialize its meshinstance.
-			CinActor->Mesh->MeshGetInstance(CinActor);
-
-			OrigActor->Mesh->MeshGetInstance(OrigActor);				
-			// Skeletal/LOD meshes only: force original pawn copy to wireframe.
-			ULodMeshInstance* MInst = (ULodMeshInstance*)OrigActor->Mesh->MeshGetInstance(OrigActor);
-			MInst->bForceWireframe = true;			
-		}						
-	}
-
-	// Note current scene pointer.
-	SimStoryBook->CurrentScenePtr = (void*)this;
-}
-
-
-// Update status of all actors according to InScenePct.
-void ASceneManager::UpdatePreviewActors( FLOAT InScenePct )
-{	
-	FPreviewCinActorList* SimStoryBook = &(GMatineeTools.PCAList);
-
-	// Several necessary precautions against levelsaves/loads while matinee window open, or any
-	// other actor deletion/modification while window open.
-
-	// Reasonably fast: verify freshness of each actor in our storybook.
-	// - Must be in same spot and be valid in the level's actor array.	
-	UBOOL RefreshNeeded = false;
-	// Scenemanager changed ? 
-	if( SimStoryBook->CurrentScenePtr != (void*)this )
-	{
-		RefreshNeeded = true;
-	}
-	else
-	{
-		INT TotalLevelActors = GetLevel()->Actors.Num();
-		for( INT a=0; a<SimStoryBook->CastList.Num(); a++)
-		{
-			if(!( ( SimStoryBook->CastList(a).SourceActorIndex < TotalLevelActors ) &&
-				( GetLevel()->Actors( SimStoryBook->CastList(a).SourceActorIndex ) ==  SimStoryBook->CastList(a).SourceActor )  &&
-				( SimStoryBook->CastList(a).TempActorIndex < TotalLevelActors ) &&
-				( GetLevel()->Actors( SimStoryBook->CastList(a).TempActorIndex ) ==  SimStoryBook->CastList(a).TempActor ) &&
-				( SimStoryBook->CastList(a).CurrentMesh == SimStoryBook->CastList(a).SourceActor->Mesh )
-				))
-			{
-				RefreshNeeded = true;			
-				break;
-			}
-		}
-	}
-
-	// Reinitialize whenever needed (i.e. level saves/loads while matinee window is open !!)
-	if( RefreshNeeded )
-	{
-		CleanupPreviewActors();
-		InitializePreviewActors();
-	}
-
-	// Force each temp. actor into its desired state.
-	for( INT i=0; i<SimStoryBook->CastList.Num(); i++)
-	{
-		AActor* CinActor = SimStoryBook->CastList(i).TempActor;
-		if(! CinActor->Mesh ) // Something might have changed with the mesh during frames..
-			break;
-
-		ULodMeshInstance* MInst = (ULodMeshInstance*)CinActor->Mesh->MeshGetInstance(CinActor);
-
-		FLOAT ClosestEventTime = -1.0f;
-		INT   BestActionIndex = -1;
-
-		for( INT a=0; a< SimStoryBook->CastList(i).Actions.Num(); a++)
-		{
-			FLOAT ActionTime = SimStoryBook->CastList(i).Actions(a).StartTime;
-			if( ActionTime < InScenePct )
-			{
-				// Closer than ClosestEvent ?
-				if( ClosestEventTime < ActionTime )
-				{
-					ClosestEventTime = ActionTime;					
-					BestActionIndex = a;
-				}
-			}
-		}	
-		// debugf(TEXT("BestActioIndex %i For Actor: %s "),BestActionIndex, CinActor->GetName());   
-		if( BestActionIndex >= 0  && CinActor->Mesh )
-		{
-			FPreviewAction* Action = &(SimStoryBook->CastList(i).Actions(BestActionIndex));					
-			
-			// Calculate animation length in 'scene pct's' considering the rate and TotalSceneTime
-			// TotalSceneTime 
-			
-			HMeshAnim Seq = MInst->GetAnimNamed( Action->BaseAnimSeq );
-			FLOAT EffectiveRate = Action->AnimRate * ( Seq ? MInst->AnimGetRate(Seq): 1.0f );
-			FLOAT NumFrames = Seq ? MInst->AnimGetFrameCount(Seq) : 1.0f;
-			FLOAT SequenceDuration = (NumFrames - Action->StartFrame) / EffectiveRate;  // seconds						
-			FLOAT PoseAnimFrame = 0.0f;
-
-			// Safeguard
-			if( SequenceDuration < 0.f ) 
-				SequenceDuration = 0.f;
-
-			FLOAT SceneTimeSinceTrigger = ( InScenePct- Action->StartTime ) * TotalSceneTime;
-
-			//debugf(TEXT("PCT: %f  SceneTimeSinceTrigger: %f   SceneTimeTotal %f  SequenceDuration %f  "),InScenePct,SceneTimeSinceTrigger, TotalSceneTime, SequenceDuration ); 
-
-			if( CinActor->Mesh->IsA(USkeletalMesh::StaticClass()) )
-				((USkeletalMeshInstance*)MInst)->bForceRefpose = false;
-
-			if ( SceneTimeSinceTrigger <= SequenceDuration ) // Seconds left ?
-			{
-				// Normalized animframe.
-				PoseAnimFrame = SceneTimeSinceTrigger * EffectiveRate;  // result in frames.
-
-				// Force actor pose into meshinstance.
-				MInst->PlayAnim( 0, Action->BaseAnimSeq, 0.0, 0.0, 0 );				
-				MInst->FreezeAnimAt( PoseAnimFrame + Action->StartFrame, 0 );
-
-				FName ActiveSequence = MInst->GetActiveAnimSequence(0);
-				// debugf(TEXT("## Active anim sequence: %s AF %f "), *ActiveSequence, PoseAnimFrame ); 
-			}
-			else
-			{				
-				// Animation ended, and no looping: assume 'hide' again by going to refpose, instead of freezing...?
-				//if( CinActor->Mesh->IsA(USkeletalMesh::StaticClass()) )
-				//	((USkeletalMeshInstance*)MInst)->bForceRefpose = true;
-				 MInst->PlayAnim( 0, Action->BaseAnimSeq, 0.0f, 0.0f, 0 );
-				 MInst->FreezeAnimAt( (FLOAT)(NumFrames-1), 0 ); // LAST frame. In FRAMES ! ...
-			}
-		}
-		else
-		{
-			// No preceding anim - force the reference pose, if not already...			
-			if( CinActor->Mesh->IsA(USkeletalMesh::StaticClass()) )
-				((USkeletalMeshInstance*)MInst)->bForceRefpose = true;
-		}
-	}	
-}
-
-//
-// Delete the dummy duplicates, and restore the real ones back from wireframe..
-//
-void ASceneManager::CleanupPreviewActors()
-{
-	 FPreviewCinActorList* SimStoryBook = &(GMatineeTools.PCAList);
-
-	 // Clear PCA List, delete if necessary.
-	 for( INT i=0; i<SimStoryBook->CastList.Num(); i++)
-	 {
-		// Clean up temp actors (or make invisible until cleaned up.)
-		if( SimStoryBook->CastList(i).TempActor &&  ( GetLevel()->Actors.FindItemIndex(SimStoryBook->CastList(i).TempActor) != INDEX_NONE) )
-		{
-			SimStoryBook->CastList(i).TempActor->bHiddenEd = true; // Cosmetic?
-			GetLevel()->EditorDestroyActor( SimStoryBook->CastList(i).TempActor ); 
-		}
-			
-		// Clean up wireframe settings... only for actors that are still in the level...
-		if( SimStoryBook->CastList(i).SourceActor && ( GetLevel()->Actors.FindItemIndex(SimStoryBook->CastList(i).SourceActor) != INDEX_NONE) )
-		{
-			UMesh* SrcMesh = SimStoryBook->CastList(i).SourceActor->Mesh;
-			if( SrcMesh && SrcMesh->IsA(ULodMesh::StaticClass() ) )
-			{				
-				ULodMeshInstance* MInst = (ULodMeshInstance*)SrcMesh->MeshGetInstance(SimStoryBook->CastList(i).SourceActor);
-				MInst->bForceWireframe = false;
-			}
-		}
-		SimStoryBook->CastList(i).Actions.Empty();
-	 }
-	 SimStoryBook->CastList.Empty();
-}
-
 void ASceneManager::SceneEnded()
 {
 	guard(ASceneManager::SceneEnded);
@@ -619,11 +143,9 @@ void ASceneManager::SceneEnded()
 		if( VP )	VP->bRenderCinematics = 0;
 	}
 
-#if 0 //!!MERGE
 	// Notify all Objects to allow them to release references to deleted Actors.
 	for( TObjectIterator<UMatObject> It; It; ++It )
 		It->eventCleanup();
-#endif
 
 	unguard;
 }
@@ -769,17 +291,11 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		if( Actions.Num() )
 		{
 			check(Actions(0)->IntPoint);
-			FCheckResult Hit(1.f);
-			GetLevel()->MoveActor(Viewer, FVector(0.f,0.f,0.f), Actions(0)->IntPoint->Rotation, Hit);
+			Viewer->Rotation = Actions(0)->IntPoint->Rotation;
 		}
 	}
 	else
-	{
-		if( !RotInterpolator.IsDone() )
-			RotInterpolator.Tick( DeltaTime );
-		
 		CurrentTime += DeltaTime*SceneSpeed;
-	}
 
 	// Figure out how far we are into the scene
 	PctSceneComplete = CurrentTime / TotalSceneTime;
@@ -793,22 +309,16 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		// ===
 
 		SceneEnded();
-		if( NextSceneTag != NAME_None )
-			eventTriggerEvent( NextSceneTag, Viewer, OldPawn );
-		else
-			if( bLooping )
-				eventTriggerEvent( Tag, Viewer, OldPawn );
+		if( bLooping )
+			eventTriggerEvent( Tag, Viewer, OldPawn );
 	}
 	else
 	{
 		// Update the viewer
-		FVector PreviousLoc = Viewer->Location;
 		UpdateViewerFromPct( PctSceneComplete );
-		if ( DeltaTime > 0.f )
-			Viewer->Velocity = (Viewer->Location - PreviousLoc)/DeltaTime;
 	}
 
-	GStats.DWORDStats( GEngineStats.STATS_Matinee_TickCycles ) += (appCycles() - TickStartTime);
+	GetLevel()->Engine->Stats->Matinee_TickCycles += (appCycles() - TickStartTime);	// (the scene managers' cycles)
 
 	return true;
 	unguard;
@@ -853,8 +363,6 @@ void ASceneManager::UpdateViewerFromPct( FLOAT InScenePct )
 	// Give the sub actions a chance to update themselves
 	// ===
 
-	CameraShake = FVector(0,0,0);
-
 	if( GIsEditor ) RefreshSubActions( InScenePct );
 	for( INT x = 0 ; x < SubActions.Num() ; ++x )
 		if( SubActions(x)->Status != SASTATUS_Expired )
@@ -865,17 +373,8 @@ void ASceneManager::UpdateViewerFromPct( FLOAT InScenePct )
 	// ===
 
 	// Get the rotation after the subactions update in case one of them wants to override the camera orientation.
-	FRotator Rotation = GetRotation( &SampleLocations, InScenePct, Viewer->Location, Viewer->Rotation, CurrentAction );
-	FCheckResult Hit(1.f);
-	GetLevel()->MoveActor(Viewer, FVector(0.f,0.f,0.f), Rotation, Hit);
-
-	// ===
-	// In-Editor cinematic character animation preview.
-	// ===
-	if( GIsEditor ) 
-	{
-		UpdatePreviewActors( InScenePct );
-	}
+	// (Stock 0x10418a10: the rotation is set, not moved to.)
+	Viewer->Rotation = GetRotation( &SampleLocations, InScenePct, Viewer->Location, Viewer->Rotation, CurrentAction );
 
 	unguard;
 }
@@ -898,15 +397,6 @@ void ASceneManager::execGetTotalSceneTime( FFrame& Stack, RESULT_DECL )
 	guard(ASceneManager::execGetTotalSceneTime);
 	P_FINISH;
 	*(FLOAT*)Result = GetTotalSceneTime();
-	unguard;
-}
-
-void ASceneManager::execAbortScene( FFrame& Stack, RESULT_DECL )
-{
-	guard(ASceneManager::execAbortScene);
-	P_FINISH;
-	if( bIsRunning )
-		SceneEnded();
 	unguard;
 }
 
@@ -968,129 +458,11 @@ public:
 	UMatAction* MA;
 };
 
+// (Stock 0x10417f20: whole rotator units, eased in over the orientation's part of the scene.)
 FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT InScenePct, FVector InViewerLocation, FRotator InViewerRotation, UMatAction* InMA, UBOOL bUseBlending )
 {
 	guard(ASceneManager::GetRotation);
 
-	// For the editor, figure out which orientation is current each time this function is called.
-	if( GIsEditor )
-	{
-		// Find the relevant orientation
-		FOrientation CO;
-		for( INT x = 0 ; x < SubActions.Num() ; ++x )
-		{
-			USubActionOrientation* SAO = Cast<USubActionOrientation>( SubActions(x) );
-			if( SAO && SAO->PctStarting < InScenePct )
-				CO = SAO->CamOrientation;
-		}
-
-		// Only change the orientation if we need to.
-		if( CO != PrevOrientation )
-		{
-			PrevOrientation = CO;
-			ChangeOrientation( CO );
-		}
-	}
-
-	FRotatorF DesiredRotation = InViewerRotation;	// This will be used for CAMORIENT_None
-	FLOAT ActionPct = GetActionPctFromScenePct( InScenePct );
-
-	//
-	// FACE PATH
-	//
-	if( CamOrientation.CamOrientation==CAMORIENT_FacePath )
-	{
-		/*
-		FLOAT fIndex = ((FMatineeTools::NUM_SAMPLE_POINTS-1) * ActionPct);
-		INT Index = (INT)fIndex;
-
-		FPathIdx fpi[3];
-
-		fpi[0] = FPathIdx( this, Index, InMA );
-		fpi[1] = FPathIdx( this, Index+1, InMA );
-		fpi[2] = FPathIdx( this, Index+2, InMA );
-
-		FVector v1 = fpi[0].MA->SampleLocations( fpi[0].Idx ),
-				v2 = fpi[1].MA->SampleLocations( fpi[1].Idx ),
-				v3 = fpi[2].MA->SampleLocations( fpi[2].Idx );
-
-		//!!vogel: changed interpolation code to fix "random weird orientation" bug.
-		// Interpolate Orientation linearly.
-		FVector P1 = (v2 - v1),
-				P2 = (v3 - v2);
-
-		DesiredRotation = Lerp( P1, P2, fIndex - Index ).Rotation();
-		*/
-
-		///*
-		FLOAT fIndex = ((FMatineeTools::NUM_SAMPLE_POINTS-1) * ActionPct);
-		INT Index = (INT)fIndex;
-
-		FPathIdx fpi[3];
-
-		fpi[0] = FPathIdx( this, Index, InMA );
-		fpi[1] = FPathIdx( this, Index+1, InMA );
-		fpi[2] = FPathIdx( this, Index+2, InMA );
-
-		FVector v1 = fpi[0].MA->SampleLocations( fpi[0].Idx ),
-				v2 = fpi[1].MA->SampleLocations( fpi[1].Idx ),
-				v3 = fpi[2].MA->SampleLocations( fpi[2].Idx );
-
-		// Interpolate Orientation linearly.
-		FVector P1 = (v2 - v1),
-				P2 = (v3 - v2);
-
-		DesiredRotation = (
-			(P1 * (1.f - (fIndex - Index)))
-			+ (P2 * (fIndex - Index))
-			).Rotation();
-		//*/
-	}
-	//
-	// LOOK AT ACTOR
-	//
-	else if( CamOrientation.CamOrientation==CAMORIENT_LookAtActor && CamOrientation.LookAt )
-	{
-		// Face a specific actor while moving
-		DesiredRotation = (CamOrientation.LookAt->Location - InViewerLocation).Rotation();
-	}
-	//
-	// INTERPOLATE
-	//
-	else if( CamOrientation.CamOrientation==CAMORIENT_Interpolate )
-	{
-		UMatAction* PrevAction = GMatineeTools.GetPrevAction( this, InMA );
-		if( InMA && PrevAction )
-		{
-			FRotatorF Delta = InMA->IntPoint->Rotation - PrevAction->IntPoint->Rotation;
-			DesiredRotation = FRotatorF( PrevAction->IntPoint->Rotation ) + (Delta * ActionPct);
-		}
-	}
-
-	// "DesiredRotation" is where we should be pointing according to the current orientation.  However, if
-	// that rotation is still easing in, we need to blend it with whatever the viewer rotation was
-	// when this orientation was set.
-
-	FRotatorF FinalRotation = DesiredRotation;
-
-	FLOAT Interp = RotInterpolator.GetValue();
-	//debugf(TEXT("Interp : %1.7f"), Interp );
-
-	FRotatorF Delta = DesiredRotation - FRotatorF( CamOrientation.StartingRotation );
-
-	if( CamOrientation.bReversePitch )	if( Delta.Pitch < 0 )	Delta.Pitch = Delta.Pitch + 65535;	else	Delta.Pitch = Delta.Pitch - 65535;
-	if( CamOrientation.bReverseYaw )	if( Delta.Yaw < 0 )		Delta.Yaw = Delta.Yaw + 65535;		else	Delta.Yaw = Delta.Yaw - 65535;
-	if( CamOrientation.bReverseRoll )	if( Delta.Roll < 0 )	Delta.Roll = Delta.Roll + 65535;	else	Delta.Roll = Delta.Roll - 65535;
-	
-	FinalRotation = FRotatorF(CamOrientation.StartingRotation ) + (Delta * Interp);
-
-	FinalRotation.Pitch += CameraShake.X;
-	FinalRotation.Yaw += CameraShake.Y;
-	FinalRotation.Roll += CameraShake.Z;
-
-	return FinalRotation.Rotator();
-
-	/*
 	// For the editor, figure out which orientation is current each time this function is called.
 	if( GIsEditor )
 	{
@@ -1212,7 +584,6 @@ FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT I
 		}
 
 	return FinalRotation;
-	*/
 
 	unguard;
 }
@@ -1224,7 +595,6 @@ void ASceneManager::ChangeOrientation( FOrientation InOrientation )
 
 	CamOrientation = InOrientation;
 	CamOrientation.StartingRotation = Viewer->Rotation;
-	RotInterpolator.Start( CamOrientation.EaseInTime );
 
 	unguard;
 }
@@ -1445,25 +815,6 @@ FString USubActionFOV::GetStatString()
 // ================================
 // Camera Shake
 // ================================
-
-UBOOL USubActionCameraShake::Update( FLOAT InScenePct, ASceneManager* InSM )
-{
-	if( !UMatSubAction::Update( InScenePct, InSM ) )
-		return 0;
-
-	if( IsRunning() )
-	{
-		// Update the camera shake variable
-		InSM->CameraShake += Shake.GetRand();
-	}
-
-	return 1;
-}
-
-FString USubActionCameraShake::GetStatString()
-{
-	return TEXT("");
-}
 
 // ================================
 // ORIENTATION

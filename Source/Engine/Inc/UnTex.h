@@ -299,7 +299,9 @@ class ENGINE_API UTexture : public UBitmapMaterial
 	void Export( FArchive& Ar, const TCHAR* FileType, INT Indent );
 	void PostLoad();
 	void Destroy();
+#if !U2_RETAIL	// (The retail UTexture leaves PostEditChange to UObject.)
 	void PostEditChange();
+#endif
 	
 	// UBitmap interface.
 	DWORD GetColorsIndex()
@@ -351,8 +353,8 @@ class ENGINE_API UTexture : public UBitmapMaterial
 #if !U2_RETAIL	// (Not in the retail game's table: UTexture's own functions end at Prime there.)
 	virtual void Clear( FColor TexelColor );
 	virtual void ArithOp( UTexture* Operand, ETextureArithOp Operation );
-#endif
 	inline FColor GetTexel( FLOAT u1, FLOAT v1, FLOAT u2, FLOAT v2 );
+#endif
 
 	// UTexture functions.
 	void BuildRemapIndex( UBOOL Masked );

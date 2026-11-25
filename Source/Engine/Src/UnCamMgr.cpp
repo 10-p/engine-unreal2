@@ -173,16 +173,6 @@ void UClient::Serialize( FArchive& Ar )
 	unguard;
 }
 
-INT UClient::GetTextureLODBias (ELODSet LODSet)
-{
-	guard(UClient::GetTextureLODBias);
-    check (LODSet < LODSET_MAX);
-
-    return (TextureLODSet[LODSet] - 4);
-
-	unguard;
-}
-
 IMPLEMENT_CLASS(UClient);
 
 /*-----------------------------------------------------------------------------

@@ -53,12 +53,17 @@ public:
 	virtual FCheckResult* ActorLineCheck( FMemStack& Mem, FVector End, FVector Start, FVector Extent, DWORD TraceFlags, DWORD ExtraNodeFlags, AActor *SourceActor )=0;
 	virtual FCheckResult* ActorPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD TraceFlags, DWORD ExtraNodeFlags, UBOOL bSingleResult=0 )=0;
 	virtual FCheckResult* ActorRadiusCheck( FMemStack& Mem, FVector Location, FLOAT Radius, DWORD ExtraNodeFlags )=0;
+#if U2_RETAIL	// (the retail interface ends with CheckActorNotReferenced: the stock FCollisionHash's table)
+	virtual FCheckResult* ActorEncroachmentCheck( FMemStack& Mem, AActor* Actor, FVector Location, FRotator Rotation, DWORD ExtraNodeFlags )=0;
+	virtual void CheckActorNotReferenced( AActor* Actor )=0;
+#else
 	virtual FCheckResult* ActorEncroachmentCheck( FMemStack& Mem, AActor* Actor, FVector Location, FRotator Rotation, DWORD TraceFlags, DWORD ExtraNodeFlags )=0;
 	virtual FCheckResult* ActorOverlapCheck( FMemStack& Mem, AActor* Actor, FBox* Box, UBOOL bBlockKarmaOnly)=0;
 	virtual void CheckActorNotReferenced( AActor* Actor )=0;
 	virtual void CheckIsEmpty( )=0;
 	virtual void CheckActorLocations( ULevel *level )=0;
 	virtual void Dump( ULevel *Level )=0; //NEW (mdf)
+#endif
 };
 
 ENGINE_API FCollisionHashBase* GNewCollisionHash();
@@ -125,7 +130,11 @@ enum ETraceFlags
 	TRACE_Corona			= 0x2000, // Special trace flag when checking coronas. Lime not included,
 	TRACE_Projectors		= 0x4000, // Check collision with projectors
 	TRACE_AcceptProjectors	= 0x8000, // Check collision with Actors with bAcceptsProjectors == true
+#if U2_RETAIL
+	TRACE_VisibleNonColliding=0x2000,	// (the retail value: ULevel::MultiLineCheck, 0x103b0b80)
+#else
 	TRACE_VisibleNonColliding=0x10000,//NEW (mdf) trace debug support
+#endif
 
 	// Combinations.
 	TRACE_Actors		= TRACE_Pawns | TRACE_Movers | TRACE_Others | TRACE_LevelGeometry,
@@ -237,8 +246,13 @@ public:
 	// FIndexBuffer interface.
 
 	virtual INT GetSize() { return Size; }
+#if U2_RETAIL
+	virtual void GetContents(INDEXDATA* Dest);
+	virtual INT GetIndexSize() { return sizeof(_WORD); }	// (retail: a function of this class alone, slot 5 of its stock table, after GetBaseIndex)
+#else
 	XMP_VIRTUAL INT GetIndexSize() { return sizeof(_WORD); }
 	virtual void GetContents(INDEXDATA* Dest);
+#endif
 };
 
 //
@@ -272,6 +286,9 @@ public:
 	// AddElement
 
 	INT AddElement(AActor* Actor,INT SectionIndex);
+#if U2_RETAIL
+	void RemoveElement(AActor* Actor,INT SectionIndex);	// (retail only: ULevel::RemoveStaticRenderData)
+#endif
 };
 
 //
@@ -315,18 +332,52 @@ class ENGINE_API ULevel : public ULevelBase
 	TArray<FProjectorRenderInfo*>	DynamicProjectors;
 	TArray<AActor*>					AntiPortals;		// Only valid in game, for placed antiportals
 
-	// 0x1148: the level's counters of the frame, which the statistics display (FStats::Render) reads. 28 of them;
-	// named as the code that counts them is ported.
-	INT ActorTickCycles;								// 0x1148: ULevel::Tick, around the ticks of the actors
-	INT RetailCounters114c[15];
-	INT ScriptTickCycles;								// 0x1188: UConsole::Tick
-	INT RetailCounters118c[11];
+	// 0x1148: the level's counters of the frame (ULevel::ClearStats zeroes them, ULevel::GetStats prints them:
+	// "ActorTick=... Anim=... ScriptTick=... Script=... PCNPCScript=... Path=... Hear=... See=... Physics=...
+	// Audio=... Move=... (NumMoves) Net=... Canvas=... T1=... T2=... T3=..."). The offsets are the stock code's;
+	// the names follow GetStats' labels and the functions that count (the net counts as Unreal Tournament has them).
+	INT ActorTickCycles;		// 0x1148: ULevel::Tick, around the ticks of the actors
+	INT AnimTickCycles;			// 0x114c: AActor::Tick, the animation update
+	INT AudioTickCycles;		// 0x1150
+	INT CanvasCycles;			// 0x1154: UCanvas' drawing functions
+	INT FindPathCycles;			// 0x1158: AController's path finding and reach tests
+	INT PCNPCScriptCycles;		// 0x115c: AAIController::ClockScriptCycles / UnClockScriptCycles
+	INT HearCycles;				// 0x1160: AActor::execMakeNoise
+	INT MoveCycles;				// 0x1164: ULevel::MoveActor
+	INT NetTickCycles;			// 0x1168: ULevel::TickNetClient and TickNetServer
+	INT NumMoves;				// 0x116c: ULevel::MoveActor
+	INT NumPV;					// 0x1170: ULevel::ServerTickClient
+	INT NumReps;				// 0x1174: UActorChannel::ReplicateActor
+	INT NumRPC;					// 0x1178
+	INT ParticleTickCycles;		// 0x117c: AEmitter::Tick
+	INT SeeCycles;				// 0x1180: AController's enemy range and visibility checks
+	INT PhysicsCycles;			// 0x1184: performPhysics of actors, pawns, movers and vehicles
+	INT ScriptTickCycles;		// 0x1188: the script Tick events (UConsole::Tick, AActor::TickAuthoritative)
+	INT Temp1Cycles;			// 0x118c: ("T1") ULevel::Tick, the tick of the actors that were there
+	INT Temp2Cycles;			// 0x1190: ("T2") ULevel::Tick, the tick of the newly spawned actors
+	INT Temp3Cycles;			// 0x1194: ("T3")
+	INT TraceCycles[4];			// 0x1198: ULevel::MultiLineCheck's four (FStats::Render shows them: trace, terrain, level, actor)
 
-	// 0x11b8: three arrays in one struct (made by one constructor in the stock code).
-	struct FRetailLevelArrays
+#ifdef WITH_KARMA
+	// 0x11a8: Karma, as the stock KInitLevelKarma (0x10359420, not exported: MathEngine's libraries are linked
+	// into the stock Engine.dll) fills them. The retail order: a collision space between the world and the bridge,
+	// no asset factory.
+	MdtWorldID      KWorld;			// 0x11a8: Dynamics
+	McdSpaceID      KSpace;			// 0x11ac: Collision space (far field)
+	MstBridgeID     KBridge;		// 0x11b0: Glue (callbacks etc.)
+	McdModelID      KLevelModel;	// 0x11b4: Level collision model (tri-list)
+#else
+	void* RetailKarma11a8[4];
+#endif
+
+	// 0x11b8: Karma's debug lines (KGData, the stock 0x105f0340, keeps a pointer to this: set by ULevel::PostLoad
+	// and by the level's Karma step). FLevelSceneNode::Render draws and empties them each frame.
+	struct FKDebugLines
 	{
-		TArray<INT> RetailUnknown0, RetailUnknownC, RetailUnknown18;
-	} RetailArrays;
+		TArray<FVector> Starts;
+		TArray<FVector> Ends;
+		TArray<FColor> Colors;
+	} KDebugLines;
 
 	// 0x11dc: Legend's accumulators of the counters (minimum, maximum and average over the frames).
 	FStatAccumulator RetailAccumulators[12];
@@ -407,10 +458,10 @@ class ENGINE_API ULevel : public ULevelBase
 	virtual UBOOL FarMoveActor( AActor* Actor, FVector DestLocation, UBOOL Test=0, UBOOL bNoCheck=0, UBOOL bAttachedMove=0 );
 	virtual void ValidateRefs(); //NEW (mdf) tbd: object refs validation
 	virtual void CheckPathSizes();													// (retail only)
-	virtual UBOOL DestroyActor( AActor* Actor, UBOOL bNetForce=0, INT RetailUnknown=0 );	// (XMP: two parameters)
-	virtual UBOOL DestroyStaticActor( AActor* Actor, INT RetailUnknown=0 );			// (retail only)
+	virtual UBOOL DestroyActor( AActor* Actor, UBOOL bNetForce=0, UBOOL bNotInActorList=0 );	// (XMP: two parameters)
+	virtual UBOOL DestroyStaticActor( AActor* Actor, UBOOL bNetForce=0 );			// (retail only)
 	virtual void CleanupDestroyed( UBOOL bForce );
-	virtual AActor* SpawnActor( UClass* Class, FName InName=NAME_None, FVector Location=FVector(0,0,0), FRotator Rotation=FRotator(0,0,0), AActor* Template=NULL, UBOOL bNoCollisionFail=0, UBOOL bRemoteOwned=0, AActor* Owner=NULL, APawn* Instigator=NULL, AActor* RetailUnknownActor=NULL, INT RetailUnknown=0 );	// (XMP: nine parameters)
+	virtual AActor* SpawnActor( UClass* Class, FName InName=NAME_None, FVector Location=FVector(0,0,0), FRotator Rotation=FRotator(0,0,0), AActor* Template=NULL, UBOOL bNoCollisionFail=0, UBOOL bRemoteOwned=0, AActor* Owner=NULL, APawn* Instigator=NULL, AActor* DefaultsModifier=NULL, UBOOL bNotInActorList=0 );	// (XMP: nine parameters)
 	virtual ABrush*	SpawnBrush();
 	virtual void SpawnViewActor( UViewport* Viewport );
 	virtual APlayerController* SpawnPlayActor( UPlayer* Viewport, ENetRole RemoteRole, const FURL& URL, FString& Error );
@@ -437,9 +488,7 @@ class ENGINE_API ULevel : public ULevelBase
 	virtual UBOOL IsAudibleAt( FVector SoundLocation, FVector ListenerLocation, AActor* SoundActor = NULL, ESoundOcclusion SoundOcclusion = OCCLUSION_Default );
 	virtual FLOAT CalculateRadiusMultiplier( INT Zone1, INT Zone2 );
 
-	// (XMP's; no slots in the retail table.)
-	INT ServerTickClients( FLOAT DeltaSeconds );
-	void BuildRenderData();
+	// (no BuildRenderData in the retail ULevel: PostLoad does it)
 
 	// FNetworkNotify interface.
 	EAcceptConnection NotifyAcceptingConnection();
@@ -485,7 +534,13 @@ class ENGINE_API ULevel : public ULevelBase
 		unguardSlow;
 	}
 	void UpdateTerrainArrays();
-	UBOOL ToFloor( AActor* InActor, UBOOL InAlign, AActor* InIgnoreActor );
+#if U2_RETAIL
+	void RemoveStaticRenderData( AActor* Actor );	// (retail only)
+#endif
+#if U2_RETAIL
+	void KForceConFrameUpdate();	// (retail only: stock 0x10353d10, in KConstraint.cpp)
+#endif
+	UBOOL EditorDestroyActor( AActor* Actor );	// (retail)
 };
 
 /*-----------------------------------------------------------------------------

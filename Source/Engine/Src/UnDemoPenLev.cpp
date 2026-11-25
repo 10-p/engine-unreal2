@@ -44,7 +44,11 @@ ULevel* UDemoPlayPendingLevel::NotifyGetLevel()
 void UDemoPlayPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 {
 	guard(UDemoPlayPendingLevel::NotifyReceivedText);
+#if U2_RETAIL	// (stock 0x1047ae80)
+	debugf( NAME_DevNet, TEXT("DemoPlayPendingLevel received: %s"), Text );
+#else
 	debugf( TEXT("DemoPlayPendingLevel received: %s"), Text );
+#endif
 	if( ParseCommand( &Text, TEXT("USES") ) )
 	{
 		// Dependency information.
@@ -53,7 +57,9 @@ void UDemoPlayPendingLevel::NotifyReceivedText( UNetConnection* Connection, cons
 		Parse( Text, TEXT("GUID="), Info.Guid );
 		Parse( Text, TEXT("GEN=" ), Info.RemoteGeneration );
 		Parse( Text, TEXT("SIZE="), Info.FileSize );
+#if !U2_RETAIL
 		Info.DownloadSize = Info.FileSize;
+#endif
 		Parse( Text, TEXT("FLAGS="), Info.PackageFlags );
 		Parse( Text, TEXT("PKG="), PackageName, ARRAY_COUNT(PackageName) );
 		Info.Parent = CreatePackage(NULL,PackageName);
@@ -65,6 +71,25 @@ void UDemoPlayPendingLevel::NotifyReceivedText( UNetConnection* Connection, cons
 		// Parse welcome message.
 		Parse( Text, TEXT("LEVEL="), URL.Map );
 
+#if U2_RETAIL
+		// Make sure all packages we need available: without one of them there is no demo. (Stock 0x1047ae80.)
+		for( INT i=0; i<Connection->PackageMap->List.Num(); i++ )
+		{
+			TCHAR Filename[256];
+			FPackageInfo& Info = Connection->PackageMap->List(i);
+			if( !appFindPackageFile( Info.Parent->GetName(), &Info.Guid, Filename ) )
+			{
+				debugf( TEXT("Don't have package for demo: %s"), Info.Parent->GetName() );
+				return;
+			}
+		}
+
+		// A demo a server recorded is watched from outside.
+		FString ServerDemo;
+		if( Parse( Text, TEXT("SERVERDEMO"), ServerDemo ) )
+			CastChecked<UDemoRecDriver>(DemoRecDriver)->ClientThirdPerson = 1;
+
+#else
 		UBOOL HadMissing = 0;
         
 		// Make sure all packages we need available
@@ -89,6 +114,7 @@ void UDemoPlayPendingLevel::NotifyReceivedText( UNetConnection* Connection, cons
 		if( HadMissing )
 			return;
 
+#endif
 		DemoRecDriver->Time = 0;
 		Success = 1;
 	}
@@ -104,7 +130,9 @@ void UDemoPlayPendingLevel::Tick( FLOAT DeltaTime )
 	check(DemoRecDriver->ServerConnection);
 
 	// Update demo recording driver.
+#if !U2_RETAIL	// (the retail driver has no demo time of its own: stock 0x1047ad50)
 	DemoRecDriver->UpdateDemoTime( &DeltaTime );
+#endif
 	DemoRecDriver->TickDispatch( DeltaTime );
 	DemoRecDriver->TickFlush();
 

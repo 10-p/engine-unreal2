@@ -1,13 +1,13 @@
 /*=============================================================================
  FStatAccumulator.h
 
- See FStatAccumulator.cpp.
+ See FStatAccumulator.cpp. (The retail Unreal II class: 20 bytes, with the
+ "Safe" readers the stock Engine.dll exports.)
 =============================================================================*/
 
 #ifndef _INC_FStatAccumulator
 #define _INC_FStatAccumulator
 
-#if 1 //NEW: Logging
 class ENGINE_API FStatAccumulator
 {
 private:
@@ -22,12 +22,14 @@ public:
 
 	// accept new stat and return current running average
 	FLOAT AddStat( FLOAT Val );		// add a stat and return the current average
-	FLOAT GetStatsAvg() const;		// returns current average or 0.0 if NumStats is 0
-	FLOAT GetStatsMin() const;		// returns current min or 0.0 if NumStats is 0
-	FLOAT GetStatsMax() const; 		// returns current max or 0.0 if NumStats is 0
-	void  ClearStats();				// clear min, max, total, num				
+	FLOAT GetStatsAvg() const;		// returns current average (no stats: a division by zero, as in the stock code)
+	FLOAT GetStatsMin() const;		// returns current min
+	FLOAT GetStatsMax() const; 		// returns current max
+	FLOAT GetStatsAvgSafe() const;	// returns current average or 0.0 if NumStats is 0
+	FLOAT GetStatsMinSafe() const;	// returns current min or 0.0 if NumStats is 0
+	FLOAT GetStatsMaxSafe() const;	// returns current max or 0.0 if NumStats is 0
+	void  ClearStats();				// clear min, max, total, num
 };
-#endif
 
 #endif //_INC_FStatAccumulator_
 // end of FStatAccumulator.h

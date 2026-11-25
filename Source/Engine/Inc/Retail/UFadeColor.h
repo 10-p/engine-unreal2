@@ -8,4 +8,5 @@
 	//
 	// UConstantMaterial interface
 	//
-	virtual FColor GetColor();
+	// (The retail one does not fade: its code is UConstantColor::GetColor's.)
+	virtual FColor GetColor() { return Color1; }

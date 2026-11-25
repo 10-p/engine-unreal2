@@ -9,6 +9,16 @@
 #define UPDATE_CHANGED_LIGHTMAPS	GIsEditor
 #define UPDATE_DYNAMIC_LIGHTMAPS	0
 
+// Show flags as the retail code tests them. (UnCamera.h's SHOW_ names are XMP's; these two bits have another
+// meaning in the retail game.)
+//	0x40000000: set in the game's own views (the default flags of a game viewport are 0x434cc80c): actors are
+//	filtered as in the game, and lines are drawn with the depth test.
+enum
+{
+	SHOW_RetailZTestLines	= 0x40000000,
+	SHOW_RetailGameDefault	= 0x434cc80c,
+};
+
 //
 //	FSceneMemStack
 //

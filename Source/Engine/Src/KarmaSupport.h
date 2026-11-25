@@ -19,7 +19,9 @@ const int K_collisionModelsMaxCount = 2500;
 typedef struct _KarmaGlobals
 {
     /* Used for batching/displaying Karma debug lines */
-    //KLineBatcher* DebugLines;
+    // (Retail: the level's KDebugLines - ULevel+0x11b8 - set by the level's Karma step. The retail struct is
+    // this pointer, XMP's members up to bAutoEvolve, and nothing after: 0x12230 bytes, the framework at 0x12010.)
+    struct ULevel::FKDebugLines* DebugLines;
 
     /* Temporary storage for querying/colliding triangles. */
     KarmaTriListData TriListData;
@@ -48,20 +50,35 @@ typedef struct _KarmaGlobals
     MeBool bDoTick;
     MeBool bAutoEvolve;
 
-	MeBool bUseSafeTime;
-
-	int ModelCount;
-	int GeometryCount;
-
-	// Temporary model pair container, for filtering pairs.
-	McdModelPairContainer* filterPairs;
-
-	// Temporary array of triangle collision pointers.
-	// Used when querying staticmeshes to find nearby triangles in KTriListQuery.
-	TArray<FStaticMeshCollisionTriangle*> StaticMeshTris;
 } KarmaGlobals;
+#if U2_RETAIL
+static_assert( sizeof(KarmaGlobals)==0x12230 && __builtin_offsetof(KarmaGlobals,Framework)==0x12010 && __builtin_offsetof(KarmaGlobals,SectionName)==0x1201c
+	&& __builtin_offsetof(KarmaGlobals,DebugDrawOpt)==0x12224 && __builtin_offsetof(KarmaGlobals,bAutoEvolve)==0x1222c, "the retail KarmaGlobals" );
+#endif
 
 
+
+#if U2_RETAIL
+// A call of a function of one of Golem's interfaces by its place in the table, for the few that
+// Retail/GlmLib.h does not declare yet (REntEntity +0x34 the count of its channels, +0x38 set a channel's
+// process, +0x94 a property by name; slot 0 of a channel process ends it; +0x08 of a property
+// its object).
+template<class R> static inline R GlmEntityCall( void* Object, INT Offset )
+{
+	typedef R (__thiscall *F)( void* );
+	return ((F)(*(void***)Object)[Offset/4])( Object );
+}
+template<class R,class A> static inline R GlmEntityCall( void* Object, INT Offset, A a )
+{
+	typedef R (__thiscall *F)( void*, A );
+	return ((F)(*(void***)Object)[Offset/4])( Object, a );
+}
+template<class R,class A,class B,class C> static inline R GlmEntityCall( void* Object, INT Offset, A a, B b, C c )
+{
+	typedef R (__thiscall *F)( void*, A, B, C );
+	return ((F)(*(void***)Object)[Offset/4])( Object, a, b, c );
+}
+#endif
 
 // Useful in a few places...
 #define RTN_WITH_ERR_IF(test, error) {if(test) {debugf(TEXT(error)); return;}}
@@ -149,6 +166,10 @@ MeBool		  KBatchIntersectEach(McdBatchContext *context,
 // Trilist stuff
 void		  KUpdateRagdollTrilist(AActor* actor, UBOOL bDoubleRateActors);
 void	MEAPI KTriListQuery(ULevel* level, FSphere* sphere, KarmaTriListData* triData);
+// (Retail: these put their triangles straight into the list Karma hands the generator.)
+void	MEAPI KAddBSPTriangles(UModel* model, INT iNode, const FSphere* Sphere, McdUserTriangle* triangles);
+void	MEAPI KAddStaticMeshTriangles(UStaticMesh* mesh, INT iNode, const FSphere* Sphere, McdUserTriangle* triangles);
+void	MEAPI KAddHeightmapTriangles(ATerrainInfo* t, INT min[2], INT max[2], McdUserTriangle* triangles);
 int		MEAPI KTriListGenerator(McdModelPair* modelTriListPair,
 								McdUserTriangle *triangle,
 								MeVector3 pos, 
@@ -192,8 +213,9 @@ int		MEAPI KPoolMallocGetUsed(MePool* pool);
 int		MEAPI KPoolMallocGetUnused (MePool* pool);
 
 // Message Handlers
-void    MEAPI KMessageShow(const int level,const char *const string);
-void    MEAPI KDebugHandler(const int level, const char *const format,va_list ap);
-void    MEAPI KErrorHandler(const int level, const char *const format,va_list ap);
+// (Retail: two show functions and one handler; the names are those of the stock functions' guards.)
+void    MEAPI KDebugShow(const int level,const char *const string);
+void    MEAPI KErrorShow(const int level,const char *const string);
+void    MEAPI KMessageHandler(const int level, const char *const format,va_list ap);
 
 #endif

@@ -79,7 +79,9 @@ class ENGINE_API UNetDriver : public USubsystem
 	virtual void TickDispatch( FLOAT DeltaTime );
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	virtual void NotifyActorDestroyed( AActor* Actor );
+#if !U2_RETAIL	// (no such slot in the retail table: the retail code asks IsA(UDemoRecDriver))
     virtual UBOOL IsDemoDriver() { return 0; } 
+#endif
 };
 
 #endif

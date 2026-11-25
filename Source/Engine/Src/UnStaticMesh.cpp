@@ -33,7 +33,6 @@ void UStaticMesh::StaticConstructor()
 
 	new(GetClass(),TEXT("UseSimpleLineCollision"),RF_Public)	UBoolProperty(CPP_PROPERTY(UseSimpleLineCollision),TEXT(""),CPF_Edit);
 	new(GetClass(),TEXT("UseSimpleBoxCollision"),RF_Public)		UBoolProperty(CPP_PROPERTY(UseSimpleBoxCollision),TEXT(""),CPF_Edit);
-	new(GetClass(),TEXT("UseSimpleKarmaCollision"),RF_Public)	UBoolProperty(CPP_PROPERTY(UseSimpleKarmaCollision),TEXT(""),CPF_Edit);
 	new(GetClass(),TEXT("UseVertexColor"),RF_Public)			UBoolProperty(CPP_PROPERTY(UseVertexColor),TEXT(""),CPF_Edit);
 
 	FArchive ArDummy;
@@ -48,7 +47,6 @@ void UStaticMesh::StaticConstructor()
 
 	UseSimpleLineCollision = 0;
 	UseSimpleBoxCollision = 1;
-	UseSimpleKarmaCollision = 1;
 	UseVertexColor = 0;
 
 	unguard;
@@ -77,10 +75,6 @@ void UStaticMesh::PostEditChange()
 			Material->OldEnableCollision = Material->EnableCollision;
 			Rebuild = 1;
 			break;
-		}
-		if(Materials(MaterialIndex).Material && Materials(MaterialIndex).Material->IsA(UHardwareShader::StaticClass()))
-		{
-			Rebuild = 1;
 		}
 	}
 
@@ -116,6 +110,7 @@ void UStaticMesh::Destroy()
 //
 //	UStaticMesh::Rename
 //
+#if !U2_RETAIL	// (the retail UStaticMesh keeps UObject's)
 void UStaticMesh::Rename( const TCHAR* InName, UObject* NewOuter )
 {
 	guard(UStaticMesh::Rename);
@@ -128,7 +123,9 @@ void UStaticMesh::Rename( const TCHAR* InName, UObject* NewOuter )
     Super::Rename( InName, NewOuter );
 
 	unguard;
-} 
+}
+#endif
+ 
 
 //
 //	FStaticMeshCollisionPrimitive
@@ -340,7 +337,12 @@ FArchive& operator<<(FArchive& Ar,FStaticMeshTriangle& T)
 
 void UStaticMesh::Serialize(FArchive& Ar)
 {
+	// (Stock 0x1043f0d0. The retail format: Epic's package version 112 change - one vertex buffer for the mesh in
+	// place of one for each section - is Legend's licensee version 13; the collision data is the earlier
+	// generation; no tangents, no authentication key.)
 	guard(UStaticMesh::Serialize);
+
+	debugf( NAME_Progress, TEXT("%s StaticMesh = %s (%d) (0x%02X)"), Ar.IsLoading() ? TEXT("LOADING") : Ar.IsSaving() ? TEXT("SAVING") : TEXT("SERIALIZING"), GetFullName(), Ar.Ver(), Ar.LicenseeVer() );
 
 	if(Ar.Ver() < 85)
 		UObject::Serialize(Ar);
@@ -373,7 +375,7 @@ void UStaticMesh::Serialize(FArchive& Ar)
 
 	if(Ar.Ver() >= 74)
 	{
-		if(Ar.Ver() < 112)
+		if(Ar.LicenseeVer() < 13)
 		{
 			TArray<FStaticMeshCollisionPrimitive>	CollisionPrimitives;
 
@@ -388,7 +390,7 @@ void UStaticMesh::Serialize(FArchive& Ar)
 		}
 	}
 
-	if(Ar.Ver() >= 112)
+	if(Ar.LicenseeVer() >= 13)
 	{
 		Ar	<< VertexStream
 			<< ColorStream
@@ -396,30 +398,9 @@ void UStaticMesh::Serialize(FArchive& Ar)
 			<< UVStreams
 			<< IndexBuffer
 			<< WireframeIndexBuffer
-			<< CollisionModel;
-
-		if( Ar.Ver() < 126 )
-		{
-			TArray<FStaticMeshOldCollisionTriangle> OldCollisionTriangles;
-			TArray<FStaticMeshOldCollisionNode> OldCollisionNodes;
-				
-			Ar	<< OldCollisionTriangles
-				<< OldCollisionNodes;
-		}
-		else
-		{
-			Ar	<< CollisionTriangles
-				<< CollisionNodes
-				<< CompressionScale;
-		}
-
-		if(Ar.Ver() < 114)
-			Ar 	<< UseSimpleLineCollision
-				<< UseSimpleBoxCollision
-				<< UseVertexColor;
-		
-		if(Ar.LicenseeVer() >= 0x00)	//!!merge
-			Ar << TBStream;
+			<< CollisionModel
+			<< CollisionTriangles
+			<< CollisionNodes;
 	}
 
 	if(Ar.Ver() >= 77)
@@ -454,30 +435,14 @@ void UStaticMesh::Serialize(FArchive& Ar)
 	}
 
 	if(Ar.Ver() < 81)
-    {
-		check( Ar.IsLoading() )
 		InternalVersion = INDEX_NONE;
-    }
-	else if( Ar.IsLoading() )
-    {
+	else
 		Ar << InternalVersion;
-	}
-    else if( Ar.IsSaving() )
-    {
-		InternalVersion = STATICMESH_VERSION;
-		Ar << InternalVersion;
-    }
 
 	// Serialize Karma collision/mass data.
 	if(Ar.Ver() >= 100)
 	{
 		Ar << KPhysicsProps;
-	}
-
-	// Content authentication.
-	if( Ar.Ver() >= 120)
-	{
-		Ar << AuthenticationKey;
 	}
 
 	unguard;
@@ -494,6 +459,8 @@ void UStaticMesh::PostLoad()
 
 	if(InternalVersion == INDEX_NONE)
 	{
+		debugf(TEXT("Rebuilding RawTriangles data for %s!!!"),GetFullName());
+
 		if(!RawTriangles.Num())
 			RawTriangles.Load();
 
@@ -501,6 +468,8 @@ void UStaticMesh::PostLoad()
 		for(INT SectionIndex = 0;SectionIndex < Sections.Num();SectionIndex++)
 		{
 			FStaticMeshSection&	Section = Sections(SectionIndex);
+
+			debugf(TEXT("Section %d Material=%s (%d tris)"),SectionIndex,Section.LegacyMaterial ? Section.LegacyMaterial->GetFullName() : TEXT("None"),Section.NumTriangles);
 
 			if(Section.IsStrip)
 			{
@@ -606,9 +575,12 @@ void UStaticMesh::PostLoad()
 	if(InternalVersion < 8)
 	{
 		// Convert direct material references to material indices.
+		// (Retail, stock 0x1043ca30: with a report, and the sections' own legacy materials win over the triangles'.)
 
 		if(!RawTriangles.Num())
 			RawTriangles.Load();
+
+		debugf(TEXT("UStaticMesh::PostLoad() for %s (%d tris)"),GetFullName(),RawTriangles.Num());
 
 		FStaticMeshMaterial*	CurrentMaterial = NULL;
 		INT						CurrentMaterialIndex = INDEX_NONE;
@@ -626,10 +598,29 @@ void UStaticMesh::PostLoad()
 			Triangle->MaterialIndex = CurrentMaterialIndex;
 			Triangle->LegacyMaterial = NULL;
 		}
-	}
 
-	if(InternalVersion < STATICMESH_VERSION)
-		Build();
+		for(INT SectionIndex = 0;SectionIndex < Sections.Num();SectionIndex++)
+		{
+			FStaticMeshSection&	Section = Sections(SectionIndex);
+
+			if(SectionIndex < Materials.Num())
+			{
+				UMaterial*	Material = Materials(SectionIndex).Material;
+
+				if(!Section.LegacyMaterial || Material == Section.LegacyMaterial)
+					debugf(TEXT("STATICMESH REMAP: No change to %s Section(%d) Material %s"),GetFullName(),SectionIndex,Material ? Material->GetFullName() : TEXT("None"));
+				else
+				{
+					debugf(TEXT("STATICMESH REMAP: %s Updated %s with Section(%d).LegacyMaterial %s"),GetFullName(),Material ? Material->GetFullName() : TEXT("None"),SectionIndex,Section.LegacyMaterial ? Section.LegacyMaterial->GetFullName() : TEXT("None"));
+					Materials(SectionIndex).Material = Section.LegacyMaterial;
+				}
+			}
+			else
+				debugf(TEXT("STATICMESH REMAP: WARNING: %s Section(%d) lost, Material %s dropped"),GetFullName(),SectionIndex,Section.LegacyMaterial ? Section.LegacyMaterial->GetFullName() : TEXT("None"));
+		}
+
+		Build(0);
+	}
 
 	unguard;
 }

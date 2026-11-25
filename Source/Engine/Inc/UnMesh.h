@@ -61,6 +61,15 @@ public:
 };
 
 /*----------------------------------------------------------------------------
+	A function of the stock retail DLL that is not written yet (Golem mesh
+	glue, Legend's Karma support, the legacy skeletal mesh): it says so in the
+	log, once per function, and does nothing. Every use is a piece of work
+	still to do: grep RETAIL_NOT_PORTED.
+----------------------------------------------------------------------------*/
+#define RETAIL_NOT_PORTED(Name) \
+	{ static UBOOL RetailNotPortedSaid=0; if( !RetailNotPortedSaid ) { RetailNotPortedSaid=1; debugf( NAME_Warning, TEXT("Not ported from the retail Engine.dll yet: %s"), Name ); } }
+
+/*----------------------------------------------------------------------------
   UMeshInstance - pseudo-abstract mesh instance class.
 ----------------------------------------------------------------------------*/
 class ENGINE_API UMeshInstance : public UPrimitive
@@ -186,22 +195,6 @@ class ENGINE_API UMeshInstance : public UPrimitive
 		return GetMesh()->GetRenderBoundingSphere(Owner);
 	}
 
-	// XMP's interface (Epic's later skeletal system): no slots in the retail table.
-	XMP_VIRTUAL UAnimNotify* AnimGetNotifyObject(HMeshAnim InAnim, INT InNotifyIndex){ return NULL; }
-	XMP_VIRTUAL UBOOL FreezeAnimAt( FLOAT Time, INT Channel ){ return false; }
-	XMP_VIRTUAL UBOOL SetBlendParams( INT Channel, FLOAT BlendAlpha, FLOAT InTime, FLOAT OutTime, FName StartBoneName, UBOOL bGlobalPose ) { return 1; }
-	XMP_VIRTUAL UBOOL GetAttachMatrix( FName boneName, FMatrix& mat ) { return false; }
-	XMP_VIRTUAL INT GetAttachCount() { return 0; }
-	XMP_VIRTUAL UBOOL GetAttachIdx( int idx, FName& outName, FMatrix& outMat ) { return false; }
-	XMP_VIRTUAL UBOOL CheckAnimFinished(INT channel) { return true; }
-	XMP_VIRTUAL UBOOL SetBoneLocation( FName boneName, FVector boneTrans, float alpha ) { return false; }
-	XMP_VIRTUAL UBOOL SetBoneRotation( FName boneName, FRotator boneRot, INT Space, float alpha ) { return false; }
-	XMP_VIRTUAL UBOOL SetBoneScale( INT slot, FLOAT scale, FName boneName ) { return false; }
-	XMP_VIRTUAL INT   MatchRefBone( FName StartBoneName ) { return -1; }
-	XMP_VIRTUAL void DrawVolume( AActor* Owner, FRenderInterface* RI, FVector volDir ) {}
-	XMP_VIRTUAL bool InitSkeletalPhysics(void) { return false; }
-	XMP_VIRTUAL bool TickSkeletalPhysics(float delta) { return false; }
-	XMP_VIRTUAL UMaterial* GetMaterial( INT Count, AActor* Owner ){ return NULL; }
 };
 
 

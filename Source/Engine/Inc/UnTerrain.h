@@ -8,26 +8,37 @@
 
 #define TERRAIN_MEM 0	/* 3-4x Memory reduction from Demiurge */
 
+#if U2_RETAIL
+// The retail terrain has sectors of 16 by 16 quads (a constant of the code, not a member of the terrain).
+#define TERRAINSECTORSIZE 16
+#endif
+
 /*------------------------------------------------------------------------------
     Misc stuff.
 ------------------------------------------------------------------------------*/
 
+// (The retail vertex, 40 bytes: no colour - the lighting is a stream of its own in each sector - and two sets of
+// texture coordinates: the place in the heightmap, which the layers' texture matrices transform, and the place
+// in the terrain from 0 to 1 for the alpha maps. Read from UTerrainSector::UpdateVertexBuffer and the stream's
+// functions in the stock Engine.dll.)
 struct FTerrainVertex
 {
 	FVector	Position,
 			Normal;
-	FColor	Color;
 	FLOAT	U,
 			V;
+	FLOAT	U2,
+			V2;
 
 	ENGINE_API friend FArchive& operator<<(FArchive& Ar,FTerrainVertex& V)
 	{
 		return Ar
 			<< V.Position
 			<< V.Normal
-			<< V.Color
 			<< V.U
-			<< V.V;
+			<< V.V
+			<< V.U2
+			<< V.V2;
 	}
 };
 
@@ -83,10 +94,10 @@ public:
 		OutComponents[0].Function = FVF_Position;
 		OutComponents[1].Type = CT_Float3;
 		OutComponents[1].Function = FVF_Normal;
-		OutComponents[2].Type = CT_Color;
-		OutComponents[2].Function = FVF_Diffuse;
+		OutComponents[2].Type = CT_Float2;
+		OutComponents[2].Function = FVF_TexCoord0;
 		OutComponents[3].Type = CT_Float2;
-		OutComponents[3].Function = FVF_TexCoord0;
+		OutComponents[3].Function = FVF_TexCoord1;
 		return 4;
 	}
 
@@ -257,24 +268,25 @@ struct FDecorationLayerData
 //
 struct FTerrainSectorRenderPass
 {
-	INT				Layer;
+	UBOOL			Visible;			// the layer draws something in this sector
 	FRawIndexBuffer	Indices;
 	INT				NumTriangles;
 	INT				NumIndices;
 	INT				MinIndex;			// (these two are in the file from package version 71 on; MAXINT before)
 	INT				MaxIndex;
-	INT				RetailUnknown30;	// (not in the file; 0 when an old file is loaded)
-	INT				RetailUnknown34;
+	UTexture*		Texture;			// (0x30, 0x34: the layer's texture and alpha map; not in the file)
+	UTexture*		AlphaMap;
 
 	friend FArchive& operator<<( FArchive& Ar, FTerrainSectorRenderPass& P )
 	{
-		Ar << P.Layer << P.Indices << P.NumTriangles << P.NumIndices;
+		Ar << P.Visible << P.Indices << P.NumTriangles << P.NumIndices;
 		if( Ar.Ver() > 70 )
 			Ar << P.MinIndex << P.MaxIndex;
 		else if( Ar.IsLoading() )
 		{
 			P.MinIndex = P.MaxIndex = MAXINT;
-			P.RetailUnknown30 = P.RetailUnknown34 = 0;
+			P.Texture = NULL;
+			P.AlphaMap = NULL;
 		}
 		return Ar;
 	}
@@ -369,7 +381,7 @@ class ENGINE_API UTerrainSector : public UObject
 	TArray<FTerrainSectorRenderPass> RenderPasses;		// 0x60
 	TArray<FTerrainSectorLightInfo> LightInfos;			// 0x6c
 	ATerrainInfo* Info;									// 0x78
-	FVector Bounds[8];									// 0x7c: the corners of the sector's box
+	FVector Bounds[8];									// 0x7c: the corners of the sector's box, at its lowest and highest height
 	INT QuadsX, QuadsY;									// 0xdc: Dimensions
 	INT OffsetX, OffsetY;								// 0xe4
 	FVector Location;									// 0xec: Center (not in the file)
@@ -514,7 +526,7 @@ class ENGINE_API ATerrainInfo : public AInfo
 
 	// Deprecated.
 	class UTexture*				OldTerrainMap;
-	TArray<BYTE>				OldHeightmap;
+	TArray<_WORD>				OldHeightmap;
 
 	// Constructors.
 	ATerrainInfo();
@@ -758,6 +770,23 @@ class ENGINE_API ATerrainInfo : public AInfo
 #endif
 #endif
 };
+
+#if U2_RETAIL
+/*------------------------------------------------------------------------------
+    UTerrainRenderMaterial (retail only).
+
+    A shader for one layer of a terrain (TerrainRenderMaterial.uc: no variables
+    of its own, 100 bytes as UShader). The stock Engine.dll has the class and
+    SetTerrain; nothing in it calls SetTerrain.
+------------------------------------------------------------------------------*/
+
+class ENGINE_API UTerrainRenderMaterial : public UShader
+{
+	DECLARE_CLASS(UTerrainRenderMaterial,UShader,0,Engine)
+
+	void SetTerrain( ATerrainInfo* TerrainInfo, INT Layer, FMatrix TextureMatrix, INT RetailUnknown1, INT RetailUnknown2 );
+};
+#endif
 
 /*----------------------------------------------------------------------------
 	The End.

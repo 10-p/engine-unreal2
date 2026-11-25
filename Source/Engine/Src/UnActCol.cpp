@@ -35,12 +35,8 @@ public:
 	FCheckResult* ActorLineCheck( FMemStack& Mem, FVector End, FVector Start, FVector Extent, DWORD TraceFlags, DWORD ExtraNodeFlags, AActor *SourceActor );
 	FCheckResult* ActorPointCheck( FMemStack& Mem, FVector Location, FVector Extent, DWORD TraceFlags, DWORD ExtraNodeFlags, UBOOL bSingleResult=0 );
 	FCheckResult* ActorRadiusCheck( FMemStack& Mem, FVector Location, FLOAT Radius, DWORD ExtraNodeFlags );
-	FCheckResult* ActorEncroachmentCheck( FMemStack& Mem, AActor* Actor, FVector Location, FRotator Rotation, DWORD TraceFlags, DWORD ExtraNodeFlags );
-	FCheckResult* ActorOverlapCheck( FMemStack& Mem, AActor* Actor, FBox* Box, UBOOL bBlockKarmaOnly);
+	FCheckResult* ActorEncroachmentCheck( FMemStack& Mem, AActor* Actor, FVector Location, FRotator Rotation, DWORD ExtraNodeFlags );
 	void CheckActorNotReferenced( AActor* Actor );
-	void CheckIsEmpty();
-	void CheckActorLocations(ULevel* level);
-	void Dump( ULevel *Level ); //NEW (mdf)
 
 	// Constants.
 	enum { BULK_ALLOC  = 1024              };
@@ -59,14 +55,7 @@ public:
 	} *Hash[NUM_BUCKETS], *Available;
 	TArray<FCollisionLink*> LinksToFree;
 
-	FLOAT			ZE_SNF_PrimMillisec, 
-					ZE_MNF_PrimMillisec, 
-					NZE_SNF_PrimMillisec, 
-					NZE_MNF_PrimMillisec;
-	DWORD			ZE_SNF_PrimCount, 
-					ZE_MNF_PrimCount, 
-					NZE_SNF_PrimCount, 
-					NZE_MNF_PrimCount;
+	// (The stock object is 0x10014 bytes, GNewCollisionHash 0x1035e8c0: it ends here, without XMP's timing counters.)
 
 	// Statics.
 	static UBOOL Inited;
@@ -824,8 +813,8 @@ ENGINE_API FCollisionHashBase* GNewCollisionHash()
 	//return new(TEXT("FCollisionHash"))FCollisionHash;
 	//else
 	//{
-		return new(TEXT("FCollisionOctree"))FCollisionOctree;
-		//return new(TEXT("FCollisionHash"))FCollisionHash;
+		// (The retail game's collision is the hash: stock 0x1035e8c0.)
+		return new(TEXT("FCollisionHash"))FCollisionHash;
 		//return new(TEXT("FCollisionTester"))FCollisionTester;
 	//}
 
@@ -882,15 +871,6 @@ FCollisionHash::FCollisionHash()
 	// Init hash table.
 	for( INT i=0; i<NUM_BUCKETS; i++ )
 		Hash[i] = NULL;
-
-	ZE_SNF_PrimMillisec = 0;
-	ZE_MNF_PrimMillisec = 0;
-	NZE_SNF_PrimMillisec = 0;
-	NZE_MNF_PrimMillisec = 0;
-	ZE_SNF_PrimCount = 0;
-	ZE_MNF_PrimCount = 0;
-	NZE_SNF_PrimCount = 0;
-	NZE_MNF_PrimCount = 0;
 
 	GHashBytesUsed = sizeof(FCollisionHash) + (3 * NUM_BUCKETS * sizeof(INT));
 
@@ -1202,7 +1182,6 @@ FCheckResult* FCollisionHash::ActorEncroachmentCheck
 	AActor*			Actor,
 	FVector			Location,
 	FRotator		Rotation,
-	DWORD			TraceFlags, 
 	DWORD			ExtraNodeFlags
 )
 {
@@ -1233,8 +1212,7 @@ FCheckResult* FCollisionHash::ActorEncroachmentCheck
 			if
 			(	Link->Actor->CollisionTag != CollisionTag && 
 				Link->iLocation           == iLocation &&
-				!Link->Actor->IsJoinedTo(Actor) &&
-				Link->Actor->ShouldTrace(Actor,TraceFlags) &&
+				Link->Actor->ShouldTrace(Actor,TRACE_AllColliding) &&	// (stock 0x1035d7a0)
 				!(Actor->IsEncroacher() && Link->Actor->bWorldGeometry) )
 			{
 				Link->Actor->CollisionTag = CollisionTag;
@@ -1259,11 +1237,6 @@ FCheckResult* FCollisionHash::ActorEncroachmentCheck
 	*PrevLink = NULL;
 	return Result;
 	unguard;
-}
-
-FCheckResult* FCollisionHash::ActorOverlapCheck( FMemStack& Mem, AActor* Actor, FBox* Box, UBOOL bBlockKarmaOnly)
-{
-	return NULL;
 }
 
 //
@@ -1512,32 +1485,7 @@ void FCollisionHash::CheckActorNotReferenced( AActor* Actor )
 	unguardf(( TEXT("(%s)"), Actor->GetFullName() ));
 }
 
-void FCollisionHash::CheckIsEmpty()
-{
-	guard(FCollisionHash::CheckActorNotReferenced);
-	// does nothing
-	unguard;
-}
-
-void FCollisionHash::CheckActorLocations(ULevel *level)
-{
-	guard(FCollisionHash::CheckActorLocations);
-	// does nothing
-	unguard;
-}
-
 #if 1 //NEW (mdf)
-void FCollisionHash::Dump( ULevel *Level )
-{
-	guard(FCollisionHash::Dump);
-
-	debugf( TEXT("FCollisionHash::Dump:") );
-	for( INT ii=0; ii<NUM_BUCKETS; ii++ )
-		for( FCollisionLink* Link=Hash[ii]; Link; Link=Link->Next )
-			debugf( TEXT("  %s"), Link->Actor->GetFullName() );
-
-	unguard;
-}
 #endif
 
 /*-----------------------------------------------------------------------------

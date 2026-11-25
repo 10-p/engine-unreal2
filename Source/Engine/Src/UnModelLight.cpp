@@ -139,9 +139,9 @@ public:
 		RI->SetPrecacheMode( PrecacheMode );
 	}
 
-	virtual void SetMaterial(UMaterial* Material,FString* ErrorString,UMaterial** ErrorMaterial,INT* NumPasses)
+	virtual void SetMaterial(UMaterial* Material,FString* ErrorString,UMaterial** ErrorMaterial)
 	{
-		RI->SetMaterial(Material,ErrorString,ErrorMaterial,NumPasses);
+		RI->SetMaterial(Material,ErrorString,ErrorMaterial);
 	}
 
 	virtual INT SetVertexStreams(EVertexShader Shader,FVertexStream** Streams,INT NumStreams)
@@ -192,6 +192,27 @@ public:
 		RI->DrawPrimitive(PrimitiveType,FirstIndex,NumPrimitives,MinIndex,MaxIndex);
 	}
 
+	// (Retail only: Legend's dynamic streams and the Golem mesh draw; passed on as they come.)
+	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F )
+	{
+		return RI->LockDynamicStreamEx( A, B, C, D, E, F );
+	}
+
+	virtual void UnlockDynamicStreamEx( DWORD A )
+	{
+		RI->UnlockDynamicStreamEx( A );
+	}
+
+	virtual void SetVertexShaderEx( DWORD A, DWORD B )
+	{
+		RI->SetVertexShaderEx( A, B );
+	}
+
+	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G )
+	{
+		RI->DrawGolemMesh( A, B, C, D, E, F, G );
+	}
+
 	virtual void SetPointSprite( UBOOL EnablePointSprite )
 	{
 		RI->SetPointSprite( EnablePointSprite );
@@ -217,7 +238,7 @@ public:
 
 	// Constructor/destructor.
 
-	FLightMapSceneNode(UViewport* InViewport,AActor* LightActor,FLightMap* InLightMap) : FLevelSceneNode(InViewport,&InViewport->RenderTarget)
+	FLightMapSceneNode(UViewport* InViewport,AActor* LightActor,FLightMap* InLightMap) : FLevelSceneNode(InViewport)
 	{
 		LightMap = InLightMap;
 

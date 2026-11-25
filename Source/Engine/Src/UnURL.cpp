@@ -419,6 +419,20 @@ UBOOL FURL::IsLocalInternal() const
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Remove every option that starts with Key, whatever the case. (Stock 0x1046ea50.)
+//
+void FURL::RemoveOption( const TCHAR* Key )
+{
+	guard(FURL::RemoveOption);
+	for( INT i=Op.Num()-1; i>=0; i-- )
+		if( appStrnicmp( *Op(i), Key, appStrlen(Key) )==0 )
+			Op.Remove( i );
+	unguard;
+}
+#endif
+
 //
 // Add a unique option to the URL, replacing any existing one.
 //

@@ -60,7 +60,7 @@ public:
 
 	FSortedPathList() { numPoints = 0; }
 	ANavigationPoint* findStartAnchor(APawn *Searcher); 
-	ANavigationPoint* findEndAnchor(APawn *Searcher, AActor *GoalActor, FVector EndLocation, UBOOL bAnyVisible, UBOOL bOnlyCheckVisible); 
+	ANavigationPoint* findEndAnchor(APawn *Searcher, AActor *GoalActor, FVector EndLocation, UBOOL bAnyVisible, UBOOL& bReachable);	// (retail parameters)
 	void addPath(ANavigationPoint * node, INT dist);
 };
 

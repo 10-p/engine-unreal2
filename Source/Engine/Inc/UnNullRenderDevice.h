@@ -35,17 +35,15 @@ public:
 	virtual void EnableLighting(UBOOL UseDynamic, UBOOL UseStatic, UBOOL Modulate2X, FBaseTexture* LightmapTexture, UBOOL LightingOnly, FSphere LitSphere) {}
     virtual void SetLight(INT LightIndex,FDynamicLight* Light,FLOAT Scale) {}
 
-	virtual void SetNPatchTesselation( FLOAT Tesselation ) {}
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color) {}
 	virtual void SetGlobalColor(FColor Color) {}
 	
 	virtual void SetTransform(ETransformType Type,FMatrix Matrix) {}
 
-	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses) {}
+	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial) {}
 	virtual void SetZBias(INT ZBias) {}
 	virtual void SetStencilOp(ECompareFunction Test,DWORD Ref,DWORD Mask,EStencilOp FailOp,EStencilOp ZFailOp,EStencilOp PassOp,DWORD WriteMask) {}
 	virtual void SetPrecacheMode( EPrecacheMode PrecacheMode ) {}
-	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) {}
 	virtual INT SetVertexStreams(EVertexShader Shader,FVertexStream** Streams,INT NumStreams) { Streams = NULL; return 0; }
 	virtual INT  SetDynamicStream(EVertexShader Shader,FVertexStream* Stream);
 	virtual INT SetIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseVertexIndex) { return 0; }
@@ -58,6 +56,12 @@ public:
 	virtual void SetVertexShader(EVertexShader Shader,FVertexStream* Stream) {}
 
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex,INT MaxIndex) {}
+
+	// (Retail only: Legend's dynamic streams and the Golem mesh draw.)
+	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F ) { return 0; }
+	virtual void UnlockDynamicStreamEx( DWORD A ) {}
+	virtual void SetVertexShaderEx( DWORD A, DWORD B ) {}
+	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G ) {}
 
 	virtual void SetPointSprite( UBOOL EnablePointSprite ) {}
 	virtual void SetPointScale( UBOOL EnablePointScale, DWORD A, DWORD B, DWORD C ) {}
@@ -93,7 +97,11 @@ public:
 		return 1; 
 	}
 	virtual void Exit(UViewport* Viewport){}
+#if U2_RETAIL
+	virtual UBOOL SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes) 
+#else
 	virtual UBOOL SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes,UBOOL bSaveSize=true) 
+#endif
 	{ 
 		verify(Viewport->ResizeViewport( BLIT_Direct3D, NewX, NewY ));
 		return 1;
@@ -113,9 +121,9 @@ public:
 
 	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels) {}
 
+	virtual FString GetStats( INT Mode, FLOAT PerFrame ) { return FString(); }
 	virtual UBOOL SupportsTextureFormat( ETextureFormat ) { return 1; }
 
-	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) {}
 
 	XMP_VIRTUAL FRenderCaps* GetRenderCaps()
 	{

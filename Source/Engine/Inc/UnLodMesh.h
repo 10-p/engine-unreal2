@@ -14,7 +14,7 @@
 
 =============================================================================*/
 
-#define LODMESH_VERSION 4
+#define LODMESH_VERSION 1	/* (the retail game's: stock ULodMesh::Serialize stamps 1) */
 
 // Forward declarations.
 class ULodMesh;
@@ -473,18 +473,25 @@ class ENGINE_API ULodMeshInstance : public UMeshInstance
 	AActor*	   OurActor;     // Associated actor.
 	INT        StatusFlags;  //
 	SQWORD     LastGTicks;    // Determines freshness of the skeleton as set up in GetFrame.
+#if !U2_RETAIL
 	FLOAT      LastAnimFrame; //   ,,       
+#endif
 
 	// Editor/debugging rendering mode flags.
+	// (Retail, 116 bytes, read from the stock code: the skeletal GetFrame compares LastGTicks alone, at 0x60;
+	// Render tests bForceWireframe at 0x68; MeshToWorld tests bForceRawOffset at 0x70. So LastAnimFrame and
+	// bIgnoreMeshOffset are the two members the retail class does not have.)
 	UBOOL            bForceWireframe;
 	UBOOL            bForceBackfaceCulling;
-#if !U2_RETAIL	// (the retail instance is 116 bytes, two flags shorter; which two is deduced, not read)
 	UBOOL            bForceRawOffset;
 
+#if !U2_RETAIL
 	// Another 'massage'. During rag-doll, we want the actor origin to be on the 
 	// physics root. This is so it doesn't pass outside the world and cause problems with
 	// lighting etc. This bool says whether to ignore Offset/RotOffset for this instance.
 	UBOOL			bIgnoreMeshOffset;
+#else
+	enum { bIgnoreMeshOffset=0 };	// (not a member in retail: the code's tests of it are always false)
 #endif
 
 	//  Object interface.
@@ -516,7 +523,12 @@ class ENGINE_API ULodMeshInstance : public UMeshInstance
 
 	// UMesh interface.
 	FMeshAnimSeq* GetAnimSeq( FName SeqName ){return NULL;};
-	UMaterial* GetMaterial( INT Count, AActor* Owner ){return NULL;}; 
+	UMaterial* GetTexture( INT Count, AActor* Owner );	// (retail: UMeshInstance::GetTexture; stock exports ULodMeshInstance's)
+	// The sequence's names Legend added (stock 0x103bc630 on): a handle is a FMeshAnimSeq.
+	FName AnimGetBaseName(HMeshAnim InAnim);
+	FName AnimGetSlotName(HMeshAnim InAnim);
+	FName AnimGetVersionName(HMeshAnim InAnim);
+	FName AnimGetExtInfoName(HMeshAnim InAnim, DWORD InIndex);
 
 };
 
@@ -584,7 +596,7 @@ class ENGINE_API ULodMesh : public UMesh
 	UClass* MeshGetInstanceClass() { return ULodMeshInstance::StaticClass(); }
 	
 	// Estimates memory footprint in bytes, for digested data.
-	XMP_VIRTUAL INT MemFootprint(UBOOL RenderDataOnly=0){ return 0; }	
+	// (XMP only: MemFootprint. The retail ULodMesh has no such function.)
 	
 };
 

@@ -13,14 +13,6 @@
 ---------------------------------------------------------------------------------------*/
 
 
-UBOOL UModel::UseCylinderCollision( const AActor* Owner )
-{
-	guardSlow(UModel::UseCylinderCollision);
-
-	return false;
-	unguardSlow;
-}
-
 //
 // Get collision bounding box.
 //
@@ -41,17 +33,6 @@ FBox UModel::GetRenderBoundingBox( const AActor* Owner )
 	return BoundingBox;
 
 	unguard;
-}
-
-FVector UModel::GetEncroachExtent(AActor* Owner) 
-{ 
-	return GetCollisionBoundingBox(Owner).GetExtent(); 
-}
-
-
-FVector UModel::GetEncroachCenter(AActor* Owner) 
-{ 
-	return GetCollisionBoundingBox(Owner).GetCenter(); 
 }
 
 /*---------------------------------------------------------------------------------------
@@ -322,7 +303,6 @@ UBOOL UModel::PointCheck
 {
 	guard(UModel::PointCheck);
 
-	INT	StartCycles = appCycles();
 
 	// Perform the check.
 	Hit.Normal    = FVector(0,0,0);
@@ -360,7 +340,6 @@ UBOOL UModel::PointCheck
 		}
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
 
 	return Outside;
 	unguard;
@@ -662,7 +641,6 @@ UBOOL UModel::LineCheck
 {
 	guard(UModel::LineCheck);
 
-	INT	StartCycles = appCycles();
 
 	// Perform the trace.
 	if( Nodes.Num() )
@@ -712,7 +690,6 @@ UBOOL UModel::LineCheck
 				}
 			}
 
-			GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
 			return Outside;	
 		}
 		else
@@ -728,19 +705,16 @@ UBOOL UModel::LineCheck
 				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,0.1f/Trace.Dist, 4.f/Trace.Dist),0.f, 1.f );
 				Hit.Location  = Start + (End-Start) * Hit.Time;
 
-				GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
 				return Hit.Time==1.f;
 			}
 			else 
 			{
-				GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
 				return 1;
 			}
 		}
 	}
 	else 
 	{
-		GStats.DWORDStats(GEngineStats.STATS_BSP_CollisionCycles) += (appCycles() - StartCycles);
 		return RootOutside;
 	}
 	unguard;

@@ -31,7 +31,9 @@ class ENGINE_API UChannel : public UObject
 	FInBunch*		InRec;			// Incoming data with queued dependencies.
 	FOutBunch*		OutRec;			// Outgoing reliable unacked data.
 	UBOOL			Broken;			// Has encountered errors and is ignoring subsequent packets.
+#if !U2_RETAIL	// (The retail UChannel is 0x60 bytes: bTornOff is the actor channel's there.)
 	UBOOL			bTornOff;		// Actor associated with this channel was torn off
+#endif
 
 	// Statics.
 	static UClass* ChannelClasses[CHTYPE_MAX];
@@ -111,11 +113,16 @@ class ENGINE_API UActorChannel : public UChannel
 	UClass* ActorClass;		// Class of the actor.
 	DOUBLE	RelevantTime;	// Last time this actor was relevant to client.
 	DOUBLE	LastUpdateTime;	// Last time this actor was replicated.
+#if !U2_RETAIL	// (not in retail: SpawnAcked is at 0x7c)
 	DOUBLE	LastFullUpdateTime;	// Last time this actor was fully replicated.
+#endif
 	UBOOL   SpawnAcked;	    // Whether spawn has been acknowledged.
 	UBOOL	ActorDirty;		// Whether actor is dirty
 	UBOOL	bActorMustStayDirty; // ActorDirty may not be cleared at end of this tick
 	UBOOL	bActorStillInitial;	// Not all properties sent while bNetInitial, so still bNetInitial next tick
+#if U2_RETAIL
+	UBOOL	bTornOff;			// (0x8c) Actor associated with this channel was torn off
+#endif
 	TArray<BYTE> Recent;	// Most recently sent values.
 	TArray<BYTE> RepEval;	// Evaluated replication conditions.
 	TArray<INT>  Dirty;     // Properties that are dirty and need resending.
@@ -145,6 +152,10 @@ class ENGINE_API UActorChannel : public UChannel
 	FString Describe();
 	void ReplicateActor();
 	void SetChannelActor( AActor* InActor );
+#if U2_RETAIL
+	// (retail only, exported) Calls the actor's script function <Prefix>Recv<VarName>, when there is one.
+	void CallVarNotify( AActor* InActor, const TCHAR* Prefix, const TCHAR* VarName );
+#endif
 };
 
 /*-----------------------------------------------------------------------------

@@ -12,5 +12,6 @@
 	virtual INT MaterialUSize();
 	virtual INT MaterialVSize();
 	virtual BYTE RequiredUVStreams();
+	virtual UBOOL RequiresNormal();
 	virtual UBOOL GetValidated();
 	virtual void SetValidated( UBOOL InValidated );

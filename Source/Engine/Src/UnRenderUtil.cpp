@@ -722,12 +722,13 @@ void FLineBatcher::GetRawStreamData(void ** Dest, INT FirstVertex )
 //  FCanvasUtil::FCanvasUtil
 //
 
-FCanvasUtil::FCanvasUtil(FRenderTarget* RenderTarget,FRenderInterface* InRI)
+FCanvasUtil::FCanvasUtil(UViewport* Viewport,FRenderInterface* InRI)
 {
+	// (Stock 0x1040e290: the size is the viewport's. The stock code has only the Direct3D half-pixel form.)
 	RI = InRI;
 
-	FLOAT	SizeX = RenderTarget->GetWidth(),
-			SizeY = RenderTarget->GetHeight();
+	FLOAT	SizeX = Viewport->SizeX,
+			SizeY = Viewport->SizeY;
 
 	if( GIsOpenGL )
 		CanvasToScreen = FTranslationMatrix(FVector(-SizeX / 2.0f,-SizeY / 2.0f,0.0f)) * FScaleMatrix(FVector(2.0f / SizeX,-2.0f / SizeY,1.0f));
@@ -873,7 +874,9 @@ void FCanvasUtil::DrawTile(FLOAT X1,FLOAT Y1,FLOAT X2,FLOAT Y2,FLOAT U1,FLOAT V1
 {
 	guard(FCanvasUtil::DrawTile);
 
+#if !U2_RETAIL	// (the retail DrawTile takes the colour as it is: stock 0x1040d6f0)
 	Color = Color.RenderColor();
+#endif
 
 	BeginPrimitive(PT_TriangleList,Material);
 
@@ -894,6 +897,37 @@ void FCanvasUtil::DrawTile(FLOAT X1,FLOAT Y1,FLOAT X2,FLOAT Y2,FLOAT U1,FLOAT V1
 
 	unguard;
 }
+
+#if U2_RETAIL
+//
+//	FCanvasUtil::DrawQuad (retail only, stock 0x1040d9b0) - the corners as given, texture coordinates and colour
+//	as given (DrawTile scales the coordinates by the material's size and corrects the colour; this does not).
+//
+
+void FCanvasUtil::DrawQuad(
+	FLOAT X1,FLOAT Y1,FLOAT U1,FLOAT V1,
+	FLOAT X2,FLOAT Y2,FLOAT U2,FLOAT V2,
+	FLOAT X3,FLOAT Y3,FLOAT U3,FLOAT V3,
+	FLOAT X4,FLOAT Y4,FLOAT U4,FLOAT V4,
+	FLOAT Z,UMaterial* Material,FColor Color)
+{
+	guard(FCanvasUtil::DrawQuad);
+
+	BeginPrimitive(PT_TriangleList,Material);
+
+	new(Vertices) FCanvasVertex(FVector(X1,Y1,Z),Color,U1,V1);
+	new(Vertices) FCanvasVertex(FVector(X2,Y2,Z),Color,U2,V2);
+	new(Vertices) FCanvasVertex(FVector(X3,Y3,Z),Color,U3,V3);
+
+	new(Vertices) FCanvasVertex(FVector(X1,Y1,Z),Color,U1,V1);
+	new(Vertices) FCanvasVertex(FVector(X3,Y3,Z),Color,U3,V3);
+	new(Vertices) FCanvasVertex(FVector(X4,Y4,Z),Color,U4,V4);
+
+	NumPrimitives += 2;
+
+	unguard;
+}
+#endif
 
 //
 //	FCanvasUtil::DrawString
@@ -1175,10 +1209,13 @@ INT FRawIndexBuffer::GetSize()
 //  FRawIndexBuffer::GetIndexSize
 //
 
+#if !U2_RETAIL	// (retail: 16 bit indices, no such function)
 INT FRawIndexBuffer::GetIndexSize()
 {
 	return sizeof(_WORD);
 }
+#endif
+
 
 //
 //  FRawIndexBuffer::GetContents

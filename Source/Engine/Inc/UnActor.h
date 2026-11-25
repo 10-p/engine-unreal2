@@ -34,12 +34,24 @@ struct FActorLink
 //
 // Brush checking.
 //
+#if U2_RETAIL
+inline UBOOL AActor::IsABrush()				{ return IsA(ABrush::StaticClass()); }
+inline UBOOL AActor::IsAMover()				{ return IsA(AMover::StaticClass()); }
+inline UBOOL AActor::IsAVolume()			{ return IsA(AVolume::StaticClass()); }
+inline UBOOL AActor::IsAPlayerController()	{ return IsA(APlayerController::StaticClass()); }
+inline UBOOL AActor::IsAPawn()				{ return IsA(APawn::StaticClass()); }
+inline UBOOL AActor::IsAProjectile()		{ return IsA(AProjectile::StaticClass()); }
+#endif
 inline UBOOL AActor::IsBrush()       const {return Brush!=NULL && ((AActor *)this)->IsABrush();}
 inline UBOOL AActor::IsStaticBrush() const {return Brush!=NULL && ((AActor *)this)->IsABrush() && bStatic && !((AActor *)this)->IsAVolume(); }
 inline UBOOL AActor::IsMovingBrush() const {return StaticMesh!=NULL && ((AActor *)this)->IsAMover();}
 inline UBOOL AActor::IsVolumeBrush() const {return Brush!=NULL && ((AActor *)this)->IsAVolume();}
+#if U2_RETAIL	// (stock 0x10313cb0: without the test of bCollideActors)
+inline UBOOL AActor::IsEncroacher()  const {return IsMovingBrush() || Physics==PHYS_KarmaRagDoll || (Physics==PHYS_Karma && !IsA(AKConstraint::StaticClass()));}
+#else
 inline UBOOL AActor::IsEncroacher()  const {return bCollideActors && 
 											(IsMovingBrush() || Physics==PHYS_KarmaRagDoll || (Physics==PHYS_Karma && !IsA(AKConstraint::StaticClass())));}
+#endif
 
 //
 // See if this actor is owned by TestOwner.

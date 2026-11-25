@@ -159,7 +159,7 @@ public:
 };
 
 //
-//	CalculateStaticMeshLighting
+//	CalculateStaticMeshLighting (stock 0x10408ef0)
 //
 
 void CalculateStaticMeshLighting(UStaticMesh* StaticMesh,UStaticMeshInstance* StaticMeshInstance,FDynamicActor* Owner)
@@ -180,45 +180,36 @@ void CalculateStaticMeshLighting(UStaticMesh* StaticMesh,UStaticMeshInstance* St
 		if(LightInfo->LightActor)
 		{
 			FDynamicLight*	Light = LightInfo->LightActor->GetLightRenderData();
-    
-		    if(Light && !Light->Changed && !Light->Dynamic)
-		    {
-			    FStaticMeshVertex*	VertexPtr = &StaticMesh->VertexStream.Vertices(0);
-			    FColor*				ColorPtr = &StaticMeshInstance->ColorStream.Colors(0);
-			    BYTE*				BitPtr = LightInfo->VisibilityBits.Num() ? &LightInfo->VisibilityBits(0) : NULL;
-			    BYTE				BitMask = 1;
-    
-			    for(INT VertexIndex = 0;VertexIndex < StaticMesh->VertexStream.Vertices.Num();VertexIndex++)
-			    {
-				    FVector	SamplePoint = Owner->LocalToWorld.TransformFVector(VertexPtr->Position),
-						    SampleNormal = Owner->LocalToWorld.TransformNormal(VertexPtr->Normal).SafeNormal();
-    
-				    if(*BitPtr & BitMask)
+
+			if(Light && !Light->Changed && !Light->Dynamic)
+			{
+				FStaticMeshVertex*	VertexPtr = &StaticMesh->VertexStream.Vertices(0);
+				FColor*				ColorPtr = &StaticMeshInstance->ColorStream.Colors(0);
+				BYTE*				BitPtr = LightInfo->VisibilityBits.Num() ? &LightInfo->VisibilityBits(0) : NULL;
+				BYTE				BitMask = 1;
+
+				for(INT VertexIndex = 0;VertexIndex < StaticMesh->VertexStream.Vertices.Num();VertexIndex++)
+				{
+					FVector	SamplePoint = Owner->LocalToWorld.TransformFVector(VertexPtr->Position),
+							SampleNormal = Owner->LocalToWorld.TransformNormal(VertexPtr->Normal).SafeNormal();
+
+					// (Retail: the light's colour times its intensity, without the actor's ScaleGlow.)
+					if(*BitPtr & BitMask)
+						*ColorPtr += FColor(Light->Color * Light->SampleIntensity(SamplePoint,SampleNormal));
+
+					ColorPtr++;
+					VertexPtr++;
+					BitMask <<= 1;
+
+					if(!BitMask)
 					{
-					    *ColorPtr += FColor(
-									    Owner->Actor->ScaleGlow *
-											0.5f *
-											Light->Color *
-											Light->SampleIntensity(
-												SamplePoint,
-												SampleNormal
-												)
-										);
+						BitPtr++;
+						BitMask = 1;
 					}
-    
-				    ColorPtr++;
-				    VertexPtr++;
-				    BitMask <<= 1;
-    
-				    if(!BitMask)
-				    {
-					    BitPtr++;
-					    BitMask = 1;
-				    }
-			    }
-    
-			    LightInfo->Applied = 1;
-		    }
+				}
+
+				LightInfo->Applied = 1;
+			}
 		}
 	}
 
@@ -245,8 +236,12 @@ void CalculateStaticMeshLighting(UStaticMesh* StaticMesh,UStaticMeshInstance* St
 	unguard;
 }
 
+// The statistics object of the engine. (The stock module reads it through a pointer of its own, 0x1063cce8,
+// which UEngine::Init sets together with UEngine::Stats.)
+#define STATICMESH_STATS (UTexture::__Client->Engine->Stats)
+
 //
-//	DrawSection
+//	DrawSection (stock 0x104086f0)
 //
 
 void DrawSection(UStaticMesh* StaticMesh,INT SectionIndex,UMaterial* Material,FRenderInterface* RI)
@@ -267,13 +262,12 @@ void DrawSection(UStaticMesh* StaticMesh,INT SectionIndex,UMaterial* Material,FR
 			);
 	}
 
-	GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedUnsortedSections)++;
-	GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedUnsortedTriangles) += Section->NumTriangles;
-	GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += Section->NumTriangles;
+	STATICMESH_STATS->StaticMesh_Sections++;
+	STATICMESH_STATS->StaticMesh_Triangles += Section->NumTriangles;
 }
 
 //
-//	DrawSortedSection
+//	DrawSortedSection (stock 0x10408770)
 //
 
 void DrawSortedSection(FLevelSceneNode* SceneNode,FDynamicActor* Owner,UStaticMesh* StaticMesh,INT SectionIndex,UMaterial* Material,FRenderInterface* RI)
@@ -287,15 +281,14 @@ void DrawSortedSection(FLevelSceneNode* SceneNode,FDynamicActor* Owner,UStaticMe
 		// Sort the triangles back to front.
 
 		INT					SortStartTime = appCycles();
-        
+
 		FSortedIndexBuffer	IndexBuffer(StaticMesh,SectionIndex,Owner->WorldToLocal.TransformFVector(SceneNode->ViewOrigin),Section->MinVertexIndex);
 
 		INT	BaseIndex = RI->SetDynamicIndexBuffer(&IndexBuffer,0);
 
-		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedSections)++;
-		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedTriangles) += Section->NumTriangles;
-		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortCycles) += (appCycles() - SortStartTime);
-		GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += Section->NumTriangles;
+		STATICMESH_STATS->StaticMesh_SortedSections++;
+		STATICMESH_STATS->StaticMesh_SortedTriangles += Section->NumTriangles;
+		STATICMESH_STATS->StaticMesh_SortCycles += (appCycles() - SortStartTime);
 
 		// Render the section.
 		RI->DrawPrimitive(
@@ -306,18 +299,71 @@ void DrawSortedSection(FLevelSceneNode* SceneNode,FDynamicActor* Owner,UStaticMe
 			Section->MaxVertexIndex
 			);
 	}
+
+	STATICMESH_STATS->StaticMesh_Sections++;
+	STATICMESH_STATS->StaticMesh_Triangles += Section->NumTriangles;
 }
 
 //
-//	RenderStaticMesh
+//	StyleStaticMeshMaterial - retail: a static mesh actor whose Style is not STY_Normal is drawn through a
+//	final blend that gives its material the frame buffer blending of the style (inline in the stock
+//	RenderStaticMesh, once for the batched and once for the unbatched sections).
+//
+
+static UMaterial* StyleStaticMeshMaterial(UFinalBlend* StyleBlend,AActor* Actor,UMaterial* Material)
+{
+	StyleBlend->Material = Material;
+	StyleBlend->TwoSided = 1;
+
+	switch(Actor->Style)
+	{
+	case STY_Translucent:
+		StyleBlend->FrameBufferBlending = FB_Translucent;
+		StyleBlend->ZWrite = 0;
+		StyleBlend->ZTest = 1;
+		StyleBlend->AlphaTest = 0;
+		break;
+	case STY_Brighten:
+		StyleBlend->FrameBufferBlending = FB_Brighten;
+		StyleBlend->ZWrite = 0;
+		StyleBlend->ZTest = 1;
+		StyleBlend->AlphaTest = 0;
+		break;
+	case STY_Modulated:
+		StyleBlend->FrameBufferBlending = FB_Modulate;
+		StyleBlend->ZWrite = 0;
+		StyleBlend->ZTest = 1;
+		StyleBlend->AlphaTest = 0;
+		break;
+	case STY_Alpha:
+		StyleBlend->FrameBufferBlending = FB_AlphaBlend;
+		StyleBlend->ZWrite = 0;
+		StyleBlend->ZTest = 1;
+		StyleBlend->AlphaTest = 1;
+		StyleBlend->AlphaRef = 0;
+		break;
+	case STY_Masked:
+		StyleBlend->FrameBufferBlending = FB_Overwrite;
+		StyleBlend->ZWrite = 1;
+		StyleBlend->ZTest = 1;
+		StyleBlend->AlphaTest = 1;
+		StyleBlend->AlphaRef = 127;
+		break;
+	}
+
+	return StyleBlend;
+}
+
+//
+//	RenderStaticMesh (stock 0x104097b0)
 //
 
 void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,TList<FProjectorRenderInfo*>* Projectors,FRenderInterface* RI)
 {
 	guard(RenderStaticMesh);
 
-	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_RenderCycles));
-	clock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedRenderCycles));
+	FStats*					Stats = STATICMESH_STATS;
+	INT						StartCycles = appCycles();
 
 	AActor*					Actor = Owner->Actor;
 	UStaticMesh*			StaticMesh = Actor->StaticMesh;
@@ -326,25 +372,6 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 	if(!StaticMesh->VertexStream.Vertices.Num())
 		return;
 
-	// Determine if we need a tangent-binormal stream. Also, check to see if we should be using a hardware shader.
-	UBOOL  NeedTB = false;
-	UBOOL  UseHardwareShader = false;
-
-	for(INT SectionIndex = 0;SectionIndex < StaticMesh->Sections.Num();SectionIndex++)
-	{
-		UHardwareShader*	Material = Cast<UHardwareShader>(StaticMesh->GetSkin(Owner->Actor,SectionIndex));
-		if(Material)
-		{
-			INT trash;
-			if(Material->StreamMapping.FindItem(FVF_Tangent,trash) || Material->StreamMapping.FindItem(FVF_Binormal,trash))
-			{
-				NeedTB = true;
-			}
-			UseHardwareShader = true;
-			break;
-		}
-	}
-
 	if(Actor->bSelected && (SceneNode->Viewport->Actor->ShowFlags & SHOW_SelectionHighlight))
 	{
 		// Highlight the static mesh.
@@ -352,12 +379,19 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 		RI->EnableLighting(1,1,0,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,Owner->BoundingSphere);
 		RI->SetAmbientLight(FColor(102,255,102));
 	}
-	else if(Actor->GetAmbientLightingActor()->bUnlit || !SceneNode->Viewport->IsLit())
+	else if(!SceneNode->Viewport->IsLit())
 	{
 		// Disable lighting for this staticmesh.
 
 		RI->EnableLighting(1,1,0,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,Owner->BoundingSphere);
 		RI->SetAmbientLight(FColor(255,255,255));
+	}
+	else if(Actor->bUnlit)
+	{
+		// An unlit static mesh: its glow is its brightness.
+
+		RI->EnableLighting(1,1,0,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,Owner->BoundingSphere);
+		RI->SetAmbientLight(FColor(255,255,255).Scale(Actor->ScaleGlow));
 	}
 	else if(!SceneNode->Viewport->IsWire())
 	{
@@ -394,12 +428,12 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 			{
 				FStaticMeshLightInfo*	LightInfo = &StaticMeshInstance->Lights(LightIndex);
 
-                if( !LightInfo->LightActor )
-                {
-                    StaticMeshInstance->Lights.Remove(LightIndex);
-                    LightIndex = Min(0,LightIndex-1);
-                    continue;
-                }
+				if( !LightInfo->LightActor )
+				{
+					StaticMeshInstance->Lights.Remove(LightIndex);
+					LightIndex = Min(0,LightIndex-1);
+					continue;
+				}
 
 				FDynamicLight*			Light = LightInfo->LightActor->GetLightRenderData();
 
@@ -417,14 +451,13 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 		}
 
 		// Set the hardware lights for the actor.
-        FSphere lightSphere = Owner->BoundingSphere;
-        if( Owner->Actor->bSpecialLit && !Owner->Actor->bStaticLighting )
-            lightSphere.W = -1.0f;
+
+		FSphere	LightSphere = Owner->BoundingSphere;
 
 		if(Owner->Actor->StaticSectionBatches.Num() != StaticMesh->Sections.Num())
 		{
-			RI->EnableLighting(1,1,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,lightSphere);
-			 RI->SetAmbientLight(FColor(Owner->AmbientColor.operator FPlane() * 0.5f));
+			RI->EnableLighting(1,1,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,LightSphere);
+			RI->SetAmbientLight(Owner->AmbientColor);
 		}
 		else
 		{
@@ -437,22 +470,22 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 					break;
 				}
 
-			RI->EnableLighting(UseHardwareLighting,1,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,lightSphere);
+			RI->EnableLighting(UseHardwareLighting,1,1,NULL,SceneNode->Viewport->Actor->RendMap == REN_LightingOnly,LightSphere);
 			RI->SetAmbientLight(FColor(0,0,0));
 		}
 
 		INT	NumHardwareLights = 0;
 
 		for(TList<FDynamicLight*>* LightList = Lights;LightList;LightList = LightList->Next)
-			if(!StaticMeshInstance || LightList->Element->Dynamic || LightList->Element->Changed || UseHardwareShader)
+			if(!StaticMeshInstance || LightList->Element->Dynamic || LightList->Element->Changed)
 				RI->SetLight(NumHardwareLights++,LightList->Element);
 	}
 
 	if(SceneNode->Viewport->IsWire())
 	{
-	    // Set the local to world transform.
-    
-	    RI->SetTransform(TT_LocalToWorld,Owner->LocalToWorld);
+		// Set the local to world transform.
+
+		RI->SetTransform(TT_LocalToWorld,Owner->LocalToWorld);
 
 		// Determine the wireframe color.
 
@@ -489,9 +522,6 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 			0,
 			StaticMesh->VertexStream.Vertices.Num() - 1
 			);
-
-		for(INT SectionIndex = 0;SectionIndex < StaticMesh->Sections.Num();SectionIndex++)
-			GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += StaticMesh->Sections(SectionIndex).NumTriangles;
 	}
 	else
 	{
@@ -514,14 +544,17 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 						UMaterial*	Material = StaticMesh->GetSkin(Owner->Actor,SectionIndex);
 						UBOOL		RequiresSorting = Material->RequiresSorting() && (Owner->BoundingSphere - SceneNode->ViewOrigin).SizeSquared() < Square(8192.0f);
 
+						if(Owner->Actor->Style != STY_Normal)
+						{
+							DECLARE_STATIC_UOBJECT( UFinalBlend, BatchedStyleBlend, {} );
+							Material = StyleStaticMeshMaterial(BatchedStyleBlend,Owner->Actor,Material);
+						}
+
 						RI->SetMaterial(Material);
 
 						FVertexStream*	VertexStreams[1] = { &Batch.Vertices };
-						UBOOL			ReportDynamicUploads = !SceneNode->Viewport->Precaching && SceneNode->Viewport->GetOuterUClient()->ReportDynamicUploads;
-						INT				UploadedSize = RI->SetVertexStreams(VS_FixedFunction,VertexStreams,1);
 
-						if(UploadedSize && ReportDynamicUploads)
-							debugf(TEXT("Uploading Batched StaticMesh: Actor=[%s] StaticMesh=[%s], Size=[%i]"), Owner->Actor->GetPathName(), Owner->Actor->StaticMesh->GetPathName(), UploadedSize );
+						RI->SetVertexStreams(VS_FixedFunction,VertexStreams,1);
 
 						FStaticMeshBatch::FBatchElement&	Element = Batch.Elements(Ref.ElementIndex);
 
@@ -531,18 +564,18 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 							if(Pass == 0 && !RequiresSorting)
 							{
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedUnsortedSections)++;
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedUnsortedTriangles) += Element.NumPrimitives;
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += Element.NumPrimitives;
+								Stats->StaticMesh_Sections++;
+								Stats->StaticMesh_Triangles += Element.NumPrimitives;
 
 								RI->SetIndexBuffer(&Batch.Indices,0);
 								BaseIndex = Element.FirstIndex;
 							}
 							else if(Pass == 1 && RequiresSorting)
 							{
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedSections)++;
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedSortedTriangles) += Element.NumPrimitives;
-								GStats.DWORDStats(GEngineStats.STATS_StaticMesh_Triangles) += Element.NumPrimitives;
+								Stats->StaticMesh_SortedSections++;
+								Stats->StaticMesh_SortedTriangles += Element.NumPrimitives;
+								Stats->StaticMesh_Sections++;
+								Stats->StaticMesh_Triangles += Element.NumPrimitives;
 
 								// Build a sorted index buffer.
 
@@ -565,7 +598,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 							// Render the projectors hitting the section.
 
 							AActor* ProjectorBase = Owner->Actor->GetProjectorBase();
-							if(ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
+							if(ProjectorBase && ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire())
 							{
 								INT	ProjectorStartCycles = appCycles();
 
@@ -584,30 +617,30 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 									// Setup blending.
 
 									RI->EnableLighting(0,0);
-									RI->SetMaterial(ProjectorInfo->GetMaterial(SceneNode,ProjectorBase,StaticMesh->GetSkin(Owner->Actor,SectionIndex)));
+									RI->SetMaterial(ProjectorInfo->GetMaterial(SceneNode,StaticMesh->GetSkin(Owner->Actor,SectionIndex)));
 
 									// Render the projector.
 
 									RI->DrawPrimitive(
 										PT_TriangleList,
-										BaseIndex,//Element.FirstIndex,
+										BaseIndex,
 										Element.NumPrimitives,
 										Element.MinVertexIndex,
 										Element.MaxVertexIndex
 										);
 
-									GStats.DWORDStats(GEngineStats.STATS_Projector_Projectors)++;
-									GStats.DWORDStats(GEngineStats.STATS_Projector_Triangles) += Element.NumPrimitives;
+									Stats->Projector_Projectors++;
+									Stats->Projector_Triangles += Element.NumPrimitives;
 								}
 
 								RI->PopState();
 
-								GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+								Stats->Projector_RenderCycles += appCycles() - ProjectorStartCycles;
 							}
 
 							// Render the dynamic projectors hitting the static mesh.
 
-							if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
+							if(!SceneNode->Viewport->IsWire())
 							{
 								INT	ProjectorStartCycles = appCycles();
 
@@ -623,25 +656,25 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 									// Setup blending.
 
 									RI->EnableLighting(0,0);
-									RI->SetMaterial(ProjectorInfo->GetMaterial(SceneNode,ProjectorBase,StaticMesh->GetSkin(Owner->Actor,SectionIndex)));
+									RI->SetMaterial(ProjectorInfo->GetMaterial(SceneNode,Material));
 
 									// Render the projector.
 
 									RI->DrawPrimitive(
 										PT_TriangleList,
-										BaseIndex,//Element.FirstIndex,
+										BaseIndex,
 										Element.NumPrimitives,
 										Element.MinVertexIndex,
 										Element.MaxVertexIndex
 									);
 
-									GStats.DWORDStats(GEngineStats.STATS_Projector_Projectors)++;
-									GStats.DWORDStats(GEngineStats.STATS_Projector_Triangles) += Element.NumPrimitives;
+									Stats->Projector_Projectors++;
+									Stats->Projector_Triangles += Element.NumPrimitives;
 								}
 
 								RI->PopState();
 
-								GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+								Stats->Projector_RenderCycles += appCycles() - ProjectorStartCycles;
 							}
 						}
 					}
@@ -654,71 +687,66 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 			RI->SetTransform(TT_LocalToWorld,Owner->LocalToWorld);
 
-		    // Determine the required UV streams.
-    
-		    BYTE	RequiredUVStreams = 0;
-    
-		    for(INT MaterialIndex = 0;MaterialIndex < StaticMesh->Materials.Num();MaterialIndex++)
-			    RequiredUVStreams |= StaticMesh->GetSkin(Owner->Actor,MaterialIndex)->RequiredUVStreams();
-    
-		    // Set the vertex streams.
-    
-		    FVertexStream*	VertexStreams[16];
-		    INT				NumVertexStreams = 0;
-    
-		    VertexStreams[NumVertexStreams++] = &StaticMesh->VertexStream;
-    
-		    if(StaticMesh->UseVertexColor)
-			    VertexStreams[NumVertexStreams++] = &StaticMesh->ColorStream;
-		    else
-			    VertexStreams[NumVertexStreams++] = &StaticMesh->AlphaStream;
-    
-		    if(StaticMeshInstance)
-			    VertexStreams[NumVertexStreams++] = &StaticMeshInstance->ColorStream;
-    
-		    BYTE UVStreamMask = 0xff;
-    
-		    for(INT UVIndex = 0;UVIndex < StaticMesh->UVStreams.Num();UVIndex++,UVStreamMask <<= 1)
-			    if(RequiredUVStreams & UVStreamMask)
-				    VertexStreams[NumVertexStreams++] = &StaticMesh->UVStreams(UVIndex);
-    
-			// If we need the TB, and the stream is present in the static mesh 
- 			if(NeedTB && StaticMesh->TBStream.TBs.Num() > 0)
-                VertexStreams[NumVertexStreams++] = &StaticMesh->TBStream;
+			// Determine the required UV streams.
 
-			UBOOL	ReportDynamicUploads	= !SceneNode->Viewport->Precaching && SceneNode->Viewport->GetOuterUClient()->ReportDynamicUploads;
-			INT		UploadedSize			= RI->SetVertexStreams(UseHardwareShader ? VS_HardwareShaderDefined : VS_FixedFunction,VertexStreams,NumVertexStreams);
-			if( UploadedSize && ReportDynamicUploads )
-				debugf(TEXT("Uploading StaticMesh: Actor=[%s] StaticMesh=[%s], Size=[%i]"), Owner->Actor->GetPathName(), Owner->Actor->StaticMesh->GetPathName(), UploadedSize );
+			BYTE	RequiredUVStreams = 0;
 
+			for(INT MaterialIndex = 0;MaterialIndex < StaticMesh->Materials.Num();MaterialIndex++)
+				RequiredUVStreams |= StaticMesh->GetSkin(Owner->Actor,MaterialIndex)->RequiredUVStreams();
+
+			// Set the vertex streams.
+
+			FVertexStream*	VertexStreams[16];
+			INT				NumVertexStreams = 0;
+
+			VertexStreams[NumVertexStreams++] = &StaticMesh->VertexStream;
+
+			if(StaticMesh->UseVertexColor)
+				VertexStreams[NumVertexStreams++] = &StaticMesh->ColorStream;
+			else
+				VertexStreams[NumVertexStreams++] = &StaticMesh->AlphaStream;
+
+			if(StaticMeshInstance)
+				VertexStreams[NumVertexStreams++] = &StaticMeshInstance->ColorStream;
+
+			BYTE UVStreamMask = 0xff;
+
+			for(INT UVIndex = 0;UVIndex < StaticMesh->UVStreams.Num();UVIndex++,UVStreamMask <<= 1)
+				if(RequiredUVStreams & UVStreamMask)
+					VertexStreams[NumVertexStreams++] = &StaticMesh->UVStreams(UVIndex);
+
+			RI->SetVertexStreams(VS_FixedFunction,VertexStreams,NumVertexStreams);
 			RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
-    
-		    // Draw the static mesh normally.
-    
-		    for(INT Pass = 0;Pass < 2;Pass++)
-		    {
-			    for(INT SectionIndex = 0;SectionIndex < StaticMesh->Sections.Num();SectionIndex++)
-			    {
-				    UMaterial*	Material = StaticMesh->GetSkin(Owner->Actor,SectionIndex);
-				    UBOOL		RequiresSorting = Material->RequiresSorting() && (Owner->BoundingSphere - SceneNode->ViewOrigin).SizeSquared() < Square(8192.0f);
-    
-				    if(Pass == 0 && !RequiresSorting)
-					    DrawSection(StaticMesh,SectionIndex,Material,RI);
-				    else if(Pass == 1 && RequiresSorting)
-					    DrawSortedSection(SceneNode,Owner,StaticMesh,SectionIndex,Material,RI);
-			    }
-		    }
-		
+
+			// Draw the static mesh normally.
+
+			for(INT Pass = 0;Pass < 2;Pass++)
+			{
+				for(INT SectionIndex = 0;SectionIndex < StaticMesh->Sections.Num();SectionIndex++)
+				{
+					UMaterial*	Material = StaticMesh->GetSkin(Owner->Actor,SectionIndex);
+					UBOOL		RequiresSorting = Material->RequiresSorting() && (Owner->BoundingSphere - SceneNode->ViewOrigin).SizeSquared() < Square(8192.0f);
+
+					if(Owner->Actor->Style != STY_Normal)
+					{
+						DECLARE_STATIC_UOBJECT( UFinalBlend, StyleBlend, {} );
+						Material = StyleStaticMeshMaterial(StyleBlend,Owner->Actor,Material);
+					}
+
+					if(Pass == 0 && !RequiresSorting)
+						DrawSection(StaticMesh,SectionIndex,Material,RI);
+					else if(Pass == 1 && RequiresSorting)
+						DrawSortedSection(SceneNode,Owner,StaticMesh,SectionIndex,Material,RI);
+				}
+			}
+
 			// Render the projectors hitting the static mesh.
-	        AActor* ProjectorBase = Owner->Actor->GetProjectorBase();
-	        if(ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
-	        {
-		        INT	ProjectorStartCycles = appCycles();
+			AActor* ProjectorBase = Owner->Actor->GetProjectorBase();
+			if(ProjectorBase && ProjectorBase->Projectors.Num() && !SceneNode->Viewport->IsWire())
+			{
+				INT	ProjectorStartCycles = appCycles();
 
 				RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
-
-				RI->PushState();
-				RI->SetZBias(1);
 
 				for(INT ProjectorIndex = 0;ProjectorIndex < ProjectorBase->Projectors.Num();ProjectorIndex++)
 				{
@@ -743,27 +771,22 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 						// Render the projector.
 
-						DrawSection(StaticMesh,SectionIndex,ProjectorInfo->GetMaterial(SceneNode,ProjectorBase,StaticMesh->GetSkin(Owner->Actor,SectionIndex)),RI);
+						DrawSection(StaticMesh,SectionIndex,ProjectorInfo->GetMaterial(SceneNode,StaticMesh->GetSkin(Owner->Actor,SectionIndex)),RI);
 
-						GStats.DWORDStats(GEngineStats.STATS_Projector_Projectors)++;
-						GStats.DWORDStats(GEngineStats.STATS_Projector_Triangles) += Section->NumPrimitives;
+						Stats->Projector_Projectors++;
+						Stats->Projector_Triangles += Section->NumPrimitives;
 					}
 				}
-        
-				RI->PopState();
 
-				GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
-	        }
+				Stats->Projector_RenderCycles += appCycles() - ProjectorStartCycles;
+			}
 
 			// Render the dynamic projectors hitting the static mesh.
-			if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
+			if(!SceneNode->Viewport->IsWire())
 			{
 				INT	ProjectorStartCycles = appCycles();
 
 				RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
-
-				RI->PushState();
-				RI->SetZBias(1);
 
 				for(TList<FProjectorRenderInfo*>* ProjectorList = Projectors;ProjectorList;ProjectorList = ProjectorList->Next)
 				{
@@ -785,23 +808,21 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 
 						// Render the projector.
 
-						DrawSection(StaticMesh,SectionIndex,ProjectorInfo->GetMaterial(SceneNode,ProjectorBase,StaticMesh->GetSkin(Owner->Actor,SectionIndex)),RI);
+						DrawSection(StaticMesh,SectionIndex,ProjectorInfo->GetMaterial(SceneNode,StaticMesh->GetSkin(Owner->Actor,SectionIndex)),RI);
 
-						GStats.DWORDStats(GEngineStats.STATS_Projector_Projectors)++;
-						GStats.DWORDStats(GEngineStats.STATS_Projector_Triangles) += Section->NumPrimitives;
+						Stats->Projector_Projectors++;
+						Stats->Projector_Triangles += Section->NumPrimitives;
 					}
 				}
 
-				RI->PopState();
-
-				GStats.DWORDStats(GEngineStats.STATS_Projector_RenderCycles) += appCycles() - ProjectorStartCycles;
+				Stats->Projector_RenderCycles += appCycles() - ProjectorStartCycles;
 			}
 		}
 	}
 
 	// Batch projectors on this static mesh.
 
-	if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
+	if(!SceneNode->Viewport->IsWire())
 	{
 		for(INT ProjectorIndex = 0;ProjectorIndex < Actor->StaticMeshProjectors.Num();ProjectorIndex++)
 		{
@@ -875,22 +896,11 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 		}
 	}
 
-#ifdef WITH_KARMA
-	// Draw Karma collision primitives
-	if(StaticMesh->KPhysicsProps && Actor->bBlockKarma)
-	{
-		McdModelID model = Actor->getKModel();
-		if(model)
-			KModelDraw(model, KGData->DebugDrawOpt, KLineDraw);
-		else
-			StaticMesh->KPhysicsProps->Draw(RI, SceneNode->Viewport->Actor->ShowFlags);
-	}
-#endif
-
 	// If we have a simple collision model, and its being used, draw it.
+	// (Karma's collision primitives are not drawn here in the retail game.)
 	if(SceneNode->Viewport->Actor->ShowFlags & SHOW_Collision &&
 		StaticMesh->CollisionModel && 
-		(StaticMesh->UseSimpleBoxCollision || StaticMesh->UseSimpleLineCollision || StaticMesh->UseSimpleKarmaCollision) )
+		(StaticMesh->UseSimpleBoxCollision || StaticMesh->UseSimpleLineCollision) )
 	{
 		UEngine* Engine = SceneNode->Viewport->GetOuterUClient()->Engine;
 
@@ -909,8 +919,7 @@ void RenderStaticMesh(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDyn
 		}
 	}
 
-	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_UnbatchedRenderCycles));
-	unclock(GStats.DWORDStats(GEngineStats.STATS_StaticMesh_RenderCycles));
+	Stats->StaticMesh_RenderCycles += appCycles() - StartCycles;
 
 	unguard;
 }
@@ -953,10 +962,10 @@ void RenderBatchedStaticMesh(FStaticMeshBatchList& BatchList,FDynamicActor* Dyna
 
 	// Batch projectors on this static mesh.
 
-	if(!SceneNode->Viewport->IsWire() && (SceneNode->Viewport->Actor->ShowFlags & SHOW_Projectors))
-	{
-		AActor* ProjectorBase = Actor->GetProjectorBase();
+	AActor* ProjectorBase = SceneNode->Viewport->IsWire() ? NULL : Actor->GetProjectorBase();
 
+	if(ProjectorBase)
+	{
 		for(INT ProjectorIndex = 0;ProjectorIndex < ProjectorBase->StaticMeshProjectors.Num();ProjectorIndex++)
 		{
 			FStaticProjectorInfo*	ProjectorInfo = ProjectorBase->StaticMeshProjectors(ProjectorIndex);
@@ -1015,24 +1024,11 @@ void RenderBatchedStaticMesh(FStaticMeshBatchList& BatchList,FDynamicActor* Dyna
 		}
 	}
 
-	// Draw Karma collision primitives.
-
-#ifdef WITH_KARMA
-	if(StaticMesh->KPhysicsProps && Actor->bBlockKarma)
-	{
-		McdModelID model = Actor->getKModel();
-		if(model)
-			KModelDraw(model, KGData->DebugDrawOpt, KLineDraw);
-		else
-			StaticMesh->KPhysicsProps->Draw(RI, SceneNode->Viewport->Actor->ShowFlags);
-	}
-#endif
-
 	// If we have a simple collision model, and its being used, draw it.
 
 	if(SceneNode->Viewport->Actor->ShowFlags & SHOW_Collision &&
 		StaticMesh->CollisionModel && 
-		(StaticMesh->UseSimpleBoxCollision || StaticMesh->UseSimpleLineCollision || StaticMesh->UseSimpleKarmaCollision) )
+		(StaticMesh->UseSimpleBoxCollision || StaticMesh->UseSimpleLineCollision) )
 	{
 		UEngine* Engine = SceneNode->Viewport->GetOuterUClient()->Engine;
 

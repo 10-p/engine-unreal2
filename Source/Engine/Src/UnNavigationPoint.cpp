@@ -12,133 +12,6 @@
 #include "EnginePrivate.h"
 #include "UnPath.h"
 
-UBOOL ANavigationPoint::CanReach(ANavigationPoint *Dest, FLOAT Dist)
-{
-	guard(ANavigationPoint::CanReach)
-
-	if ( this == Dest )
-		return true;
-	if ( visitedWeight >= Dist )
-		return false;
-
-	visitedWeight = Dist;
-	if ( Dist <= 0.f )
-		return false;
-	
-	for ( INT i=0; i<PathList.Num(); i++ )
-		if ( (PathList(i)->reachFlags & R_PROSCRIBED) == 0 )
-		{
-			if( PathList(i)->Distance <= 1.f )
-			{
-				debugf(TEXT("%s negative or zero distance to %s!"), GetName(),PathList(i)->End->GetName());
-				GWarn->MapCheck_Add( MCTYPE_ERROR, this, *FString::Printf(TEXT("negative or zero distance to %s!"), PathList(i)->End->GetName()));
-			}
-			else if ( PathList(i)->End->CanReach(Dest, Dist - PathList(i)->Distance) )
-			return true;
-		}
-
-	return false;
-	unguard;
-}
-
-UBOOL ANavigationPoint::ReviewPath(APawn* Scout)
-{
-	guard(ANavigationPoint::ReviewPath)
-
-	if ( bMustBeReachable )
-	{
-		// check that all other paths can reach me
-		for ( ANavigationPoint* N=Level->NavigationPointList; N!=NULL; N=N->nextNavigationPoint )
-		{
-			for ( ANavigationPoint* M=Level->NavigationPointList; M!=NULL; M=M->nextNavigationPoint )
-				M->visitedWeight = 0.f;
-			if ( !N->CanReach(this, 10000000.f) )
-				GWarn->MapCheck_Add( MCTYPE_ERROR, N, *FString::Printf(TEXT("Cannot reach %s from this node!"), GetName()));
-		}
-	}
-
-	// check that there aren't any really long paths from here
-	for ( INT i=0; i<PathList.Num(); i++ )
-		if ( ((PathList(i)->reachFlags & (R_PROSCRIBED | R_FORCED | R_JUMP)) == 0) && (PathList(i)->Distance > 1000.f) 
-			&& (Abs(PathList(i)->Start->Location.Z - PathList(i)->End->Location.Z) < 500.f) )
-		{
-			// check if alternate route
-			UBOOL bFoundRoute = false;
-
-			for ( INT j=0; j<PathList.Num(); j++ )
-				if ( (PathList(j)->Distance < 700.f)
-					&& PathList(j)->End->CanReach(PathList(i)->End,::Max((PathList(i)->Distance - PathList(j)->Distance) * 1.25f,700.f)) )
-				{
-					bFoundRoute = true;
-					break;
-				}
-			if ( !bFoundRoute )
-				GWarn->MapCheck_Add( MCTYPE_WARNING, this, *FString::Printf(TEXT("Path to %s is very long - add a pathnode in between."), PathList(i)->End->GetName()));
-		}
-	// do walks from this path, check that when lose this path, find another
-	// FIXME implement
-
-	return true;
-	unguard;
-}
-
-UBOOL AJumpDest::ReviewPath(APawn* Scout)
-{
-	guard(AJumpDest::ReviewPath)
-
-	// check there is a forced path to me
-	if ( !bOptionalJumpDest )
-	{
-		UBOOL bHasForcedPath = false;
-		for ( ANavigationPoint* N=Level->NavigationPointList; N!=NULL; N=N->nextNavigationPoint )
-			if ( N != this )
-				for ( INT i=0; i<N->PathList.Num(); i++ )
-					if ( (N->PathList(i)->End == this) && ((N->PathList(i)->reachFlags & R_FORCED) != 0) )
-					{
-						bHasForcedPath = true;
-						break;
-					}
-		if ( !bHasForcedPath )
-			GWarn->MapCheck_Add( MCTYPE_WARNING, this, TEXT("JumpDest has no forced paths to it."));
-	}
-	Super::ReviewPath(Scout);
-	return true;
-	unguard;
-}
-
-UBOOL APathNode::ReviewPath(APawn* Scout)
-{
-	guard(APathNode::ReviewPath)
-
-	// check if should be JumpDest
-	for ( INT i=0; i<PathList.Num(); i++ )
-		if ( (PathList(i)->reachFlags & R_PROSCRIBED) == 0 )
-		PathList(i)->End->CheckSymmetry(this);
-
-	Super::ReviewPath(Scout);
-	return true;
-	unguard;
-}
-
-void APathNode::CheckSymmetry(ANavigationPoint* Other)
-{
-	guard(APathNode::CheckSymmetry)
-
-	for ( INT i=0; i<PathList.Num(); i++ )
-		if ( (PathList(i)->End == Other) && ((PathList(i)->reachFlags & R_PROSCRIBED) == 0) )
-			return;
-
-	// check for short enough alternate path to warrant no symmetry
-	FLOAT Dist = (Location - Other->Location).Size();
-	for ( ANavigationPoint* N=Level->NavigationPointList; N!=NULL; N=N->nextNavigationPoint )
-		N->visitedWeight = 0.f;
-	if ( CanReach(Other,Dist * 1.5f * PATHPRUNING) )
-		return;
-
-	GWarn->MapCheck_Add( MCTYPE_ERROR, Other, *FString::Printf(TEXT("Should be JumpDest for %s!"), GetName()));
-	unguard;
-}
-
 UReachSpec* ANavigationPoint::GetReachSpecTo(ANavigationPoint *Nav)
 {
 	guard(ANavigationPoint::GetReachSpecTo)
@@ -192,23 +65,45 @@ UBOOL ADoor::HasAssociatedLevelGeometry(AActor *Other)
 	unguard;
 }
 
-/* if navigationpoint is moved, paths are invalid
+/* if a navigationpoint's properties change, paths are invalid (stock 0x103cc310)
+*/
+void ANavigationPoint::PostEditChange()
+{
+	guard(ANavigationPoint::PostEditChange);
+	AActor::PostEditChange();
+	Level->PathsRebuiltStamp = 0;
+	bPathsChanged = true;
+	if ( GetLevel()->Engine )
+		GetLevel()->Engine->EdCallback( EDC_RedrawAllViewports, 0, 0 );
+	unguard;
+}
+
+/* if navigationpoint is moved, paths are invalid (stock 0x103cc3c0)
 */
 void ANavigationPoint::PostEditMove()
 {
 	guard(ANavigationPoint::PostEditMove);
-	Level->bPathsRebuilt = 0;
-	bPathsChanged = true;
+	if ( Location != OldEditorLocation )
+	{
+		Level->PathsRebuiltStamp = 0;
+		bPathsChanged = true;
+		OldEditorLocation = Location;
+		if ( GetLevel()->Engine )
+			GetLevel()->Engine->EdCallback( EDC_RedrawAllViewports, 0, 0 );
+	}
 	unguard;
 }
 
-/* if navigationpoint is spawned, paths are invalid
+/* if navigationpoint is spawned, paths are invalid (stock 0x103cc4a0)
 */
 void ANavigationPoint::Spawned()
 {
 	guard(ANavigationPoint::Spawned);
-	Level->bPathsRebuilt = 0;
+	Level->PathsRebuiltStamp = 0;
 	bPathsChanged = true;
+	OldEditorLocation = Location;
+	if ( GetLevel()->Engine )
+		GetLevel()->Engine->EdCallback( EDC_RedrawAllViewports, 0, 0 );
 	unguard;
 }
 
@@ -223,7 +118,7 @@ void ANavigationPoint::Destroy()
 
 	if ( GIsEditor )
 	{
-		Level->bPathsRebuilt = 0;
+		Level->PathsRebuiltStamp = 0;
 
 		// clean up reachspecs referring to this NavigationPoint
 		for ( INT i=0; i<PathList.Num(); i++ )
@@ -274,68 +169,10 @@ INT ANavigationPoint::ProscribedPathTo(ANavigationPoint *Nav)
 					 
 	// see if destination is in list of proscribed paths
 	for (INT j=0; j<4; j++ )
-		if ( Nav->IsIdentifiedAs(ProscribedPaths[j]) )
+		if ( Nav->GetFName() == ProscribedPaths[j] )	// (stock 0x103cbf90)
 			return 2;
 
 	return 0;
-	unguard;
-}
-
-UBOOL ANavigationPoint::IsIdentifiedAs(FName ActorName)
-{
-	guard(ANavigationPoint::IsIdentifiedAs);
-
-	return ( ActorName == GetFName() );
-	unguard;
-}
-
-UBOOL AInventorySpot::IsIdentifiedAs(FName ActorName)
-{
-	guard(AInventorySpot::IsIdentifiedAs);
-
-	if ( ActorName == GetFName() )
-		return true;
-	return ( markedItem && (ActorName == markedItem->GetFName()) ); 
-	unguard;
-}
-
-UBOOL AAutoLadder::IsIdentifiedAs(FName ActorName)
-{
-	guard(AAutoLadder::IsIdentifiedAs);
-
-	if ( ActorName == GetFName() )
-		return true;
-	return ( MyLadder && (ActorName == MyLadder->GetFName()) ); 
-	unguard;
-}
-
-UBOOL ADoor::IsIdentifiedAs(FName ActorName)
-{
-	guard(ADoor::IsIdentifiedAs);
-
-	if ( ActorName == GetFName() )
-		return true;
-	return ( MyDoor && (ActorName == MyDoor->GetFName()) ); 
-	unguard;
-}
-
-UBOOL AAIMarker::IsIdentifiedAs(FName ActorName)
-{
-	guard(AAIMarker::IsIdentifiedAs);
-
-	if ( ActorName == GetFName() )
-		return true;
-	return ( markedScript && (ActorName == markedScript->GetFName()) ); 
-	unguard;
-}
-
-UBOOL AWarpZoneMarker::IsIdentifiedAs(FName ActorName)
-{
-	guard(AWarpZoneMarker::IsIdentifiedAs);
-
-	if ( ActorName == GetFName() )
-		return true;
-	return ( markedWarpZone && (ActorName == markedWarpZone->GetFName()) ); 
 	unguard;
 }
 
@@ -352,11 +189,6 @@ INT ALadder::ProscribedPathTo(ANavigationPoint *Nav)
 	unguard;
 }
 
-UBOOL ANavigationPoint::ShouldBeBased()
-{
-	return ( !PhysicsVolume->bWaterVolume && !bNotBased );
-}
-
 /* addReachSpecs()
 Virtual function - adds reachspecs to path for every path reachable from it. 
 */
@@ -368,7 +200,7 @@ void ANavigationPoint::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 	UReachSpec *newSpec = ConstructObject<UReachSpec>(UReachSpec::StaticClass(),GetLevel()->GetOuter(),NAME_None,RF_Public);
 
 	// warn if no base
-	if ( !Base && ShouldBeBased() && (GetClass()->ClassFlags & CLASS_Placeable) )
+	if ( !Base && !PhysicsVolume->bWaterVolume && (GetClass()->ClassFlags & CLASS_Placeable) )
 		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("Navigation point not on valid base, or too close to steep slope"));
 
 	// warn if bad base
@@ -382,7 +214,7 @@ void ANavigationPoint::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 	for ( INT i=0; i<GetLevel()->Actors.Num(); i++)
 	{
 		ANavigationPoint *Nav = Cast<ANavigationPoint>(GetLevel()->Actors(i));
-		if (Nav && !Nav->bDeleteMe && !Nav->bNoAutoConnect && !Nav->bSourceOnly
+		if (Nav && !Nav->bDeleteMe
 				&& (Nav != this) && (bPathsChanged || Nav->bPathsChanged) )
 		{
 			// check if paths are too close together
@@ -390,7 +222,7 @@ void ANavigationPoint::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 				GWarn->MapCheck_Add( MCTYPE_WARNING, this, TEXT("May be too close to other navigation points"));
 
 			INT Proscribed = ProscribedPathTo(Nav);
-			newSpec->Init();
+			newSpec->Init(0.f,0.f,0);
 
 			if ( Proscribed == 2 )
 			{
@@ -414,7 +246,7 @@ void ANavigationPoint::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 				if ( bForced )
 				{
 					// LD wants a path to Nav
-					newSpec->Init();
+					newSpec->Init(0.f,0.f,0);
 					newSpec->CollisionRadius = COMMONRADIUS;
 					newSpec->CollisionHeight = COMMONHEIGHT;
 					newSpec->reachFlags = R_FORCED;
@@ -423,10 +255,9 @@ void ANavigationPoint::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 					newSpec->Distance = (INT)((Location - Nav->Location).Size());
 					newSpec->bForced = true;
 					PathList.AddItem(newSpec);
-					Nav->SetupForcedPath(Scout,newSpec);
 					newSpec = ConstructObject<UReachSpec>(UReachSpec::StaticClass(),GetLevel()->GetOuter(),NAME_None,RF_Public);
 				}
-				else if ( !bDestinationOnly && !Proscribed && newSpec->defineFor(this, Nav, Scout) )
+				else if ( !Proscribed && newSpec->defineFor(this, Nav, Scout) )
 				{
 					debugf(TEXT("***********added new spec from %s to %s"),GetName(),Nav->GetName());
 					PathList.AddItem(newSpec);
@@ -469,7 +300,7 @@ void ALiftCenter::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 
 			// add reachspec from LiftCenter to LiftExit
 			Nav->MyLift = MyLift;
-			newSpec->Init();
+			newSpec->Init(0.f,0.f,0);
 			newSpec->CollisionRadius = COMMONRADIUS;
 			newSpec->CollisionHeight = COMMONHEIGHT;
 			newSpec->reachFlags = R_SPECIAL;
@@ -480,7 +311,7 @@ void ALiftCenter::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 			newSpec = ConstructObject<UReachSpec>(UReachSpec::StaticClass(),GetLevel()->GetOuter(),NAME_None,RF_Public);
 
 			// add reachspec from LiftExit to LiftCenter
-			newSpec->Init();
+			newSpec->Init(0.f,0.f,0);
 			newSpec->CollisionRadius = COMMONRADIUS;
 			newSpec->CollisionHeight = COMMONHEIGHT;
 			newSpec->reachFlags = R_SPECIAL;
@@ -551,7 +382,7 @@ void ALadder::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 			ALadder *Nav = Cast<ALadder>(GetLevel()->Actors(i));
 			if ( Nav && (Nav != this) && (Nav->MyLadder == MyLadder) && (bPathsChanged || Nav->bPathsChanged) )
 			{
-				newSpec->Init();
+				newSpec->Init(0.f,0.f,0);
 				// add reachspec from this to other Ladder
 				// FIXME - support single direction ladders (e.g. zipline)
 				newSpec->CollisionRadius = COMMONRADIUS;
@@ -589,7 +420,7 @@ void ATeleporter::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 		ATeleporter *Nav = Cast<ATeleporter>(GetLevel()->Actors(i)); 
 		if ( Nav && (Nav != this) && (Nav->Tag != NAME_None) && (URL==*Nav->Tag) && (bPathsChanged || Nav->bPathsChanged) )
 		{
-			newSpec->Init();
+			newSpec->Init(0.f,0.f,0);
 			newSpec->CollisionRadius = MAXCOMMONRADIUS;
 			newSpec->CollisionHeight = MAXCOMMONRADIUS;
 			newSpec->reachFlags = R_SPECIAL;
@@ -752,7 +583,7 @@ void AWarpZoneMarker::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 		if ( Nav && (Nav != this) && (markedWarpZone->OtherSideURL==*Nav->markedWarpZone->ThisTag)
 			 && (bPathsChanged || Nav->bPathsChanged) )
 		{
-			newSpec->Init();
+			newSpec->Init(0.f,0.f,0);
 			newSpec->CollisionRadius = MAXCOMMONRADIUS;
 			newSpec->CollisionHeight = MAXCOMMONRADIUS;
 			newSpec->reachFlags = R_SPECIAL;
@@ -769,78 +600,9 @@ void AWarpZoneMarker::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
 	unguard;
 }
 
-void AJumpDest::SetupForcedPath(APawn* Scout, UReachSpec* Path)
-{
-	guard(AJumpDest::SetupForcedPath);
-	
-	if ( NumUpstreamPaths > 7 )
-	{
-		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("More than 8 paths to this JumpDest!"));
-		return;
-	}
-	// calculate NeededJumpZ
-	NeededJump[NumUpstreamPaths] = FVector(0.f,0.f,1.1f*TESTJUMPZ);
-	Scout->JumpZ = 10000.f;
-	Scout->GroundSpeed = TESTGROUNDSPEED;
-	Scout->SetCollisionSize(HUMANRADIUS,HUMANHEIGHT);
-	if ( GetLevel()->FarMoveActor(Scout, Path->Start->Location) )
-	{
-		CalculatedGravityZ[NumUpstreamPaths] = Scout->PhysicsVolume->Gravity.Z;
-		NeededJump[NumUpstreamPaths] = Scout->SuggestJumpVelocity(Location,TESTGROUNDSPEED,0.f);
-	}
-	Scout->JumpZ = TESTJUMPZ;
-	UpstreamPaths[NumUpstreamPaths] = Path;
-	NumUpstreamPaths++;
-	if ( Path->Start->Location.Z > Location.Z )
-	{
-		// set the path's MaxLandingVelocity
-		Path->MaxLandingVelocity = -1 * PhysicsVolume->Gravity.Z * appSqrt(2.f * (Location.Z - Path->Start->Location.Z)/PhysicsVolume->Gravity.Z);
-	}
-	unguard;
-}
-
-void AJumpPad::addReachSpecs(APawn * Scout, UBOOL bOnlyChanged)
-{
-	guard(AJumpPad::addReachspecs);
-
-	ANavigationPoint::addReachSpecs(Scout,bOnlyChanged);
-	Scout->JumpZ = 10000.f;
-	Scout->SetCollisionSize(HUMANRADIUS,HUMANHEIGHT);
-	if ( (PathList.Num() > 0) && GetLevel()->FarMoveActor(Scout, Location) )
-	{
-		JumpTarget = PathList(0)->End;
-		FVector XYDir = JumpTarget->Location - Location;
-		FLOAT ZDiff = XYDir.Z;
-		FLOAT Time = 2.5f * JumpZModifier * appSqrt(Abs(ZDiff/PhysicsVolume->Gravity.Z));
-		JumpVelocity = XYDir/Time; 
-		JumpVelocity.Z = ZDiff/Time - 0.5f * PhysicsVolume->Gravity.Z * Time;
-	}
-	else 
-	{
-		GWarn->MapCheck_Add( MCTYPE_ERROR, this, TEXT("No forced destination for this jumppad!"));
-		JumpVelocity = FVector(0.f,0.f,3.f*TESTJUMPZ);
-	}
-	Scout->JumpZ = TESTJUMPZ;
-	unguard;
-}
-
 /* ClearForPathFinding()
 clear transient path finding properties right before a navigation network search
 */
-void ANavigationPoint::ClearForPathFinding()
-{
-	guard(ANavigationPoint::ClearForPathFinding);
-
-	visitedWeight = 10000000;
-	nextOrdered = NULL;
-	prevOrdered = NULL;
-	previousPath = NULL;
-	bEndPoint = bTransientEndPoint;
-	bTransientEndPoint = false;
-	cost = ExtraCost + TransientCost + FearCost;
-	TransientCost = 0;
-	unguard;
-}
 
 /* ClearPaths()
 remove all path information from a navigation point. (typically before generating a new version of this
@@ -858,14 +620,6 @@ void ANavigationPoint::ClearPaths()
 	unguard;
 }
 
-void AJumpDest::ClearPaths()
-{
-	guard(ANavigationPoint::ClearPaths);
-
-	Super::ClearPaths();
-	NumUpstreamPaths = 0;
-	unguard;
-}
 void ALadder::ClearPaths()
 {
 	guard(ALadder::ClearPaths);
@@ -922,7 +676,7 @@ void ANavigationPoint::FindBase()
 		return;
 
 	SetZone(1,1);
-	if (  ShouldBeBased() && (Region.ZoneNumber != 0) )
+	if (  !PhysicsVolume->bWaterVolume && (Region.ZoneNumber != 0) )
 	{
 		// not using find base, because don't want to fail if LD has navigationpoint slightly interpenetrating floor
 		FCheckResult Hit(1.f);

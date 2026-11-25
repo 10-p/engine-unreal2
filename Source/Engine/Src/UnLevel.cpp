@@ -111,13 +111,12 @@ ULevel::ULevel( UEngine* InEngine, UBOOL InRootOutside )
 	// spawn default physics volume
 	GetLevelInfo()->GetDefaultPhysicsVolume();
 
-	GScriptEntryTag = GScriptCycles = FinishedPrecaching = 0;
+	GScriptEntryTag = GScriptCycles = 0;
     
 #ifdef WITH_KARMA
     this->KWorld = NULL;
+    this->KSpace = NULL;
     this->KBridge = NULL;
-	this->KAssetFactory = NULL;
-    
     this->KLevelModel = NULL;
 #endif
 	unguard;
@@ -130,11 +129,11 @@ void ULevel::ShrinkLevel()
 
 	unguard;
 }
-void ULevel::DetailChange( EDetailMode NewDetailMode )
+// (Stock 0x103b7830: high detail or not.)
+void ULevel::DetailChange( UBOOL NewDetail )
 {
 	guard(ULevel::DetailChange);
-    GCoronaRender.Reset(); // flag corona rendering to reset, it will have dandling ptrs now
-	GetLevelInfo()->DetailMode = NewDetailMode;
+	GetLevelInfo()->bHighDetailMode = NewDetail;
 	if( GetLevelInfo()->Game )
 		GetLevelInfo()->Game->eventDetailChange();
 	for(INT ActorIndex = 0;ActorIndex < Actors.Num();ActorIndex++)
@@ -157,11 +156,13 @@ void ULevel::Modify( UBOOL DoTransArrays )
 	Model->Modify();
 	unguard;
 }
+//
+// The stock PostLoad (0x103b9160) does it all: there is no separate BuildRenderData in the retail ULevel.
+//
 void ULevel::PostLoad()
 {
 	guard(ULevel::PostLoad);
 	Super::PostLoad();
-#if ENGINE_VERSION>230
 	for( TObjectIterator<AActor> It; It; ++It )
 	{
 		if( It->GetOuter()==GetOuter() )
@@ -173,28 +174,17 @@ void ULevel::PostLoad()
 			It->XLevel = this;
 		}
 	}
-#endif
 
 #ifdef WITH_KARMA
-	// This avoids us starting Karma for the Entry level, where we never want Karma.
-    if(!GetLevelInfo()->bKNoInit)
-    {
-        KInitLevelKarma(this);
-    }
+	// Every level but the first one loaded (the Entry level) gets Karma. (The stock code counts the levels in a
+	// global, 0x10642a68, and after KInitLevelKarma points KGData's line list at this level's KDebugLines.)
+	static INT GLevelsPostLoaded = 0;
+	if( GLevelsPostLoaded > 0 )
+		KInitLevelKarma(this);
+	GLevelsPostLoaded++;
 #endif
 
 	Model->BuildRenderData();
-
-	unguard;
-}
-
-//
-//	ULevel::BuildRenderData
-//
-
-void ULevel::BuildRenderData()
-{
-	guard(ULevel::BuildRenderData);
 
 	UpdateTerrainArrays();
 
@@ -207,6 +197,8 @@ void ULevel::BuildRenderData()
 
 	if(!GIsEditor)
 	{
+		DOUBLE StartTime = appSeconds();
+
 		// Build a list of static visible actors touching each leaf.
 
 		for(INT LeafIndex = 0;LeafIndex < Model->Leaves.Num();LeafIndex++)
@@ -230,13 +222,20 @@ void ULevel::BuildRenderData()
 		for(INT ZoneIndex = 0;ZoneIndex < Model->NumZones;ZoneIndex++)
 			new(ZoneRenderInfo) FZoneRenderInfo;
 
-		// Build static mesh batches.
+		// Build static mesh batches. (The stock code takes the setting from the first engine object it finds.)
+
+		UBOOL UseStaticMeshBatching = 0;
+		for( TObjectIterator<UEngine> It; It; ++It )
+		{
+			UseStaticMeshBatching = It->UseStaticMeshBatching;
+			break;
+		}
 
 		for(INT ActorIndex = 0;ActorIndex < Actors.Num();ActorIndex++)
 		{
 			AActor*	Actor = Actors(ActorIndex);
 
-			if(Actor && Actor->bStatic && !Actor->bHidden && Actor->DrawType == DT_StaticMesh && Actor->StaticMesh && !Actor->Projectors.Num() && !Actor->bDontBatch && Engine->UseStaticMeshBatching)
+			if(UseStaticMeshBatching && Actor && Actor->bStatic && Actor->DrawType == DT_StaticMesh && Actor->StaticMesh && !Actor->bNeverBatch && !Actor->Projectors.Num() && Actor->Style == STY_Normal)
 			{
 				for(INT SectionIndex = 0;SectionIndex < Actor->StaticMesh->Sections.Num();SectionIndex++)
 				{
@@ -249,7 +248,7 @@ void ULevel::BuildRenderData()
 					{
 						FStaticMeshBatch&	Batch = StaticMeshBatches(BatchIndex);
 
-						if(Batch.Material == Material && (!Actor->bDisableSorting || !Batch.Sorted) && Batch.Vertices.Size < 512*1024)
+						if(Batch.Material == Material && Batch.Vertices.Size < 512*1024)
 						{
 							Ref.BatchIndex = BatchIndex;
 							break;
@@ -261,7 +260,7 @@ void ULevel::BuildRenderData()
 					if(Ref.BatchIndex == INDEX_NONE)
 					{
 						Ref.BatchIndex = StaticMeshBatches.Num();
-						new(StaticMeshBatches) FStaticMeshBatch(Material,Actor->bDisableSorting);
+						new(StaticMeshBatches) FStaticMeshBatch(Material,0);
 					}
 
 					// Add the section to the batch.
@@ -286,13 +285,12 @@ void ULevel::BuildRenderData()
 			IndexBytes += Batch->Indices.Size;
 		}
 
-		debugf(TEXT("Static mesh batches: %u vertex bytes, %u index bytes"),VertexBytes,IndexBytes);
+		debugf(TEXT("Static mesh batches: %u vertex bytes, %u index bytes, %.1f setup seconds"),VertexBytes,IndexBytes,appSeconds() - StartTime);
 	}
-
-	BuiltRenderData = 1;
 
 	unguard;
 }
+
 // Setting bFastClear to 1 will cause the hash to simply be deleted.  It's
 // quicker than trying to remove all the actors first.
 void ULevel::SetActorCollision( UBOOL bCollision, UBOOL bFastClear )
@@ -643,21 +641,6 @@ UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		else Ar.Log( TEXT("You must specify a filename") );//!!localize!!
 		return 1;
 	}
-	else if( ParseCommand( &Cmd, TEXT("SHOWEXTENTLINECHECK") ) )
-	{
-		bShowExtentLineChecks = !bShowExtentLineChecks;
-		return 1;
-	}
-	else if( ParseCommand( &Cmd, TEXT("SHOWLINECHECK") ) )
-	{
-		bShowLineChecks = !bShowLineChecks;
-		return 1;
-	}
-	else if( ParseCommand( &Cmd, TEXT("SHOWPOINTCHECK") ) )
-	{
-		bShowPointChecks = !bShowPointChecks;
-		return 1;
-	}
 #if 1 //NEW (mdf) line drawing support
 	else if( ParseCommand(&Cmd,TEXT("LINES")) )
 	{
@@ -701,11 +684,6 @@ UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		}
 		return 1;
 	}
-	else if( ParseCommand(&Cmd,TEXT("DUMPHASH")) )
-	{
-		Hash->Dump( this );
-		return 1;
-	}
 #endif
 #ifdef WITH_KARMA
     //else if( (GetLevelInfo()->NetMode == NM_Standalone) && KExecCommand( Cmd , &Ar ) )
@@ -747,58 +725,6 @@ void ULevel::UpdateTerrainArrays()
 /*-----------------------------------------------------------------------------
 	Utility functions.
 -----------------------------------------------------------------------------*/
-
-// Moves an actor to the floor.  Optionally will align with the trace normal.
-UBOOL ULevel::ToFloor( AActor* InActor, UBOOL InAlign, AActor* InIgnoreActor )
-{
-	guard(ULevel::ToFloor);
-
-	check( InActor );
-
-	FVector BestLoc = FVector(0,0,-HALF_WORLD_MAX);
-	FRotator SaveRot = FRotator(0,0,0);
-
-	FVector Direction = FVector(0,0,-1);
-	FVector ActorExtent( InActor->CollisionRadius, InActor->CollisionRadius, InActor->CollisionHeight );
-
-	// If there is no collision information for this actor, use it's bounding box.
-	if( ActorExtent.IsZero() )
-	{
-		if( InActor->DrawType==DT_StaticMesh && InActor->StaticMesh )
-		{
-			UStaticMesh* StaticMesh = InActor->StaticMesh;
-
-			FLOAT Height = StaticMesh->GetRenderBoundingBox(NULL).GetExtent().Z;
-			FLOAT Radius = StaticMesh->GetRenderBoundingSphere(NULL).W;
-
-			ActorExtent = FVector(Radius,Radius,Height);
-		}
-	}
-
-	FCheckResult Hit(1.f);
-	if( !SingleLineCheck( Hit, InActor, InActor->Location + Direction*WORLD_MAX, InActor->Location, TRACE_World, ActorExtent ) )
-	{
-		if( Hit.Actor == GetLevelInfo() )
-		{
-			FCheckResult PointCheckHit(1.f);
-			if( !Hit.Actor->GetLevel()->Model->PointCheck( PointCheckHit, NULL, Hit.Location, ActorExtent, 0 ) )
-				return 0;
-		}
-
-		FarMoveActor( InActor, Hit.Location );
-		if( InAlign )
-		{
-			InActor->Rotation = Hit.Normal.Rotation();
-			InActor->Rotation.Pitch -= 16384;
-		}
-
-		return 1;
-	}
-
-	return 0;
-
-	unguard;
-}
 
 /*-----------------------------------------------------------------------------
 	ULevel networking related functions.
@@ -1025,11 +951,6 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			check(Engine->Client->Viewports.Num());
 			Engine->SetClientTravel( Engine->Client->Viewports(0), TEXT("?failed"), 0, TRAVEL_Absolute );
 		}
-		else if ( ParseCommand(&Text,TEXT("BRAWL")) )
-		{
-			debugf(TEXT("The client has failed one of the MD5 tests"));
-			Engine->SetClientTravel( Engine->Client->Viewports(0), TEXT("?failed"), 0, TRAVEL_Absolute );
-		}
 	}
 	else
 	{
@@ -1051,12 +972,9 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			}
 			Connection->NegotiatedVer = Min(RemoteVer,ENGINE_VERSION);
 
-			INT Sec = INT(CastChecked<UGameEngine>( Engine )->bCheatProtection);
-
-			// Get byte limit.
-			INT Stats = GetLevelInfo()->Game->bEnableStatLogging;
+			INT Stats = GetLevelInfo()->Game->bWorldLog;
 			Connection->Challenge = appCycles();
-			Connection->Logf( TEXT("CHALLENGE VER=%i CHALLENGE=%i STATS=%i SEC=%i"), Connection->NegotiatedVer, Connection->Challenge, Stats, Sec );
+			Connection->Logf( TEXT("CHALLENGE VER=%i CHALLENGE=%i STATS=%i"), Connection->NegotiatedVer, Connection->Challenge, Stats );
 			Connection->FlushNet();
 		}
 		else if( ParseCommand(&Text,TEXT("NETSPEED")) )
@@ -1097,13 +1015,11 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			(	!Parse(Text,TEXT("RESPONSE="),Response)
 			||	Engine->ChallengeResponse(Connection->Challenge)!=Response )
 			{
-				debugf( NAME_DevNet, TEXT("Client %s failed CHALLENGE."), *Connection->LowLevelGetRemoteAddress() );
 				Connection->Logf( TEXT("FAILURE CHALLENGE") );
 				Connection->FlushNet();
 				Connection->State = USOCK_Closed;
 				return;
 			}
-			Connection->PassedChallenge = 1;
 			TCHAR Str[1024]=TEXT("");
 			FString Error, FailCode;
 			Parse( Text, TEXT("URL="), Str, ARRAY_COUNT(Str) );
@@ -1126,32 +1042,14 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		}
 		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor )
 		{
-
-			// Make sure Client is verified
-
-			FURL MyURL( NULL, *Connection->RequestURL, TRAVEL_Absolute );
-			UBOOL Spec = appStrcmp(MyURL.GetOption(TEXT("SpectatorOnly="),TEXT("")), TEXT("") );
-
-			if ( CastChecked<UGameEngine>( Engine )->bCheatProtection && !Spec  )
-			{
-			if (Connection->ExpectedPackageCount==0 || Connection->ExpectedPackageCount!=Connection->CurrentPackageCount)
-			{
-				debugf(TEXT("Spoof Attempt"));
-				Connection->Logf( TEXT("BRAWL") );
-				Connection->FlushNet();
-				Connection->State = USOCK_Closed;
-				return;
-			}
-			}
-
-			Connection->bValidated=true;
 			// Finish computing the package map.
 			Connection->PackageMap->Compute();
 
 			// Spawn the player-actor for this network player.
 			FString Error;
 			debugf( NAME_DevNet, TEXT("Join request: %s"), *Connection->RequestURL );
-			if( !SpawnPlayActor( Connection, ROLE_AutonomousProxy, FURL(NULL,*Connection->RequestURL,TRAVEL_Absolute), Error ) )
+			Connection->Actor = SpawnPlayActor( Connection, ROLE_AutonomousProxy, FURL(NULL,*Connection->RequestURL,TRAVEL_Absolute), Error );
+			if( !Connection->Actor )
 			{
 				// Failed to connect.
 				debugf( NAME_DevNet, TEXT("Join failure: %s"), *Error );
@@ -1165,79 +1063,6 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 				debugf( NAME_DevNet, TEXT("Join succeeded: %s"), *Connection->Actor->PlayerReplicationInfo->PlayerName );
 			}
 		}
-		else if ( ParseCommand(&Text,TEXT("BADBOY")) )	
-		{
-			debugf(TEXT("[POSSIBLE CHEAT] %s"),Text);
-		}
-
-		else if ( ParseCommand(&Text,TEXT("CRITOBJCNT")) )	
-		{
-			INT Count;
-			Count = appAtoi(Text);
-			Connection->CurrentPackageCount=0;
-			Connection->ExpectedPackageCount=Count;
-		}
-		else if ( ParseCommand(&Text,TEXT("GAMESTATE")) )
-		{
-
-			FURL MyURL( NULL, *Connection->RequestURL, TRAVEL_Absolute );
-			UBOOL Spec = appStrcmp(MyURL.GetOption(TEXT("SpectatorOnly="),TEXT("")), TEXT("") );
-
-			if ( CastChecked<UGameEngine>( Engine )->bCheatProtection && !Spec  )
-			{
-
-			// Process MD5 info sent from the client
-
-			TCHAR GUID[33];
-			TCHAR MD5[33];
-
-			// Extract the GUID and MD5 from the string
-
-			appStrncpy(GUID,Text,33);
-			appStrncpy(MD5,Text+32,33);
-
-			// Check against the database
-
-			UGameEngine* GameEngine = CastChecked<UGameEngine>( Engine );			
-				int Result = GameEngine->ValidatePackage(GUID,MD5);
-				if (Result)
-			{
-					FString FullKey = FString::Printf(TEXT("1230asadkgjk358dmvmbjt6838320yjkdhnchjg4958%s"),*Connection->CDKeyHash);
-					
-					// Perform the MD5 hash of it
-
-					const ANSICHAR* Hash = appToAnsi(*FullKey);
-					BYTE HashDigest[16];
-					FMD5Context Context;
-
-					appMD5Init( &Context );
-					appMD5Update( &Context, (unsigned char*)Hash, FullKey.Len() );
-					appMD5Final( HashDigest, &Context );
-					
-					INT JK;
-					FString SecureKey;
-					FString IP = Connection->LowLevelGetRemoteAddress();
-				
-					for (JK=0; JK<16; JK++)
-						SecureKey += FString::Printf(TEXT("%02x"), HashDigest[JK]);	
-
-					debugf(TEXT("[INVALID PACKAGE] Name   : %s (%s)"),MyURL.GetOption(TEXT("NAME="),TEXT("")), *IP );
-					debugf(TEXT("[INVALID PACKAGE] Ban ID : %s"),*SecureKey);
-					debugf(TEXT("[INVALID PACKAGE] GUID   : %s"),GUID);
-					debugf(TEXT("[INVALID PACKAGE] MD5    : %s"),MD5);
-					debugf(TEXT("[INVALID PACKAGE] Ver.   : %i"),Connection->NegotiatedVer);
-
-					if (Result==1)
-						debugf(TEXT("[INVALID PACKAGE] Package exists on server, but is modifed!"));
-
-					Connection->Logf( TEXT("BRAWL %s"),GUID );
-				Connection->FlushNet();
-				Connection->State = USOCK_Closed;
-			}
-			else
-				Connection->CurrentPackageCount++;
-		}
-	}
 	}
 	unguard;
 }

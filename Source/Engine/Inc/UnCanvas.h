@@ -73,6 +73,15 @@ public:
 #endif
 
 	void TextSize( UFont* Font, const TCHAR* Text, FLOAT &XL, FLOAT &YL );
+#if U2_RETAIL
+	// (retail only: what the stock Engine.dll exports beside the virtuals)
+	void SetPos( FLOAT X, FLOAT Y )		{ CurX = X; CurY = Y; }
+	void SetOrigin( FLOAT X, FLOAT Y )	{ OrgX = X; OrgY = Y; }
+	void SetClip( FLOAT X, FLOAT Y )	{ ClipX = X; ClipY = Y; }
+	void GetDrawBounds( INT& X, INT& Y, INT& Width, INT& Height );		// (does nothing in the stock DLL)
+	void SetDrawBounds( INT X, INT Y, INT Width, INT Height );			// (does nothing in the stock DLL)
+	void DrawRectangle( INT X, INT Y, INT Width, INT Height, FColor C );
+#endif
 
 	// Natives.
 	DECLARE_FUNCTION(execStrLen)
@@ -96,6 +105,11 @@ public:
 
 	DECLARE_FUNCTION(execProject);
 	DECLARE_FUNCTION(execDeProject);
+#if U2_RETAIL
+	DECLARE_FUNCTION(execGetDrawBounds);
+	DECLARE_FUNCTION(execSetDrawBounds);
+	DECLARE_FUNCTION(execDrawRectangle);
+#endif
 
     void eventReset()
     {
@@ -104,6 +118,10 @@ public:
 
 private:
 	// Internal functions.
+#if U2_RETAIL
+	void VARARGS WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, UBOOL Center, const TCHAR* Text );
+#else
 	void WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, FLOAT ScaleX, FLOAT ScaleY, UBOOL Center, const TCHAR* Text ); 
+#endif
 };
 

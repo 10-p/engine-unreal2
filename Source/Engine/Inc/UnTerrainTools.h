@@ -240,7 +240,6 @@ public:
 	INT LayerScrollPos, LayerScrollMax;			// Layer viewport scrollbar values
 	INT DecoLayerScrollPos, DecoLayerScrollMax;	// Decoration layer viewport scrollbar values
 
-	TArray<FAttachedActorOffset>	AttachedActorOffsets;
 
 	// Constructor.
 	FTerrainTools();
@@ -264,8 +263,6 @@ public:
 	ATerrainInfo* GetCurrentTerrainInfo() { return CurrentTerrain; }
 	void SetCurrentTerrainInfo( ATerrainInfo* InTerrainInfo );
 	FString GetExecFromBrushName( FString& InBrushName );
-	void FindActorsToAlign();
-	void AdjustAlignedActors();
 	INT CurrentLayer;
 	UTexture* CurrentAlphaMap;
 

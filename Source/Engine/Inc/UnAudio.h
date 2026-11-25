@@ -44,6 +44,35 @@ class ENGINE_API UAudioSubsystem : public USubsystem
 	DECLARE_ABSTRACT_CLASS(UAudioSubsystem,USubsystem,CLASS_Config,Engine)
 	NO_DEFAULT_CONSTRUCTOR(UAudioSubsystem)
 
+#if U2_RETAIL
+	// UAudioSubsystem interface: the retail game's (slots 29 to 49 of the stock ALAudio.dll's table; CleanUp and
+	// PrintStats are the two the stock Engine.dll exports).
+	virtual UBOOL Init()=0;
+	virtual void SetViewport( UViewport* Viewport )=0;
+	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog )=0;
+	virtual void Update( FSceneNode* SceneNode )=0;
+	virtual void RegisterSound( USound* Sound )=0;
+	virtual void UnregisterSound( USound* Sound )=0;
+	virtual UBOOL PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT Priority = 0.f )=0;
+	virtual void PauseAudio( INT RetailUnknown )=0;
+	virtual void UnPauseAudio()=0;
+	virtual UBOOL StopSound( AActor* Actor, USound* Sound, FLOAT FadeOutTime )=0;
+	virtual UBOOL StopSoundSlot( AActor* Actor, INT Slot, INT RetailUnknown )=0;
+
+	virtual INT PlayMusic( FString Song, FLOAT FadeInTime )=0;
+	virtual UBOOL StopMusic( INT SongHandle, FLOAT FadeOutTime )=0;
+	virtual INT StopAllMusic( FLOAT FadeOutTime )=0;
+	virtual FLOAT GetOggDuration( FString Filename )=0;
+
+	virtual USound* PlayVoice( FString Filename, AActor* Actor, FLOAT RetailUnknown1, FLOAT RetailUnknown2, FLOAT RetailUnknown3 )=0;
+	virtual void StopVoice( AActor* Actor )=0;
+	virtual void StopVoiceFile( FString Filename )=0;
+
+	virtual void NoteDestroy( AActor* Actor )=0;
+	virtual UViewport* GetViewport()=0;
+	virtual void CleanUp();
+	virtual void PrintStats();		// (called by FStats::Render when the audio statistics are on)
+#else
 	// UAudioSubsystem interface.
 	virtual UBOOL Init()=0;
 	virtual void SetViewport( UViewport* Viewport )=0;
@@ -67,6 +96,7 @@ class ENGINE_API UAudioSubsystem : public USubsystem
 	virtual void NoteDestroy( AActor* Actor )=0;
 	virtual UViewport* GetViewport()=0;
 	virtual void CleanUp() {};
+#endif
 };
 
 
@@ -129,6 +159,9 @@ class ENGINE_API USound : public UObject
 			Duration = Data.GetPeriod();
 		return Duration;
 	};
+#if U2_RETAIL
+	virtual void PS2Convert();	// (retail only, slot 29: does nothing on the PC)
+#endif
 
 	// UObject interface.
 	virtual void Serialize( FArchive& Ar );

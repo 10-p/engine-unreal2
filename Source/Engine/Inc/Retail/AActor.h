@@ -27,6 +27,7 @@
 	void PostEditChange();
 	void PreEditUndo();			// (virtual in XMP; no slot in retail)
 	void PostEditUndo();		// (virtual in XMP; no slot in retail)
+	virtual void DeleteUObject();	// (retail only: the stock AActor has its own)
 	void PostLoad();
 	void InitActorKarma(); //NEW (mdf)
 	void NetDirty(UProperty* property); 
@@ -151,6 +152,10 @@
 	FBox GetCollisionBoundingBox();
 	// (exported by the stock Engine.dll; UI.dll's CutsceneTimedEvent calls it)
 	void PlaySound( class USound* Sound, ESoundSlot Slot, FLOAT Volume, UBOOL bNoOverride, FLOAT Radius, FLOAT Pitch, UBOOL Attenuate, UBOOL RetailUnknown8 );
+	// (exported by the stock Engine.dll; U2.dll's weapon and impact handler call them)
+	void physicsMounting();											// moves the actor to its mount (MountParentActor, MountParentNode...)
+	void MeshSetStaticMeshAttachmentSkinsAll( class UMaterial* Skin );
+	void RedoBNetInitial();
 
 	AActor* GetTopOwner();
 	UBOOL IsPendingKill() {return bDeleteMe;}
@@ -242,6 +247,26 @@
 	virtual FRotator FindSlopeRotation(FVector FloorNormal, FRotator NewRotation);								// 82
 	void UpdateRelativeRotation();
 	void GetNetBuoyancy(FLOAT &NetBuoyancy, FLOAT &NetFluidFriction);
+
+	// (Functions only the retail AActor has; the stock Engine.dll exports them. Parameter names are ours.)
+	UBOOL CanEncroach( const AActor* Other ) const;
+	void DrawMove( const FVector& Start, const FVector& End, const FPlane& Color );
+	ETestMoveResult FallLanding( FVector FallVelocity, FLOAT MaxFallSpeed, INT bMoveActor );
+	UBOOL FitActorAt( FVector& TestLocation, FLOAT Radius, FLOAT Height );
+	FRotator GetAdjustedRotation( const FRotator& InRotation, const FVector& FloorNormal ) const;
+	UBOOL GetAverageSurfaceNormal( FLOAT TraceDist, const FVector& A, const FVector& B, const FVector& C, const FVector& D, FVector* OutNormal );
+	static FLOAT GetFloatHeightAtCenter( const AActor* Actor, const FCheckResult& Hit, INT RetailUnknown );
+	FLOAT GetHeightAboveFloor( ULevel* InLevel, INT RetailUnknown2, FLOAT RetailUnknown3, INT RetailUnknown4 );
+	static UBOOL GetHitBelowLocation( ULevel* InLevel, FCheckResult& Hit, const FVector& TestLocation, FLOAT TraceDist );
+	UBOOL GetMountBase( FVector& OutLocation, FRotator& OutRotation );
+	UBOOL IsEncroachingMover() const;
+	UBOOL MaybeSetAlignMeshNormal( FLOAT DeltaSeconds );
+	void NativeDOREP( FName VarName );
+	void NativeFORCEREP( FName VarName );
+	UBOOL PlaceAboveFloor( ULevel* InLevel, FLOAT RetailUnknown2, INT RetailUnknown3, FLOAT RetailUnknown4 );
+	INT* UCReplication( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
+	FLOAT WorldVolumetricRadius() const;
+	void physSwinging( FLOAT DeltaTime );
 	virtual void SmoothHitWall( FCheckResult& Hit );															// 83 (XMP: normal and actor)
 	virtual void stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckResult &Hit);				// 84
 	UBOOL ShrinkCollision(AActor *HitActor);		// (virtual in XMP; no slot in retail)
@@ -296,13 +321,14 @@
 	void DetachProjector( AProjector* Projector );
 	virtual AActor* GetProjectorBase();																			// 93
 
-	// (Virtual in XMP; no slots in retail.)
-	UBOOL IsABrush()  {return false;}
-	UBOOL IsAMover() {return false;}
-	UBOOL IsAVolume() {return false;}
-    UBOOL IsAPlayerController() { return false; }
-    UBOOL IsAPawn() { return false; }
-    UBOOL IsAProjectile() { return false; }
+	// (Virtual in XMP. The retail classes have no such slots: the stock code asks IsA(<class>), and so do these,
+	// in UnActor.h. The classes' own versions, which return true, only save the test where the type is known.)
+	UBOOL IsABrush();
+	UBOOL IsAMover();
+	UBOOL IsAVolume();
+	UBOOL IsAPlayerController();
+	UBOOL IsAPawn();
+	UBOOL IsAProjectile();
 
 	// Natives.
 	DECLARE_FUNCTION(execPollSleep)
