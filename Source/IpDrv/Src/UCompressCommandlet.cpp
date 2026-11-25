@@ -35,7 +35,12 @@ INT UCompressCommandlet::Main( const TCHAR* Parms )
 		for( INT j=0;j<Files.Num();j++)
 		{
 			FString Src = Dir + Files(j);
+#if U2_RETAIL	// !!NOT PORTED: the retail FFileManager::Copy has no compression argument; how the stock IpDrv.dll compresses is not read yet.
+			appErrorf(TEXT("ucc compress: not ported from the retail IpDrv.dll yet"));
+			DWORD Result = COPY_MiscFail;
+#else
 			DWORD Result = GFileManager->Copy( *Src, *Src, 1, 1, 0, FILECOPY_Compress, NULL );
+#endif
 			switch( Result )
 			{
 			case COPY_OK:
@@ -77,7 +82,12 @@ INT UDecompressCommandlet::Main( const TCHAR* Parms )
 		Dest = Src.Left( Src.Len() - appStrlen(COMPRESSED_EXTENSION) );
 	else
 		appErrorf(TEXT("Compressed files must end in %s"), COMPRESSED_EXTENSION);
+#if U2_RETAIL	// !!NOT PORTED: as UCompressCommandlet::Main above.
+	appErrorf(TEXT("ucc decompress: not ported from the retail IpDrv.dll yet"));
+	DWORD Result = COPY_MiscFail;
+#else
 	DWORD Result = GFileManager->Copy( *Dest, *Dest, 1, 1, 0, FILECOPY_Decompress, NULL );
+#endif
 	switch( Result )
 	{
 	case COPY_OK:

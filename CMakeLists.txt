@@ -1,13 +1,18 @@
 #=============================================================================
-# engine-u2 -- the portable build of Legend's Unreal II engine (UE2 build 2226, package version 126; the
-# Unreal II XMP source drop) for Linux and Windows (MinGW), in place of the Visual Studio solution
-# (Source/U2XMP.sln).
+# engine-u2 -- the native build of Unreal II: The Awakening, the retail single-player game (Epic engine build 829
+# with Legend's changes, package version 110), from the source that replaces the retail game's DLLs.
+#
+# U2_RETAIL always: the retail game's data, scripts and behaviour, without the stock binary layout (U2_STOCK_ABI,
+# which only tools/msvcabi/build.py, the wine build, defines). The file lists are build.py's (cmake/U2Package.cmake).
+# XMP, the multiplayer game this source started from, is not built here any more; it will be ported later.
+#
+# Linux (32 and 64 bits) now; the Android arms of engine-ut2004 follow (S7); the MinGW presets may come later.
 #=============================================================================
 
 cmake_minimum_required(VERSION 3.21)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 
-project(U2 C CXX)
+project(Unreal2 C CXX)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,15 +23,17 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "" FORCE)
 endif()
 
+if(WIN32)
+  message(FATAL_ERROR "The Windows (MinGW) build of the retail game is not set up yet (the windows/windows64 presets "
+                      "come later). The Windows DLLs are built by tools/msvcabi/build.py --retail.")
+endif()
+
 #-----------------------------------------------------------------------------
 # Options
 #-----------------------------------------------------------------------------
 
 option(UE_ALLOW_64BIT "Build x86_64 instead of demoting to -m32 (32-bit is the default)" OFF)
-
-# Every package is a static library: Epic's own __STATIC_LINK scheme.
-set(LIB_TYPE STATIC)
-add_definitions(-D__STATIC_LINK=1)
+option(UE_FPMATH_SSE "32-bit x86 only: -msse2 -mfpmath=sse, the control arm for 64-bit comparisons (the native-sse preset)" OFF)
 
 #-----------------------------------------------------------------------------
 # Architecture
@@ -47,25 +54,43 @@ if((TARGET_ARCH MATCHES "86") OR (TARGET_ARCH STREQUAL "ia64"))
   endif()
 endif()
 
-# The pointer width this build produces. CMAKE_SIZEOF_VOID_P does not see the -m32 demotion below.
+# UE_PTR_BYTES: the pointer width this build will actually produce (engine-ut2004's computation). Neither obvious
+# variable is right on its own: CMAKE_SIZEOF_VOID_P is fixed during project() and does not see the -m32 demotion
+# below, and TARGET_IS_64BIT is derived by string-matching TARGET_ARCH against "86", so an aarch64 Android build
+# leaves it FALSE. So: the compiler's answer, corrected for the three cases that override it.
 set(UE_PTR_BYTES ${CMAKE_SIZEOF_VOID_P})
-if(TARGET_IS_X86 AND NOT UE_ALLOW_64BIT)
+if(EMSCRIPTEN)
+  set(UE_PTR_BYTES 4)                       # wasm32; memory64 is explicitly not a target
+elseif(ANDROID)
+  if(ANDROID_ABI STREQUAL "armeabi-v7a" OR ANDROID_ABI STREQUAL "x86")
+    set(UE_PTR_BYTES 4)
+  else()
+    set(UE_PTR_BYTES 8)                     # arm64-v8a, x86_64
+  endif()
+elseif(TARGET_IS_X86 AND NOT MSVC AND NOT UE_ALLOW_64BIT)
+  # x86 builds as 32-bit unless UE_ALLOW_64BIT says otherwise (the -m32 demotion below), so the answer is 4
+  # whether that demotion is about to happen or already has (CMAKE_C_FLAGS is cached with -m32, so a reconfigure
+  # probes an already 32-bit compiler while CMAKE_SIZEOF_VOID_P keeps the 8 of the first configure).
   set(UE_PTR_BYTES 4)
 endif()
 message(STATUS "Target arch: ${TARGET_ARCH}; pointer width: ${UE_PTR_BYTES} bytes")
 
-if(TARGET_IS_X86 AND TARGET_IS_64BIT AND NOT UE_ALLOW_64BIT)
-  message(STATUS "Building x86 binary with x86_64 compiler (-m32)")
-  set(TARGET_IS_64BIT FALSE)
-  set(TARGET_ARCH "x86")
-  add_compile_options(-m32)
-  string(APPEND CMAKE_C_FLAGS " -m32")
-  string(APPEND CMAKE_CXX_FLAGS " -m32")
-  string(APPEND CMAKE_EXE_LINKER_FLAGS " -m32")
-  string(APPEND CMAKE_SHARED_LINKER_FLAGS " -m32")
-  string(APPEND CMAKE_MODULE_LINKER_FLAGS " -m32")
-  if(NOT CMAKE_LIBRARY_ARCHITECTURE)
-    set(CMAKE_FIND_LIBRARY_CUSTOM_LIB_SUFFIX 32)
+if(NOT EMSCRIPTEN AND NOT ANDROID)
+  if(TARGET_IS_X86 AND TARGET_IS_64BIT AND NOT UE_ALLOW_64BIT)
+    message(STATUS "Building x86 binary with x86_64 compiler (-m32)")
+    set(TARGET_IS_64BIT FALSE)
+    set(TARGET_ARCH "x86")
+    add_compile_options(-m32)
+    # -m32 also in CMAKE_<LANG>_FLAGS and the linker flags: try_compile()/check_*() probes (SDL2's X11 checks)
+    # only honour those, and would otherwise build 64-bit objects and silently disable features.
+    string(APPEND CMAKE_C_FLAGS " -m32")
+    string(APPEND CMAKE_CXX_FLAGS " -m32")
+    string(APPEND CMAKE_EXE_LINKER_FLAGS " -m32")
+    string(APPEND CMAKE_SHARED_LINKER_FLAGS " -m32")
+    string(APPEND CMAKE_MODULE_LINKER_FLAGS " -m32")
+    if(NOT CMAKE_LIBRARY_ARCHITECTURE)
+      set(CMAKE_FIND_LIBRARY_CUSTOM_LIB_SUFFIX 32)
+    endif()
   endif()
 endif()
 
@@ -73,20 +98,19 @@ endif()
 # Platform defines
 #-----------------------------------------------------------------------------
 
+# The retail game, natively: U2_RETAIL without U2_STOCK_ABI (Core/Inc/UnBuild.h).
+add_definitions(-DU2_RETAIL=1)
+
+# Every package is a static library linked into one program: Epic's own __STATIC_LINK scheme.
+add_definitions(-D__STATIC_LINK=1)
+
 if(UE_PTR_BYTES EQUAL 4)
   add_definitions(-DPLATFORM_32BIT)
 endif()
 
-if(NOT WIN32)
-  add_definitions(-DLINUX=1 -D__LINUX_X86__)
-endif()
+add_definitions(-DLINUX=1 -D__LINUX_X86__)
 
-if(MINGW)
-  # No MinGW runtime DLL beside the exe.
-  add_link_options(-static -static-libgcc -static-libstdc++)
-endif()
-
-# TCHAR is ANSI on every target (the Visual Studio projects build UNICODE; the package format reads both).
+# TCHAR is ANSI on every target (the retail DLLs are UNICODE; the package format reads both).
 add_definitions(-DNO_UNICODE_OS_SUPPORT=1)
 
 # Case-insensitive file lookup on case-sensitive file systems.
@@ -97,6 +121,9 @@ add_definitions(-D__FILE_NOCASE=1)
 # offsets on that assumption, so it must hold on every target.
 add_definitions(-DSUPPORTS_PRAGMA_PACK=1)
 
+# zlib under prefixed names (no clash with a system zlib).
+add_definitions(-DZ_PREFIX)
+
 #-----------------------------------------------------------------------------
 # Compiler flags
 #-----------------------------------------------------------------------------
@@ -104,7 +131,12 @@ add_definitions(-DSUPPORTS_PRAGMA_PACK=1)
 # -fno-delete-null-pointer-checks: the engine calls member functions through null pointers and tests `this`
 # inside them (AActor::IsOwnedBy), which Visual C++ never optimised away.
 add_compile_options(-pipe -fsigned-char -fno-strict-aliasing -fno-delete-null-pointer-checks)
+# FEAST's registration walks its 513 node ids by template recursion (FeastExpressions.h), past the compilers'
+# default depth (UI, U2Dialog).
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-ftemplate-depth=8192>)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # -fpermissive as engine-ut2004/engine-uc2 (Sort<INT> finds UnTerrain.cpp's Compare only at instantiation);
+  # -fno-lifetime-dse: the engine reads members of objects it has destroyed (an array's count after ~FArray).
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fpermissive> -fno-lifetime-dse)
   if(UE_PTR_BYTES EQUAL 8)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=int-to-pointer-cast>)
@@ -112,117 +144,342 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-register>)
 endif()
 
+# Floating point: a 32-bit x86 build computes on the x87 unit, as Visual C++ 7 compiled the retail game (the wine
+# build does the same, -mno-sse). UE_FPMATH_SSE moves it to SSE2, so the only difference from a 64-bit build is
+# the pointer width.
+if(TARGET_IS_X86 AND UE_PTR_BYTES EQUAL 4 AND UE_FPMATH_SSE)
+  add_compile_options(-msse2 -mfpmath=sse)
+  message(STATUS "UE_FPMATH_SSE: 32-bit float math on SSE2 (the control arm)")
+endif()
+
+# Run trees take the binaries straight from the build tree, so CMake's build RPATH would carry this machine's
+# paths: off. The programs carry only -Wl,-rpath,. (Source/SDLLaunch, Source/UCC).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+  set(CMAKE_SKIP_BUILD_RPATH ON)
+endif()
+
 #-----------------------------------------------------------------------------
-# Third-party libraries (vendored in Thirdparty/, never under Source/)
+# Fetched libraries: SDL2, OpenAL Soft, gl4es and the recovered Karma, as engine-ut2004 fetches them
+# (FetchContent, into build-*/_deps). -DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir> takes a local checkout instead.
 #-----------------------------------------------------------------------------
 
-add_definitions(-DZ_PREFIX)
+include(FetchContent)
+
+# Offline builds: a checkout in U2_DEPS_DIR (default: the deps folder beside this repository, where the work folder
+# keeps one of each) is used for every library not given its own FETCHCONTENT_SOURCE_DIR_<NAME>. Empty or a
+# missing folder: fetched from the network as engine-ut2004 does.
+set(U2_DEPS_DIR "${CMAKE_SOURCE_DIR}/../deps" CACHE PATH
+    "Local checkouts of the fetched libraries (SDL2, openal-soft-web, gl4es, metoolkit-karma-decomp, astc-encoder, etcpak)")
+function(u2_local_dep name folder)
+  string(TOUPPER ${name} upper)
+  if(NOT FETCHCONTENT_SOURCE_DIR_${upper} AND U2_DEPS_DIR AND EXISTS "${U2_DEPS_DIR}/${folder}/CMakeLists.txt")
+    get_filename_component(dir "${U2_DEPS_DIR}/${folder}" ABSOLUTE)
+    set(FETCHCONTENT_SOURCE_DIR_${upper} "${dir}" CACHE PATH "Local checkout of ${name} (U2_DEPS_DIR)")
+  endif()
+  if(FETCHCONTENT_SOURCE_DIR_${upper})
+    message(STATUS "${name}: local checkout ${FETCHCONTENT_SOURCE_DIR_${upper}}")
+  else()
+    message(STATUS "${name}: fetched from the network")
+  endif()
+endfunction()
+# (astc-encoder and etcpak are gl4es's own fetches, cmake/texencoders.cmake there; their checkouts have no
+# CMakeLists.txt at the top, so they are tested by another file.)
+function(u2_local_dep_nocmake name folder probe)
+  string(TOUPPER ${name} upper)
+  if(NOT FETCHCONTENT_SOURCE_DIR_${upper} AND U2_DEPS_DIR AND EXISTS "${U2_DEPS_DIR}/${folder}/${probe}")
+    get_filename_component(dir "${U2_DEPS_DIR}/${folder}" ABSOLUTE)
+    set(FETCHCONTENT_SOURCE_DIR_${upper} "${dir}" CACHE PATH "Local checkout of ${name} (U2_DEPS_DIR)")
+  endif()
+endfunction()
+u2_local_dep(SDL2 SDL2)
+u2_local_dep(OpenALSoft openal-soft-web)
+u2_local_dep(GL4ES gl4es)
+u2_local_dep(MetoolkitKarmaDecomp metoolkit-karma-decomp)
+u2_local_dep_nocmake(etcpak etcpak ProcessRGB.cpp)
+u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
+
+# ---------------------------------------------------------------------------
+# Karma: the recovered MathEngine Karma 1.2 (portable C), the physics of the retail game (Golem's ragdolls and the
+# engine's Karma actors). Declared here, made available just before the packages, so it is compiled with the global
+# options above. Unpinned (`main`) as in engine-ut2004: -DKARMA_DECOMP_GIT_TAG=<sha> pins a revision.
+set(KARMA_DECOMP_GIT_REPOSITORY "https://github.com/10-p/metoolkit-karma-decomp.git"
+    CACHE STRING "metoolkit-karma-decomp git remote (the recovered Karma + its SDK)")
+set(KARMA_DECOMP_GIT_TAG "main" CACHE STRING "metoolkit-karma-decomp git ref (a branch: UNPINNED, deliberately)")
+FetchContent_Declare(
+  MetoolkitKarmaDecomp
+  GIT_REPOSITORY ${KARMA_DECOMP_GIT_REPOSITORY}
+  GIT_TAG        ${KARMA_DECOMP_GIT_TAG}
+  GIT_SHALLOW    TRUE
+)
+# WITH_KARMA and ME_FORCE_CDECL are global: every module must agree on the Karma members of the engine's classes
+# and on Karma's calling convention (the recovered sources are cdecl, decompiled from the Linux i386 build).
+# Engine.h defines WITH_KARMA for U2_RETAIL as well.
+add_definitions(-DWITH_KARMA=1 -DME_FORCE_CDECL=1)
+if(UE_PTR_BYTES GREATER 4)
+  message(STATUS "Karma at ${UE_PTR_BYTES}-byte pointers: the recovered code's LP64 post-passes (see engine-ut2004)")
+endif()
+
+# ---------------------------------------------------------------------------
+# SDL2 (the client's window, input and GL context): static on Linux, shared on Android.
+# ut_provide_samplerate_linker_name (engine-ut2004): SDL2's `-lsamplerate` on a 64-bit build where only the i386
+# dev package is installed (samplerate.h is architecture independent, so SDL finds it and the 64-bit link then
+# fails): links the unversioned name to the runtime library inside the build tree, or turns SDL's use of it off.
+function(ut_provide_samplerate_linker_name)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    return()
+  endif()
+  execute_process(COMMAND ${CMAKE_C_COMPILER} -lsamplerate -o /dev/null -xc /dev/null
+                  RESULT_VARIABLE _sr_rc OUTPUT_QUIET ERROR_QUIET)
+  if(_sr_rc EQUAL 0)
+    return()
+  endif()
+  find_library(UE_SAMPLERATE_SONAME NAMES libsamplerate.so.0 PATHS /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib)
+  if(NOT UE_SAMPLERATE_SONAME)
+    message(STATUS "libsamplerate not usable at 64-bit -- disabling SDL2's use of it. "
+                   "For the better resampler: sudo apt-get install libsamplerate0-dev:amd64")
+    set(SDL_LIBSAMPLERATE OFF CACHE BOOL "" FORCE)
+    return()
+  endif()
+  set(_dir "${CMAKE_BINARY_DIR}/complib")
+  file(MAKE_DIRECTORY "${_dir}")
+  file(CREATE_LINK "${UE_SAMPLERATE_SONAME}" "${_dir}/libsamplerate.so" SYMBOLIC)
+  link_directories("${_dir}")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -L${_dir}" PARENT_SCOPE)
+  message(STATUS "libsamplerate: no amd64 dev package -- linking through ${_dir}/libsamplerate.so -> ${UE_SAMPLERATE_SONAME}")
+endfunction()
+
+FetchContent_Declare(
+  SDL2
+  GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+  GIT_TAG        release-2.32.x
+  GIT_SHALLOW    TRUE
+)
+set(SDL_TEST OFF CACHE BOOL "" FORCE)
+set(SDL2_DISABLE_SDL2MAIN ON CACHE BOOL "" FORCE)
+if(ANDROID)
+  # libSDL2.so: SDLActivity's Java layer loads it first; SDL2::SDL2-static is an alias to it.
+  set(SDL_SHARED ON  CACHE BOOL "" FORCE)
+  set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(SDL2)
+  if(NOT TARGET SDL2::SDL2-static)
+    add_library(SDL2::SDL2-static ALIAS SDL2)
+  endif()
+else()
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_X11 ON CACHE BOOL "" FORCE)
+  set(SDL_WAYLAND OFF CACHE BOOL "" FORCE)
+  set(SDL_X11_SHARED OFF CACHE BOOL "" FORCE)
+  if(UE_PTR_BYTES EQUAL 4)
+    # SDL2's CMake misses the 32-bit X11 libraries during an -m32 build: point it at the i386 multiarch folders.
+    list(APPEND CMAKE_LIBRARY_PATH /usr/lib/i386-linux-gnu)
+    list(APPEND CMAKE_PREFIX_PATH /usr/lib/i386-linux-gnu)
+    set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
+  else()
+    # x86_64: SDL2's own find_package finds the amd64 X11 packages (the i386 folders would fail every probe).
+    ut_provide_samplerate_linker_name()
+  endif()
+  FetchContent_MakeAvailable(SDL2)
+  # SDL keeps the platform's wchar_t (its HID code hands wchar_t buffers to the C library).
+  target_compile_options(SDL2-static PRIVATE -fno-short-wchar)
+endif()
+
+# ---------------------------------------------------------------------------
+# OpenAL Soft (the ufront fork, EAX on): a shared libopenal.so that ALAudio loads at audio init (never DT_NEEDED:
+# the engine's global operator new needs GMalloc first), copied beside unreal2-bin.
+set(OPENALSOFT_GIT_REPOSITORY "https://github.com/10-p/openal-soft-web.git"
+    CACHE STRING "openal-soft git remote; its ufront/web branch carries the Web Audio backend")
+set(OPENALSOFT_GIT_TAG "ufront/web" CACHE STRING "openal-soft git ref (a branch: a rebuild takes its tip)")
+option(UE_BUNDLED_OPENAL "Native Linux: build openal-soft (the ufront fork, EAX on) and put libopenal.so beside the binary, instead of loading whatever libopenal the system has" ON)
+set(UE_LINUX_OPENALSOFT OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID AND NOT EMSCRIPTEN AND UE_BUNDLED_OPENAL)
+  set(UE_LINUX_OPENALSOFT ON)
+endif()
+if(ANDROID OR UE_LINUX_OPENALSOFT)
+  # openal-soft is C++20; the engine's gnu++14 (and clang's -fdelayed-template-parsing) miscompile its static-init
+  # tables, so it gets its own standard, restored right after.
+  set(_UE_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  set(_UE_SAVED_C_FLAGS "${CMAKE_C_FLAGS}")
+  set(_UE_SAVED_CXX_STANDARD "${CMAKE_CXX_STANDARD}")
+  string(REGEX REPLACE "-fdelayed-template-parsing" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  set(CMAKE_CXX_STANDARD 20)
+  # At 32 bits openal-soft uses SSE intrinsics outside its SSE mixers (fastf2i, the convolution effect): it needs
+  # -msse, which engine-ut2004 gives every module (-march=pentium -msse -mmmx). Here only openal-soft gets it, so
+  # the engine keeps the retail DLLs' x87-only code (no SSE vector float arithmetic).
+  if(TARGET_IS_X86 AND UE_PTR_BYTES EQUAL 4)
+    string(APPEND CMAKE_C_FLAGS " -msse")
+    string(APPEND CMAKE_CXX_FLAGS " -msse")
+  endif()
+  FetchContent_Declare(
+    OpenALSoft
+    GIT_REPOSITORY ${OPENALSOFT_GIT_REPOSITORY}
+    GIT_TAG        ${OPENALSOFT_GIT_TAG}
+    GIT_SHALLOW    TRUE
+  )
+  set(LIBTYPE SHARED CACHE STRING "" FORCE)
+  set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_INSTALL OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_INSTALL_CONFIG OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_INSTALL_HRTF_DATA OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_INSTALL_AMBDEC_PRESETS OFF CACHE BOOL "" FORCE)
+  set(ALSOFT_UPDATE_BUILD_VERSION OFF CACHE BOOL "" FORCE)
+  if(ANDROID)
+    set(ALSOFT_BACKEND_OPENSL ON CACHE BOOL "" FORCE)
+    set(ALSOFT_ENABLE_MODULES OFF CACHE BOOL "" FORCE)
+    set(ALSOFT_RTKIT OFF CACHE BOOL "" FORCE)
+  endif()
+  set(ALSOFT_EAX ON CACHE BOOL "" FORCE)
+  set(ALSOFT_BACKEND_WAVE OFF CACHE BOOL "" FORCE)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+  FetchContent_MakeAvailable(OpenALSoft)
+  unset(CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_CXX_FLAGS "${_UE_SAVED_CXX_FLAGS}")
+  set(CMAKE_C_FLAGS "${_UE_SAVED_C_FLAGS}")
+  set(CMAKE_CXX_STANDARD "${_UE_SAVED_CXX_STANDARD}")
+  if(NOT TARGET OpenAL)
+    message(FATAL_ERROR "openal-soft: expected target 'OpenAL' was not created")
+  endif()
+  message(STATUS "openal-soft (shared, EAX): ${OPENALSOFT_GIT_REPOSITORY}@${OPENALSOFT_GIT_TAG}")
+endif()
+
+# ---------------------------------------------------------------------------
+# gl4es (OpenGL on GLES 2, for Android: the GL4ES binding of OpenGLDrv, S7). Fetched as engine-ut2004 does; its
+# targets stay out of `all` until something links gl4es::GL.
+set(GL4ES_GIT_REPOSITORY "https://github.com/10-p/gl4es.git"
+    CACHE STRING "GL4ES git remote. Default: 10-p fork (cubemap/material fixes). Upstream: https://github.com/ptitSeb/gl4es.git")
+set(GL4ES_GIT_TAG "ufront"
+    CACHE STRING "GL4ES git ref (branch/tag/SHA). Default tracks our fork's integration branch. Upstream: v1.1.6")
+FetchContent_Declare(
+  GL4ES
+  GIT_REPOSITORY ${GL4ES_GIT_REPOSITORY}
+  GIT_TAG        ${GL4ES_GIT_TAG}
+  GIT_SHALLOW    TRUE
+)
+set(NOX11 ON CACHE BOOL "" FORCE)
+set(NOEGL ON CACHE BOOL "" FORCE)
+set(STATICLIB ON CACHE BOOL "" FORCE)
+set(DEFAULT_ES 2 CACHE STRING "" FORCE)
+set(NO_INIT_CONSTRUCTOR ON CACHE BOOL "" FORCE)
+# (engine-ut2004 also writes -m32 into the cached CMAKE_C_FLAGS here for gl4es's C sources; the -m32 demotion
+# above already puts it into the CMAKE_C_FLAGS gl4es sees, and the cached copy would grow by one -m32 per configure.)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+FetchContent_MakeAvailable(GL4ES)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
+if(TARGET GL)
+  set(_UE_GL4ES_TARGET GL)
+elseif(TARGET OPENGL32)
+  set(_UE_GL4ES_TARGET OPENGL32)
+endif()
+if(TARGET ${_UE_GL4ES_TARGET})
+  # (gl4es sends its archive to ${CMAKE_SOURCE_DIR}/lib: each build's own folder instead.)
+  set_target_properties(${_UE_GL4ES_TARGET} PROPERTIES
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  if(NOT TARGET gl4es::GL)
+    add_library(gl4es::GL ALIAS ${_UE_GL4ES_TARGET})
+  endif()
+endif()
+set_property(DIRECTORY "${gl4es_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
+
+# ---------------------------------------------------------------------------
+# Karma, made available last, with the global options above.
+FetchContent_MakeAvailable(MetoolkitKarmaDecomp)
+# The recovered Karma C is compiled at -O0 natively (engine-ut2004): at -O2 GCC's value-range propagation cuts the
+# 3x3 matrix loops the decompiler flattened (MdtKea's keaCalcIworldandNonInertialForceandVhmf_vanilla.c, MdtBcl.c),
+# leaving the world inertia tensor partly unwritten. The code was decompiled from an optimised build, so -O0 costs
+# less than it looks. (PRIVATE target options come after the configuration's -O2; the last -O wins.)
+get_property(_md_targets DIRECTORY "${metoolkitkarmadecomp_SOURCE_DIR}/metoolkit_decomp" PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_md_t IN LISTS _md_targets)
+  target_compile_options(${_md_t} PRIVATE -O0)
+endforeach()
+list(LENGTH _md_targets _md_n)
+message(STATUS "Karma decomp: ${_md_n} target(s) pinned to -O0 (engine keeps -O2)")
+if(NOT TARGET metoolkit_decomp::all)
+  message(FATAL_ERROR "metoolkit_decomp::all is not defined (offline: FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP "
+                      "or U2_DEPS_DIR/metoolkit-karma-decomp)")
+endif()
+# The SDK's public headers, global as in Epic's makefile-header (a module that misses them disagrees about the
+# engine classes' Karma members). These replace the source drop's copy in Thirdparty/metoolkit/include, which only
+# the wine build uses: the recovered Karma is compiled with these.
+set(METOOLKIT_DIR "${metoolkitkarmadecomp_SOURCE_DIR}/metoolkit" CACHE PATH "metoolkit (Karma SDK) root: include/")
+include_directories(${METOOLKIT_DIR}/include)
+
+#-----------------------------------------------------------------------------
+# Vendored libraries (Thirdparty/, never under Source/)
+#-----------------------------------------------------------------------------
+
+set(LIB_TYPE STATIC)
 add_subdirectory(Thirdparty/zlib)
-
-# Ogg/Vorbis (music): the vendored sources of the other UE2 ports, in place of the drop's prebuilt libraries.
 add_subdirectory(Thirdparty/Vorbis/ogg)
 add_subdirectory(Thirdparty/Vorbis/vorbis)
 
-# RoQ (the engine's movie decoder): the drop has only roq.lib for MSVC, so the movie code links against
-# entry points that open nothing.
+# RoQ (XMP's movie decoder; the retail Engine links no roq.lib): entry points that open nothing, for the few
+# references the engine keeps.
 add_library(roq STATIC Thirdparty/RoQ/Src/roq_none.c)
 target_include_directories(roq PUBLIC Thirdparty/RoQ/Inc)
 
-# expat (the Editor's shader XML import): the system library where there is one, else entry points that
-# create no parser.
-if(WIN32)
-  add_library(expat_none STATIC Thirdparty/expat/expat_none.c)
-  set(U2_EXPAT_LIBRARY expat_none)
-endif()
-if(NOT WIN32)
-  if(UE_PTR_BYTES EQUAL 4)
-    find_library(U2_EXPAT_LIBRARY NAMES expat libexpat.so.1 PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH REQUIRED)
-  else()
-    find_library(U2_EXPAT_LIBRARY NAMES expat libexpat.so.1 REQUIRED)
-  endif()
-  message(STATUS "expat: ${U2_EXPAT_LIBRARY}")
+# U2Music, the portable player of the game's DirectMusic scripts (Thirdparty/U2Music, its own CMakeLists), for
+# Engine/Src/Retail/UnMusicScript.cpp, once it is there.
+set(U2_MUSIC_TARGET)
+if(EXISTS ${CMAKE_SOURCE_DIR}/Thirdparty/U2Music/CMakeLists.txt)
+  add_subdirectory(Thirdparty/U2Music)
+  foreach(_t U2Music u2music)
+    if(TARGET ${_t} AND NOT U2_MUSIC_TARGET)
+      set(U2_MUSIC_TARGET ${_t})
+    endif()
+  endforeach()
+  message(STATUS "U2Music: ${U2_MUSIC_TARGET}")
+else()
+  message(STATUS "U2Music: Thirdparty/U2Music/CMakeLists.txt not there yet: Engine links no music player")
 endif()
 
 #-----------------------------------------------------------------------------
-# Packages
+# Packages (the file lists: tools/msvcabi/build.py --list, cmake/U2Package.cmake)
 #-----------------------------------------------------------------------------
 
 include(U2Package)
+
+# FEAST, the expression parser (Source/Feast, rewritten from the drop's library): the UI, U2Dialog, ParticleSystems
+# and Golem.
+u2_package(Feast LIST feast PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/Feast/Inc)
+
+# Golem (GlmLib), the retail game's mesh and animation library: the standalone set (GLM_HYBRID=0) without the
+# hybrid's hooks and forwarders and without the tool stubs.
+u2_package(GlmLib LIST GlmLibSA DEPS Feast metoolkit_decomp::all DEFINES GLM_HYBRID=0)
 
 add_subdirectory(Source/Core)
 add_subdirectory(Source/Engine)
 
 u2_package(Fire DEPS Engine)
 u2_package(IpDrv DEPS Engine)
-u2_package(UWeb DEPS Engine)
+u2_package(UWeb DEPS IpDrv)
 u2_package(Legend DEPS Engine)
-u2_package(ParticleSystems DEPS Engine)
-u2_package(UI DEPS Engine PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/Feast/Inc)
+u2_package(ParticleSystems DEPS Engine Feast)
+u2_package(UI DEPS Engine Feast)
 u2_package(U2 DEPS UI Legend ParticleSystems)
-# UnMatineeTools.cpp is in no Visual Studio project. TTFontImport.cpp renders fonts through GDI.
-if(WIN32)
-  u2_package(Editor DEPS Engine EXCLUDE UnMatineeTools.cpp)
-else()
-  u2_package(Editor DEPS Engine EXCLUDE UnMatineeTools.cpp TTFontImport.cpp)
-endif()
+u2_package(U2AI DEPS Engine)
+u2_package(U2Dialog DEPS UI Feast)
+
+# The client: SDL2 windowing and input, the OpenGL renderer (no GL library is linked: the driver binds every entry
+# point through SDL_GL_GetProcAddress), OpenAL audio (loaded at run time).
+u2_package(SDL2Drv DEPS Engine SDL2::SDL2-static)
+u2_package(OpenGLDrv DEPS Engine SDL2::SDL2-static)
+u2_package(ALAudio DEPS Engine vorbis ogg)
 
 #-----------------------------------------------------------------------------
-# The Windows client (MinGW): Epic's and Legend's own Win32 packages.
+# Programs: unreal2-bin (the game) and ucc-bin (the commandlets), at the top of the build folder
 #-----------------------------------------------------------------------------
 
-if(MINGW)
-  include(U2Win32Resources)
-  add_subdirectory(Source/Window)
-  add_subdirectory(Source/WinDrv)
-  # The original audio device (OpenAL, loaded from OpenAL32.dll / DefOpenAL32.dll) and Direct3D 8 renderer.
-  u2_package(ALAudio DEPS Engine vorbis ogg INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc)
-  target_compile_definitions(ALAudio PRIVATE ALAUDIO_API=)
-  u2_package(D3DDrv DEPS Engine INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/DirectX8/Inc)
-  target_compile_definitions(D3DDrv PRIVATE D3DDRV_API=)
-endif()
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-#-----------------------------------------------------------------------------
-# The portable client: SDL2 windowing and input, the OpenGL renderer and OpenAL audio.
-#-----------------------------------------------------------------------------
+# Static link: every package whole (-Wl,--whole-archive), so the class and native registrants (IMPLEMENT_CLASS,
+# IMPLEMENT_FUNCTION's static lists, Golem's own) survive, and -Wl,-export-dynamic, so appGetDllHandle finds a
+# linked-in package by its GLoaded<Package> symbol: the registration of the XMP Linux build.
+set(U2_GAME_PACKAGES U2Dialog U2AI U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core GlmLib)
+set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
+set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg)
 
-if(NOT WIN32)
-  # The system's SDL2 and OpenAL of the target's word size.
-  if(UE_PTR_BYTES EQUAL 4)
-    set(_u2_libdirs PATHS /usr/lib/i386-linux-gnu /usr/lib32 NO_DEFAULT_PATH)
-  else()
-    set(_u2_libdirs)
-  endif()
-  find_library(U2_SDL2_LIBRARY NAMES SDL2 ${_u2_libdirs} REQUIRED)
-  find_path(U2_SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
-  find_library(U2_OPENAL_LIBRARY NAMES openal ${_u2_libdirs} REQUIRED)
-  message(STATUS "SDL2: ${U2_SDL2_LIBRARY}; OpenAL: ${U2_OPENAL_LIBRARY}")
-  add_library(u2_sdl2 INTERFACE)
-  target_include_directories(u2_sdl2 INTERFACE ${U2_SDL2_INCLUDE_DIR})
-  target_link_libraries(u2_sdl2 INTERFACE ${U2_SDL2_LIBRARY})
-
-  u2_package(SDL2Drv DEPS Engine u2_sdl2)
-  target_compile_definitions(SDL2Drv PRIVATE SDL2DRV_API=)
-  # No GL library is linked: the driver binds every entry point through SDL_GL_GetProcAddress.
-  u2_package(OpenGLDrv DEPS Engine u2_sdl2 INCLUDES ${CMAKE_SOURCE_DIR}/Source/OpenGLDrv/Inc/linuxGL)
-  target_compile_definitions(OpenGLDrv PRIVATE OPENGLDRV_API=)
-  u2_package(ALAudio DEPS Engine vorbis ogg INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc)
-  target_compile_definitions(ALAudio PRIVATE ALAUDIO_API=)
-endif()
-
-#-----------------------------------------------------------------------------
-# Programs
-#-----------------------------------------------------------------------------
-
-# Static link: every package whole, so the class and native registrants survive.
-set(U2_LINK_PACKAGES Editor U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
 add_subdirectory(Source/UCC)
-
-if(NOT WIN32)
-  set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
-  add_subdirectory(Source/SDLLaunch)
-endif()
-
-if(MINGW)
-  set(U2_CLIENT_PACKAGES D3DDrv ALAudio WinDrv Window U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core)
-  add_subdirectory(Source/Launch)
-endif()
+add_subdirectory(Source/SDLLaunch)

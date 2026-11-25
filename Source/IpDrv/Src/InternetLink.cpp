@@ -229,6 +229,28 @@ void AInternetLink::execGetLastError( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
+#if U2_RETAIL
+//
+// Validate a GameSpy query: the retail native is Validate( ValidationString, GameName ) (InternetLink.uc), not XMP's
+// GameSpyGameName/GameSpyValidate. !!NOT PORTED (stock IpDrv.dll 0x10704650): returns an empty string; the
+// single-player game never answers server queries.
+//
+void AInternetLink::execValidate( FFrame& Stack, RESULT_DECL )
+{
+	guard(AInternetLink::execValidate);
+	P_GET_STR(ValidationString);
+	P_GET_STR(GameName);
+	P_FINISH;
+	static UBOOL Said=0;
+	if( !Said )
+	{
+		Said = 1;
+		debugf( NAME_Warning, TEXT("Not ported from the retail IpDrv.dll yet: AInternetLink::execValidate") );
+	}
+	*(FString*)Result = TEXT("");
+	unguardexec;
+}
+#else
 //
 // Get GameName for GameSpy.
 //
@@ -266,6 +288,7 @@ void AInternetLink::execGameSpyValidate( FFrame& Stack, RESULT_DECL )
 
 	unguardexec;
 }
+#endif
 
 //
 // Return the local IP address
@@ -828,7 +851,9 @@ FArchiveTcpReader::FArchiveTcpReader( FTcpLink* InLink  )
 {
 	ArIsLoading = 1;
 	AtPacketEnd = 0;
+#if !U2_RETAIL	// (the retail FArchive has no ArMaxSerializeSize)
 	ArMaxSerializeSize = 10000;
+#endif
 }
 
 void FArchiveTcpReader::Serialize( void* V, INT Length )
@@ -1065,7 +1090,9 @@ FArchiveUdpReader::FArchiveUdpReader( BYTE* InData, INT InLength )
 ,	Length(InLength)
 {
 	ArIsLoading = 1;
+#if !U2_RETAIL	// (the retail FArchive has no ArMaxSerializeSize)
 	ArMaxSerializeSize = 10000;
+#endif
 
 	//!! OLDVER
 	INT Version;

@@ -219,10 +219,17 @@ void UHTTPDownload::Tick(void)
 						{
 							if( Headers(i).Caps().Left(16) == TEXT("CONTENT-LENGTH: ") )
 							{
+#if U2_RETAIL	// (the retail FPackageInfo has no DownloadSize: the size is only checked, as UT2003's IpDrv does; not compared with the stock IpDrv.dll)
+								INT DownloadSize = appAtoi( *Headers(i).Mid(16) );
+								if( DownloadSize <= 0 )
+									DownloadSize = Info->FileSize;
+								if( !IsCompressed && DownloadSize != Info->FileSize )
+#else
 								Info->DownloadSize = appAtoi( *Headers(i).Mid(16) );
 								if( Info->DownloadSize <= 0 )
 									Info->DownloadSize = Info->FileSize;
 								if( !IsCompressed && Info->DownloadSize != Info->FileSize )
+#endif
 								{
 									DownloadError( LocalizeError( TEXT("NetSize"), TEXT("Engine")) );
 									HTTPState  = HTTP_Closed;

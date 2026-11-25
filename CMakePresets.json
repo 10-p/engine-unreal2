@@ -3,29 +3,38 @@
     "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
     "configurePresets": [
         {
-            "name": "native",
-            "displayName": "Native Linux x86 (32-bit, the default)",
+            "name": "native-base",
+            "hidden": true,
             "generator": "Unix Makefiles",
-            "binaryDir": "${sourceDir}/build-native",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
         },
         {
-            "name": "windows",
-            "displayName": "Windows x86 (MinGW-w64 cross)",
-            "generator": "Unix Makefiles",
-            "binaryDir": "${sourceDir}/build-windows",
-            "toolchainFile": "${sourceDir}/cmake/toolchain-mingw-w64.cmake",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-                "CMAKE_C_FLAGS": "-fno-omit-frame-pointer",
-                "CMAKE_CXX_FLAGS": "-fno-omit-frame-pointer",
-                "MINGW_TARGET_ARCH": "i686",
-                "MINGW_THREAD_MODEL": "posix"
-            }
+            "name": "native",
+            "displayName": "Native Linux x86 (32-bit, the default)",
+            "description": "The retail game (U2_RETAIL) on SDL2 + OpenGLDrv + ALAudio with the recovered Karma, 32-bit, float math on x87 as the retail DLLs. Builds in build-native/ -> unreal2-bin, ucc-bin.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native"
+        },
+        {
+            "name": "native-sse",
+            "displayName": "Native Linux x86 (32-bit, SSE float math: the control arm)",
+            "description": "`native` with -msse2 -mfpmath=sse, so the only variable against a 64-bit build is the pointer width (tick-for-tick A/B with native64). Builds in build-native-sse/.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native-sse",
+            "cacheVariables": { "UE_FPMATH_SSE": "ON" }
+        },
+        {
+            "name": "native64",
+            "displayName": "Native Linux x86_64",
+            "description": "64-bit native build (UE_ALLOW_64BIT): the same engine and recovered Karma at LP64. Builds in build-native64/.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native64",
+            "cacheVariables": { "UE_ALLOW_64BIT": "ON" }
         }
     ],
     "buildPresets": [
         { "name": "native", "configurePreset": "native" },
-        { "name": "windows", "configurePreset": "windows" }
+        { "name": "native-sse", "configurePreset": "native-sse" },
+        { "name": "native64", "configurePreset": "native64" }
     ]
 }

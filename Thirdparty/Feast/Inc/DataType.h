@@ -2,7 +2,15 @@
 // DataType.h
 //=============================================================================
 
-TMap<DWORD,FString>& GetGStringMap() { static TMap<DWORD,FString> GStrMap = TMap<DWORD,FString>(); return GStrMap; }
+// The functions below are defined in this header, which the UI and U2Dialog both include: each stock DLL has its
+// own copy. One static binary (the native build) links both packages, so there they are inline (one copy).
+#if U2_STOCK_ABI || !__STATIC_LINK
+#define DATATYPE_LINKAGE
+#else
+#define DATATYPE_LINKAGE inline
+#endif
+
+DATATYPE_LINKAGE TMap<DWORD,FString>& GetGStringMap() { static TMap<DWORD,FString> GStrMap = TMap<DWORD,FString>(); return GStrMap; }
 
 // Rainbow class to store intermediate and final results of AST traversal
 struct DataType
@@ -71,7 +79,7 @@ static const TCHAR* DataTypeNames[] =
 };
 
 
-bool DataType::AsBool(bool& b)
+DATATYPE_LINKAGE bool DataType::AsBool(bool& b)
 {
 	guard(DataType::AsBool);
 	switch( Type )
@@ -86,7 +94,7 @@ bool DataType::AsBool(bool& b)
 }
 
 
-bool DataType::AsInt(INT& i)
+DATATYPE_LINKAGE bool DataType::AsInt(INT& i)
 {
 	guard(DataType::AsInt);
 	switch( Type )
@@ -104,7 +112,7 @@ bool DataType::AsInt(INT& i)
 }
 
 
-bool DataType::AsFloat(FLOAT& f)
+DATATYPE_LINKAGE bool DataType::AsFloat(FLOAT& f)
 {
 	guard(DataType::AsFloat);
 	switch( Type )
@@ -122,7 +130,7 @@ bool DataType::AsFloat(FLOAT& f)
 }
 
 
-bool DataType::AsString(FString& s)
+DATATYPE_LINKAGE bool DataType::AsString(FString& s)
 {
 	guard(DataType::AsString);
 	switch( Type )
@@ -146,7 +154,7 @@ bool DataType::AsString(FString& s)
 }
 
 
-bool DataType::AsObject(UObject*& o)
+DATATYPE_LINKAGE bool DataType::AsObject(UObject*& o)
 {
 	guard(DataType::AsObject);
 
@@ -163,7 +171,7 @@ bool DataType::AsObject(UObject*& o)
 }
 
 
-bool DataType::AsComponent(UComponent*& c)
+DATATYPE_LINKAGE bool DataType::AsComponent(UComponent*& c)
 {
 	guard(DataType::AsComponent);
 
@@ -180,7 +188,7 @@ bool DataType::AsComponent(UComponent*& c)
 }
 
 
-bool DataType::AsTag(FName& n)
+DATATYPE_LINKAGE bool DataType::AsTag(FName& n)
 {
 	guard(DataType::AsTag);
 	FNameEntry* Entry = NULL;

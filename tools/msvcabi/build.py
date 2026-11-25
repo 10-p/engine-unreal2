@@ -31,10 +31,16 @@ ENGINE_INC = ['Source/Core/Inc', 'Source/Engine/Inc', 'Thirdparty/metoolkit/incl
 # name: sources (a Visual Studio project's file list, or globs under the repo), includes, defines, the packages it
 # imports from, system import libraries, static libraries of this build, libraries of the drop, image base (the
 # original project's).
+#
+# The lists are also the native (CMake) build's: CMakeLists.txt reads them through `build.py --list <Package>`
+# (package_sources(..., native=True)), the retail set with 'native_exclude' (file name patterns) taken out and
+# 'native_src' (globs) added. NATIVE holds the packages only the native build has.
 PACKAGES = {
     'Core': dict(
         vcproj='Source/Core/Src/Core.vcproj',
         retail_src=['Source/Core/Src/UnRetail.cpp'],
+        # (natively the POSIX platform layer instead of the Win32 one, and the Unix GUIDs)
+        native_exclude=['UnVcWin32.cpp'], native_src=['Source/Core/Src/UnUnix.cpp', 'Source/Core/Src/UnGUID.cpp'],
         inc=['Source/Core/Inc', 'Source/Core/Src', 'Thirdparty/Vorbis/ogg/include', 'Thirdparty/Vorbis/vorbis/include'],
         deps=[], syslibs=['winmm', 'shell32', 'ole32', 'advapi32', 'user32'], static=['vorbis'], base='0x10100000'),
     'Engine': dict(
@@ -69,7 +75,9 @@ PACKAGES = {
         static=[], base='0x10300000'),
     'Fire': dict(vcproj='Source/Fire/Src/Fire.vcproj', inc=['Source/Fire/Inc', 'Source/Fire/Src'] + ENGINE_INC,
                  deps=['Core', 'Engine'], syslibs=[], static=[], base='0x10500000'),
-    'IpDrv': dict(vcproj='Source/IpDrv/Src/IpDrv.vcproj', inc=['Source/IpDrv/Inc', 'Source/IpDrv/Src'] + ENGINE_INC,
+    # (XMP's GameSpy master server client and uplink: the retail IpDrv has neither class.)
+    'IpDrv': dict(vcproj='Source/IpDrv/Src/IpDrv.vcproj', retail_exclude=['MasterServerClient.cpp', 'MasterServerUplink.cpp'],
+                  inc=['Source/IpDrv/Inc', 'Source/IpDrv/Src'] + ENGINE_INC,
                   deps=['Core', 'Engine'], syslibs=['wsock32', 'ws2_32'], static=[], base='0x10700000'),
     'UWeb': dict(vcproj='Source/UWeb/Src/UWeb.vcproj', inc=['Source/UWeb/Inc', 'Source/UWeb/Src', 'Source/IpDrv/Inc'] + ENGINE_INC,
                  deps=['Core', 'Engine', 'IpDrv'], syslibs=[], static=[], base='0x10780000'),
@@ -137,6 +145,7 @@ PACKAGES = {
                     inc=['Source/ALAudio/Src', 'Source/ALAudio/Inc', 'Thirdparty/OpenAL/Inc', 'Thirdparty/Vorbis/ogg/include',
                          'Thirdparty/Vorbis/vorbis/include'] + ENGINE_INC,
                     defines=['_USRDLL', 'ALAUDIO_EXPORTS', '_WIN32_IE=0x0200'],
+                    native_src=['Source/ALAudio/Src/*.cpp'],
                     deps=['Core', 'Engine'], syslibs=['user32', 'winmm'], static=['vorbis'], base='0x11300000'),
     # The programs.
     'UCC': dict(vcproj='Source/UCC/Src/UCC.vcproj', exe='UCC.exe', subsystem='console',
@@ -152,7 +161,10 @@ PACKAGES = {
     # GlmStock.dll; every stock export is its own (GlmLib.h). Its own name, so its objects are never mixed with a
     # hybrid build's: GlmLibSA.dll goes into the game as GlmLib.dll (the name the engine imports and
     # LIB_GetLibraryHandle asks for). Karma from the SDK's libraries, FEAST from Source/Feast ($U2_FEAST, as above).
+    # (Natively Golem is this standalone set without the hybrid's hooks and forwarders and without the tool stubs,
+    # which are bound with MSVC linker pragmas.)
     'GlmLibSA': dict(src=['Source/GlmLib/Src/*.cpp'], exclude=[],
+                     native_exclude=['GlmHook.cpp', 'GlmForward.cpp', 'GlmToolStubs*.cpp'],
                      inc=['Source/GlmLib/Inc', 'Source/GlmLib/Src', 'Thirdparty/Feast/Inc', 'Thirdparty/metoolkit/include'],
                      defines=['GLM_HYBRID=0', 'GLMLIB_API=__declspec(dllexport)'],
                      droplibs=[f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA] + ['Feast/Lib/feast_mtdll.lib'],
@@ -171,7 +183,67 @@ STATIC = {
     # FEAST, the parser library, written again from the drop's feast_mtdll.lib (Source/Feast). The packages that
     # link FEAST take it in place of the drop's library when $U2_FEAST=ours (see FEAST_DROPLIB).
     'feast': dict(src=['Source/Feast/Src/*.cpp'], exclude=[], inc=['Source/Feast/Src', 'Thirdparty/Feast/Inc']),
+    # U2Music, the portable player of the game's DirectMusic music (Thirdparty/U2Music, its own CMake natively).
+    'u2music': dict(src=['Thirdparty/U2Music/src/*.cpp'], exclude=[], inc=['Thirdparty/U2Music/include', 'Thirdparty/U2Music/src']),
 }
+# $U2_PORTABLE_MUSIC=1: Engine.dll plays the music with U2Music instead of DirectMusic (Retail/UnMusicScript.cpp),
+# for an A/B in the game under wine. (The native build always does, through CMake.)
+if os.environ.get('U2_PORTABLE_MUSIC') == '1':
+    PACKAGES['Engine'] = dict(PACKAGES['Engine'], static=PACKAGES['Engine']['static'] + ['u2music'],
+                              inc=PACKAGES['Engine']['inc'] + ['Thirdparty/U2Music/include'],
+                              defines=PACKAGES['Engine'].get('defines', []) + ['U2_PORTABLE_MUSIC=1'])
+# The packages only the native build has (CMake, through --list): the SDL2 client, the OpenGL renderer, the SDL2
+# launcher (unreal2-bin).
+NATIVE = {
+    'SDL2Drv': dict(src=['Source/SDL2Drv/Src/*.cpp'], exclude=[], inc=['Source/SDL2Drv/Inc', 'Source/SDL2Drv/Src'] + ENGINE_INC),
+    'OpenGLDrv': dict(src=['Source/OpenGLDrv/Src/*.cpp'], exclude=[],
+                      inc=['Source/OpenGLDrv/Inc', 'Source/OpenGLDrv/Src', 'Source/OpenGLDrv/Inc/linuxGL'] + ENGINE_INC),
+    'SDLLaunch': dict(src=['Source/SDLLaunch/Src/*.cpp'], exclude=[], inc=['Source/SDLLaunch/Src', 'Source/Engine/Src'] + ENGINE_INC),
+}
+
+
+def package_sources(spec, retail, native=False):
+    """The sources of one package: a Visual Studio project's own list (with the retail changes when retail), or
+    the globs of 'src'. native: the native build's set (retail; 'native_exclude' out, 'native_src' in)."""
+    import fnmatch
+    if 'vcproj' in spec:
+        # The project's own list: the Src folders hold files no project builds.
+        proj = S(spec['vcproj'])
+        text = open(proj, errors='replace').read()
+        names = re.findall(r'<File\s+RelativePath="([^"]+\.(?:cpp|c))"', text, re.I)
+        files = [os.path.normpath(os.path.join(os.path.dirname(proj), n.replace('\\', '/'))) for n in names]
+        missing = [f for f in files if not os.path.exists(f)]
+        if missing:
+            sys.exit('build.py: in the project, not in the tree: ' + ' '.join(missing))
+        # Files of the retail game's version that no XMP project lists, and XMP files for what retail has not.
+        if retail or native:
+            drop = set(spec.get('retail_exclude', []))
+            files = [f for f in files if os.path.basename(f) not in drop]
+            for g in spec.get('retail_src', []):
+                files += sorted(glob.glob(S(g)))
+    else:
+        files = []
+        for g in spec['src']:
+            files += sorted(glob.glob(S(g)))
+        files = [f for f in files if os.path.basename(f) not in spec['exclude']]
+    if native:
+        files = [f for f in files if not any(fnmatch.fnmatch(os.path.basename(f), p) for p in spec.get('native_exclude', []))]
+        for g in spec.get('native_src', []):
+            files += [f for f in sorted(glob.glob(S(g))) if f not in files]
+    return files
+
+
+def native_list(name):
+    """--list: what the native build (CMakeLists.txt) needs of one package, a line each: 'src <file>' (the sources),
+    'inc <dir>' (the include folders), 'dep <file>' and 'glob <pattern>' (what makes CMake read the lists again)."""
+    spec = NATIVE.get(name) or PACKAGES.get(name) or STATIC.get(name)
+    if not spec:
+        sys.exit(f'build.py: --list: no package {name}')
+    out = [f'src {f}' for f in package_sources(spec, True, native=True)]
+    out += [f'inc {S(i)}' for i in spec['inc']]
+    out += [f'dep {S(spec["vcproj"])}'] if 'vcproj' in spec else []
+    out += [f'glob {S(g)}' for g in spec.get('src', []) + spec.get('retail_src', []) + spec.get('native_src', [])]
+    return out
 # The drop's FEAST library, and the switch to ours: Source/Feast (STATIC 'feast') is linked into every package whose
 # droplibs name it (UI, U2Dialog, ParticleSystems, GlmLib); U2_FEAST=stock links the drop's library instead.
 # (Ours is the default since 2026-11-25: identical output to the stock library on every expression and condition of
@@ -250,27 +322,7 @@ class Build:
         ]
 
     def sources(self, spec):
-        if 'vcproj' in spec:
-            # The project's own list: the Src folders hold files no project builds.
-            import re
-            proj = S(spec['vcproj'])
-            text = open(proj, errors='replace').read()
-            names = re.findall(r'<File\s+RelativePath="([^"]+\.(?:cpp|c))"', text, re.I)
-            files = [os.path.normpath(os.path.join(os.path.dirname(proj), n.replace('\\', '/'))) for n in names]
-            missing = [f for f in files if not os.path.exists(f)]
-            if missing:
-                sys.exit('build.py: in the project, not in the tree: ' + ' '.join(missing))
-            # Files of the retail game's version that no XMP project lists, and XMP files for what retail has not.
-            if self.retail:
-                drop = set(spec.get('retail_exclude', []))
-                files = [f for f in files if os.path.basename(f) not in drop]
-                for g in spec.get('retail_src', []):
-                    files += sorted(glob.glob(S(g)))
-            return files
-        files = []
-        for g in spec['src']:
-            files += sorted(glob.glob(S(g)))
-        return [f for f in files if os.path.basename(f) not in spec['exclude']]
+        return package_sources(spec, self.retail)
 
     def stale(self, obj, src):
         dep = obj + '.d'
@@ -605,8 +657,15 @@ def main():
                          "one package named, e.g. --retail --record Engine.h UViewport Fire")
     ap.add_argument('--only', help='with --layout: only the classes of these script packages (comma separated)')
     ap.add_argument('--show', metavar='CLASS', help='with --vtables: both tables of one class, side by side')
+    ap.add_argument('--list', action='store_true',
+                    help="no build, no tools needed: print the native (CMake) build's sources and include folders of "
+                         "the packages named (U2_RETAIL without U2_STOCK_ABI), as CMakeLists.txt reads them")
     ap.add_argument('packages', nargs='*')
     o = ap.parse_args()
+    if o.list:
+        for name in o.packages:
+            print('\n'.join(native_list(name)))
+        return
     if o.retail and o.out == S('build-msvcabi'):
         o.out = S('build-retail')
     b = Build(o)

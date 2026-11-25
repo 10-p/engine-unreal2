@@ -1,26 +1,15 @@
 #=============================================================================
-# Engine - actors, levels, rendering front end, networking, script natives.
+# Engine - actors, levels, rendering front end, networking, script natives; the retail game's own parts in
+# Src/Retail (Golem meshes, render iterators, emitters, the old terrain, DirectMusic glue). Sources:
+# tools/msvcabi/build.py --list Engine (the project's list with the retail changes).
 #=============================================================================
 
-project(Engine CXX)
+# Golem: the Engine draws and animates the game's meshes through it. Karma: the engine's physics bridge.
+# RoQ and IFC: headers the engine headers include.
+u2_package(Engine DEPS Core GlmLib metoolkit_decomp::all roq ${U2_MUSIC_TARGET}
+           PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/RoQ/Inc ${CMAKE_SOURCE_DIR}/Thirdparty/IFC/Inc)
 
-file(GLOB SRC_FILES CONFIGURE_DEPENDS "Src/*.cpp")
-
-add_library(${PROJECT_NAME} ${LIB_TYPE} ${SRC_FILES})
-
-target_include_directories(${PROJECT_NAME}
-  PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Inc
-         ${CMAKE_SOURCE_DIR}/Thirdparty/RoQ/Inc
-         ${CMAKE_SOURCE_DIR}/Thirdparty/IFC/Inc
-         ${CMAKE_SOURCE_DIR}/Thirdparty/metoolkit/include
-  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Src
-          ${CMAKE_SOURCE_DIR}/Thirdparty/nvTriStrip/Inc
-)
-
-# See Source/Core/CMakeLists.txt for why GPackage is G<pkg>Package.
-target_compile_definitions(${PROJECT_NAME} PRIVATE
-  GPackage=GEnginePackage
-  ThisPackage=Engine
-)
-
-target_link_libraries(${PROJECT_NAME} PUBLIC Core roq)
+# The game's music: U2Music in place of DirectMusic (Retail/UnMusicScript.cpp), when the player library is there.
+if(U2_MUSIC_TARGET)
+  target_compile_definitions(Engine PRIVATE U2_PORTABLE_MUSIC=1)
+endif()

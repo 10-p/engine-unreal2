@@ -24,9 +24,9 @@
 /*-----------------------------------------------------------------------------
 	Importer state.
 -----------------------------------------------------------------------------*/
-
-// The file being imported. (ImportUI.h declares the UI's function of this name, which UI.dll does not
-// export; the dialog importer has its own.)
+#if !U2_STOCK_ABI && __STATIC_LINK	// The file being imported: the dialog importer's own. (ImportUI.h declares the UI's,
+#define GetGFilename GetGDialogFilename	// which UI.dll does not export; one static binary links both, so this one is renamed.)
+#endif
 FString& GetGFilename()
 {
 	static FString GFilename;
