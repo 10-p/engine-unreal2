@@ -357,7 +357,12 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 	guard(UShadowBitmapMaterial::Get);
 
 	//!!vogel: Only blob shadows with OpenGL.
+#if U2_RETAIL	// (the retail Core has no GIsOpenGL/GIsPixomatic; the rest of this function is XMP's, not yet compared
+				// with the stock one, 0x1042c240, which tests bBlobShadow first and Invalid later)
+	if( bBlobShadow || Invalid )
+#else
 	if( bBlobShadow || Invalid || GIsOpenGL || GIsPixomatic )
+#endif
 		return BlobShadow;
 
 	if(Dirty && ShadowActor) 

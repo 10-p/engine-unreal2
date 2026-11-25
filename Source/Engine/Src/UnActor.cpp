@@ -773,6 +773,130 @@ UMaterial* AActor::GetSkin( INT Index )
 	return NULL;
 }
 
+#if U2_RETAIL
+// Stock 0x10302930 (inline in the stock headers): the material a line check that hit the actor hit - its first
+// skin, else its texture.
+UMaterial* AActor::GetHitTexture( const FCheckResult& Hit )
+{
+	for( INT i=0; i<Skins.Num(); i++ )
+		if( Skins(i) )
+			return Skins(i);
+	return Texture;
+}
+
+// Stock 0x10301e80 (inline in the stock headers).
+FPlane AActor::Light( FSceneNode* SceneNode, FTransSample& Sample, DWORD Flags )
+{
+	return FPlane(0,0,0,0);
+}
+
+// Stock 0x103602d0: a world trace straight down from TestLocation; whether it hit world geometry.
+UBOOL AActor::GetHitBelowLocation( ULevel* InLevel, FCheckResult& Hit, const FVector& TestLocation, FLOAT TraceDist )
+{
+	InLevel->SingleLineCheck( Hit, NULL, TestLocation + FVector(0.f,0.f,-1.f) * TraceDist, TestLocation, TRACE_World, FVector(0.f,0.f,0.f) );
+	if( !Hit.Actor )
+		return 0;
+	return Hit.Actor->bWorldGeometry;
+}
+
+// Stock 0x10367540: how far a floor of the slope hit rises within the actor's collision radius; -1 (and the
+// details logged) for a floor steeper than 85 degrees. (The third parameter is not used.)
+FLOAT AActor::GetFloatHeightAtCenter( const AActor* Actor, const FCheckResult& Hit, INT bUnused )
+{
+	FLOAT CosTheta = Hit.Normal | FVector(0.f,0.f,1.f);
+	FLOAT Theta = appAcos( CosTheta );
+	FLOAT TanTheta = appTan( Theta );
+	if( Abs(Theta) > 1.4835298f )
+	{
+		GLog->Logf( NAME_Log, TEXT("WARNING: GetFloatHeightAtCenter -- floor is too steep below %s (%f)!"), Actor->GetName(), Theta * 180.f * 0.3183098861837907 );
+		GLog->Logf( NAME_Log, TEXT("         costheta: %f  theta: %f  tantheta: %f  Offset: %f"), CosTheta, Theta, TanTheta, -1.0 );
+		GLog->Logf( NAME_Log, TEXT("         Location:   %f,%f,%f"), Actor->Location.X, Actor->Location.Y, Actor->Location.Z );
+		GLog->Logf( NAME_Log, TEXT("         Hit.Location:  %f,%f,%f"), Hit.Location.X, Hit.Location.Y, Hit.Location.Z );
+		GLog->Logf( NAME_Log, TEXT("         Hit.Normal:    %f,%f,%f"), Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z );
+		GLog->Logf( NAME_Log, TEXT("         Hit.Primitive: %s"), Hit.Primitive->GetName() );
+		GLog->Logf( NAME_Log, TEXT("         Hit.Actor: %s"), Hit.Actor->GetName() );
+		return -1.f;
+	}
+	return Abs(TanTheta) * Actor->CollisionRadius;
+}
+
+// Stock 0x10367740: the height of the actor's location over the world geometry below it (at most MaxDist down,
+// 65535 for none), less the floor's rise at the centre with bAtCenter; -10000000 when there is none.
+FLOAT AActor::GetHeightAboveFloor( ULevel* InLevel, INT bAtCenter, FLOAT MaxDist, INT bUnused )
+{
+	guard(AActor::GetHeightAboveFloor);
+	if( MaxDist <= 0.f )
+		MaxDist = 65535.f;
+	FCheckResult Hit(1.f);
+	if( !GetHitBelowLocation( InLevel, Hit, Location, MaxDist ) )
+		GLog->Logf( NAME_Log, TEXT("WARNING: GetHeightAboveFloor -- failed to hit anything < %0.3f units below %s!"), MaxDist, GetName() );
+	else
+	{
+		if( Hit.Normal.Z < 0.f )
+		{
+			GLog->Logf( NAME_Log, TEXT("WARNING: GetHeightAboveFloor -- hit normal is facing down below %s!"), GetName() );
+			GLog->Logf( NAME_Log, TEXT("  HitNormal: %f,%f,%f  HitLocation: %f,%f,%f"), Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z, Hit.Location.X, Hit.Location.Y, Hit.Location.Z );
+		}
+		if( !bAtCenter )
+			return (Location - Hit.Location).Size();
+		FLOAT Offset = GetFloatHeightAtCenter( this, Hit, bUnused );
+		if( Offset >= 0.f )
+			return (Location - Hit.Location).Size() - Offset;
+	}
+	return -10000000.f;
+	unguard;
+}
+
+// Stock 0x10367990: moves the actor straight up or down to Height over the floor (a static actor too); logs a
+// height or an X/Y it did not end up at. Whether it moved.
+UBOOL AActor::PlaceAboveFloor( ULevel* InLevel, FLOAT Height, INT bAtCenter, FLOAT MaxDist )
+{
+	guard(AActor::PlaceAboveFloor);
+	UBOOL bMoved = 0;
+	if( MaxDist <= 0.f )
+		MaxDist = 65535.f;
+	FLOAT OldHeight = GetHeightAboveFloor( InLevel, bAtCenter, MaxDist, 0 );
+	if( OldHeight != -10000000.f && (bAtCenter || OldHeight != Height) )
+	{
+		UBOOL bWasStatic = bStatic;
+		FLOAT OldX = Location.X;
+		FLOAT OldY = Location.Y;
+		bStatic = 0;
+		FCheckResult Hit(1.f);
+		if( !InLevel->MoveActor( this, FVector(0.f,0.f,Height - OldHeight), Rotation, Hit, 1, 1, 0, 0 ) )
+			GLog->Logf( NAME_Log, TEXT("WARNING: PlaceAboveFloor -- failed to set location for %s"), GetName() );
+		else
+			bMoved = 1;
+		bStatic = bWasStatic;
+		FLOAT NewHeight = GetHeightAboveFloor( InLevel, bAtCenter, MaxDist, 1 );
+		if( Abs(NewHeight - Height) > 0.002f )
+			GLog->Logf( NAME_Log, TEXT("WARNING: PlaceAboveFloor -- %s ended up %0.3f units above floor instead of %0.3f!"), GetName(), NewHeight, Height );
+		if( Location.X != OldX || Location.Y != OldY )
+			GLog->Logf( NAME_Log, TEXT("WARNING: PlaceAboveFloor -- %s X/Y position changed: %0.3f,%0.3f --> %0.3f,%0.3f"), GetName(), OldX, OldY, Location.X, Location.Y );
+	}
+	return bMoved;
+	unguard;
+}
+
+// Stock 0x10306df0 (inline in the stock headers).
+FLOAT AActor::WorldVolumetricRadius() const
+{
+	return 25.f * ((INT)VolumeRadius + 1);
+}
+
+// Stock 0x10309d20 (inline in the stock headers): a weapon's projectors follow its owner.
+AActor* AWeapon::GetProjectorBase()
+{
+	return Owner;
+}
+
+// Stock 0x103b2de0.
+INT AWeapon::PlayerControlled()
+{
+	return Owner ? Owner->PlayerControlled() : 0;
+}
+#endif
+
 //
 // Net priority.
 //
@@ -1133,7 +1257,11 @@ void AActor::PostLoad()
 	Super::PostLoad();
 
 	if( GetClass()->ClassFlags & CLASS_Localized )
+#if U2_RETAIL
+		LoadLocalized( 0 );	// (the retail Core's LoadLocalized(Propagate, Class=NULL); the stock passes 0, NULL)
+#else
 		LoadLocalized();
+#endif
 	if( Brush )
 		Brush->SetFlags( RF_Transactional );
 	if( Brush && Brush->Polys )

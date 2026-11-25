@@ -1,0 +1,140 @@
+/*=============================================================================
+	GlmEntityPrivate.h: what the sources of part 3 (entities, blueprints,
+	agents, materials) share and nobody else needs: calls through interfaces
+	other parts declare (by slot, until they are declared there), the casts
+	the stock DLL has out of line, and its variables.
+=============================================================================*/
+
+#ifndef _INC_GLMENTITYPRIVATE
+#define _INC_GLMENTITYPRIVATE
+
+#include "GlmLib.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+namespace GLM
+{
+
+//
+// A call through slot Slot of an object's table with the given arguments (thiscall): for interfaces nobody has
+// declared with their slots yet. Each use names the slot and what it is; argument counts are the callees' (`ret N`).
+//
+template<class R, class... A> inline R GlmSlot( const void* Object, unsigned long Slot, A... Args )
+{
+	typedef R (__thiscall* FSlot)( const void*, A... );
+	return ((FSlot)((*(void***)Object)[Slot]))( Object, Args... );
+}
+
+// The buffer of a kind of an evaluation, or 0 (inline in the stock code, e.g. 0x100c3820).
+inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, unsigned long Kind )
+{
+	if( Kind==ENTVEB_Points )
+		return &Eval.mPoints;
+	if( Kind==ENTVEB_Normals )
+		return &Eval.mNormals;
+	if( Kind==ENTVEB_Colors )
+		return &Eval.mColors;
+	if( Kind==ENTVEB_Buffer4 )
+		return &Eval.mTangents;
+	if( (long)Kind>=ENTVEB_TexUV0 && (long)Kind<=ENTVEB_TexUV0+7 )
+		return &Eval.mTexUVs[Kind-ENTVEB_TexUV0];
+	return 0;
+}
+
+
+// A stock function not written yet (hybrid build; in the final build it must be written: GLM_NOT_PORTED logs it).
+#if GLM_HYBRID
+#define GLM_STOCK_FN(type,address) ((type)GlmStock( address ))
+#endif
+#define GLM_NOT_PORTED(what) LOG_Logf( (char*)"!!NOT PORTED: %s", what )
+
+// The bits of a float as the stock code xors them.
+inline unsigned long GlmFloatBits( float F ) { union { float F; unsigned long U; } V; V.F = F; return V.U; }
+// The stock code's inline fsqrt.
+inline float GlmSqrt( float X ) { return __builtin_sqrtf( X ); }
+inline unsigned long GlmRotl( unsigned long X, int N ) { return (X << N) | (X >> (32 - N)); }
+
+// The library's stock random generator (math_RandGen, an IMathRandGen: slot 0 is the C runtime's rand). Part 1
+// has not declared the interface; it is called by slot (in the final build, rand() itself).
+#if GLM_HYBRID
+GLM_VAR( void*, GMathRandGen, 0x1026e840 )
+inline unsigned long GlmRandom() { return GlmSlot<unsigned long>( GMathRandGen(), 0 ); }
+#else
+inline unsigned long GlmRandom() { return (unsigned long)rand(); }
+#endif
+
+// Degrees to radians as the stock code has it (its float constants pi, 0x10222824, and 1/180, 0x1021a700).
+inline float GlmRadians( float Degrees ) { return Degrees * 3.14159274f * 0.0055555557f; }
+
+//
+// A rotation by Radians about the unit axis (AX, AY, AZ), as rows: the quaternion of the half angle made into
+// rows (inline in the stock code: the blueprint's origin 0x100c40e0, an attachment's frame 0x100c0b80; the same
+// formula as the entity's saved state).
+//
+inline VAxes3 GlmAxisRotation( float AX, float AY, float AZ, float Radians )
+{
+	float Half = Radians * 0.5f;
+	float S = __builtin_sinf( Half );
+	float X = S*AX, Y = S*AY, Z = S*AZ, W = __builtin_cosf( Half );
+	float X2 = X+X, Y2 = Y+Y, Z2 = Z+Z, W2 = W+W;
+	float XX = X2*X, YY = Y2*Y, ZZ = Z2*Z, XY = Y2*X, XZ = Z2*X, YZ = Z2*Y, WX = W2*X, WY = W2*Y, WZ = W2*Z;
+	VAxes3 R;
+	R.vX.x = 1.f - (ZZ + YY);	R.vX.y = WZ + XY;			R.vX.z = XZ - WY;
+	R.vY.x = XY - WZ;			R.vY.y = 1.f - (ZZ + XX);	R.vY.z = YZ + WX;
+	R.vZ.x = WY + XZ;			R.vZ.y = YZ - WX;			R.vZ.z = 1.f - (YY + XX);
+	return R;
+}
+
+// A's rows in B's frame (the stock code's inline product of axes).
+inline VAxes3 GlmAxesMul( const VAxes3& A, const VAxes3& B )
+{
+	VAxes3 R;
+	const VVec3* Ra[3] = { &A.vX, &A.vY, &A.vZ };
+	VVec3* Rr[3] = { &R.vX, &R.vY, &R.vZ };
+	for( int i=0; i<3; i++ )
+	{
+		Rr[i]->x = Ra[i]->x*B.vX.x + Ra[i]->y*B.vY.x + Ra[i]->z*B.vZ.x;
+		Rr[i]->y = Ra[i]->x*B.vX.y + Ra[i]->y*B.vY.y + Ra[i]->z*B.vZ.y;
+		Rr[i]->z = Ra[i]->x*B.vX.z + Ra[i]->y*B.vY.z + Ra[i]->z*B.vZ.z;
+	}
+	return R;
+}
+
+//
+// The parameters an entity is made with (a blueprint's DefaultParams and the factory's text, "Name=Value, ..."):
+// names and values as reference strings (0x20 bytes, on the stack of EntityFactoryNew; stock 0x100bf460 sets one,
+// 0x100beab0 compares one, 0x100c0a80 is the destructor).
+//
+class FEntParams
+{
+public:
+	TDatArray<CGemRefString>	mNames;		// 0x00
+	TDatArray<CGemRefString>	mValues;	// 0x10
+	void Set( const char* Name, const char* Value );
+	bool Matches( const char* Name, const char* Value );
+	void Destroy();
+};
+GLM_LAYOUT( sizeof(FEntParams)==0x20 );
+
+// The frames of colour frames data: Num empty arrays more; the index of the first. (Stock 0x100bbfe0.)
+class FEntColorFrames : public TDatArray< TDatArray<unsigned long> >
+{
+public:
+	unsigned long Add( unsigned long Num )
+	{
+		unsigned long First = AddUninitialized( Num );		// (stock 0x10091260)
+		for( unsigned long i=First; i<First+Num; i++ )
+			::new( &mData[i], GlmPlacement ) TDatArray<unsigned long>;
+		return First;
+	}
+};
+
+// (GlmEntity.cpp.)
+const char* __fastcall EntReadText( IFileRead* File );
+
+
+} // namespace GLM
+
+#endif

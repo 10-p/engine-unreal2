@@ -1310,6 +1310,7 @@ void UModel::Illuminate(AActor* Owner,UBOOL ChangedOnly)
 	unguard;
 }
 
+#if !U2_RETAIL	// (no compressed light maps in the retail engine: the stock Engine.dll has no CompressLightmaps)
 //
 //	DXT compress hacks.
 //
@@ -1410,11 +1411,12 @@ void UModel::CompressLightmaps()
 				delete [] TextureData;
 			}
 		}
-	}		
+	}
 	GWarn->EndSlowTask();
 #endif
 	unguard;
 }
+#endif
 
 #else
 

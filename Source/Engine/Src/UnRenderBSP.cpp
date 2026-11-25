@@ -476,10 +476,14 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			{
 				FLightMapTexture* LightMapTexture = &Model->LightMapTextures(Section.iLightMapTexture);
 
+#if U2_RETAIL	// (stock 0x103fffc4: the light map texture itself; no compressed copy in the retail engine)
+				LightMap = LightMapTexture;
+#else
 				if( SceneNode->Viewport->RenDev->UseCompressedLightmaps && (LightMapTexture->StaticTexture.Revision == LightMapTexture->Revision) )
 					LightMap = &LightMapTexture->StaticTexture;
 				else
 					LightMap = LightMapTexture;
+#endif
 			}
 		}
 

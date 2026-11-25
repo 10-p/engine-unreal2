@@ -707,6 +707,30 @@ public:
 		Head->mNext = Head;
 		Unlink();
 	}
+	// (Part 3: the getters the engine imports for nodes; stock 0x10095710, 0x10095720, 0x10095740, 0x10095760. The
+	// children are walked from mChildPrev along mPrev, as the stock code does.)
+	T* TreeGetParent()
+	{
+		return mParent;
+	}
+	bool TreeHasChildren()
+	{
+		return mChildPrev!=ChildHead();
+	}
+	unsigned long TreeGetChildCount()
+	{
+		unsigned long Count = 0;
+		for( TDatTreeItem* Link = mChildPrev; Link!=ChildHead(); Link = Link->mPrev )
+			Count++;
+		return Count;
+	}
+	T* TreeGetChild( unsigned long Index )
+	{
+		TDatTreeItem* Link = mChildPrev;
+		for( ; Link!=ChildHead() && Index; Index-- )
+			Link = Link->mPrev;
+		return Link==ChildHead() ? 0 : Link->mObject;
+	}
 	// Last child of Parent when AtEnd, else first.
 	void TreeSetParent( T* Parent, bool AtEnd )
 	{

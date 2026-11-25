@@ -154,14 +154,9 @@ void AActor::setPhysics(BYTE NewPhysics, AActor *NewFloor, FVector NewFloorV)
 
 	AKConstraint* con = Cast<AKConstraint>(this);
 
-	// If the new physics isn't using Karma, but the old one was, shut it down.
-	if( Physics != PHYS_Karma && OldPhysics == PHYS_Karma )
-	{
-		if(con)
-			KTermConstraintKarma(con);
-		else
-			KTermActorDynamics(this);
-	}
+	// (Leaving PHYS_Karma, the stock code calls an empty function with the constraint or the actor, XMP's
+	// KTermConstraintKarma / KTermActorDynamics; turning a constraint's on, another, XMP's KInitConstraintKarma.
+	// The retail Karma glue has no bodies for them; the linker folded them with AActor::AddMyMarker.)
 
 	// if we are turning on Karma, do it here.
 	if( Physics == PHYS_Karma && con )
@@ -172,7 +167,6 @@ void AActor::setPhysics(BYTE NewPhysics, AActor *NewFloor, FVector NewFloorV)
 			Physics = OldPhysics;
 			return;
 		}
-		KInitConstraintKarma(con);
 	}
 
 	if ( (Physics == PHYS_Walking) || (Physics == PHYS_None) || (Physics == PHYS_RootMotion) 

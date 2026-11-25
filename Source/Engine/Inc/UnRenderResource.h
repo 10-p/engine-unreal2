@@ -160,10 +160,14 @@ public:
 	}
 	FColor RenderColor()
 	{
+#if U2_RETAIL	// (the retail Core has no GIsOpenGL: the stock code uses the colour as it is, e.g. FLineBatcher::DrawLine 0x1040bdf0)
+		return *this;
+#else
 		if( GIsOpenGL )
 			return FColor( B, G, R, A);
 		else
 			return *this;
+#endif
 	}
 	operator FPlane() const
 	{
@@ -451,7 +455,11 @@ public:
 	virtual void* GetRawTextureData(INT MipIndex) = 0;
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips=0) = 0;
 	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex ) XMP_PURE	// (no slot in the retail FTexture)
+#if !U2_RETAIL	// (The retail FTexture ends with GetTextureData: FStaticRenderTarget's stock table has 16 slots. Each
+				// retail texture with a GetUTexture - FStaticTexture, FLightMap, FSolidColorTexture... - declares its own,
+				// slot 16 all the same.)
 	virtual UTexture* GetUTexture() = 0;
+#endif
 };
 
 //

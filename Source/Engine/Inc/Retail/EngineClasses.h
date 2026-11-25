@@ -1872,7 +1872,8 @@ struct ALevelInfo_eventServerTravel_Parms
 };
 // >>> script structs declared from the retail layout (tools/msvcabi/retail-structs.py)
 // Engine.Actor.ActorType
-struct FActorType
+// (ENGINE_API: the stock Engine.dll exports its operator=; hand-edited, see analysis/engine-work/b/STATE.md)
+struct ENGINE_API FActorType
 {
     class UClass* ClassType;
     BITFIELD bExcludeSubclasses:1;
@@ -1880,7 +1881,8 @@ struct FActorType
 RETAIL_LAYOUT( sizeof(FActorType)==8 );
 RETAIL_LAYOUT( __builtin_offsetof(FActorType,ClassType)==0 );
 // Engine.Actor.ActorList
-struct FActorList
+// (ENGINE_API: the stock Engine.dll exports its constructors, destructor and operator=; hand-edited)
+struct ENGINE_API FActorList
 {
     FName ListName;
     TArray<FActorType> ActorTypes;
@@ -4644,13 +4646,17 @@ public:
 
 // >>> script structs declared from the retail layout (tools/msvcabi/retail-structs.py)
 // Engine.ScriptedLight.ScriptedLightInfo
-struct FScriptedLightInfo
+// (Exported by the stock Engine.dll with these constructors, 0x103010e0 and 0x10303d40; hand-edited.)
+struct ENGINE_API FScriptedLightInfo
 {
     FLOAT TweenToTime;
     FLOAT Duration;
     BYTE Brightness;
     BYTE Hue;
     BYTE Saturation;
+    FScriptedLightInfo() {}
+    FScriptedLightInfo( FLOAT InTweenToTime, FLOAT InDuration, BYTE InBrightness, BYTE InHue, BYTE InSaturation )
+    : TweenToTime(InTweenToTime), Duration(InDuration), Brightness(InBrightness), Hue(InHue), Saturation(InSaturation) {}
 };
 RETAIL_LAYOUT( sizeof(FScriptedLightInfo)==12 );
 RETAIL_LAYOUT( __builtin_offsetof(FScriptedLightInfo,TweenToTime)==0 );
@@ -4964,7 +4970,7 @@ class ENGINE_API UShadowBitmapMaterialFallback : public UShadowBitmapMaterial
 {
 public:
     DECLARE_CLASS(UShadowBitmapMaterialFallback,UShadowBitmapMaterial,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UShadowBitmapMaterialFallback)
+    #include "Retail/UShadowBitmapMaterialFallback.h"
 };
 
 enum EOutputBlending
@@ -5987,7 +5993,7 @@ public:
     FStringNoInit Secrets;
     class UTexture* Screenshot;
     DECLARE_CLASS(ULevelDesc,UObject,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(ULevelDesc)
+    ULevelDesc() {}	// (public in the stock Engine.dll: ULevel::GetLevelDesc makes one)
 };
 
 

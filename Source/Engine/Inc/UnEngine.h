@@ -198,6 +198,7 @@ class UServerCommandlet : public UCommandlet
 	MasterMD5Commandlet.
 -----------------------------------------------------------------------------*/
 
+#if !U2_RETAIL	// (no MD5 package checks in the retail game)
 class UMasterMD5Commandlet : public UCommandlet
 {
 	DECLARE_CLASS(UMasterMD5Commandlet,UCommandlet,CLASS_Transient,Engine);
@@ -218,6 +219,7 @@ class UMasterMD5Commandlet : public UCommandlet
 
 	INT Main( const TCHAR* Parms );
 };
+#endif
 
 /*-----------------------------------------------------------------------------
 	UGlobalTempObjects.

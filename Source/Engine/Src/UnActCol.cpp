@@ -11,7 +11,12 @@ Revision history:
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#if !U2_RETAIL	// (the retail engine has no collision octree: no FCollisionOctree, FOctreeNode or FindFirstResult)
 #include "UnOctreePrivate.h"
+#else
+// The actor the stock line checks cut their hits down to (UnLevAct.cpp; the stock DLL's 0x10641ffc).
+extern AActor* GRetailLineCheckActor;
+#endif
 
 /*-----------------------------------------------------------------------------
 	FCollisionHash.
@@ -1317,6 +1322,10 @@ FCheckResult* FCollisionHash::ActorLineCheck
 							Result = Link;
 						if ( TraceFlags & TRACE_StopAtFirstHit )
 							break;
+#if U2_RETAIL	// (stock 0x1035daa0: a hit on another actor than the global one ends the check)
+						if( GRetailLineCheckActor && Link->Actor != GRetailLineCheckActor )
+							return Link;
+#endif
 					}
 				}
 			}
@@ -1329,7 +1338,11 @@ FCheckResult* FCollisionHash::ActorLineCheck
 				GetHashIndices(Result->Location,Xt,Yt,Zt);
 				if(Xt == X && Yt == Y && Zt == Z)
 				{
+#if U2_RETAIL	// (stock 0x1035daa0: the list as it is; the retail engine has no FindFirstResult)
+					return Result;
+#else
 					return FindFirstResult(Result, TraceFlags);
+#endif
 				}
 			}
 			bStillTracing = ( (X != EndX) || (Y != EndY) || (Z != EndZ) );
@@ -1435,10 +1448,12 @@ FCheckResult* FCollisionHash::ActorLineCheck
 			}
 		}
 
+#if !U2_RETAIL	// (stock 0x1035daa0 returns the whole list here)
 		if(Result && TraceFlags & TRACE_SingleResult)
 		{
 			return FindFirstResult(Result, TraceFlags);
 		}
+#endif
 
 	}
 	return Result;

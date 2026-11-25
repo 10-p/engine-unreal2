@@ -1,5 +1,8 @@
 /*=============================================================================
 	AInventorySpot.h: the C++ part of the retail game's AInventorySpot.
 	The stock Engine.dll exports no function of this class beyond what
-	DECLARE_CLASS declares: nothing to declare here.
+	DECLARE_CLASS declares, and the protected default constructor of
+	NO_DEFAULT_CONSTRUCTOR.
 =============================================================================*/
+
+	NO_DEFAULT_CONSTRUCTOR(AInventorySpot)

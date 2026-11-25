@@ -551,7 +551,9 @@ class ENGINE_API UClient : public UObject
 	virtual void MakeCurrent( UViewport* NewViewport )=0;
 	virtual UViewport* GetLastCurrent()=0;
 
+#if !U2_RETAIL	// (the stock UClient has none: its detail settings are read directly, see UTexture::DefaultLOD)
     INT GetTextureLODBias (ELODSet LODSet);
+#endif
 
 	static UClient* GetDefaultSettings()
 	{

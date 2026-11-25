@@ -117,10 +117,8 @@ AActor* ULevel::SpawnActor
 	// (Legend) The level's lists of actors by class.
 	GetLevelInfo()->FilterActor( Actor );
 
-#ifdef WITH_KARMA
-    // Initilise Karma physics for this actor (if there are any)
-    KInitActorKarma(Actor);
-#endif
+	// (Here the stock code calls an empty function with the actor and 0, XMP's KInitActorKarma: the retail Karma
+	// glue has no body for it.)
 
 	// (Legend) Let the spawner's helper change the actor before it begins play.
 	if( DefaultsModifier )
@@ -188,6 +186,80 @@ ABrush* ULevel::SpawnBrush()
 	return Result;
 	unguard;
 }
+
+#if U2_RETAIL
+/*-----------------------------------------------------------------------------
+	The surface a line check hit (retail).
+-----------------------------------------------------------------------------*/
+
+// Stock 0x104261e0 (not exported): the surface of the node, or of the first node coplanar with it, whose polygon
+// holds Location (seen along the surface's normal); -1 for none.
+static INT FindCoplanarSurface( UModel* Model, INT iNode, FVector Location, INT Depth )
+{
+	guard(FindCoplanarSurface);
+	if( iNode == -1 )
+		return -1;
+	FBspNode& Node = Model->Nodes(iNode);
+	if( Node.NumVertices )
+	{
+		FVert*   VertPool = &Model->Verts(Node.iVertPool);
+		FVector& Normal   = Model->Vectors( Model->Surfs(Node.iSurf).vNormal );
+		FVector* Prev     = &Model->Points( VertPool[Node.NumVertices-1].pVertex );
+		FLOAT    LastSide = 0.f;
+		INT i;
+		for( i=0; i<Node.NumVertices; i++ )
+		{
+			FVector& Point = Model->Points( VertPool[i].pVertex );
+			FVector SideNormal = Normal ^ (Point - *Prev);
+			FLOAT Side = (Location | SideNormal) - (Point | SideNormal);
+			if( Side < 0.f && LastSide > 0.f )
+				break;
+			Prev = &Point;
+			if( Side > 0.f && LastSide < 0.f )
+				break;
+			LastSide = Side;
+		}
+		if( i >= Node.NumVertices )
+			return Node.iSurf;
+	}
+	return FindCoplanarSurface( Model, Node.iPlane, Location, Depth + 1 );
+	unguard;
+}
+
+// Stock 0x103ad0c0 (its guard says APawn::): the BSP surface a hit on the level or on a mover is on, or NULL.
+const FBspSurf* ULevel::GetCoPlanarSurface( const FCheckResult& Hit )
+{
+	guard(APawn::GetCoPlanarSurface);
+	UModel* HitModel;
+	if( Hit.Actor && Hit.Actor->IsA(AMover::StaticClass()) )
+		HitModel = Hit.Actor->Brush;
+	else
+		HitModel = Hit.Actor->XLevel->Model;
+	INT iSurf = FindCoplanarSurface( HitModel, Hit.Item, Hit.Location, 0 );
+	return (iSurf != -1) ? &HitModel->Surfs(iSurf) : NULL;
+	unguard;
+}
+
+// Stock 0x103ad1a0: the material of the BSP surface hit.
+UMaterial* ALevelInfo::GetHitTexture( const FCheckResult& Hit )
+{
+	guard(ALevelInfo::GetHitTexture);
+	const FBspSurf* Surf = XLevel->GetCoPlanarSurface( Hit );
+	return Surf ? Surf->Material : NULL;
+	unguard;
+}
+
+// Stock 0x103ad290: the path sizes the path builder uses (the level info's PathSizes), to the log.
+void ULevel::CheckPathSizes()
+{
+	guard(ULevel::CheckPathSizes);
+	ALevelInfo* Info = GetLevelInfo();
+	GLog->Logf( NAME_DevPath, TEXT("Using the following path sizes (from PathSizes array):") );
+	for( INT i=0; i<Info->PathSizes.Num(); i++ )
+		GLog->Logf( NAME_DevPath, TEXT("%2d: R=%7.3f H=%7.3f"), i, Info->PathSizes(i).Radius, Info->PathSizes(i).Height );
+	unguard;
+}
+#endif
 
 /* EditorDestroyActor()
 version of DestroyActor() which should be called by the editor

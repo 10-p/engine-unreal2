@@ -409,6 +409,18 @@ void ULevel::Destroy()
 }
 IMPLEMENT_CLASS(ULevel);
 
+#if U2_RETAIL
+// Stock 0x103198f0: the level info's description object (the save game's summary), made when first asked for.
+ULevelDesc* ULevel::GetLevelDesc()
+{
+	ALevelInfo* Info = GetLevelInfo();
+	if( !Info->Description )
+		Info->Description = new( GetOuter(), TEXT("Description"), RF_Public )ULevelDesc;
+	return Info->Description;
+}
+IMPLEMENT_CLASS(ULevelDesc);
+#endif
+
 /*-----------------------------------------------------------------------------
 	Reconcile actors and Viewports after loading or creating a new level.
 
@@ -575,6 +587,63 @@ static void DrawBrush( AActor *A, FPlane Clr )
 }
 #endif
 
+#if U2_RETAIL
+// Stock 0x10642028, 0x1064202c, 0x10642030: exported, and nothing in the stock Engine.dll uses them.
+ENGINE_API UTexture* NotNormalizedTexture = NULL;
+ENGINE_API UTexture* FlippedTexture = NULL;
+ENGINE_API UTexture* CheckedTexture = NULL;
+
+// Stock 0x105c9338: the line list of the GEO commands.
+static INT GRetailGeoLineList = -1;
+
+// Stock 0x103b7c60 ("GEO NORMALS [BSP]"): arrows along the normals of the BSP of the level and of the brushes,
+// from the middle of each node's polygon (not the ones that are not CSG or shoot through), or with BSP from each
+// surface's base point (taken from the level's model, for the brushes too, as the stock code does).
+ENGINE_API void GeoNormals( const TCHAR* Cmd, ULevel* Level, FOutputDevice& Ar )
+{
+	UBOOL bSurfaces = ParseCommand( &Cmd, TEXT("BSP") );
+	INT Count = 0;
+	for( INT i=0; i<Level->Actors.Num(); i++ )
+	{
+		AActor* Actor = Level->Actors(i);
+		if( !Actor )
+			continue;
+		UModel* Model = Actor->IsA(ALevelInfo::StaticClass()) ? Actor->XLevel->Model : Actor->Brush;
+		if( !Model )
+			continue;
+		if( !bSurfaces )
+		{
+			for( INT n=0; n<Model->Nodes.Num(); n++ )
+			{
+				FBspNode& Node = Model->Nodes(n);
+				if( Node.NumVertices && !(Node.NodeFlags & 3) )
+				{
+					FVector Normal = Model->Vectors( Model->Surfs(Node.iSurf).vNormal );
+					Count++;
+					FVector Center(0.f,0.f,0.f);
+					for( INT v=0; v<Node.NumVertices; v++ )
+						Center += Model->Points( Model->Verts(Node.iVertPool + v).pVertex );
+					Center /= Node.NumVertices;
+					FLineManager::GetInstance()->AddArrow( GRetailGeoLineList, Center, Center + Normal * 64.f, FPlane(0.f,1.f,1.f,0.f), FPlane(0.f,1.f,1.f,0.f), 0.f, 2.f, 8.f );
+				}
+			}
+		}
+		else
+		{
+			for( INT s=0; s<Model->Surfs.Num(); s++ )
+			{
+				FBspSurf& Surf = Model->Surfs(s);
+				FVector Normal = Model->Vectors( Surf.vNormal );
+				FVector Base = Level->Model->Points( Surf.pBase );
+				Count++;
+				FLineManager::GetInstance()->AddArrow( GRetailGeoLineList, Base, Base + Normal * 64.f, FPlane(0.f,1.f,1.f,0.f), FPlane(0.f,1.f,1.f,0.f), 0.f, 2.f, 8.f );
+			}
+		}
+	}
+	Ar.Logf( TEXT("GeoNormals -- # items:        %9d"), Count );
+}
+#endif
+
 UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(ULevel::Exec);
@@ -641,6 +710,34 @@ UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		else Ar.Log( TEXT("You must specify a filename") );//!!localize!!
 		return 1;
 	}
+#if U2_RETAIL
+	// (Stock 0x103b97a0: the GEO commands, the line list of the level's geometry.)
+	else if( ParseCommand(&Cmd,TEXT("GEO")) )
+	{
+		UBOOL bRetVal = 0;
+		if( GRetailGeoLineList == -1 )
+			GRetailGeoLineList = FLineManager::GetInstance()->AllocateLineList( 1, 0, 0 );
+		if( ParseCommand(&Cmd,TEXT("CLEAR")) )
+		{
+			FLineManager::GetInstance()->ClearLines( GRetailGeoLineList );
+			bRetVal = 1;
+		}
+		else if( ParseCommand(&Cmd,TEXT("CLIP")) )
+		{
+			FLineManager::GetInstance()->ToggleClipLines( GRetailGeoLineList );
+			Ar.Logf( TEXT("Geo Clipping: %d"), FLineManager::GetInstance()->GetClipLines( GRetailGeoLineList ) );
+			bRetVal = 1;
+		}
+		else if( ParseCommand(&Cmd,TEXT("NORMALS")) )
+		{
+			GeoNormals( Cmd, this, Ar );
+			bRetVal = 1;
+		}
+		if( GIsEditor )
+			Engine->Exec( TEXT("LEVEL REDRAW") );
+		return bRetVal;
+	}
+#endif
 #if 1 //NEW (mdf) line drawing support
 	else if( ParseCommand(&Cmd,TEXT("LINES")) )
 	{

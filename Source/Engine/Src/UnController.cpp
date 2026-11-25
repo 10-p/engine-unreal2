@@ -57,6 +57,17 @@ UBOOL AController::StopAtLedge()
 	return true;
 }
 
+// Stock 0x10302220 (one body, return 0, for several functions).
+UBOOL APlayerController::StopAtLedge()
+{
+	return 0;
+}
+
+// Stock 0x10359c50: empty (the AI controller's moves the adjusting location).
+void AController::SetAdjustLocation( FVector NewLoc )
+{
+}
+
 /*-----------------------------------------------------------------------------
 	Player controller natives.
 -----------------------------------------------------------------------------*/
@@ -397,6 +408,16 @@ UBOOL AController::IgnoredByOthers() const
 	if( bStasis || !Pawn || Pawn->bHidden )
 		return 1;
 	return Pawn->bAmbientCreature;
+}
+
+// Stock 0x1037a600.
+void AController::execGetAttitudeTo( FFrame& Stack, RESULT_DECL )
+{
+	guard(AController::execGetAttitudeTo);
+	P_GET_OBJECT(APawn,Other);
+	P_FINISH;
+	*(BYTE*)Result = GetAttitudeTo( Other );
+	unguardexec;
 }
 
 // Stock 0x10379f90.
@@ -2001,10 +2022,11 @@ void AController::execFindCoverSpot( FFrame& Stack, RESULT_DECL )
 }
 
 /*-----------------------------------------------------------------------------
-	XMP's text (build 2226) of natives the stock code also has; not compared with the stock code yet:
+	XMP's text (build 2226) of natives the stock code also has, compared with the stock code (session 3):
 	APlayerController::execUpdateURL (stock 0x1037ebf0), execGetDefaultURL (0x10382b70), execGetEntryLevel
-	(0x1037ee10), execResetKeyboard (0x1037ef70), execConsoleCommand (0x1037a9d0), execFindStairRotation
-	(0x1037ae30), AController::execPickTarget (0x10380a70), execPickAnyTarget (0x10381200).
+	(0x1037ee10), execResetKeyboard (0x1037ef70), execConsoleCommand (0x1037a9d0) and
+	AController::execPickAnyTarget (0x10381200) do the same; execFindStairRotation (0x1037ae30) and
+	execPickTarget (0x10380a70) are corrected where marked.
 -----------------------------------------------------------------------------*/
 
 void APlayerController::execUpdateURL( FFrame& Stack, RESULT_DECL )
@@ -2088,6 +2110,7 @@ void APlayerController::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
+// Stock 0x1037ae30 (compared; two differences from XMP marked "retail").
 void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(APlayerController::execFindStairRotation);
@@ -2140,6 +2163,7 @@ void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 				{
 					Spot = EyeSpot + Dist * Dir;
 					GetLevel()->SingleLineCheck(Hit, this, Spot - FVector(0,0,Down), Spot, TRACE_World, CollisionSlice);
+					stairRot = ::Min(0, Rotation.Pitch);	// (retail; XMP left 0)
 					if (Down * Hit.Time > firstDown + 10)
 						stairRot = -4000;
 				}
@@ -2158,7 +2182,7 @@ void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 	}
 	else
 	{
-		if ( (Diff < 10) && (Abs(stairRot) < 10) )
+		if ( (Diff < 10) && (stairRot < 10) )	// (retail: not Abs)
 			GroundPitchTime = Level->TimeSeconds;
 		stairRot = Rotation.Pitch;
 	}
@@ -2166,6 +2190,7 @@ void APlayerController::execFindStairRotation( FFrame& Stack, RESULT_DECL )
 	unguardSlow;
 }
 
+// Stock 0x10380a70 (compared): the retail native has no MaxRange parameter (XMP's had); its range is 4000.
 void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AController::execPickTarget);
@@ -2174,12 +2199,11 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_REF(bestDist);
 	P_GET_VECTOR(FireDir);
 	P_GET_VECTOR(projStart);
-	P_GET_FLOAT(MaxRange);
 	P_FINISH;
 	APawn *pick = NULL;
 	FLOAT VerticalAim = *bestAim * 3.f - 2.f;
 	FCheckResult Hit(1.f);
-    MaxRange *= MaxRange;
+	const FLOAT MaxRange = 16000000.f;
 
 	for ( AController *next=GetLevel()->GetLevelInfo()->ControllerList; next!=NULL; next=next->nextController )
 	{
@@ -2242,6 +2266,7 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	unguardSlow;
 }
 
+// Stock 0x10381200 (compared: the same).
 void AController::execPickAnyTarget( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(APawn::execPickAnyTarget);

@@ -1018,6 +1018,73 @@ UBOOL ULevel::IsPaused()
 	unguardSlow;
 }
 
+#if U2_RETAIL
+// Stock 0x103b6db0: the level's counters of the frame, and the script's.
+void ULevel::ClearStats()
+{
+	TraceCycles[3] = 0;
+	TraceCycles[2] = 0;
+	TraceCycles[1] = 0;
+	TraceCycles[0] = 0;
+	Temp3Cycles = 0;
+	Temp2Cycles = 0;
+	Temp1Cycles = 0;
+	SeeCycles = 0;
+	ScriptTickCycles = 0;
+	PhysicsCycles = 0;
+	PCNPCScriptCycles = 0;
+	ParticleTickCycles = 0;
+	NumRPC = 0;
+	NumReps = 0;
+	NumPV = 0;
+	NumMoves = 0;
+	NetTickCycles = 0;
+	MoveCycles = 0;
+	HearCycles = 0;
+	GScriptEntryTag = 0;
+	GScriptCycles = 0;
+	FindPathCycles = 0;
+	CanvasCycles = 0;
+	AudioTickCycles = 0;
+	AnimTickCycles = 0;
+	ActorTickCycles = 0;
+}
+
+// Stock 0x103b6e60: the counters as milliseconds, each times Scale (NumMoves too); zeroed after unless bKeep.
+FString ULevel::GetStats( INT bKeep, FLOAT Scale )
+{
+	guard(ULevel::GetStats);
+	#define LEVEL_STAT_MS(Cycles) ((Cycles) * Scale * GSecondsPerCycle * 1000.0)
+	FString Result = FString::Printf
+	(
+		TEXT("ActorTick=%04.1f Anim=%04.1f ScriptTick=%04.1f Script=%05.1f PCNPCScript=%05.1f Path=%04.1f Hear=%04.1f See=%04.1f Physics=%04.1f Audio=%04.1f Move=%04.1f (%d) Net=%04.1f Canvas=%04.1f T1=%04.1f T2=%04.1f T3=%04.1f"),
+		LEVEL_STAT_MS(ActorTickCycles),
+		LEVEL_STAT_MS(AnimTickCycles),
+		LEVEL_STAT_MS(ScriptTickCycles),
+		LEVEL_STAT_MS(GScriptCycles),
+		LEVEL_STAT_MS(PCNPCScriptCycles),
+		LEVEL_STAT_MS(FindPathCycles),
+		LEVEL_STAT_MS(HearCycles),
+		LEVEL_STAT_MS(SeeCycles),
+		LEVEL_STAT_MS(PhysicsCycles),
+		LEVEL_STAT_MS(AudioTickCycles),
+		LEVEL_STAT_MS(MoveCycles),
+		(INT)(NumMoves * Scale),
+		LEVEL_STAT_MS(NetTickCycles),
+		LEVEL_STAT_MS(CanvasCycles),
+		LEVEL_STAT_MS(Temp1Cycles),
+		LEVEL_STAT_MS(Temp2Cycles),
+		LEVEL_STAT_MS(Temp3Cycles)
+	);
+	#undef LEVEL_STAT_MS
+	if( !bKeep )
+		ClearStats();
+	GScriptEntryTag = 0;
+	return Result;
+	unguard;
+}
+#endif
+
 #if 1 //NEW (mdf) randomize order in which controllers show themselves
 void ULevel::ShowControllers()
 {

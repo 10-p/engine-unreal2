@@ -261,6 +261,7 @@ public:
 	}
 };
 
+#if !U2_RETAIL	// (the stock Engine.dll has no compressed light maps: no FStaticLightMapTexture, not even the name)
 //
 //	FStaticLightMapTexture
 //
@@ -319,6 +320,7 @@ public:
 					<< T.Revision;
 	}
 };
+#endif
 
 //
 //	FLightMapTexture
@@ -328,9 +330,13 @@ class ENGINE_API FLightMapTexture : public FCompositeTexture
 {
 public:
 
+	// (The retail layout, 0x20 bytes: Level 0x4, LightMaps 0x8, CacheId 0x14, Revision 0x1c; stock constructor
+	// 0x104082c0, copy constructor 0x1031dbe0.)
 	ULevel*					Level;
 	TArray<INT>				LightMaps;
+#if !U2_RETAIL
 	FStaticLightMapTexture	StaticTexture;
+#endif
 
 	QWORD					CacheId;
 	INT						Revision;
@@ -369,8 +375,10 @@ public:
 			<< T.CacheId
 			<< T.Revision;
 
+#if !U2_RETAIL	// (stock 0x103244d0 ends with the revision)
 		if(Ar.Ver() >= 116)
 			Ar << T.StaticTexture;
+#endif
 
 		return Ar;
 	}
@@ -536,8 +544,10 @@ class ENGINE_API UModel : public UPrimitive
 	// Render - Renders the UModel as a wireframe brush.
 	void Render(class FDynamicActor* Owner,class FLevelSceneNode* SceneNode,class FRenderInterface* RI);
 
+#if !U2_RETAIL	// (not in the stock Engine.dll: the retail engine keeps no compressed light maps)
 	// CompressLightmaps
 	void CompressLightmaps();
+#endif
 	
 	// UModel transactions.
 	void ModifySelectedSurfs( UBOOL UpdateMaster );

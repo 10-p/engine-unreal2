@@ -1109,9 +1109,10 @@ UBOOL AUtil::RSLC
 	return DoRSLC( Hit, Source, Start, TraceDirection, TraceInterval, TraceLimit, TraceFlags, Extent );
 }
 
-/* See Util.uc
+#if U2_RETAIL	// (XMP: "See Util.uc", RSLC is script there; the retail Util.uc declares it native)
 //-----------------------------------------------------------------------------
 
+// (stock 0x1034d110)
 void AUtil::execRSLC( FFrame& Stack, RESULT_DECL )
 {
 	guard(AUtil::execRSLC);
@@ -1130,4 +1131,4 @@ void AUtil::execRSLC( FFrame& Stack, RESULT_DECL )
 
 	unguard;
 }
-*/
+#endif

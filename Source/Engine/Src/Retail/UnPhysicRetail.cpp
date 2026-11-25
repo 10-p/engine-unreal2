@@ -219,12 +219,179 @@ void AActor::execUpdateMountPhysics( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
+// Stock 0x10368160: where the actor goes on its mount, MountParentActor or the node MountParentNode of its Golem
+// mesh, with MountOrgLocation and MountOrgRotation as the place on the mount. 0 when there is no mount; a node
+// that cannot be found is logged and the actor goes to the parent's own place.
+UBOOL AActor::GetMountBase( FVector& OutLocation, FRotator& OutRotation )
+{
+	if( !MountParentActor )
+		return 0;
+
+	FVector  BaseLocation = MountParentActor->Location;
+	FRotator BaseRotation = MountParentActor->Rotation;
+	if( MountParentNode.Len() )
+	{
+		UMeshInstance* MeshInstance;
+		if
+		(	MountParentActor->Mesh
+		&&	MountParentActor->Mesh->IsA(ULegendMesh::StaticClass())
+		&&	(MeshInstance = MountParentActor->Mesh->MeshGetInstance(MountParentActor)) != NULL
+		&&	MeshInstance->IsA(ULegendMeshInstance::StaticClass())
+		)
+		{
+			ULegendMeshInstance* Instance = (ULegendMeshInstance*)MeshInstance;
+			Instance->RefreshScriptProcesses( 7 );
+			GLM::REntEntity* Entity = Instance->GetEntity( 0 );
+			GLM::REntNode* Node;
+			if( Entity && (Node = Entity->EntityGetNodeNamed( appToAnsi(*MountParentNode), false )) != NULL )
+			{
+				FLOAT Scale = MountParentActor->DrawScale;
+				FCoords MeshCoords = GMath.UnitCoords
+					* (BaseLocation + MountParentActor->PrePivot)
+					* BaseRotation
+					* FScale( FVector(Scale,Scale,Scale), 0.f, SHEER_None );
+
+				GLM::VCoords3 C = Node->NodeGetCoords( true ) << Entity->EntityGetOriginCoords();
+				FVector NodeLocation = FVector( C.t.z,    -C.t.x,    C.t.y    ).TransformPointBy( MeshCoords );
+				FVector X            = FVector( C.r.R0.z, -C.r.R0.x, C.r.R0.y ).TransformVectorBy( MeshCoords );
+				FVector Y            = FVector( C.r.R1.z, -C.r.R1.x, C.r.R1.y ).TransformVectorBy( MeshCoords );
+				FVector Z            = FVector( C.r.R2.z, -C.r.R2.x, C.r.R2.y ).TransformVectorBy( MeshCoords );
+
+				BaseLocation = NodeLocation;
+				FCoords NodeAxes( FVector(0.f,0.f,0.f) );
+				NodeAxes.XAxis = Z;
+				NodeAxes.YAxis = -X;
+				NodeAxes.ZAxis = Y;
+				BaseRotation = NodeAxes.OrthoRotation();
+			}
+			else
+				GLog->Logf( NAME_Warning, TEXT("GetMountBase: Node '%s' not found for %s when mounting %s to %s!"),
+					*MountParentNode,
+					MountParentActor->Mesh ? MountParentActor->Mesh->GetName() : TEXT("None"),
+					GetName(),
+					MountParentActor ? MountParentActor->GetName() : TEXT("None") );
+		}
+		else
+			GLog->Logf( NAME_Warning, TEXT("GetMountBase: No mesh instance found for %s when mounting %s to %s!"),
+				MountParentActor->Mesh ? MountParentActor->Mesh->GetName() : TEXT("None"),
+				GetName(),
+				MountParentActor ? MountParentActor->GetName() : TEXT("None") );
+	}
+
+	FCoords Coords( FVector(0.f,0.f,0.f) );
+	Coords *= BaseRotation;
+	FVector NewLocation = MountOrgLocation.TransformPointBy( Coords ) + BaseLocation;
+	Coords *= MountOrgRotation;
+	Coords = Coords.Transpose();
+	OutLocation = NewLocation;
+	OutRotation = Coords.OrthoRotation();
+	return 1;
+}
+
 /*-----------------------------------------------------------------------------
 	Mesh alignment to the floor.
 -----------------------------------------------------------------------------*/
 
 // Stock 0x105c93b8: the line list of the debug arrows (shared with AActor::GetAverageSurfaceNormal).
 INT GRetailAlignMeshLineList = -1;
+
+// Stock 0x103dfa60 (registers in, no name): Offset in the actor's heading frame - X forward along the yaw, Y to
+// the side, Z straight up - from the actor's location.
+static FVector AlignMeshTraceStart( AActor* Actor, const FVector& Offset )
+{
+	FVector Dir = Actor->Rotation.Vector();
+	Dir.Z = 0.f;
+	Dir.Normalize();
+	FVector Side = Dir ^ FVector(0.f,0.f,1.f);
+	return Actor->Location + Dir*Offset.X + Side*Offset.Y + FVector(0.f,0.f,Offset.Z);
+}
+
+// Stock 0x103dfb80 (registers in, no name): a world trace along TraceVector from the offset point; a hit on
+// anything gives its normal and location, except a floor too steep for a walking actor.
+static UBOOL AlignMeshTrace( AActor* Actor, const FVector& TraceVector, const FVector& Offset, FVector& OutNormal, FVector& OutLocation )
+{
+	FVector Start = AlignMeshTraceStart( Actor, Offset );
+	FVector End = Start + TraceVector;
+	FCheckResult Hit(1.f);
+	Actor->XLevel->SingleLineCheck( Hit, NULL, End, Start, TRACE_World, FVector(0.f,0.f,0.f) );
+	FVector Dir = TraceVector;
+	Dir.Normalize();
+	if( Actor->DebugAlignMeshLevel >= 1 )
+		FLineManager::GetInstance()->AddArrow( GRetailAlignMeshLineList, Start - Dir*16.f, End, FPlane(1.f,0.f,0.f,0.f), FPlane(1.f,0.f,0.f,0.f), 0.f, 2.f, 8.f );
+	if( !Hit.Actor )
+		return 0;
+	if( Actor->Physics == PHYS_Walking && Hit.Normal.Z < 0.707 )
+		return 0;
+	OutNormal = Hit.Normal;
+	OutLocation = Hit.Location;
+	return 1;
+}
+
+// Stock 0x103dfda0: the normal of the floor under the actor from three traces (AlignMeshTraceOffset1..3 along
+// AlignMeshTraceVector): the plane through the three hits, or the normal of the one hit. Where that fails, or
+// the mesh would turn faster than 20 radians a second, the script's AlignMeshSpecialHandling is told and the
+// result is 0.
+UBOOL AActor::GetAverageSurfaceNormal( FLOAT DeltaSeconds, const FVector& TraceVector, const FVector& Offset1, const FVector& Offset2, const FVector& Offset3, FVector* OutNormal )
+{
+	FVector Normal(0.f,0.f,0.f);
+	if( DebugAlignMeshLevel >= 1 )
+		FLineManager::GetInstance()->AddArrow( GRetailAlignMeshLineList, Location, Location - FVector(0.f,0.f,256.f), FPlane(1.f,0.f,0.f,0.f), FPlane(1.f,0.f,0.f,0.f), 0.f, 2.f, 8.f );
+
+	FVector Normal1, Normal2, Normal3, Hit1, Hit2, Hit3;
+	UBOOL bHit1 = AlignMeshTrace( this, TraceVector, Offset1, Normal1, Hit1 );
+	UBOOL bHit2 = AlignMeshTrace( this, TraceVector, Offset2, Normal2, Hit2 );
+	UBOOL bHit3 = AlignMeshTrace( this, TraceVector, Offset3, Normal3, Hit3 );
+	if( bHit1 )
+	{
+		if( bHit2 && bHit3 )
+		{
+			FLOAT Bottom = Location.Z - CollisionHeight;
+			if
+			(	Normal1 == Normal2
+			&&	Normal2 == Normal3
+			&&	!(Bottom - Hit1.Z < 64.f)
+			&&	!(Bottom - Hit2.Z < 64.f)
+			&&	!(Bottom - Hit3.Z < 64.f)
+			)
+				eventAlignMeshSpecialHandling( 1 );
+			else
+			{
+				Normal = (Hit3 - Hit1) ^ (Hit2 - Hit1);
+				Normal.Normalize();
+			}
+		}
+		else
+			Normal = Normal1;
+	}
+	else if( bHit2 )
+		Normal = Normal2;
+	else if( bHit3 )
+		Normal = Normal3;
+	else
+	{
+		eventAlignMeshSpecialHandling( 1 );
+		return 0;
+	}
+
+	if( Normal.Z < 0.707 || (!bHit1 && !bHit2 && !bHit3) )
+	{
+		Normal = -TraceVector;
+		Normal.Normalize();
+	}
+
+	if( !AlignMeshNormal.IsNearlyZero() )
+	{
+		FLOAT Dot = Normal | AlignMeshNormal;
+		FLOAT TurnRate = (Abs(Dot) > 1e-6 ? appAcos(Dot) : 1.5707963267948966) / DeltaSeconds;
+		if( TurnRate > 20.f )
+		{
+			eventAlignMeshSpecialHandling( 0 );
+			return 0;
+		}
+	}
+	*OutNormal = Normal;
+	return 1;
+}
 
 // Stock 0x103e0170.
 UBOOL AActor::MaybeSetAlignMeshNormal( FLOAT DeltaSeconds )
@@ -335,4 +502,43 @@ void AActor::execFallLanding( FFrame& Stack, RESULT_DECL )
 	if( Location != OldLocation )
 		GetLevel()->FarMoveActor( this, OldLocation, 1, 1 );
 	unguardexec;
+}
+
+/*-----------------------------------------------------------------------------
+	The material under a trace (TraceTexture, native 1074).
+-----------------------------------------------------------------------------*/
+
+// Stock 0x103e1fa0 (registers in, no name): a world trace; the material the hit actor says was hit.
+static UMaterial* TraceTextureLine( AActor* Actor, FCheckResult& Hit, FVector End, FVector Start, FVector Extent )
+{
+	Actor->XLevel->SingleLineCheck( Hit, Actor, End, Start, TRACE_World, Extent );
+	return Hit.Actor ? Hit.Actor->GetHitTexture( Hit ) : NULL;
+}
+
+// Stock 0x103e2000: the material a trace from TraceStart (the actor's location) to TraceEnd hits; when the
+// trace finds none, the same trace moved by the collision radius forward, back, left and right.
+void AActor::execTraceTexture( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execTraceTexture);
+	P_GET_VECTOR(TraceEnd);
+	P_GET_VECTOR_OPTX(TraceStart,Location);
+	P_FINISH;
+
+	FCheckResult Hit(1.f);
+	XLevel->SingleLineCheck( Hit, this, TraceEnd, TraceStart, TRACE_World, FVector(0,0,0) );
+	UMaterial* Material;
+	if( Hit.Actor && (Material = Hit.Actor->GetHitTexture( Hit )) != NULL )
+	{
+		*(UMaterial**)Result = Material;
+		return;
+	}
+	Material = TraceTextureLine( this, Hit, TraceEnd + FVector(CollisionRadius,0,0), TraceStart + FVector(CollisionRadius,0,0), FVector(0,0,0) );
+	if( !Material )
+		Material = TraceTextureLine( this, Hit, TraceEnd + FVector(-CollisionRadius,0,0), TraceStart + FVector(-CollisionRadius,0,0), FVector(0,0,0) );
+	if( !Material )
+		Material = TraceTextureLine( this, Hit, TraceEnd + FVector(0,CollisionRadius,0), TraceStart + FVector(0,CollisionRadius,0), FVector(0,0,0) );
+	if( !Material )
+		Material = TraceTextureLine( this, Hit, TraceEnd + FVector(0,-CollisionRadius,0), TraceStart + FVector(0,-CollisionRadius,0), FVector(0,0,0) );
+	*(UMaterial**)Result = Material;
+	unguardexecSlow;
 }

@@ -12,7 +12,9 @@ Revision history:
 #include "EnginePrivate.h"
 #include "UnRender.h"
 #include "UnNet.h"
+#if !U2_RETAIL	// (the stock Engine.dll has no movie code; only this include pulled FMovie/FRoQMovie in)
 #include "UnMovie.h" // Added by Demiurge Studios (Movie)
+#endif
 
 #include "xForceFeedback.h" 
 
@@ -382,6 +384,19 @@ void AActor::execPollFinishAnim( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 IMPLEMENT_FUNCTION( AActor, EPOLL_FinishAnim, execPollFinishAnim );
+
+#if U2_RETAIL
+// Stock 0x1041e2b0 (native 386; nothing in the stock Engine.dll waits on it): the end of the animation or of a
+// loop of it.
+void AActor::execPollFinishAnimLoop( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execPollFinishAnimLoop);
+	if( bAnimFinished || bAnimLoopFinished )
+		GetStateFrame()->LatentAction = 0;
+	unguardexecSlow;
+}
+IMPLEMENT_FUNCTION( AActor, EPOLL_FinishAnimLoop, execPollFinishAnimLoop );
+#endif
 
 void AActor::execPollFinishInterpolation( FFrame& Stack, RESULT_DECL )
 {
@@ -1026,6 +1041,13 @@ void APlayerController::CheckHearSound(AActor* SoundMaker, INT Id, USound* Sound
 	unguardSlow;
 }
 
+#if U2_RETAIL
+// Stock 0x105c93d4 (an exec variable, its FExecVar at 0x10760f80): the sound natives (DemoPlaySound, PlaySound,
+// PlayOwnedSound, PlayVoice) play nothing when it is off.
+EXECVAR(UBOOL, EnableSounds, 1);
+#endif
+
+// (Stock 0x10421900: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
 void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execDemoPlaySound);
@@ -1039,6 +1061,10 @@ void AActor::execDemoPlaySound( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_OPTX(Pitch,1.0f);
 	P_GET_UBOOL_OPTX(Attenuate,1);
 	P_FINISH;
+#if U2_RETAIL
+	if( !EnableSounds )
+		return;
+#endif
 
 	if( !Sound )
 		return;
@@ -1124,6 +1150,11 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_OPTX(Pitch,1.0f);
 	P_GET_UBOOL_OPTX(Attenuate,1);
 	P_FINISH;
+#if U2_RETAIL
+	// (Stock 0x104269d0: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
+	if( !EnableSounds )
+		return;
+#endif
 
 	if( !Sound )
 		return;
@@ -1181,6 +1212,11 @@ void AActor::execPlayOwnedSound( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_OPTX(Pitch,1.0f);
 	P_GET_UBOOL_OPTX(Attenuate,0);
 	P_FINISH;
+#if U2_RETAIL
+	// (Stock 0x10422300: retail returns at once with EnableSounds off; the rest is XMP's, not compared.)
+	if( !EnableSounds )
+		return;
+#endif
 
 	if( !Sound )
 		return;
@@ -2988,4 +3024,721 @@ void AActor::execMeshSetStaticMeshAttachmentSkinsAll( FFrame& Stack, RESULT_DECL
 	P_FINISH;
 	MeshSetStaticMeshAttachmentSkinsAll( Skin );
 	unguardexec;
+}
+
+/*-----------------------------------------------------------------------------
+	Retail natives of the actor (Legend's): render data, base, detail levels,
+	the animations and nodes of the mesh. Written from the stock Engine.dll.
+-----------------------------------------------------------------------------*/
+
+// Stock 0x1041a890.
+void AActor::execClearRenderData( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execClearRenderData);
+	P_FINISH;
+	ClearRenderData();
+	unguardexecSlow;
+}
+
+// Stock 0x1041a630.
+void AActor::execFindBase( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execFindBase);
+	P_FINISH;
+	FindBase();
+	unguardexecSlow;
+}
+
+// Stock 0x10425c90.
+void AActor::execGetMaxDetailLevel( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetMaxDetailLevel);
+	P_FINISH;
+	*(INT*)Result = XLevel->Engine->Client->MaxDetailLevel;
+	unguardexecSlow;
+}
+
+// Stock 0x10425d00.
+void AActor::execGetGoreDetailLevel( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetGoreDetailLevel);
+	P_FINISH;
+	*(INT*)Result = XLevel->Engine->Client->GoreDetailLevel;
+	unguardexecSlow;
+}
+
+// Stock 0x1041b900.
+void AActor::execGetAnimFrames( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimFrames);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(INT*)Result = 0;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(INT*)Result = (INT)Instance->AnimGetFrameCount( Anim );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimFrames: No mesh") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041ba00.
+void AActor::execGetAnimSlot( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimSlot);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(FName*)Result = Instance->AnimGetSlotName( Anim );
+		else
+			Stack.Logf( TEXT("GetAnimSlot: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimSlot: No mesh") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041bb30.
+void AActor::execGetAnimBaseName( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimBaseName);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(FName*)Result = Instance->AnimGetBaseName( Anim );
+		else
+			Stack.Logf( TEXT("GetAnimBaseName: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimBaseName: No mesh") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041bc60: the version (the trailing number) as a string, "" for none.
+void AActor::execGetAnimVersion( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimVersion);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FString*)Result = TEXT("");
+	UMeshInstance* Instance;
+	if( !Mesh || (Instance = Mesh->MeshGetInstance(this)) == NULL )
+	{
+		Stack.Logf( TEXT("GetAnimVersion: No mesh") );
+		return;
+	}
+	HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+	if( !Anim )
+	{
+		Stack.Logf( TEXT("GetAnimVersion: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	FName Version = Instance->AnimGetVersionName( Anim );
+	if( Version != NAME_None )
+		*(FString*)Result = *Version;
+	unguardexecSlow;
+}
+
+// Stock 0x1041bdc0.
+void AActor::execGetAnimExtInfo1( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimExtInfo1);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(FName*)Result = Instance->AnimGetExtInfoName( Anim, 0 );
+		else
+			Stack.Logf( TEXT("GetAnimExtInfo1: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimExtInfo1: No mesh") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041bf00.
+void AActor::execGetAnimExtInfo2( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimExtInfo2);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(FName*)Result = Instance->AnimGetExtInfoName( Anim, 1 );
+		else
+			Stack.Logf( TEXT("GetAnimExtInfo2: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimExtInfo2: No mesh") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041c040.
+void AActor::execGetAnimCount( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimCount);
+	P_FINISH;
+	*(INT*)Result = GetAnimCount();
+	unguardexecSlow;
+}
+
+// Stock 0x1041c0b0.
+void AActor::execGetAnim( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnim);
+	P_GET_INT(Index);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL && Index >= 0 && Index < Instance->GetAnimCount() )
+	{
+		HMeshAnim Anim = Instance->GetAnimIndexed( Index );
+		if( Anim )
+		{
+			*(FName*)Result = Instance->AnimGetName( Anim );
+			return;
+		}
+	}
+	Stack.Logf( TEXT("execGetAnim: Invalid Index") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041c1d0: -1 when the mesh has no animation of the name.
+void AActor::execGetAnimIndex( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimIndex);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(INT*)Result = -1;
+	UMeshInstance* Instance;
+	if( Mesh && (Instance = Mesh->MeshGetInstance(this)) != NULL )
+	{
+		for( INT i=0; i<Instance->GetAnimCount(); i++ )
+		{
+			HMeshAnim Anim = Instance->GetAnimIndexed( i );
+			if( Anim && Instance->AnimGetName( Anim ) == Sequence )
+			{
+				*(INT*)Result = i;
+				return;
+			}
+		}
+	}
+	unguardexecSlow;
+}
+
+// Stock 0x1041c2f0 (the mesh instance is not checked here).
+void AActor::execGetAnimGroup( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAnimGroup);
+	P_GET_NAME(Sequence);
+	P_FINISH;
+	*(FName*)Result = NAME_None;
+	if( Mesh )
+	{
+		UMeshInstance* Instance = Mesh->MeshGetInstance(this);
+		HMeshAnim Anim = Instance->GetAnimNamed( Sequence );
+		if( Anim )
+			*(FName*)Result = Instance->AnimGetGroup( Anim );
+		else
+			Stack.Logf( TEXT("GetAnimGroup: Sequence '%s' not found in Mesh '%s'"), *Sequence, Mesh->GetName() );
+		return;
+	}
+	Stack.Logf( TEXT("GetAnimGroup: No mesh for this actor.") );
+	unguardexecSlow;
+}
+
+// Stock 0x1041c420.
+void AActor::execMeshGetNodeCount( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execMeshGetNodeCount);
+	P_GET_UBOOL_OPTX(InDefault,0);
+	P_FINISH;
+	if( Mesh )
+		*(INT*)Result = Mesh->MeshGetInstance(this)->GetNodeCount( InDefault );
+	else
+		*(INT*)Result = 0;
+	unguardexecSlow;
+}
+
+// Stock 0x1041c4f0 (no result without a mesh).
+void AActor::execMeshGetNodeIndexed( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execMeshGetNodeIndexed);
+	P_GET_INT(InIndex);
+	P_GET_UBOOL_OPTX(InDefault,0);
+	P_FINISH;
+	if( Mesh )
+		*(INT*)Result = (INT)Mesh->MeshGetInstance(this)->GetNodeIndexed( InIndex, InDefault );
+	unguardexecSlow;
+}
+
+/*-----------------------------------------------------------------------------
+	Game events (retail): names a level's scripts register with the game info.
+-----------------------------------------------------------------------------*/
+
+// Stock 0x1042a000.
+void AGameInfo::execAddLocalGameEvent( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AGameInfo::execAddLocalGameEvent);
+	P_GET_NAME(Event);
+	P_FINISH;
+	LocalGameEvents.AddUniqueItem( Event );
+	unguardexecSlow;
+}
+
+// Stock 0x1042a0b0.
+void AGameInfo::execAddTravelGameEvent( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AGameInfo::execAddTravelGameEvent);
+	P_GET_NAME(Event);
+	P_FINISH;
+	TravelGameEvents.AddUniqueItem( Event );
+	unguardexecSlow;
+}
+
+// Stock 0x104292b0.
+void AGameInfo::execRemoveGameEvent( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AGameInfo::execRemoveGameEvent);
+	P_GET_NAME(Event);
+	P_FINISH;
+	LocalGameEvents.RemoveItem( Event );
+	TravelGameEvents.RemoveItem( Event );
+	unguardexecSlow;
+}
+
+// Stock 0x10429370.
+void AGameInfo::execGameEventRegistered( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AGameInfo::execGameEventRegistered);
+	P_GET_NAME(Event);
+	P_FINISH;
+	INT Index;
+	UBOOL bFound = LocalGameEvents.FindItem( Event, Index );
+	if( !bFound )
+		bFound = TravelGameEvents.FindItem( Event, Index );
+	*(DWORD*)Result = bFound;
+	unguardexecSlow;
+}
+
+/*-----------------------------------------------------------------------------
+	The level's URL options (retail).
+-----------------------------------------------------------------------------*/
+
+// Stock 0x1041fb20.
+void ALevelInfo::execHasURLOption( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execHasURLOption);
+	P_GET_STR(Option);
+	P_FINISH;
+	*(DWORD*)Result = XLevel->URL.HasOption( *Option );
+	unguardexec;
+}
+
+// Stock 0x1041fc20: Value is left alone when the URL has no such option.
+void ALevelInfo::execGetURLOption( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execGetURLOption);
+	P_GET_STR(Option);
+	P_GET_STR_REF(Value);
+	P_FINISH;
+	const TCHAR* Found = XLevel->URL.GetOption( *Option, NULL );
+	if( Found )
+		*Value = Found;
+	*(DWORD*)Result = (Found != NULL);
+	unguardexec;
+}
+
+// Stock 0x1041fdb0.
+void ALevelInfo::execAddURLOption( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execAddURLOption);
+	P_GET_STR(Option);
+	P_GET_STR(Value);
+	P_FINISH;
+	XLevel->URL.AddOption( *FString::Printf( TEXT("%s=%s"), *Option, *Value ) );
+	unguardexec;
+}
+
+// Stock 0x1041ff40.
+void ALevelInfo::execRemoveURLOption( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execRemoveURLOption);
+	P_GET_STR(Option);
+	P_FINISH;
+	XLevel->URL.RemoveOption( *Option );
+	unguardexec;
+}
+
+// Stock 0x10426460.
+void ALevelInfo::execGetLevelDesc( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(ALevelInfo::execGetLevelDesc);
+	P_FINISH;
+	*(ULevelDesc**)Result = XLevel->GetLevelDesc();
+	unguardexecSlow;
+}
+
+/*-----------------------------------------------------------------------------
+	Actor lists (retail): the level info keeps lists of the level's actors of
+	given classes (ActorLists), kept current as actors come and go.
+-----------------------------------------------------------------------------*/
+
+// Stock 0x1042a650 (not exported; a member of the actor in the stock): whether the actor is of one of the types.
+static UBOOL ActorFitsIn( AActor* Actor, TArray<FActorType> Types )
+{
+	guard(ActorFitsIn);
+	for( INT i=0; i<Types.Num(); i++ )
+	{
+		if( Types(i).bExcludeSubclasses )
+		{
+			if( Actor->GetClass() == Types(i).ClassType )
+				return 1;
+		}
+		else if( Actor->IsA( Types(i).ClassType ) )
+			return 1;
+	}
+	return 0;
+	unguard;
+}
+
+// Stock 0x10425de0: -1 when there is no list of the name.
+INT ALevelInfo::GetListNum( FName ListName )
+{
+	guard(ALevelInfo::GetListNum);
+	for( INT i=0; i<ActorLists.Num(); i++ )
+		if( ActorLists(i).ListName == ListName )
+			return i;
+	return -1;
+	unguard;
+}
+
+// Stock 0x10425ea0.
+TArray<AActor*>* ALevelInfo::GetList( FName ListName )
+{
+	guard(ALevelInfo::GetList);
+	INT i = GetListNum( ListName );
+	if( i == -1 )
+		return NULL;
+	return &ActorLists(i).List;
+	unguard;
+}
+
+// Stock 0x1042a740.
+void ALevelInfo::FilterActor( AActor* Actor, INT ListIndex )
+{
+	guard(ALevelInfo::FilterActor);
+	if( ActorFitsIn( Actor, ActorLists(ListIndex).ActorTypes ) )
+		ActorLists(ListIndex).List.AddItem( Actor );
+	unguard;
+}
+
+// Stock 0x1042a800.
+void ALevelInfo::UnFilterActor( AActor* Actor, INT ListIndex )
+{
+	guard(ALevelInfo::UnfilterActor);
+	if( ActorFitsIn( Actor, ActorLists(ListIndex).ActorTypes ) )
+		ActorLists(ListIndex).List.RemoveItem( Actor );
+	unguard;
+}
+
+// Stock 0x1042ad70: a list of the name that exists already is kept as it is.
+void ALevelInfo::AddList( FName ListName, TArray<FActorType> ActorTypes )
+{
+	guard(ALevelInfo::AddList);
+	for( INT i=0; i<ActorLists.Num(); i++ )
+		if( ActorLists(i).ListName == ListName )
+			return;
+	FActorList NewList;
+	NewList.ListName = ListName;
+	NewList.ActorTypes = ActorTypes;
+	INT Index = ActorLists.AddZeroed();
+	ActorLists(Index).ListName   = NewList.ListName;
+	ActorLists(Index).ActorTypes = NewList.ActorTypes;
+	ActorLists(Index).List       = NewList.List;
+	for( INT i=0; i<XLevel->Actors.Num(); i++ )
+		if( XLevel->Actors(i) )
+			FilterActor( XLevel->Actors(i), Index );
+	unguard;
+}
+
+// Stock 0x1042aee0.
+void ALevelInfo::FilterActor( AActor* Actor )
+{
+	guard(ALevelInfo::FilterActor);
+	for( INT i=0; i<ActorLists.Num(); i++ )
+		FilterActor( Actor, i );
+	unguard;
+}
+
+// Stock 0x1042af70.
+void ALevelInfo::UnFilterActor( AActor* Actor )
+{
+	guard(ALevelInfo::UnFilterActor);
+	for( INT i=0; i<ActorLists.Num(); i++ )
+		UnFilterActor( Actor, i );
+	unguard;
+}
+
+// Stock 0x1042b000 (the index is not checked: a list that is not there fails the array's check).
+void ALevelInfo::RemoveList( FName ListName )
+{
+	guard(ALevelInfo::RemoveList);
+	ActorLists.Remove( GetListNum( ListName ) );
+	unguard;
+}
+
+// Stock 0x1042b090.
+void ALevelInfo::execAddList( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execAddList);
+	P_GET_NAME(ListName);
+	TArray<FActorType> ActorTypes;
+	Stack.Step( Stack.Object, &ActorTypes );
+	P_FINISH;
+	AddList( ListName, ActorTypes );
+	unguardexec;
+}
+
+// Stock 0x1042b1f0.
+void ALevelInfo::execRemoveList( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execRemoveList);
+	P_GET_NAME(ListName);
+	P_FINISH;
+	RemoveList( ListName );
+	unguardexec;
+}
+
+// Stock 0x10429770.
+void ALevelInfo::execGetListNum( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execGetListNum);
+	P_GET_NAME(ListName);
+	P_FINISH;
+	*(INT*)Result = GetListNum( ListName );
+	unguardexec;
+}
+
+// Stock 0x1042a540: the result is left alone when there is no list of the name.
+void ALevelInfo::execGetList( FFrame& Stack, RESULT_DECL )
+{
+	guard(ALevelInfo::execGetList);
+	P_GET_NAME(ListName);
+	P_FINISH;
+	TArray<AActor*>* List = GetList( ListName );
+	if( List )
+		*(TArray<AActor*>*)Result = *List;
+	unguardexec;
+}
+
+// Stock 0x1041e2a0 (a jump to the zone's).
+void ALevelInfo::PostEditChange()
+{
+	AZoneInfo::PostEditChange();
+}
+
+// Stock 0x10359cb0.
+INT ALevelInfo::AddPathNode( const FVector& Location, INT bUnknown )
+{
+	return 0;
+}
+
+/*-----------------------------------------------------------------------------
+	Retail natives of the actor: voices, sounds, the audio's pause, traces.
+-----------------------------------------------------------------------------*/
+
+
+// Stock 0x10421c40: the voice's sound, NULL without an audio subsystem (and the result left alone with
+// EnableSounds off). (The stock log line names it "execPlayVoicd".)
+void AActor::execPlayVoice( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execPlayVoice);
+	P_GET_STR(Filename);
+	P_GET_FLOAT_OPTX(Volume,TransientSoundVolume);
+	P_GET_FLOAT_OPTX(Radius,TransientSoundRadius);
+	P_GET_FLOAT_OPTX(Pitch,1.f);
+	P_FINISH;
+	if( EnableSounds )
+	{
+		if( GRetailSoundLog )
+			RetailLogSound( this, *Filename, 255, Volume, Radius, Pitch, 0, TEXT("execPlayVoicd") );
+		UAudioSubsystem* Audio = XLevel->Engine->Audio;
+		if( Audio )
+			*(USound**)Result = Audio->PlayVoice( Filename, this, Volume, Radius, Pitch );
+		else
+			*(USound**)Result = NULL;
+	}
+	unguardexec;
+}
+
+// Stock 0x10421e70.
+void AActor::execStopVoice( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execStopVoice);
+	P_FINISH;
+	UAudioSubsystem* Audio = XLevel->Engine->Audio;
+	if( Audio )
+		Audio->StopVoice( this );
+	unguardexecSlow;
+}
+
+// Stock 0x10421ee0.
+void AActor::execStopVoiceFile( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execStopVoiceFile);
+	P_GET_STR(Filename);
+	P_FINISH;
+	if( XLevel->Engine->Audio )
+		XLevel->Engine->Audio->StopVoiceFile( Filename );
+	unguardexec;
+}
+
+// Stock 0x10422780.
+void AActor::execPauseAudio( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execPauseAudio);
+	P_GET_UBOOL_OPTX(bPauseMusic,1);
+	P_FINISH;
+	if( XLevel->Engine->Audio )
+		XLevel->Engine->Audio->PauseAudio( bPauseMusic );
+	unguardexec;
+}
+
+// Stock 0x104228c0.
+void AActor::execUnPauseAudio( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execUnPauseAudio);
+	P_FINISH;
+	if( XLevel->Engine->Audio )
+		XLevel->Engine->Audio->UnPauseAudio();
+	unguardexec;
+}
+
+// Stock 0x104229c0.
+void AActor::execStopSound( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execStopSound);
+	P_GET_OBJECT(USound,Sound);
+	P_GET_FLOAT_OPTX(FadeOutDuration,0.f);
+	P_FINISH;
+	if( GRetailSoundLog )
+		RetailLogSound( this, Sound->GetFullName(), 255, FadeOutDuration, -1.f, -1.f, 0, TEXT("execStopSound") );
+	if( XLevel->Engine->Audio )
+		XLevel->Engine->Audio->StopSound( this, Sound, FadeOutDuration );
+	unguardexec;
+}
+
+// Stock 0x10422b80.
+void AActor::execStopSoundSlot( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execStopSoundSlot);
+	P_GET_BYTE(Slot);
+	P_GET_UBOOL_OPTX(bStopNoOverrideSounds,1);
+	P_FINISH;
+	if( GRetailSoundLog )
+		RetailLogSound( this, TEXT("NA"), Slot, -1.f, -1.f, -1.f, bStopNoOverrideSounds, TEXT("execStopSoundSlot") );
+	if( XLevel->Engine->Audio )
+		XLevel->Engine->Audio->StopSoundSlot( this, Slot, bStopNoOverrideSounds );
+	unguardexec;
+}
+
+// Stock 0x10422e80: 0 without an audio subsystem.
+void AActor::execGetOggDuration( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execGetOggDuration);
+	P_GET_STR(Filename);
+	P_FINISH;
+	UAudioSubsystem* Audio = XLevel->Engine->Audio;
+	*(FLOAT*)Result = Audio ? Audio->GetOggDuration( Filename ) : 0.f;
+	unguardexec;
+}
+
+// Stock 0x1041eb20: the surface normal for the script, turning as fast as it likes (DeltaSeconds 1).
+void AActor::execGetAverageSurfaceNormal( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execGetAverageSurfaceNormal);
+	P_GET_VECTOR(TraceVector);
+	P_GET_VECTOR(TraceOffset1);
+	P_GET_VECTOR(TraceOffset2);
+	P_GET_VECTOR(TraceOffset3);
+	P_GET_VECTOR_REF(Normal);
+	P_FINISH;
+	*(DWORD*)Result = GetAverageSurfaceNormal( 1.f, TraceVector, TraceOffset1, TraceOffset2, TraceOffset3, Normal );
+	unguardexecSlow;
+}
+
+// Stock 0x10423fd0: whether the actor, with the given collision size, fits at TargetLocation: 0 no, 1 there,
+// 2 nearby (TargetLocation is moved there). The actor stays where it was.
+INT AActor::FitActorAt( FVector& TargetLocation, FLOAT TargetCollisionRadius, FLOAT TargetCollisionHeight )
+{
+	guard(AActor::FitActorAt);
+	FVector OldLocation = Location;
+	FLOAT OldRadius = CollisionRadius;
+	FLOAT OldHeight = CollisionHeight;
+	SetCollisionSize( TargetCollisionRadius, TargetCollisionHeight );
+	INT Fit;
+	if( !XLevel->FarMoveActor( this, TargetLocation, 1, 0, 0 ) )
+		Fit = 0;
+	else if( Location == TargetLocation )
+		Fit = 1;
+	else
+	{
+		TargetLocation = Location;
+		Fit = 2;
+	}
+	SetCollisionSize( OldRadius, OldHeight );
+	XLevel->FarMoveActor( this, OldLocation, 1, 1, 0 );
+	return Fit;
+	unguard;
+}
+
+// Stock 0x10424120: the collision size defaults to the actor's own.
+void AActor::execFitActorAt( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execFitActorAt);
+	P_GET_VECTOR_REF(TargetLocation);
+	P_GET_FLOAT_OPTX(TargetCollisionRadius,CollisionRadius);
+	P_GET_FLOAT_OPTX(TargetCollisionHeight,CollisionHeight);
+	P_FINISH;
+	*(INT*)Result = FitActorAt( *TargetLocation, TargetCollisionRadius, TargetCollisionHeight );
+	unguardexec;
+}
+
+// Stock 0x10425f40 (native 1092): the level's line check for the script; true when nothing was hit.
+void AActor::execSingleLineCheck( FFrame& Stack, RESULT_DECL )
+{
+	guardSlow(AActor::execSingleLineCheck);
+	P_GET_STRUCT_REF(FCheckResult,Hit);
+	P_GET_OBJECT(AActor,Source);
+	P_GET_VECTOR(End);
+	P_GET_VECTOR(Start);
+	P_GET_INT(TraceFlags);
+	P_GET_VECTOR_OPTX(Extent,FVector(0,0,0));
+	P_FINISH;
+	*Hit = FCheckResult(1.f);
+	*(DWORD*)Result = XLevel->SingleLineCheck( *Hit, Source, End, Start, TraceFlags, Extent );
+	unguardexecSlow;
 }

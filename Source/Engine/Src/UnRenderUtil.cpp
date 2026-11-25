@@ -730,10 +730,14 @@ FCanvasUtil::FCanvasUtil(UViewport* Viewport,FRenderInterface* InRI)
 	FLOAT	SizeX = Viewport->SizeX,
 			SizeY = Viewport->SizeY;
 
+#if U2_RETAIL
+	CanvasToScreen = FTranslationMatrix(FVector(-SizeX / 2.0f - 0.5f,-SizeY / 2.0f - 0.5f,0.0f)) * FScaleMatrix(FVector(2.0f / SizeX,-2.0f / SizeY,1.0f));
+#else
 	if( GIsOpenGL )
 		CanvasToScreen = FTranslationMatrix(FVector(-SizeX / 2.0f,-SizeY / 2.0f,0.0f)) * FScaleMatrix(FVector(2.0f / SizeX,-2.0f / SizeY,1.0f));
 	else
 		CanvasToScreen = FTranslationMatrix(FVector(-SizeX / 2.0f - 0.5f,-SizeY / 2.0f - 0.5f,0.0f)) * FScaleMatrix(FVector(2.0f / SizeX,-2.0f / SizeY,1.0f));
+#endif
 
 	ScreenToCanvas = CanvasToScreen.Inverse();
 

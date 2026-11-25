@@ -13,6 +13,22 @@ IMPLEMENT_CLASS(UStaticMesh);
 IMPLEMENT_CLASS(UStaticMeshInstance);
 IMPLEMENT_CLASS(AStaticMeshActor);
 
+#if U2_RETAIL
+// Stock 0x1043d410: the material of the collision triangle hit - the actor's skin for it, else the mesh's, else
+// the default material.
+UMaterial* AStaticMeshActor::GetHitTexture( const FCheckResult& Hit )
+{
+	guard(AStaticMeshActor::GetHitTexture);
+	UStaticMesh* Mesh = StaticMesh;
+	INT MaterialIndex = Mesh->CollisionTriangles(Hit.Item).MaterialIndex;
+	UMaterial* Material = GetSkin( MaterialIndex );
+	if( !Material && !(Material = Mesh->Materials(MaterialIndex).Material) )
+		Material = CastChecked<UMaterial>(UMaterial::StaticClass()->GetDefaultObject())->DefaultMaterial;
+	return Material;
+	unguard;
+}
+#endif
+
 //
 //	UStaticMesh::UStaticMesh
 //
@@ -88,6 +104,16 @@ void UStaticMesh::PostEditChange()
 // UStaticMesh::Destroy
 //
 
+#if U2_RETAIL
+// Stock 0x1043c110: the stock code calls an empty function here first (XMP's KTermStaticMeshCollision; the
+// retail Karma glue has no body for it), and leaves KPhysicsProps alone.
+void UStaticMesh::Destroy()
+{
+	guard(UStaticMesh::Destroy);
+	Super::Destroy();
+	unguard;
+}
+#else
 void UStaticMesh::Destroy()
 {
 	guard(UStaticMesh::Destroy);
@@ -106,6 +132,7 @@ void UStaticMesh::Destroy()
 	Super::Destroy();
 	unguard;
 }
+#endif
 
 //
 //	UStaticMesh::Rename

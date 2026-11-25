@@ -260,6 +260,7 @@ const INT MAX_TEXTURE_STAGES = 8;
 #define NUM_VSHADER_CONSTANTS 50 
 #define NUM_PSHADER_CONSTANTS 8
 
+#if !U2_RETAIL	// (no hardware shaders in the retail game: the stock Engine.dll has not even the name)
 class ENGINE_API UHardwareShader : public URenderedMaterial
 {
     DECLARE_CLASS(UHardwareShader,URenderedMaterial,0,Engine)
@@ -320,7 +321,8 @@ public:
 	// TODO Al: Yank this with the template bug is resolved, temp hack
 	void InitDuplicate();
 };
- 
+#endif
+
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/

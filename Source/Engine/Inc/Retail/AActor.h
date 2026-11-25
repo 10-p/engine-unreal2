@@ -333,6 +333,7 @@
 	// Natives.
 	DECLARE_FUNCTION(execPollSleep)
 	DECLARE_FUNCTION(execPollFinishAnim)
+	DECLARE_FUNCTION(execPollFinishAnimLoop)
 	DECLARE_FUNCTION(execPollFinishInterpolation)
 
 /*-----------------------------------------------------------------------------

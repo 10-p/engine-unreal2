@@ -14,6 +14,13 @@
 
 AMover::AMover()
 {}
+#if U2_RETAIL
+// Stock 0x10308460 (inline in the stock headers): movers block only traces that ask for movers.
+INT AMover::ShouldTrace( AActor* SourceActor, DWORD TraceFlags )
+{
+	return TraceFlags & TRACE_Movers;
+}
+#endif
 void AMover::Spawned()
 {
 	guard(AMover::Spawned);

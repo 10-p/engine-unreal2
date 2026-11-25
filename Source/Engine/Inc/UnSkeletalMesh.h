@@ -23,6 +23,7 @@ class USkeletalMeshInstance;
 class UMeshAnimation;
 struct MotionChunk;	// (a struct in the stock DLL's names)
 
+#if !U2_RETAIL	// (not in the stock Engine.dll, not even the name: build 829's skeletal mesh has no skin stream)
 //
 // Skeletal Mesh stream for smoothly skinned sections, with compute-skin-at-GetStreamData-callback time.
 //
@@ -96,6 +97,7 @@ public:
 		return Ar;
 	}
 };
+#endif
 
 
 // 16-byte FSkinVert with 3d vertex and packed normal.
@@ -849,6 +851,7 @@ public:
 };
 #endif
 
+#if !U2_RETAIL	// (build 829's skeletal mesh has no LOD models: see USkeletalMesh below)
 // All data to define a certain LOD model for a mesh.
 class FStaticLODModel
 {
@@ -915,12 +918,13 @@ public:
 		Ar << F.bUseSmoothing;								
 		
 		if( !Ar.IsPersistent() )
-		{					
+		{
 			Ar << F.ActiveBoneIndices;
 		}
 		return Ar;
 	}
 };
+#endif
 
 
 //

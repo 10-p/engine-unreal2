@@ -1151,6 +1151,7 @@ FTexture* FLightMapTexture::GetChild(INT ChildIndex,INT* OutChildX,INT* OutChild
 	return LightMap;
 }
 
+#if !U2_RETAIL	// (the stock Engine.dll has no FStaticLightMapTexture: its FLightMapTexture holds no compressed copy)
 //
 //	FStaticLightMapTexture::GetTextureData
 //
@@ -1204,9 +1205,10 @@ void* FStaticLightMapTexture::GetRawTextureData(INT MipIndex)
 //
 
 INT FStaticLightMapTexture::GetFirstMip()
-{ 
+{
 	if( UTexture::__Client && (UTexture::__Client->GetTextureLODBias(LODSET_Lightmap)>0) )
 		return 1;
 	else
 		return 0;
 }
+#endif

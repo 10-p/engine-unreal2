@@ -209,7 +209,12 @@ enum ECastToken
 enum EPollSlowFuncs
 {
 	EPOLL_Sleep			      = 384,
+#if U2_RETAIL
+	EPOLL_FinishAnim	      = 385,	// (retail: the stock Engine.dll's StartAnimPoll sets 0x181; 386 is the loop's)
+	EPOLL_FinishAnimLoop      = 386,
+#else
 	EPOLL_FinishAnim	      = 386,
+#endif
 	EPOLL_FinishInterpolation = 302,
 };
 

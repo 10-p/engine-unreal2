@@ -5,6 +5,8 @@
 	corrected against the retail DLLs where they differ.
 =============================================================================*/
 
+	NO_DEFAULT_CONSTRUCTOR(AKTire)	// (the stock Engine.dll exports it)
+
 #ifdef WITH_KARMA
 	// Actor interface.
 	XMP_VIRTUAL void preContactUpdate();

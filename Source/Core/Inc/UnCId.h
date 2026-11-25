@@ -79,7 +79,13 @@ inline QWORD MakeCacheID( ECacheIDBase Base, QWORD Q )
 
 inline QWORD MakeCacheID( ECacheIDBase Base )
 {
+#if U2_RETAIL	// (the retail Core has no GMakeCacheIDIndex: each DLL counts with a 32-bit counter of its own, not exported
+				// - Engine.dll's is at 0x105db3f4, e.g. FCanvasUtil::FCanvasUtil 0x1040e290)
+	static DWORD CacheIDIndex = 0;
+	return Base + ((QWORD)(CacheIDIndex++) << 8);
+#else
 	return Base + ((GMakeCacheIDIndex++) << 8);
+#endif
 }
 
 /*-----------------------------------------------------------------------------

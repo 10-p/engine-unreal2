@@ -677,17 +677,22 @@ struct FBatchReference
 #include "UnLevel.h"			// Level object.
 #include "UnIn.h"				// Input system.
 #include "UnPlayer.h"			// Player class.
+#if !U2_RETAIL	// (the stock Engine.dll has neither MD5 package checks nor camera effects: not even the names)
 #include "UnPackageCheckInfo.h"	// Package MD5 info for validation
+#endif
 #include "UnEngine.h"			// Unreal engine.
 #include "UnGame.h"				// Unreal game engine.
 #include "UnCanvas.h"			// Canvas interface.
 #include "UnCamera.h"			// Viewport subsystem.
+#if !U2_RETAIL
 #include "UnCameraEffects.h"	// Camera effects.
+#endif
 #include "UnRender.h"			// High-level rendering definitions.
 #include "UnProjector.h"		// Projected textures and Decals.
 #include "UnMesh.h"				// Mesh base.
 #if U2_RETAIL
 #include "UnLegendMesh.h"		// Golem meshes (retail only).
+#include "Retail/UnRetailClasses.h"	// Hand-declared retail classes: mesh browser property objects, factories, render target.
 #endif
 #include "UnLodMesh.h"			// LOD mesh base class.
 #include "UnSkeletalMesh.h"		// Skeletal animated mesh.
@@ -701,7 +706,9 @@ struct FBatchReference
 #include "UnFluidSurface.h"		// Fluid Surface
 #include "UnStatGraph.h"		// Stat drawing utility.
 #include "UnCDKey.h"			// CD key validation.
+#if !U2_RETAIL	// (the stock Engine.dll has no movie code: no UMovie, FMovie or FRoQMovie, not even the names)
 #include "UMovie.h"				// Added by Demiurge Studios (Movie)
+#endif
 
 /*-----------------------------------------------------------------------------
 	Hit proxies.

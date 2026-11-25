@@ -1845,6 +1845,65 @@ INT APawn::GetTeam()
 	return TeamNumber;
 }
 
+// Stock 0x103d7960.
+void APawn::execGetTeam( FFrame& Stack, RESULT_DECL )
+{
+	guard(APawn::execGetTeam);
+	P_FINISH;
+	*(INT*)Result = GetTeam();
+	unguardexec;
+}
+
+// Stock 0x103d77d0: friends; with bIgnoreAmbientClasses neutral pawns count as friends too.
+void APawn::execSameTeam( FFrame& Stack, RESULT_DECL )
+{
+	guard(APawn::execSameTeam);
+	P_GET_OBJECT(APawn,Other);
+	P_GET_UBOOL_OPTX(bIgnoreAmbientClasses,0);
+	P_GET_UBOOL_OPTX(bIgnoreFriendlyToPlayerTeam,0);
+	P_FINISH;
+	INT Compare = CompareTeams( Other, -1, bIgnoreFriendlyToPlayerTeam );
+	if( Compare == 0 && bIgnoreAmbientClasses )
+		Compare = 1;
+	*(DWORD*)Result = (Compare == 1);
+	unguardexec;
+}
+
+// Stock 0x103d8650: whether a cylinder of Radius and Height fits where the pawn stands: a sweep of it up (or
+// down) by ZOffset, and when it is wider than the pawn, lines out to Radius in eight directions.
+INT APawn::ShouldFit( FLOAT Radius, FLOAT Height, FLOAT ZOffset )
+{
+	// Stock 0x105c9358.
+	static FVector Directions[8] =
+	{
+		FVector( 0.f,    1.f,    0.f ),
+		FVector( 1.f,    0.f,    0.f ),
+		FVector( 0.f,   -1.f,    0.f ),
+		FVector(-1.f,    0.f,    0.f ),
+		FVector( 0.707f, 0.707f, 0.f ),
+		FVector( 0.707f,-0.707f, 0.f ),
+		FVector(-0.707f, 0.707f, 0.f ),
+		FVector(-0.707f,-0.707f, 0.f ),
+	};
+	if( Radius > CollisionRadius || Height > CollisionHeight )
+	{
+		FCheckResult Hit(1.f);
+		XLevel->SingleLineCheck( Hit, this, FVector(Location.X, Location.Y, Location.Z + ZOffset), Location, TRACE_World, FVector(Radius, Radius, Height) );
+		if( Hit.Time < 1.f )
+			return 0;
+		if( Radius > CollisionRadius )
+		{
+			for( INT i=0; i<8; i++ )
+			{
+				XLevel->SingleLineCheck( Hit, this, Location + Directions[i]*Radius, Location, TRACE_World, FVector(0.f,0.f,0.f) );
+				if( Hit.Time < 1.f )
+					return 0;
+			}
+		}
+	}
+	return 1;
+}
+
 // Stock 0x103d75a0: 1 friends, 0 neutral, -1 enemies. Team 0 is the player's (pawns bFriendlyToPlayerTeam are
 // its friends unless bStrict), 100 is everybody's enemy, 101 the enemy of its own default team, 102 of its own
 // class, 85 friends with its relatives; OtherTeam < 0 takes the other pawn's team.
@@ -1905,6 +1964,29 @@ void APawn::ClearReachabilityConstraints()
 	MaxJumpDownDistance = 3.4028235e+38f;
 	MaxJumpUpDistance = 3.4028235e+38f;
 	MaxJumpDistance = 3.4028235e+38f;
+}
+
+// Stock 0x103d7250.
+void APawn::SaveReachabilityConstraints( ConstrainedReachabilityT& Saved ) const
+{
+	Saved.bCanAdjustJump      = bCanAdjustJump;
+	Saved.MaxJumpDownDistance = MaxJumpDownDistance;
+	Saved.MaxJumpUpDistance   = MaxJumpUpDistance;
+	Saved.MaxJumpDistance     = MaxJumpDistance;
+}
+
+// Stock 0x103d72b0.
+void APawn::RestoreReachabilityConstraints( const ConstrainedReachabilityT& Saved )
+{
+	bCanAdjustJump      = Saved.bCanAdjustJump;
+	MaxJumpDownDistance = Saved.MaxJumpDownDistance;
+	MaxJumpUpDistance   = Saved.MaxJumpUpDistance;
+	MaxJumpDistance     = Saved.MaxJumpDistance;
+}
+
+// Stock 0x10359c70: empty (the Karma glue of the retail build has no body; the linker folded it with others).
+void APawn::KarmaPhysFlying( FLOAT DeltaTime )
+{
 }
 
 // (Stock: AAIController's, 0x103d7c10 / 0x103d7c40, which the pawn's table shares.)

@@ -540,6 +540,7 @@ class ENGINE_API ULevel : public ULevelBase
 #endif
 #if U2_RETAIL
 	void KForceConFrameUpdate();	// (retail only: stock 0x10353d10, in KConstraint.cpp)
+	class ULevelDesc* GetLevelDesc();	// (retail only: stock 0x103198f0)
 #endif
 	UBOOL EditorDestroyActor( AActor* Actor );	// (retail)
 };

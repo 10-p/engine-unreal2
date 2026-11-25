@@ -17,6 +17,10 @@ extern "C"
 	__declspec(dllimport) void* __stdcall GetCurrentProcess();
 	__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA( const char* Name, char* Buffer, unsigned long Size );
 	__declspec(dllimport) void __stdcall OutputDebugStringA( const char* Text );
+	__declspec(dllimport) void* __stdcall CreateFileA( const char* Name, unsigned long Access, unsigned long Share, void* Security, unsigned long Disposition, unsigned long Flags, void* Template );
+	__declspec(dllimport) int __stdcall ReadFile( void* File, void* Buffer, unsigned long Size, unsigned long* Read, void* Overlapped );
+	__declspec(dllimport) int __stdcall WriteFile( void* File, const void* Buffer, unsigned long Size, unsigned long* Written, void* Overlapped );
+	__declspec(dllimport) int __stdcall CloseHandle( void* Handle );
 }
 
 namespace GLM
@@ -98,9 +102,89 @@ static void InstallHooks()
 	unsigned long Len = GetEnvironmentVariableA( "GLM_HOOKS", Filter, sizeof(Filter) );
 	if( Len==0 || Len>=sizeof(Filter) )
 		Filter[0] = 0;
+
+	// GLM_HOOKS_LIST=<file>: every hook's stock address and name are written to the file (one per line).
+	// GLM_HOOKS_FILE=<file>: only the hooks whose stock addresses the file lists (hex, one per line) are installed;
+	// GLM_HOOKS is then not used. (For bisecting by address: analysis/glmlib/work/bisect.)
+	char Path[512];
+	Len = GetEnvironmentVariableA( "GLM_HOOKS_LIST", Path, sizeof(Path) );
+	if( Len && Len<sizeof(Path) )
+	{
+		void* File = CreateFileA( Path, 0x40000000 /*GENERIC_WRITE*/, 0, 0, 2 /*CREATE_ALWAYS*/, 0x80, 0 );
+		if( File!=(void*)-1 )
+		{
+			for( FGlmHook* Hook = GHooks; Hook; Hook = Hook->Next )
+			{
+				char Line[600];
+				int n = 0;
+				const char* Hex = "0123456789abcdef";
+				Line[n++]='0'; Line[n++]='x';
+				for( int b=28; b>=0; b-=4 )
+					Line[n++] = Hex[(Hook->StockAddress>>b)&15];
+				Line[n++] = ' ';
+				for( const char* c = Hook->Name; *c && n<590; c++ )
+					Line[n++] = *c;
+				Line[n++] = '\n';
+				unsigned long Written = 0;
+				WriteFile( File, Line, n, &Written, 0 );
+			}
+			CloseHandle( File );
+		}
+	}
+	static unsigned long Selected[8192];
+	int NumSelected = -1;
+	Len = GetEnvironmentVariableA( "GLM_HOOKS_FILE", Path, sizeof(Path) );
+	if( Len && Len<sizeof(Path) )
+	{
+		void* File = CreateFileA( Path, 0x80000000 /*GENERIC_READ*/, 1, 0, 3 /*OPEN_EXISTING*/, 0x80, 0 );
+		NumSelected = 0;
+		if( File!=(void*)-1 )
+		{
+			static char Text[8192*12];
+			unsigned long Read = 0;
+			ReadFile( File, Text, sizeof(Text)-1, &Read, 0 );
+			CloseHandle( File );
+			Text[Read] = 0;
+			unsigned long Value = 0;
+			bool Any = false;
+			for( char* c = Text; ; c++ )
+			{
+				int d = (*c>='0'&&*c<='9') ? *c-'0' : (*c>='a'&&*c<='f') ? *c-'a'+10 : (*c>='A'&&*c<='F') ? *c-'A'+10 : -1;
+				if( *c=='x' && Value==0 )
+					continue;
+				if( d>=0 )
+				{
+					Value = Value*16 + d; Any = true;
+				}
+				else
+				{
+					if( Any && NumSelected<8192 )
+						Selected[NumSelected++] = Value;
+					Value = 0; Any = false;
+					if( !*c )
+						break;
+					// (the rest of the line, a name, is skipped)
+					while( *c && *c!='\n' )
+						c++;
+					if( !*c )
+						break;
+				}
+			}
+		}
+	}
 	for( FGlmHook* Hook = GHooks; Hook; Hook = Hook->Next )
 	{
-		if( Hook->StockAddress<STOCK_IMAGE_BASE+0x1000 || Hook->StockAddress>=STOCK_CODE_END || !Hook->Ours || !Wanted(Hook->Name,Filter) )
+		if( Hook->StockAddress<STOCK_IMAGE_BASE+0x1000 || Hook->StockAddress>=STOCK_CODE_END || !Hook->Ours )
+			continue;
+		if( NumSelected>=0 )
+		{
+			bool Found = false;
+			for( int i=0; i<NumSelected && !Found; i++ )
+				Found = Selected[i]==Hook->StockAddress;
+			if( !Found )
+				continue;
+		}
+		else if( !Wanted(Hook->Name,Filter) )
 			continue;
 		// jmp rel32. (The stock functions start on 16-byte boundaries, so five bytes are theirs to overwrite.)
 		unsigned char* At = (unsigned char*)GlmStock( Hook->StockAddress );

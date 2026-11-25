@@ -42,6 +42,14 @@
 #include "GlmVector.h"			// vector types (part 1)
 #include "GlmGem.h"			// gem objects, files and the workspace (part 2)
 #include "GlmGemNode.h"		// entity nodes and materials as the library makes them (part 2)
+#include "GlmEntity.h"			// entities, attachments, properties (part 3)
+#include "GlmModel.h"			// model data: models, vertices, triangles, frames, bones, ragdoll data (part 4)
+#include "GlmScripts.h"		// scripts objects, ability classes and abilities, what runs scripts (part 5)
+#include "GlmBlueprint.h"		// blueprints, the makers of entities (part 3)
+#include "GlmAgent.h"			// agents (part 3)
+#include "GlmMaterials.h"		// materials and colour frames objects (part 3)
 #include "GlmClasses.h"		// the other classes the running game can make (generated from the stock DLL)
+#include "GlmLipsync.h"		// lip sync curves (part 5)
+#include "GlmRagdoll.h"		// Karma ragdolls: setup and impulse properties, ragdoll state, driver and impulse abilities (part 5)
 
 #endif
