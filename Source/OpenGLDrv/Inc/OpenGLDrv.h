@@ -42,6 +42,10 @@
 #define GL_STORAGE_SHARED_APPLE				0x85BF
 #define GL_VERTEX_ARRAY_RANGE_APPLE			0x851D
 #define GL_VERTEX_ARRAY_BINDING_APPLE		0x85B5
+#ifndef GL_POINT_SPRITE_ARB
+#define GL_POINT_SPRITE_ARB					0x8861
+#define GL_COORD_REPLACE_ARB				0x8862
+#endif
 
 #include "Engine.h"
 
@@ -74,6 +78,7 @@ enum
 	MT_Modifier = 0, MT_BitmapMaterial = 0, MT_Texture = 0, MT_ConstantMaterial = 0, MT_VertexColor = 0,
 	MT_Combiner = 0, MT_Shader = 0, MT_TerrainMaterial = 0, MT_ProjectorMaterial = 0, MT_TexModifier = 0,
 	MT_FinalBlend = 0, MT_ColorModifier = 0, MT_OpacityModifier = 0, MT_MaterialSequence = 0, MT_MaterialSwitch = 0,
+	MT_ParticleMaterial = 0,
 };
 
 // Vertex colors reversed for GL_ATI_array_rev_comps_in_4_bytes (Mac OS X); FColor::RenderColor knows GIsOpenGL only.

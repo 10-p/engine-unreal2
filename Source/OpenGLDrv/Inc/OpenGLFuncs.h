@@ -491,6 +491,9 @@ GL_EXT(_GL_ARB_point_parameters)
 GL_PROC(_GL_ARB_point_parameters,void,glPointParameterfARB,(GLenum,GLfloat))
 GL_PROC(_GL_ARB_point_parameters,void,glPointParameterfvARB,(GLenum,const GLfloat*))
 
+// Textured points (the retail FRenderInterface::SetPointSprite). No functions: glEnable and glTexEnvi.
+GL_EXT(_GL_ARB_point_sprite)
+
 GL_EXT(_GL_ARB_vertex_buffer_object);
 GL_PROC(_GL_ARB_vertex_buffer_object,void,glBindBufferARB,(GLenum,GLuint));
 GL_PROC(_GL_ARB_vertex_buffer_object,void,glDeleteBuffersARB,(GLsizei, const GLuint*));

@@ -45,6 +45,9 @@ public:
 	// GetIndexBuffer
 	virtual class FOpenGLIndexBuffer* GetIndexBuffer() { return NULL; }
 
+	// GetVertexStreamEx (retail: a stream of LockDynamicStreamEx)
+	virtual class FOpenGLVertexStreamEx* GetVertexStreamEx() { return NULL; }
+
 	// CalculateFootprint
 	virtual INT CalculateFootprint() { return 0; }
 };
@@ -230,6 +233,43 @@ public:
 
 protected:
 	TArray<BYTE>			VertexData;
+};
+
+//
+//	FOpenGLVertexStreamEx (retail): the device's copy of a stream of LockDynamicStreamEx (the Golem meshes' vertex
+//	cache, a ring the engine keeps over frames: stock D3DDrv.dll 0x100139f0, D3DDRV-GOLEM.md section 2). The whole
+//	stream stays in system memory, so a lock gives pointers into vertices the engine wrote in earlier frames, as the
+//	stock driver's D3D vertex buffer locked without DISCARD does; with GL_ARB_vertex_buffer_object a buffer object
+//	of the same size gets the locked range at the unlock (glBufferSubData, never orphaned). Without it the arrays
+//	are client memory. (The ATI_vertex_array_object and VAR paths are not served: OpenGLDrv drops them whenever
+//	ARB_vertex_buffer_object is there, and GL4ES has neither.)
+//
+class FOpenGLVertexStreamEx : public FOpenGLVertexStream
+{
+public:
+	FOpenGLVertexStreamEx(UOpenGLRenderDevice* InRenDev,QWORD InCacheId);
+	virtual ~FOpenGLVertexStreamEx();
+
+	virtual FOpenGLVertexStreamEx* GetVertexStreamEx() { return this; }
+
+	// The buffer object's name with VBOs (CommitStreams binds it), else the client memory.
+	virtual void* GetVertexData() { return Buffer ? (void*) ((PTRINT) Buffer) : (void*) Data.GetData(); }
+
+	// Makes the storage SizeInBytes big; its contents are undefined then. Returns whether it was made again.
+	UBOOL Allocate( INT SizeInBytes );
+	// Remembers the range a lock hands out, sent to the buffer object at the unlock.
+	BYTE* Lock( INT FirstByte, INT NumBytes );
+	void Unlock();
+
+	// Not used: the engine writes these streams through LockDynamicStreamEx. Copies the whole stream.
+	virtual void Cache(FVertexStream* SourceStream);
+	virtual void Reallocate(INT NewSize) { Allocate( NewSize ); }
+	virtual INT AddVertices(FVertexStream* Vertices) { return 0; }
+
+	TArray<BYTE>	Data;
+	GLuint			Buffer;
+	INT				LockFirstByte,
+					LockNumBytes;
 };
 
 #define DYNAMIC_VERTEXBUFFER_VARSIZE (1024 * 1024)

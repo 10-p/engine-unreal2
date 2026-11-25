@@ -271,14 +271,20 @@ public:
 	virtual void SetAmbientLight(FColor Color);
 	virtual void EnableLighting(UBOOL UseDynamic, UBOOL UseStatic, UBOOL Modulate2X, FBaseTexture* LightmapTexture, UBOOL LightingOnly, FSphere LitSphere );
 	virtual void SetLight(INT LightIndex,FDynamicLight* Light,FLOAT Scale); // sjs
- 
+
+#if !U2_RETAIL	// (the retail interface has no SetNPatchTesselation slot)
 	virtual void SetNPatchTesselation( FLOAT Tesselation );
+#endif
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color);
 	virtual void SetGlobalColor(FColor Color);
-	
+
 	virtual void SetTransform(ETransformType Type,FMatrix Matrix);
 
+#if U2_RETAIL	// (retail slot 14: no pass count)
+	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial);
+#else
 	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses);
+#endif
 	virtual void SetZBias(INT ZBias);
 	virtual void SetStencilOp(ECompareFunction Test,DWORD Ref,DWORD Mask,EStencilOp FailOp,EStencilOp ZFailOp,EStencilOp PassOp,DWORD WriteMask);
 	
@@ -303,6 +309,15 @@ public:
 	virtual INT LockDynamicIndexBuffer(FIndexBuffer* IndexBuffer,BYTE** IndexBufferContents);
 	virtual void UnlockDynamicIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseIndex);
 	virtual void SetVertexShader(EVertexShader Shader,FVertexStream* Stream);
+#if U2_RETAIL
+	// Retail slots 28 to 31 (stock D3DDrv.dll 0x100139f0, 0x10013700, 0x100138e0, 0x100141a0): Legend's dynamic
+	// streams of several streams at once (the Golem meshes' positions, normals and texture coordinates) and the
+	// Golem mesh draw. OpenGLGolem.cpp.
+	virtual INT LockDynamicStreamEx( TArray<FVertexStream*>* Streams, INT FirstVertex, INT NumVertices, TArray<BYTE*>* OutData, UBOOL* OutDiscarded, UBOOL bNoOverwrite );
+	virtual void UnlockDynamicStreamEx( TArray<FVertexStream*>* Streams );
+	virtual void SetVertexShaderEx( EVertexShader Shader, TArray<FVertexStream*>* Streams );
+	virtual void DrawGolemMesh( class ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles );
+#endif
 	virtual void SetPointSprite( UBOOL EnablePointSprite );
 	virtual void SetPointScale( UBOOL EnablePointScale, DWORD A, DWORD B, DWORD C );
     // --- sjs
@@ -311,8 +326,21 @@ public:
 	void Locked( UViewport* InViewport, BYTE* InHitData,INT* InHitSize);
 	void Unlocked();
 
+#if U2_RETAIL
+	// DrawGolemMesh's log (OpenGLGolem.cpp): the number of calls still to log, each with its passes and states, for a
+	// comparison with the stock driver's behaviour (D3DDRV-GOLEM.md). Set by the command line -GLGOLEMDEBUG=<n> or the
+	// console command GLGOLEMDEBUG <n>; 0 is off.
+	INT							GolemDebugCalls;
+#endif
+
 private:
 	void SetMaterialBlending( FOpenGLMaterialState* NewMaterialState );
+	// The same with the cull mode the pass uses when it is one-sided (the stock retail SetMaterialBlending,
+	// 0x10010010, takes it as an argument: DrawGolemMesh gives the opposite of the current one). It does not change
+	// CurrentState->CullMode.
+	void SetMaterialBlending( FOpenGLMaterialState* NewMaterialState, ECullMode PassCullMode );
+	// Culling in OpenGL alone, without CurrentState->CullMode (SetCullMode's mapping).
+	void ApplyCullMode( ECullMode CullMode );
 	void SetLightmapProgram( FOpenGLMaterialState* State );
 
 	FOpenGLTexture* CacheTexture(FBaseTexture* Texture);
@@ -321,12 +349,17 @@ private:
 	// Deferred stuff.
 	void CommitLights();
 	void CommitStreams( INT FirstIndex, INT Pass );
+	// The same for a pass that is not one of CurrentState->MaterialPasses (DrawGolemMesh's Golem material pass).
+	void CommitStreams( INT FirstIndex, FOpenGLMaterialState* PassState );
 	void CommitMatrices();
 
 	// Various material handlers
 	UBOOL SetShaderMaterial( UShader* InShader, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
 	UBOOL SetSimpleMaterial( UMaterial* InMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
 	UBOOL SetTerrainMaterial( UTerrainMaterial* InTerrainMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
+#if U2_RETAIL	// (Epic's particle emitters' material: the stock retail D3DDrv handles it, XMP has none)
+	UBOOL SetParticleMaterial( UParticleMaterial* ParticleMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
+#endif
 	UBOOL SetProjectorMaterial( UProjectorMaterial* ProjectorMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
 	void  SetLightingOnlyMaterial();
 
@@ -334,7 +367,9 @@ private:
 	BUGGYINLINE UBOOL HandleCombinedMaterial( UMaterial* InMaterial, INT& PassesUsed, INT& StagesUsed, FOpenGLModifierInfo ModifierInfo, UBOOL InvertOutputAlpha=0, FString* ErrorString=NULL, UMaterial** ErrorMaterial=NULL );
 	BUGGYINLINE void  SetShaderBitmap( FOpenGLMaterialStateStage& Stage, UBitmapMaterial* BitmapMaterial );
 	inline void  HandleOpacityBitmap( FOpenGLMaterialStateStage& Stage, UBitmapMaterial* Bitmap, UBOOL ModulateAlpha=0 );
+#if !U2_RETAIL	// (no UVertexColor in the retail engine)
 	inline void  HandleVertexOpacity( FOpenGLMaterialStateStage& Stage, UVertexColor* VertexColor );
+#endif
 	inline void  HandleSpecular_SP( FOpenGLMaterialStateStage& Stage, UBitmapMaterial* Bitmap, UBOOL UseSpecularity, UBOOL UseConstantSpecularity, UBOOL ModulateSpecular2X ); // sjs
 	inline void  HandleSelfIllumination_SP( FOpenGLMaterialStateStage& Stage, UBitmapMaterial* Bitmap );
 	inline void  HandleLighting_MP( FOpenGLMaterialStateStage& Stage, FOpenGLTexture* Lightmap, UBOOL UseDiffuse );
@@ -406,7 +441,11 @@ template<class C,DWORD MaterialType> C* CheckMaterial(FOpenGLRenderInterface* RI
 			UTexModifier* TexModifier = MaterialCast<UTexModifier,MT_TexModifier>(Modifier);
 			if( TexModifier )
 			{
+#if U2_RETAIL	// (the retail modifiers take no time: Retail/UTexModifier.h)
+				FMatrix* TexMatrix = TexModifier->GetMatrix();
+#else
 				FMatrix* TexMatrix = TexModifier->GetMatrix(RI->Viewport->Actor->Level->TimeSeconds);
+#endif
 				if( TexMatrix )
 				{
 					ModifierInfo->ModifyTextureTransforms = 1;
@@ -448,14 +487,16 @@ template<class C,DWORD MaterialType> C* CheckMaterial(FOpenGLRenderInterface* RI
 				ModifierInfo->TFactorColor	= ColorModifier->Color;
 			}
 
+#if !U2_RETAIL	// (no UOpacityModifier in the retail engine; the stock D3DDrv's chain knows TexModifier, FinalBlend, ColorModifier)
 			// Check for an OpacityModifier modifier.
 			UOpacityModifier* OpacityModifier = MaterialCast<UOpacityModifier,MT_OpacityModifier>(Modifier);
 			if( OpacityModifier )
 			{
 				ModifierInfo->ModifyOpacity = 1;
 				ModifierInfo->Opacity = OpacityModifier->Opacity;
-				ModifierInfo->OpacityOverrideTexModifier = OpacityModifier->bOverrideTexModifier;			
+				ModifierInfo->OpacityOverrideTexModifier = OpacityModifier->bOverrideTexModifier;
 			}
+#endif
 
 			// Move to the next modifier in the chain
 			Modifier = MaterialCast<UModifier,MT_Modifier>(CHECKFALLBACK(Modifier->Material));

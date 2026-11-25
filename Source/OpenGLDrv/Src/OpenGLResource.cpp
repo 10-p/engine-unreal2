@@ -9,6 +9,25 @@
 
 #include "OpenGLDrv.h"
 
+#if U2_RETAIL
+// The retail FTexture has neither GetUTexture nor UnloadRawTextureData (Engine/Inc/UnRenderResource.h). A static
+// texture's cache id is CID_RenderTexture plus its UTexture's object index (FStaticTexture::FStaticTexture, stock
+// Engine.dll 0x104676d0), so the UTexture is found from it, and checked by its render interface. Only the DXT
+// conversion for a device without S3TC needs it.
+static UTexture* GetUTextureOf( FTexture* Texture )
+{
+	QWORD		Id	= Texture->GetCacheId();
+	UTexture*	U	= (Id & CID_MAX) == CID_RenderTexture ? Cast<UTexture>( UObject::GetIndexedObject( (INT)(Id >> 8) ) ) : NULL;
+	if( !U || U->GetRenderInterface() != Texture )
+		appErrorf( TEXT("OpenGLDrv: no UTexture for a compressed texture this device cannot take (cache id %08x%08x)"), (DWORD)(Id >> 32), (DWORD)Id );
+	return U;
+}
+#define UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel )
+#else
+#define GetUTextureOf( Texture ) (Texture)->GetUTexture()
+#define UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel ) (Texture)->UnloadRawTextureData( MipLevel )
+#endif
+
 //
 // FOpenGLResource::FOpenGLResource
 //
@@ -414,7 +433,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 				if( TemporaryData )
 					delete [] Data;
 
-				Texture->UnloadRawTextureData( MipLevel );
+				UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel );
 			}
 			else
 			{	
@@ -431,7 +450,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 				{	
 					if( IsDXTC( ActualFormat ) )
 					{
-						Texture->GetUTexture()->ConvertDXT( MipLevel, 1, 0, &Data );				
+						GetUTextureOf( Texture )->ConvertDXT( MipLevel, 1, 0, &Data );				
 					}
 					else
 					{
@@ -457,7 +476,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 				if( TemporaryData )
 					delete [] Data;
 				
-				Texture->UnloadRawTextureData( MipLevel );
+				UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel );
 			}
 
 			MaxLevel++;
@@ -539,7 +558,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 						Texture->GetRawTextureData( MipLevel )
 					);
 					
-					Texture->UnloadRawTextureData( MipLevel );
+					UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel );
 				}
 				else
 				{	
@@ -553,7 +572,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 					{	
 						if( IsDXTC( ActualFormat ) )
 						{
-							Texture->GetUTexture()->ConvertDXT( MipLevel, 1, 0, &Data );				
+							GetUTextureOf( Texture )->ConvertDXT( MipLevel, 1, 0, &Data );				
 						}
 						else
 						{
@@ -578,7 +597,7 @@ void FOpenGLTexture::Cache(FBaseTexture* SourceTexture)
 					if( TemporaryData )
 						delete [] Data;
 					
-					Texture->UnloadRawTextureData( MipLevel );
+					UNLOAD_RAW_TEXTURE_DATA( Texture, MipLevel );
 				}
 
 				if( FaceIndex == 0 )
@@ -1437,7 +1456,7 @@ void FOpenGLIndexBufferARB::Cache(FIndexBuffer* SourceIndexBuffer)
 
 	//!!vogel: TODO: why here but not in vertexbuffer
 	if( CachedRevision != SourceIndexBuffer->GetRevision() )
-		SourceIndexBuffer->GetContents(&IndexData(0));
+		SourceIndexBuffer->GetContents((INDEXDATA*)&IndexData(0));
 
 	CachedRevision	= SourceIndexBuffer->GetRevision();
 	CachedSize		= Size;
@@ -1483,7 +1502,7 @@ INT FOpenGLIndexBufferARB::AddIndices(FIndexBuffer* IndexBuffer)
 		Tail = 0;
 
 	INT IndexBufferOffset = Tail;
-	IndexBuffer->GetContents( &IndexData(IndexBufferOffset) );
+	IndexBuffer->GetContents( (INDEXDATA*)&IndexData(IndexBufferOffset) );
 
 	// Update the tail pointer.
 	Tail = IndexBufferOffset + Size;
@@ -1536,7 +1555,7 @@ void FOpenGLIndexBufferATI::Cache(FIndexBuffer* SourceIndexBuffer)
 	{
 		BYTE* Data = (BYTE*) RenDev->glMapObjectBufferATI( Buffer );
 		check(Data);
-		SourceIndexBuffer->GetContents(Data);
+		SourceIndexBuffer->GetContents((INDEXDATA*)Data);
 		RenDev->glUnmapObjectBufferATI( Buffer );
 	}
 	else
@@ -1548,7 +1567,7 @@ void FOpenGLIndexBufferATI::Cache(FIndexBuffer* SourceIndexBuffer)
 		}
 		BYTE* Data = &RenDev->ScratchBuffer(0);
 
-		SourceIndexBuffer->GetContents(Data);
+		SourceIndexBuffer->GetContents((INDEXDATA*)Data);
 		RenDev->glUpdateObjectBufferATI( Buffer, 0, Size, Data, GL_DISCARD_ATI );
 	}
 
@@ -1607,7 +1626,7 @@ INT FOpenGLIndexBufferATI::AddIndices(FIndexBuffer* IndexBuffer)
 	{
 		BYTE* Data = (BYTE*) RenDev->glMapObjectBufferATI( Buffer );
 		check( Data )
-		IndexBuffer->GetContents( Data + IndexBufferOffset );
+		IndexBuffer->GetContents( (INDEXDATA*)(Data + IndexBufferOffset) );
 		RenDev->glUnmapObjectBufferATI( Buffer );
 	}
 	else
@@ -1619,7 +1638,7 @@ INT FOpenGLIndexBufferATI::AddIndices(FIndexBuffer* IndexBuffer)
 		}
 		BYTE* Data = &RenDev->ScratchBuffer(0);
 
-		IndexBuffer->GetContents( Data );
+		IndexBuffer->GetContents( (INDEXDATA*)Data );
 		RenDev->glUpdateObjectBufferATI( Buffer, IndexBufferOffset, Size, Data, Tail == 0 ? GL_DISCARD_ATI : GL_PRESERVE_ATI );
 	}
 
@@ -1676,7 +1695,7 @@ void FOpenGLIndexBufferARB_VBO::Cache(FIndexBuffer* SourceIndexBuffer)
 	check( Data );
 
 	// Copy the stream data.
-	SourceIndexBuffer->GetContents(Data);
+	SourceIndexBuffer->GetContents((INDEXDATA*)Data);
 
 	RenDev->glUnmapBufferARB( GL_ELEMENT_ARRAY_BUFFER_ARB );
 
@@ -1725,7 +1744,7 @@ INT FOpenGLIndexBufferARB_VBO::AddIndices(FIndexBuffer* IndexBuffer)
 	void* Data = RenDev->glMapBufferARB( GL_ELEMENT_ARRAY_BUFFER_ARB, GL_WRITE_ONLY_ARB );
 	check( Data );
 
-	IndexBuffer->GetContents( Data );
+	IndexBuffer->GetContents( (INDEXDATA*)Data );
 	
 	RenDev->glUnmapBufferARB( GL_ELEMENT_ARRAY_BUFFER_ARB );
 

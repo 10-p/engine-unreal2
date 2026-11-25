@@ -9,6 +9,20 @@
 
 #include "OpenGLDrv.h"
 
+// UConstantMaterial::GetColor's argument: the retail engine's takes none (Retail/UConstantMaterial.h).
+// UTexture::bTwoSided: not in the retail Texture.uc; the stock SetSimpleMaterial (0x10007220) leaves an unmodified
+// texture one-sided.
+#if U2_RETAIL
+#define CONSTANT_COLOR_TIME
+#define TEXTURE_TWOSIDED(Texture) 0
+// The stock SetShaderMaterial (0x10005570) patches the diffuse lighting in with the shader's ModulateStaticLighting2X.
+#define SHADER_DIFFUSE_2X(Shader) (Shader)->ModulateStaticLighting2X
+#else
+#define SHADER_DIFFUSE_2X(Shader) 0
+#define CONSTANT_COLOR_TIME Viewport->Actor->Level->TimeSeconds
+#define TEXTURE_TWOSIDED(Texture) (Texture)->bTwoSided
+#endif
+
 //
 // FOpenGLModifierInfo::FOpenGLModifierInfo
 //
@@ -283,8 +297,14 @@ void FOpenGLRenderInterface::HandleLightmap_SP( FOpenGLMaterialStateStage& Stage
 	Stage.ColorArg2					= GL_PREVIOUS;
 	Stage.AlphaOp					= GL_REPLACE;
 	Stage.ColorOp					= GL_MODULATE;
-	// Not doubled over static (vertex) lighting, as this engine's D3DDrv (FD3DRenderInterface::HandleLightmap_SP).
+#if U2_RETAIL
+	// Doubled under 2x lighting, static lighting or not: the stock retail D3DDrv's HandleLightmap_SP (0x10007790), as
+	// UT2003/UT2004.
+	Stage.ColorScale				= CurrentState->LightingModulate2X ? 2.0f : 1.0f;
+#else
+	// Not doubled over static (vertex) lighting, as XMP's D3DDrv (FD3DRenderInterface::HandleLightmap_SP).
 	Stage.ColorScale				= (CurrentState->LightingModulate2X && !CurrentState->UseStaticLighting) ? 2.0f : 1.0f;
+#endif
 	Stage.Texture					= Lightmap;
 	Stage.IsLightmap				= 1;
 	Stage.TextureAddressU			= GL_CLAMP_TO_EDGE; 
@@ -302,7 +322,13 @@ void FOpenGLRenderInterface::HandleDiffuse_Patch( FOpenGLMaterialStateStage& Sta
 	Stage.AlphaArg2	= GL_PRIMARY_COLOR;
 	Stage.ColorOp	= GL_MODULATE;
 	Stage.AlphaOp	= GL_MODULATE;
+#if U2_RETAIL
+	// The stock retail D3DDrv (0x100077f0) doubles for the caller's Modulate2X too, and the alpha with the colour.
+	Stage.ColorScale= (Modulate2X || CurrentState->LightingModulate2X) ? 2.0f : 1.0f;
+	Stage.AlphaScale= Stage.ColorScale;
+#else
 	Stage.ColorScale= CurrentState->LightingModulate2X ? 2.0f : 1.0f;
+#endif
 }
 
 void FOpenGLRenderInterface::HandleDiffuse_SP( FOpenGLMaterialStateStage& Stage )
@@ -319,7 +345,12 @@ void FOpenGLRenderInterface::HandleDiffuse_Stage( FOpenGLMaterialStateStage& Sta
 	Stage.ColorArg1	= GL_PRIMARY_COLOR;
 	Stage.ColorArg2	= GL_PREVIOUS;
 	Stage.ColorOp	= GL_MODULATE;
+#if U2_RETAIL
+	// The stock retail D3DDrv (0x10007860) doubles for the caller's Modulate2X too.
+	Stage.ColorScale= (Modulate2X || CurrentState->LightingModulate2X) ? 2.0f : 1.0f;
+#else
 	Stage.ColorScale= CurrentState->LightingModulate2X ? 2.0f : 1.0f;
+#endif
 	Stage.AlphaArg1	= GL_PREVIOUS;
 	Stage.AlphaOp	= GL_REPLACE;
 }
@@ -441,8 +472,9 @@ void FOpenGLRenderInterface::ApplyFinalBlend( FOpenGLModifierInfo* InModifierInf
 		CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 127, 127, 127, 0 );
 		break;
 	case FB_Translucent:
+		// ONE/ONE as the stock retail D3DDrv's ApplyFinalBlend (0x10007a00) and XMP's; UT2004's is ONE/INVSRCCOLOR.
 		CurrentState->MaterialPasses[0]->SrcBlend			= GL_ONE;
-		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE_MINUS_SRC_COLOR;	// MERGE ALERT
+		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE;
 		CurrentState->MaterialPasses[0]->AlphaBlending		= 1;
 		CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
 		CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 0, 0, 0, 0 );
@@ -455,14 +487,23 @@ void FOpenGLRenderInterface::ApplyFinalBlend( FOpenGLModifierInfo* InModifierInf
 		CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 0, 0, 0, 0 );
 		break;
 	case FB_Brighten:
-		CurrentState->MaterialPasses[0]->SrcBlend			= GL_SRC_ALPHA;	// MERGE ALERT
-		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE;
+		// ONE/INVSRCCOLOR as the stock retail D3DDrv (0x10007a00) and XMP's; UT2004's is SRCALPHA/ONE.
+		CurrentState->MaterialPasses[0]->SrcBlend			= GL_ONE;
+		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE_MINUS_SRC_COLOR;
 		CurrentState->MaterialPasses[0]->AlphaBlending		= 1;
 		CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
 		CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 0, 0, 0, 0 );
 		break;
 	case FB_Invisible:
 		CurrentState->MaterialPasses[0]->SrcBlend			= GL_ZERO;
+		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE;
+		CurrentState->MaterialPasses[0]->AlphaBlending		= 1;
+		CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
+		CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 0, 0, 0, 0 );
+		break;
+	case FB_ShadowBlend:
+		// Legend's (retail and XMP): SRCALPHA/ONE, fog black (stock retail D3DDrv 0x10007a00). UT2004 has none.
+		CurrentState->MaterialPasses[0]->SrcBlend			= GL_SRC_ALPHA;
 		CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE;
 		CurrentState->MaterialPasses[0]->AlphaBlending		= 1;
 		CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
@@ -552,6 +593,7 @@ void FOpenGLRenderInterface::HandleOpacityBitmap( FOpenGLMaterialStateStage& Sta
 	Stage.ColorOp   = GL_REPLACE;
 }
 
+#if !U2_RETAIL	// (no UVertexColor in the retail engine)
 //
 // Handle vertex opacity
 //
@@ -562,6 +604,7 @@ void FOpenGLRenderInterface::HandleVertexOpacity( FOpenGLMaterialStateStage& Sta
 	Stage.ColorArg1 = GL_PREVIOUS;
 	Stage.ColorOp	= GL_REPLACE;
 }
+#endif
 
 //
 // Handle self-illumination in a single pass
@@ -668,7 +711,9 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 {
 	guard(FOpenGLRenderInterface::HandleCombinedMaterial);
 
+#if !U2_RETAIL
 	UVertexColor*		VertexColor;
+#endif
 	UConstantMaterial*	ConstantMaterial;
 	UBitmapMaterial*	BitmapMaterial;
 	UCombiner*			Combiner;
@@ -679,6 +724,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 	{
 		return 1;
 	}
+#if !U2_RETAIL	// (no UVertexColor in the retail engine: the stock D3DDrv imports none)
 	else
 	if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
@@ -706,10 +752,11 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 		}
 		return 1;
 	}
+#endif
 	else
 	if( (ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
-		FColor	Color = ConstantMaterial->GetColor(Viewport->Actor->Level->TimeSeconds);
+		FColor	Color = ConstantMaterial->GetColor(CONSTANT_COLOR_TIME);
 
 		if( ((DWORD)(CurrentState->MaterialPasses[PassesUsed]->TFactorColor)) == 0 || CurrentState->MaterialPasses[PassesUsed]->TFactorColor == Color )
 		{
@@ -867,7 +914,9 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 			if( Combiner->Mask != Material1 )
 			{
 				UBitmapMaterial*	MaskBitmap;
+#if !U2_RETAIL
 				UVertexColor*		VertexColor;
+#endif
 				UConstantMaterial*	ConstantMaterial;
 
 				if( (MaskBitmap=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Mask)) != NULL )
@@ -894,15 +943,17 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaMod1 = InvertOutputAlpha ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaOp   = GL_REPLACE;
 				}
+#if !U2_RETAIL	// (no UVertexColor in the retail engine)
 				else if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, Combiner->Mask)) != NULL )
 				{
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaArg1	= GL_PRIMARY_COLOR;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaOp	= GL_REPLACE;
 					UseDiffuseAlpha = 1;
 				}
+#endif
 				else if( (ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, Combiner->Mask)) != NULL)
 				{
-					FColor	Color = ConstantMaterial->GetColor(Viewport->Actor->Level->TimeSeconds);
+					FColor	Color = ConstantMaterial->GetColor(CONSTANT_COLOR_TIME);
 
 					if((DWORD)CurrentState->MaterialPasses[PassesUsed]->TFactorColor == 0 || CurrentState->MaterialPasses[PassesUsed]->TFactorColor == Color )
 					{
@@ -1183,7 +1234,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 		{
 			// patch in diffuse to stage[0]
 			if( NeedsDiffuseLight )
-				HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0] );
+				HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0], SHADER_DIFFUSE_2X(InShader) );
 
 			// add a lightmap
 			if( NeedsLightmap )
@@ -1358,7 +1409,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 				// We can fit single-pass specular
 				if( SpecularityMaskConstant )
 				{
-					BYTE SpecularAlpha = SpecularityMaskConstant->GetColor(Viewport->Actor->Level->TimeSeconds).A;
+					BYTE SpecularAlpha = SpecularityMaskConstant->GetColor(CONSTANT_COLOR_TIME).A;
 					CurrentState->MaterialPasses[PassesUsed]->TFactorColor = FColor(SpecularAlpha,SpecularAlpha,SpecularAlpha,SpecularAlpha);
 				}
 				HandleSpecular_SP( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], SpecularBitmap, InShader->SpecularityMask != NULL, SpecularityMaskConstant != NULL, 0 ); // sjs
@@ -1447,7 +1498,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 		if( NeedsDiffuseLight )
 		{
 			if( StagesUsed==1 )
-				HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0] );
+				HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0], SHADER_DIFFUSE_2X(InShader) );
 			else
 			{
 				if( StagesUsed < MaxTextureStages)
@@ -1486,7 +1537,9 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			FOpenGLModifierInfo OpacityModifierInfo = OpacityUseBaseModifier ? BaseModifierInfo : FOpenGLModifierInfo();
 			UBitmapMaterial*	OpacityBitmap;
 			UConstantMaterial*	ConstantMaterial;
+#if !U2_RETAIL
 			UVertexColor*		VertexColor;
+#endif
 			if( (OpacityBitmap=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InOpacity, &OpacityModifierInfo )) != NULL )
 			{
 				if( StagesUsed < MaxTextureStages )
@@ -1507,7 +1560,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			{
 				if( StagesUsed < MaxTextureStages )
 				{
-					FColor	Color = ConstantMaterial->GetColor(Viewport->Actor->Level->TimeSeconds);
+					FColor	Color = ConstantMaterial->GetColor(CONSTANT_COLOR_TIME);
 
 					if((DWORD)(CurrentState->MaterialPasses[PassesUsed]->TFactorColor) == 0 || CurrentState->MaterialPasses[PassesUsed]->TFactorColor == Color )
 					{
@@ -1532,6 +1585,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 					return 0;
 				}
 			}
+#if !U2_RETAIL	// (no UVertexColor in the retail engine)
 			else if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, InOpacity, &OpacityModifierInfo )) != NULL )
 			{
 				if( StagesUsed < MaxTextureStages )
@@ -1546,6 +1600,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 					return 0;
 				}
 			}
+#endif
 			else
 			{
 				// don't handle this case yet!
@@ -1732,6 +1787,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
 			CurrentState->MaterialPasses[0]->OverriddenFogColor	= FColor( 0, 0, 0, 0 );
 			break;
+#if !U2_RETAIL	// (the retail EOutputBlending ends with OB_Invisible: no Brighten, no Darken; stock SetShaderMaterial 0x10005570)
 		case OB_Brighten:
 			CurrentState->MaterialPasses[0]->SrcBlend			= GL_ONE;
 			CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE_MINUS_SRC_COLOR;
@@ -1748,6 +1804,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			CurrentState->MaterialPasses[0]->OverrideFogColor	= 1;
 			CurrentState->MaterialPasses[0]->OverriddenFogColor= FColor( 0, 0, 0, 0 );
 			break;
+#endif
 		case OB_Invisible:
 			CurrentState->MaterialPasses[0]->SrcBlend			= GL_ZERO;
 			CurrentState->MaterialPasses[0]->DestBlend			= GL_ONE;
@@ -1829,7 +1886,7 @@ UBOOL FOpenGLRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FOpenGLM
 			InModifierInfo.AlphaTest	= 1;
 			InModifierInfo.AlphaRef		= 127;
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= TEXTURE_TWOSIDED(Texture);
 		}
 		else
 		if( Texture->bAlphaTexture )
@@ -1841,12 +1898,12 @@ UBOOL FOpenGLRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FOpenGLM
 			InModifierInfo.AlphaTest	= 1;
 			InModifierInfo.AlphaRef		= 0;
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= TEXTURE_TWOSIDED(Texture);
 		}
 		else
 		{
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= TEXTURE_TWOSIDED(Texture);
 		}
 
 		DetailMaterial = Texture->Detail;
@@ -1977,6 +2034,232 @@ UBOOL FOpenGLRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FOpenGLM
 	unguard;
 }
 
+#if U2_RETAIL
+/*----------------------------------------------------------------------------
+	SetParticleMaterial (retail): Epic's particle emitters' material. Epic's
+	UT2003 OpenGL code, with the stock retail D3DDrv's differences
+	(0x100030b0): blending between subdivisions is turned off on two units
+	only when projectors are wanted; the pass never writes depth, always
+	tests it, and takes two-sidedness, alpha test and reference from the
+	material; solid fill.
+----------------------------------------------------------------------------*/
+
+UBOOL FOpenGLRenderInterface::SetParticleMaterial( UParticleMaterial* ParticleMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial )
+{
+	guard(FOpenGLRenderInterface::SetParticleMaterial);
+
+	FOpenGLMaterialState* Pass	= CurrentState->MaterialPasses[0];
+	INT StagesUsed				= 0;
+	INT NumProjectors			= ParticleMaterial->AcceptsProjectors ? ParticleMaterial->NumProjectors : 0;
+	UBOOL UseSpecialBlend		= 0;
+
+	// Projectors on particles override blending between subdivisions on two texture units.
+	if( ParticleMaterial->BlendBetweenSubdivisions && NumProjectors && RenDev->NumTextureUnits == 2 )
+		ParticleMaterial->BlendBetweenSubdivisions = 0;
+
+	switch( ParticleMaterial->ParticleBlending )
+	{
+	case PTDS_Regular:
+		Pass->SrcBlend			= GL_ONE;
+		Pass->DestBlend			= GL_ZERO;
+		Pass->AlphaBlending		= 0;
+		break;
+	case PTDS_AlphaBlend:
+		Pass->SrcBlend			= GL_SRC_ALPHA;
+		Pass->DestBlend			= GL_ONE_MINUS_SRC_ALPHA;
+		Pass->AlphaBlending		= 1;
+		break;
+	case PTDS_Modulated:
+		Pass->SrcBlend			= GL_DST_COLOR;
+		Pass->DestBlend			= GL_SRC_COLOR;
+		Pass->AlphaBlending		= 1;
+		UseSpecialBlend			= 1;
+		Pass->OverrideFogColor	= 1;
+		Pass->OverriddenFogColor= FColor( 127, 127, 127, 0 );
+		break;
+	case PTDS_Translucent:
+		Pass->SrcBlend			= GL_ONE;
+		Pass->DestBlend			= GL_ONE;
+		Pass->AlphaBlending		= 1;
+		Pass->OverrideFogColor	= 1;
+		Pass->OverriddenFogColor= FColor( 0, 0, 0, 0 );
+		break;
+	case PTDS_AlphaModulate_MightNotFogCorrectly:
+		Pass->SrcBlend			= GL_ONE;
+		Pass->DestBlend			= GL_ONE_MINUS_SRC_ALPHA;
+		Pass->AlphaBlending		= 1;
+		Pass->OverrideFogColor	= 1;
+		Pass->OverriddenFogColor= FColor( 0, 0, 0, 0 );
+		break;
+	case PTDS_Darken:
+		Pass->SrcBlend			= GL_ZERO;
+		Pass->DestBlend			= GL_ONE_MINUS_SRC_COLOR;
+		Pass->AlphaBlending		= 1;
+		Pass->OverrideFogColor	= 1;
+		Pass->OverriddenFogColor= FColor( 0, 0, 0, 0 );
+		break;
+	case PTDS_Brighten:
+		Pass->SrcBlend			= GL_ONE;
+		Pass->DestBlend			= GL_ONE_MINUS_SRC_COLOR;
+		Pass->AlphaBlending		= 1;
+		Pass->OverrideFogColor	= 1;
+		Pass->OverriddenFogColor= FColor( 0, 0, 0, 0 );
+		break;
+	}
+
+	UBitmapMaterial* BitmapMaterial = ParticleMaterial->BitmapMaterial;
+	FOpenGLTexture* Texture = BitmapMaterial ? CacheTexture(BitmapMaterial->Get(Viewport->CurrentTime,Viewport)->GetRenderInterface()) : NULL;
+
+	Pass->Stages[0].Texture = Texture;
+	if( BitmapMaterial )
+	{
+		switch( BitmapMaterial->UClampMode )
+		{
+		case TC_Wrap:	Pass->Stages[0].TextureAddressU = GL_REPEAT; break;
+		case TC_Clamp:	Pass->Stages[0].TextureAddressU = GL_CLAMP_TO_EDGE;  break;
+		}
+		switch( BitmapMaterial->VClampMode )
+		{
+		case TC_Wrap:	Pass->Stages[0].TextureAddressV = GL_REPEAT; break;
+		case TC_Clamp:	Pass->Stages[0].TextureAddressV = GL_CLAMP_TO_EDGE;  break;
+		}
+	}
+
+	if( !ParticleMaterial->BlendBetweenSubdivisions )
+	{
+		// Texture times the vertex colour (or the constant), lerped by the vertex alpha for modulated particles.
+		Pass->Stages[0].ColorArg1		= GL_TEXTURE;
+		Pass->Stages[0].AlphaArg1		= GL_TEXTURE;
+		Pass->Stages[0].ColorArg2		= ParticleMaterial->UseTFactor ? GL_CONSTANT : GL_PRIMARY_COLOR;
+		Pass->Stages[0].AlphaArg2		= ParticleMaterial->UseTFactor ? GL_CONSTANT : GL_PRIMARY_COLOR;
+		if( !UseSpecialBlend )
+		{
+			Pass->Stages[0].ColorOp		= GL_MODULATE;
+			Pass->Stages[0].AlphaOp		= GL_MODULATE;
+		}
+		else
+		{
+			Pass->Stages[0].ColorOp		= GL_INTERPOLATE;
+			Pass->Stages[0].AlphaOp		= GL_INTERPOLATE;
+			Pass->Stages[0].ColorArg0	= GL_PRIMARY_COLOR;
+			Pass->Stages[0].ColorMod0	= GL_SRC_ALPHA;
+			Pass->Stages[0].AlphaArg0	= GL_PRIMARY_COLOR;
+		}
+		StagesUsed = 1;
+	}
+	else
+	{
+		// Color = C * ( (1-A) * T1 + A * T2 ), Alpha = (1-A) * T1 + A * T2
+		Pass->Stages[0].ColorArg1	= GL_TEXTURE;
+		Pass->Stages[0].AlphaArg1	= GL_TEXTURE;
+		Pass->Stages[0].ColorOp		= GL_REPLACE;
+		Pass->Stages[0].AlphaOp		= GL_REPLACE;
+
+		Pass->Stages[1].ColorArg1	= GL_TEXTURE;
+		Pass->Stages[1].ColorArg2	= GL_PREVIOUS;
+		Pass->Stages[1].AlphaArg1	= GL_TEXTURE;
+		Pass->Stages[1].AlphaArg2	= GL_PREVIOUS;
+		Pass->Stages[1].ColorOp		= GL_INTERPOLATE;
+		Pass->Stages[1].ColorMod0	= GL_SRC_ALPHA;
+		Pass->Stages[1].ColorArg0	= GL_PRIMARY_COLOR;
+		Pass->Stages[1].AlphaOp		= GL_INTERPOLATE;
+		Pass->Stages[1].AlphaMod0	= GL_SRC_ALPHA;
+		Pass->Stages[1].AlphaArg0	= GL_PRIMARY_COLOR;
+
+		Pass->Stages[2].ColorArg1	= GL_PREVIOUS;
+		Pass->Stages[2].ColorArg2	= GL_PRIMARY_COLOR;
+		Pass->Stages[2].ColorOp		= GL_MODULATE;
+		Pass->Stages[2].AlphaArg1	= GL_PREVIOUS;
+		Pass->Stages[2].AlphaOp		= GL_REPLACE;
+
+		Pass->Stages[1].Texture			= Texture;
+		Pass->Stages[1].TexCoordIndex	= TCS_Stream1;
+		if( BitmapMaterial )
+		{
+			// (stage 1's address modes from the bitmap, as the stock code; UT2003's sets stage 0's again)
+			switch( BitmapMaterial->UClampMode )
+			{
+			case TC_Wrap:	Pass->Stages[1].TextureAddressU = GL_REPEAT; break;
+			case TC_Clamp:	Pass->Stages[1].TextureAddressU = GL_CLAMP_TO_EDGE;  break;
+			}
+			switch( BitmapMaterial->VClampMode )
+			{
+			case TC_Wrap:	Pass->Stages[1].TextureAddressV = GL_REPEAT; break;
+			case TC_Clamp:	Pass->Stages[1].TextureAddressV = GL_CLAMP_TO_EDGE;  break;
+			}
+		}
+		StagesUsed = 3;
+	}
+
+	// How many projectors fit.
+	NumProjectors = Clamp<INT>( NumProjectors, 0, RenDev->NumTextureUnits - StagesUsed );
+
+	// Projectors: world coordinates through the projector's matrix (the stock code: camera position through the
+	// inverse view and the matrix, the same coordinates), three of them, projected when the projector is.
+	for( INT ProjIndex=0; ProjIndex<NumProjectors; ProjIndex++ )
+	{
+		UBitmapMaterial* ProjMaterial = ParticleMaterial->Projectors[ProjIndex].BitmapMaterial;
+		FOpenGLTexture*	 ProjTexture  = ProjMaterial ? CacheTexture(ProjMaterial->Get(Viewport->CurrentTime,Viewport)->GetRenderInterface()) : NULL;
+
+		if( ProjMaterial )
+		{
+			// (stage 1's address modes, in the stock code and UT2003's alike)
+			switch( ProjMaterial->UClampMode )
+			{
+			case TC_Wrap:	Pass->Stages[1].TextureAddressU = GL_REPEAT;  break;
+			case TC_Clamp:	Pass->Stages[1].TextureAddressU = GL_CLAMP_TO_EDGE; break;
+			}
+			switch( ProjMaterial->VClampMode )
+			{
+			case TC_Wrap:	Pass->Stages[1].TextureAddressV = GL_REPEAT;  break;
+			case TC_Clamp:	Pass->Stages[1].TextureAddressV = GL_CLAMP_TO_EDGE; break;
+			}
+		}
+
+		FOpenGLMaterialStateStage& Stage = Pass->Stages[StagesUsed];
+		Stage.ColorArg1	= GL_TEXTURE;
+		Stage.ColorArg2	= GL_PREVIOUS;
+		Stage.AlphaArg1	= GL_PREVIOUS;
+		Stage.AlphaOp	= GL_REPLACE;
+		Stage.Texture	= ProjTexture;
+		switch( ParticleMaterial->Projectors[ProjIndex].BlendMode )
+		{
+		case PB_AlphaBlend:
+			Stage.ColorOp		= GL_INTERPOLATE;
+			Stage.ColorArg0		= GL_TEXTURE;
+			Stage.ColorMod0		= GL_SRC_ALPHA;
+			break;
+		case PB_Add:
+			Stage.ColorOp		= GL_MODULATE;
+			Stage.ColorScale	= 2.0f;
+			break;
+		default:
+			Stage.ColorOp		= GL_MODULATE;
+		}
+		Stage.TexGenMode				= TCS_WorldCoords;
+		Stage.UseTexGenMatrix			= 1;
+		Stage.TextureTransformMatrix	= ParticleMaterial->Projectors[ProjIndex].Matrix;
+		Stage.TexCoordCount				= TCN_3DCoords;
+		if( ParticleMaterial->Projectors[ProjIndex].Projected )
+			Stage.TexGenProjected = 1;
+		StagesUsed++;
+	}
+
+	Pass->ZWrite		= 0;
+	Pass->ZTest			= 1;
+	Pass->TwoSided		= ParticleMaterial->RenderTwoSided;
+	Pass->AlphaTest		= ParticleMaterial->AlphaTest;
+	Pass->AlphaRef		= ParticleMaterial->AlphaRef;
+	Pass->FillMode		= FM_Solid;
+
+	Pass->StagesUsed				= StagesUsed;
+	CurrentState->NumMaterialPasses	= 1;
+
+	return 1;
+	unguard;
+}
+#endif
+
 /*----------------------------------------------------------------------------
 	SetLightingOnlyMaterial.
 ----------------------------------------------------------------------------*/
@@ -2004,6 +2287,80 @@ void FOpenGLRenderInterface::SetLightingOnlyMaterial()
 	SetTerrainMaterial.
 ----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+//
+// The retail terrain material is one layer (UTerrainMaterial: FirstLayer, Texture, AlphaMap, TextureMatrix): one pass
+// of two stages, as the stock D3DDrv.dll's SetTerrainMaterial (0x10003ad0). The modifier info is not used.
+//
+UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial )
+{
+	guard(FOpenGLRenderInterface::SetTerrainMaterial);
+
+	FOpenGLMaterialState* Pass = CurrentState->MaterialPasses[0];
+
+	// The first layer overwrites; the others blend over it by the alpha map's alpha, alpha-tested.
+	if( TerrainMaterial->FirstLayer )
+	{
+		Pass->SrcBlend			= GL_ONE;
+		Pass->DestBlend			= GL_ZERO;
+		Pass->AlphaBlending		= 0;
+		Pass->AlphaTest			= 0;
+	}
+	else
+	{
+		Pass->SrcBlend			= GL_SRC_ALPHA;
+		Pass->DestBlend			= GL_ONE_MINUS_SRC_ALPHA;
+		Pass->AlphaBlending		= 1;
+		Pass->AlphaTest			= 1;
+	}
+	Pass->OverrideFogColor	= 0;
+	Pass->ZWrite			= 1;
+	Pass->ZTest				= 1;
+	Pass->TwoSided			= 0;
+	Pass->AlphaRef			= 0;
+
+	// (stock 0x10007e90: the layer texture if it is a UTexture)
+	UTexture* LayerTexture = Cast<UTexture>( TerrainMaterial->Texture );
+
+	// Stage 0: the layer's texture by world coordinates through the layer's matrix, times the diffuse colour, doubled
+	// whether or not the terrain is lit (UT2003: SELECTARG1 when unlit); alpha the texture's.
+	FOpenGLMaterialStateStage& Stage0 = Pass->Stages[0];
+	SetShaderBitmap( Stage0, TerrainMaterial->Texture );
+	Stage0.ColorArg1	= GL_TEXTURE;
+	Stage0.ColorArg2	= GL_PRIMARY_COLOR;
+	Stage0.ColorOp		= GL_MODULATE;
+	Stage0.ColorScale	= 2.0f;
+	Stage0.AlphaArg1	= GL_TEXTURE;
+	Stage0.AlphaOp		= GL_REPLACE;
+	FOpenGLModifierInfo LayerModifier;
+	LayerModifier.ModifyTextureTransforms	= 1;
+	LayerModifier.Matrix					= TerrainMaterial->TextureMatrix;
+	LayerModifier.TexCoordSource			= TCS_WorldCoords;
+	ApplyTexModifier( Stage0, &LayerModifier );
+
+	// Stage 1: the alpha map; its colour modulates the layer, doubled (UT2003 ignores it); its alpha is the layer's,
+	// times the texture's alpha for an alpha texture. Coordinates from the stream's second set.
+	FOpenGLMaterialStateStage& Stage1 = Pass->Stages[1];
+	SetShaderBitmap( Stage1, TerrainMaterial->AlphaMap );
+	Stage1.ColorArg1	= GL_PREVIOUS;
+	Stage1.ColorArg2	= GL_TEXTURE;
+	Stage1.ColorOp		= GL_MODULATE;
+	Stage1.ColorScale	= 2.0f;
+	Stage1.AlphaArg1	= GL_TEXTURE;
+	Stage1.AlphaArg2	= GL_PREVIOUS;
+	Stage1.AlphaOp		= (LayerTexture && LayerTexture->bAlphaTexture) ? GL_MODULATE : GL_REPLACE;
+	FOpenGLModifierInfo AlphaModifier;
+	AlphaModifier.ModifyTextureTransforms	= 1;
+	AlphaModifier.TexCoordSource			= TCS_Stream1;
+	ApplyTexModifier( Stage1, &AlphaModifier );
+
+	Pass->StagesUsed				= 2;
+	CurrentState->NumMaterialPasses	= 1;
+
+	return 1;
+	unguard;
+}
+#else	// XMP's terrain material: layers, render methods, pixel shaders.
 UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMaterial, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial )
 {
 	guard(FOpenGLRenderInterface::SetTerrainMaterial);
@@ -2215,6 +2572,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 	return 1;
 	unguard;
 }
+#endif
 
 /*----------------------------------------------------------------------------
 	SetProjectorMaterial.

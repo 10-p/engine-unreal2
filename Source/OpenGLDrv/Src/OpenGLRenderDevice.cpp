@@ -464,7 +464,11 @@ void UOpenGLRenderDevice::Exit(UViewport* Viewport)
 //
 // UOpenGLRenderDevice::SetRes
 //
+#if U2_RETAIL
+UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes)
+#else
 UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes,UBOOL bSaveSize)
+#endif
 {
 	guard(UOpenGLRenderDevice::SetRes);
 
@@ -928,7 +932,15 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	FLOAT ColorOne[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 	FLOAT ColorZero[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 
+#if U2_RETAIL
+	// The stock retail D3DDrv's device material (UD3DRenderDevice::SetRes 0x1000e890): diffuse 0.5, ambient 1,
+	// specular and emissive 0, so all dynamic vertex lighting is at half intensity (doubled again by the materials'
+	// MODULATE2X); UT2004's, XMP's and this driver's XMP build use diffuse 1 and halve the lights under 2x lighting.
+	FLOAT ColorHalf[4] = { 0.5f, 0.5f, 0.5f, 1.0f };
+	glMaterialfv( GL_FRONT_AND_BACK, GL_DIFFUSE , (GLfloat*) ColorHalf );
+#else
 	glMaterialfv( GL_FRONT_AND_BACK, GL_DIFFUSE , (GLfloat*) ColorOne  );
+#endif
 	glMaterialfv( GL_FRONT_AND_BACK, GL_AMBIENT , (GLfloat*) ColorOne  );
 	glMaterialfv( GL_FRONT_AND_BACK, GL_SPECULAR, (GLfloat*) ColorZero );
 	glMaterialfv( GL_FRONT_AND_BACK, GL_EMISSION, (GLfloat*) ColorZero );
@@ -953,6 +965,20 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	glGenTextures( 1, &NullTextureID );
 	glBindTexture( GL_TEXTURE_2D, NullTextureID );
 	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &Black );
+#if U2_RETAIL
+	FColor White = FColor(255,255,255,255);
+	glGenTextures( 1, &WhiteTextureID );
+	glBindTexture( GL_TEXTURE_2D, WhiteTextureID );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &White );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glBindTexture( GL_TEXTURE_2D, NullTextureID );
+
+	// DrawGolemMesh's log: -GLGOLEMDEBUG=<calls> (or the console command GLGOLEMDEBUG).
+	INT GolemDebug = 0;
+	if( Parse( appCmdLine(), TEXT("GLGOLEMDEBUG="), GolemDebug ) )
+		RenderInterface.GolemDebugCalls = GolemDebug;
+#endif
 
 	// Vertex array range.
 	VARPointer		= NULL;
@@ -1018,7 +1044,9 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 
 	SupportsCubemaps                = SUPPORTS_GL_ARB_texture_cube_map;
 	SupportsZBIAS                   = 1;
+#if !U2_RETAIL	// (the retail UViewport has no PendingFrame)
 	Viewport->PendingFrame			= 0;
+#endif
 	WasFullscreen                   = Fullscreen;
 
 	UpdateGamma( Viewport );
@@ -1037,7 +1065,12 @@ void UOpenGLRenderDevice::UnSetRes( UBOOL RestoreDisplaySettings )
 	guard(UOpenGLRenderDevice::UnSetRes);
 
 	if( ValidContext )
+	{
 		glDeleteTextures( 1, &NullTextureID );
+#if U2_RETAIL
+		glDeleteTextures( 1, &WhiteTextureID );
+#endif
+	}
 
 	// Vertex array range.
 	if( (SUPPORTS_GL_NV_vertex_array_range || SUPPORTS_GL_APPLE_vertex_array_range) && VARPointer )
@@ -1301,6 +1334,15 @@ UBOOL UOpenGLRenderDevice::Exec(const TCHAR* Cmd,FOutputDevice& Ar)
 {
 	guard(UOpenGLRenderDevice::Exec);
 	
+#if U2_RETAIL
+	// GLGOLEMDEBUG [n]: log the next n DrawGolemMesh calls (default 32; 0 stops), passes and states.
+	if(ParseCommand(&Cmd,TEXT("GLGOLEMDEBUG")))
+	{
+		RenderInterface.GolemDebugCalls = *Cmd ? Max( 0, appAtoi(Cmd) ) : 32;
+		Ar.Logf( TEXT("OpenGL: logging the next %i Golem mesh draws"), RenderInterface.GolemDebugCalls );
+		return 1;
+	}
+#endif
 	if(ParseCommand(&Cmd,TEXT("DUMPRESOURCEHASH")))
 	{
 		for(INT HashIndex = 0;HashIndex < 4096;HashIndex++)
@@ -1585,6 +1627,23 @@ void UOpenGLRenderDevice::ReadPixels(UViewport* Viewport,FColor* Pixels)
 }
 
 
+#if U2_RETAIL
+//
+// UOpenGLRenderDevice::GetStats (retail slot 40): the driver's lines of the statistics display. The stock D3DDrv's
+// (0x1000b460) lists its Direct3D counters; this driver keeps none of those, so it gives its resource count.
+//
+FString UOpenGLRenderDevice::GetStats( INT Mode, FLOAT PerFrame )
+{
+	guard(UOpenGLRenderDevice::GetStats);
+	INT ResourceCount = 0;
+	for( FOpenGLResource* Resource=ResourceList; Resource; Resource=Resource->NextResource )
+		ResourceCount++;
+	return FString::Printf( TEXT("OpenGL: %i resources, %i texture units\n"), ResourceCount, NumTextureUnits );
+	unguard;
+}
+#endif
+
+#if !U2_RETAIL	// (XMP's URenderDevice::GetRenderCaps)
 //
 // UOpenGLRenderDevice::GetRenderCaps
 //
@@ -1610,6 +1669,7 @@ FRenderCaps* UOpenGLRenderDevice::GetRenderCaps()
 	
 	unguard;
 }
+#endif
 
 
 class FTerrain3LayerPixelShaderARB: public FOpenGLPixelShader

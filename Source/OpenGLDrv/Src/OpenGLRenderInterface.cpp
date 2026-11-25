@@ -28,6 +28,10 @@ FOpenGLRenderInterface::FOpenGLRenderInterface(UOpenGLRenderDevice* InRenDev)
 	SavedStateIndex	= 0;
 	CurrentState	= &SavedStates[SavedStateIndex];
 
+#if U2_RETAIL
+	GolemDebugCalls	= 0;
+#endif
+
 	unguard;
 }
 
@@ -289,6 +293,16 @@ void FOpenGLRenderInterface::SetCullMode(ECullMode CullMode)
 	guard(FOpenGLRenderInterface::SetCullMode);
 
 	CurrentState->CullMode = CullMode;
+	ApplyCullMode( CullMode );
+
+	unguard;
+}
+
+//
+//	FOpenGLRenderInterface::ApplyCullMode: culling in OpenGL only.
+//
+void FOpenGLRenderInterface::ApplyCullMode(ECullMode CullMode)
+{
 	switch( CullMode )
 	{
 	case CM_CW:
@@ -303,8 +317,6 @@ void FOpenGLRenderInterface::SetCullMode(ECullMode CullMode)
 		RenDev->glDisable( GL_CULL_FACE );
 		break;
 	}
-
-	unguard;
 }
 
 
@@ -337,7 +349,12 @@ void FOpenGLRenderInterface::EnableLighting(UBOOL UseDynamic, UBOOL UseStatic, U
 	CurrentState->UseDynamicLighting	= UseDynamic;
 	CurrentState->UseStaticLighting		= UseStatic;
 
+#if U2_RETAIL
+	// (stock D3DDrv 0x100126a0: no doubling for the lighting-only view)
+	CurrentState->LightingModulate2X	= Modulate2X && !LightingOnly;
+#else
 	CurrentState->LightingModulate2X	= Modulate2X;
+#endif
 	CurrentState->LitSphere				= LitSphere;
 
 	LightsDirty							= 1;
@@ -376,9 +393,12 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 			CurrentState->Lights[LightIndex].Enabled		= 1;
 			CurrentState->Lights[LightIndex].UseDirection	= 0;
 
-			// Half the light under 2x lighting, as this engine's D3DDrv (FD3DRenderInterface::SetLight).
+#if !U2_RETAIL
+			// Half the light under 2x lighting, as XMP's D3DDrv (FD3DRenderInterface::SetLight). The retail driver
+			// halves every dynamic light through the device material's diffuse 0.5 instead (SetRes).
 			if( CurrentState->LightingModulate2X )
 				Scale *= 0.5f;
+#endif
 
 			FPlane Diffuse = FPlane
 			(
@@ -390,8 +410,14 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 
 			if(Light->Actor && Light->Actor->LightEffect == LE_Sunlight) // gam
 			{
+#if U2_RETAIL
+				// The stock retail D3DDrv's factor (SetLight 0x100127c0: 3.5, under the material's diffuse 0.5), and
+				// the diffuse alpha it leaves 0.
+				Diffuse.X *= 3.5f; Diffuse.Y *= 3.5f; Diffuse.Z *= 3.5f; Diffuse.W = 0.0f;
+#else
 				// D3DDrv's factor (the UT2004 OpenGL driver has 2.25 here, and 1.25 on the other lights).
 				Diffuse.X *= 1.75f; Diffuse.Y *= 1.75f; Diffuse.Z *= 1.75f;
+#endif
 
 				CurrentState->Lights[LightIndex].Position = -Light->Direction;
 
@@ -476,11 +502,13 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 //
 // FOpenGLRenderInterface::SetNPatchTesselation
 //
+#if !U2_RETAIL
 void FOpenGLRenderInterface::SetNPatchTesselation( FLOAT Tesselation )
 {
 	guard(FOpenGLRenderInterface::SetNPatchTesselation);
 	unguard;
 }
+#endif
 
 
 //
@@ -599,6 +627,11 @@ void FOpenGLRenderInterface::SetTexture( FOpenGLTexture* Texture )
 
 void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMaterialState )
 {
+	SetMaterialBlending( NewMaterialState, CurrentState->CullMode );
+}
+
+void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMaterialState, ECullMode PassCullMode )
+{
 	guard(FOpenGLRenderInterface::SetMaterialBlending);
 
 	if(CurrentState->CurrentMaterialState == NewMaterialState)
@@ -641,7 +674,9 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 	CurrentState->AlphaRef	= NewMaterialState->AlphaRef;
 	CurrentState->AlphaTest	= NewMaterialState->AlphaTest;
 
-	SetCullMode( NewMaterialState->TwoSided ? CM_None : CurrentState->CullMode );
+	// Culling for this pass only, as D3DDrv's SetMaterialBlending (UT2003, stock retail 0x10010010) sets the render
+	// state: calling SetCullMode here left a two-sided pass's CM_None in CurrentState->CullMode for every later draw.
+	ApplyCullMode( NewMaterialState->TwoSided ? CM_None : PassCullMode );
 
 	// Source/destination blending
 	RenDev->glBlendFunc( NewMaterialState->SrcBlend, NewMaterialState->DestBlend );
@@ -956,7 +991,11 @@ void FOpenGLRenderInterface::SetLightmapProgram( FOpenGLMaterialState* State )
 //
 //	FOpenGLRenderInterface::SetMaterial
 //
+#if U2_RETAIL
+void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorString, UMaterial** ErrorMaterial)
+#else
 void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses)
+#endif
 {
 	guard(FOpenGLRenderInterface::SetMaterial);
 
@@ -1018,6 +1057,9 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 		    UConstantMaterial*	ConstantMaterial;
 		    UCombiner*			Combiner;
 		    UTerrainMaterial*	TerrainMaterial;
+#if U2_RETAIL
+		    UParticleMaterial*	ParticleMaterial;
+#endif
 			UProjectorMaterial*	ProjectorMaterial;
 		    UMaterial*			NonModifier;
     
@@ -1050,6 +1092,13 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 			    Result = SetTerrainMaterial( TerrainMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
+#if U2_RETAIL	// (stock SetMaterial 0x10014ed0: CheckMaterial<UParticleMaterial> 0x10015c10 between terrain and projector, as UT2003)
+			if( (NonModifier=ParticleMaterial=CheckMaterial<UParticleMaterial,MT_ParticleMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
+			{
+				Result = SetParticleMaterial( ParticleMaterial, ModifierInfo, ErrorString, ErrorMaterial );
+			}
+			else
+#endif
 			if( (NonModifier=ProjectorMaterial=CheckMaterial<UProjectorMaterial,MT_ProjectorMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
 			{
 				Result = SetProjectorMaterial( ProjectorMaterial, ModifierInfo, ErrorString, ErrorMaterial );
@@ -1129,8 +1178,10 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 	}
 #endif
 
+#if !U2_RETAIL
 	if( NumPasses )
 		*NumPasses = CurrentState->NumMaterialPasses;
+#endif
 
 	CurrentState->CurrentMaterialState	= NULL;
 	ArraysDirty							= 1;
@@ -1464,6 +1515,11 @@ void FOpenGLRenderInterface::CommitLights()
 //
 void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 {
+	CommitStreams( FirstIndex, CurrentState->MaterialPasses[Pass] );
+}
+
+void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, FOpenGLMaterialState* PassState )
+{
 	guard(FOpenGLRenderInterface::CommitStreams());
 
 	UBOOL	NoIndexBuffer	= CurrentState->IndexBuffer == NULL;
@@ -1601,9 +1657,9 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 	CurrentState->HasDiffuse = HasDiffuse;
 
 	INT	CurrentCoord = 0;
-	for( INT StageIndex=0; StageIndex<CurrentState->MaterialPasses[Pass]->StagesUsed; StageIndex++ )
+	for( INT StageIndex=0; StageIndex<PassState->StagesUsed; StageIndex++ )
 	{
-		FOpenGLMaterialStateStage& Stage = CurrentState->MaterialPasses[Pass]->Stages[StageIndex];
+		FOpenGLMaterialStateStage& Stage = PassState->Stages[StageIndex];
 
 		INT CoordIndex = 0;
 		switch( Stage.TexCoordIndex )
@@ -1672,7 +1728,7 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 			RenDev->glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 
 	}
-	for( INT StageIndex=CurrentState->MaterialPasses[Pass]->StagesUsed; StageIndex<RenDev->NumTextureUnits; StageIndex++ )
+	for( INT StageIndex=PassState->StagesUsed; StageIndex<RenDev->NumTextureUnits; StageIndex++ )
 	{
 		RenDev->glClientActiveTextureARB( GL_TEXTURE0 + StageIndex );
 		RenDev->glDisableClientState( GL_TEXTURE_COORD_ARRAY );
@@ -2063,11 +2119,31 @@ void FOpenGLRenderInterface::SetVertexShader(EVertexShader Shader,FVertexStream*
 
 //
 //	FOpenGLRenderInterface::SetPointSprite
-//	D3DDrv records the request and never sends it to Direct3D (its state commit has no line for
+//	Retail: the stock D3DDrv sets D3DRS_POINTSPRITEENABLE (0x10010540) and its commit (0x10018410) sends it, so a point
+//	is a square textured (0,0)-(1,1) on every stage: GL_ARB_point_sprite with coordinate replacement on each unit.
+//	Nothing but the caller turns it off; it affects only points.
+//	XMP: its D3DDrv records the request and never sends it to Direct3D (its state commit has no line for
 //	RS_POINTSPRITEENABLE): points are drawn untextured there, and here.
 //
 void FOpenGLRenderInterface::SetPointSprite( UBOOL EnablePointSprite )
 {
+#if U2_RETAIL
+	guard(FOpenGLRenderInterface::SetPointSprite);
+	if( RenDev->SUPPORTS_GL_ARB_point_sprite )
+	{
+		if( EnablePointSprite )
+			RenDev->glEnable( GL_POINT_SPRITE_ARB );
+		else
+			RenDev->glDisable( GL_POINT_SPRITE_ARB );
+		for( INT i=0; i<RenDev->NumTextureUnits; i++ )
+		{
+			RenDev->glActiveTextureARB( GL_TEXTURE0 + i );
+			RenDev->glTexEnvi( GL_POINT_SPRITE_ARB, GL_COORD_REPLACE_ARB, EnablePointSprite ? GL_TRUE : GL_FALSE );
+		}
+		RenDev->glActiveTextureARB( GL_TEXTURE0 );
+	}
+	unguard;
+#endif
 }
 
 //

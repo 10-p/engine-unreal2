@@ -50,6 +50,10 @@ public:
 	UBOOL							IsVAR;
 	TArray<BYTE>					ScratchBuffer;
 	GLuint							NullTextureID;
+#if U2_RETAIL
+	// Opaque white: what an untextured Golem material stage reads as its texture (DrawGolemMesh).
+	GLuint							WhiteTextureID;
+#endif
 
 	// The GLSL programs of the passes that carry a lightmap (UseBicubicLightmaps).
 	FFFProgramCache					LightmapPrograms;
@@ -129,7 +133,11 @@ public:
 	virtual UBOOL Init();
 	virtual void Exit(UViewport* Viewport);
 
+#if U2_RETAIL	// (five parameters, as URenderDevice::SetRes in the retail engine)
+	virtual UBOOL SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes=0);
+#else
 	virtual UBOOL SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes=0,UBOOL bSaveSize=true);
+#endif
 	virtual void UnSetRes(UBOOL RestoreDisplaySettings);
 
 	// GetCachedResource - Finds the cached copy of the given resource.  Returns NULL if failure.
@@ -161,9 +169,15 @@ public:
 	virtual void Present(UViewport* Viewport);
 
 	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels);
+#if U2_RETAIL
+	// (retail slot 40) The driver's lines for the statistics display ("Hardware:").
+	virtual FString GetStats( INT Mode, FLOAT PerFrame );
+#endif
 
+#if !U2_RETAIL	// (XMP's URenderDevice functions; the retail engine has neither)
 	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode){};
 	XMP_VIRTUAL FRenderCaps* GetRenderCaps();
+#endif
 
 	// The lightmap filter in use, as the mode set logs it.
 	const TCHAR* LightmapFilterName();
