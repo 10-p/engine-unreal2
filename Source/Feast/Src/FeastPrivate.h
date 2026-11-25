@@ -523,7 +523,7 @@ public:
 	static unsigned long sNodeCount;
 
 	CPrsASTNode() : mTag(0), mParent(0), mChildCount(0), mChildren(0), mAttr(0) { mToken.mTag = 0; }
-	virtual ~CPrsASTNode();
+	~CPrsASTNode();		// (not virtual: the stock table has IPrsNode's eight slots only)
 	static void* operator new( size_t inSize ) { sNodeCount++; return LIB_ClientMalloc( (unsigned long)inSize ); }
 	static void operator delete( void* inPtr ) { sNodeCount--; LIB_ClientFree( inPtr ); }
 

@@ -147,7 +147,16 @@ STATIC = {
     # zlib under its own names (the GCC builds prefix them): UCC and the launcher call compress() themselves.
     'zlib': dict(src=['Thirdparty/zlib/*.c'], exclude=[], inc=['Thirdparty/zlib']),
     'msvcrt0exe': dict(src=['Source/MsvcRt/Src/*.c', 'Source/MsvcRt/Src/*.cpp', 'Source/MsvcRt/Src/*.S'], exclude=['DllCrt.c'], inc=[]),
+    # FEAST, the parser library, written again from the drop's feast_mtdll.lib (Source/Feast). The packages that
+    # link FEAST take it in place of the drop's library when $U2_FEAST=ours (see FEAST_DROPLIB).
+    'feast': dict(src=['Source/Feast/Src/*.cpp'], exclude=[], inc=['Source/Feast/Src', 'Thirdparty/Feast/Inc']),
 }
+# The drop's FEAST library, and the switch to ours: Source/Feast (STATIC 'feast') is linked into every package whose
+# droplibs name it (UI, U2Dialog, ParticleSystems, GlmLib); U2_FEAST=stock links the drop's library instead.
+# (Ours is the default since 2026-11-25: identical output to the stock library on every expression and condition of
+# the game, and the retail game runs the five goals with it.)
+FEAST_DROPLIB = 'Feast/Lib/feast_mtdll.lib'
+FEAST_OURS = os.environ.get('U2_FEAST', 'ours').lower() == 'ours'
 
 
 def find_tool(name, llvm):
@@ -483,6 +492,18 @@ class Build:
             lib = os.path.join(self.out, alias + '.lib')
             self.stock_import_lib(stock, lib, alias)
             libs.append(lib)
+        if FEAST_DROPLIB in spec.get('droplibs', []):
+            # FEAST: ours or the drop's ($U2_FEAST). A DLL linked with the other one is linked again: the choice is
+            # kept in <out>/<name>.feast (none: the drop's, the only one before the switch).
+            stamp = os.path.join(self.out, name + '.feast')
+            choice = 'ours' if FEAST_OURS else 'stock'
+            if (open(stamp).read().strip() if os.path.exists(stamp) else 'stock') != choice and os.path.exists(dll):
+                os.remove(dll)
+            if not os.path.exists(stamp) or open(stamp).read().strip() != choice:
+                open(stamp, 'w').write(choice + '\n')
+            if FEAST_OURS:
+                spec = dict(spec, droplibs=[l for l in spec['droplibs'] if l != FEAST_DROPLIB])
+                libs.append(self.static('feast'))
         libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
         if 'rc' in spec:

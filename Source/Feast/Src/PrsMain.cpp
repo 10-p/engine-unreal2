@@ -398,7 +398,7 @@ CPrsCSTNode::~CPrsCSTNode()
 	}
 }
 
-// feastd_mtdll.lib, PrsMain.obj: ??1CPrsASTNode@FEAST@@UAE@XZ (inline in the release library's ??_GCPrsASTNode@FEAST@@QAEPAXI@Z)
+// feastd_mtdll.lib, PrsMain.obj: ??1CPrsASTNode@FEAST@@QAE@XZ (inline in the release library's ??_GCPrsASTNode@FEAST@@QAEPAXI@Z)
 CPrsASTNode::~CPrsASTNode()
 {
 	if( mChildren )
