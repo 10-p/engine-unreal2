@@ -1930,14 +1930,20 @@ INT AController::ValidCoverLocation( const FVector& TestLocation, const APawn& P
 	unguard;
 }
 
-// The cover actors of the level block while cover is tested.
-static void SetCoverActorCollision( AController* C, UBOOL bOn )
+// The cover actors of the level that are world geometry block while cover is tested (inline in the stock
+// execValidCoverActor, which logs a bad entry with the time, and execFindCoverSpot, which logs it without).
+static void SetCoverActorCollision( AController* C, UBOOL bOn, UBOOL bLogTime )
 {
 	for( INT i=0; i<C->Level->CoverActorList.Num(); i++ )
 	{
 		AActor* A = C->Level->CoverActorList(i);
 		if( !A || A->bDeleteMe )
-			debugf( NAME_DevSpam, TEXT("%0.3f: CoverActorList entry %d is gone"), (FLOAT)C->GetLevel()->TimeSeconds, i );
+		{
+			if( bLogTime )
+				debugf( NAME_DevSpam, TEXT("%8.3f WARNING: CoverActorList contains invalid entry at %d!"), C->GetLevel()->TimeSeconds, i );
+			else
+				debugf( NAME_DevSpam, TEXT("WARNING: CoverActorList contains invalid entry at %d!"), i );
+		}
 		else if( A->bWorldGeometry )
 			A->SetCollision( bOn, bOn, bOn );
 	}
@@ -1962,48 +1968,206 @@ void AController::execValidCoverActor( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 	GCoverPawnDefaults = (APawn*)Pawn->GetClass()->GetDefaultObject();
-	SetCoverActorCollision( this, 1 );
+	SetCoverActorCollision( this, 1, 1 );
 	FLOAT DistSq = (CoverActor->Location - Pawn->Location).SizeSquared();
 	*(DWORD*)Result = ValidCoverLocation( CoverActor->Location, *PawnToAvoid, DistSq, bTestReach, 1 );
-	SetCoverActorCollision( this, 0 );
+	SetCoverActorCollision( this, 0, 1 );
 	unguardexec;
 }
 
-// Stock 0x1037f420.
-INT AController::ValidCoverDestination( const FVector& TestLocation, const APawn& PawnToAvoid, FLOAT MinDistance, FLOAT MaxDistance, FLOAT MinDeltaZ, FLOAT MaxDeltaZ, FLOAT CosAngle, INT bIncludePathable )
+// Stock 0x1063c2c8 (64 entries) and 0x1063bdac (their number): the places the current cover search found,
+// nearest to the pawn first.
+struct FCoverCandidate
+{
+	FVector	Location;
+	FLOAT	DistSq;		// from the pawn
+	INT		Type;		// where it came from: 5 navigation point, 2 cover point, 3 cover volume, 1 other cover actor (never read)
+};
+static FCoverCandidate GCoverCandidates[64];
+static INT GNumCoverCandidates = 0;
+
+// Stock 0x1037f420: a found place is a destination when it is safe and directly reachable (2), or with
+// bIncludePathable pathable (1), the direction to it from the pawn makes a cosine in [CosMaxAngle,
+// CosMinAngle] with the direction to the pawn to avoid, and a pathable place's path (the straight distance,
+// then the summed squared legs of the route cache) is not longer than MaxDistSq. MinDistSq is not used.
+INT AController::ValidCoverDestination( const FVector& TestLocation, const APawn& PawnToAvoid, FLOAT DistSq, FLOAT MinDistSq, FLOAT MaxDistSq, FLOAT CosMaxAngle, FLOAT CosMinAngle, INT bIncludePathable )
 {
 	guard(AController::ValidCoverDestination);
-	RETAIL_NOT_PORTED( TEXT("AController::ValidCoverDestination (stock 0x1037f420)") );
-	return 0;
+	if( DistSq > 1440000.0 && !bIncludePathable )
+		return 0;
+	INT Valid = ValidCoverLocation( TestLocation, PawnToAvoid, DistSq, 1, bIncludePathable );
+	if( !Valid )
+		return 0;
+	FVector ToAvoid = PawnToAvoid.Location - Pawn->Location;
+	FVector ToCover = TestLocation - Pawn->Location;
+	FLOAT CosAngle = ToAvoid.SafeNormal() | ToCover.SafeNormal();
+	if( CosAngle < CosMaxAngle || CosAngle > CosMinAngle )
+		return 0;
+	if( Valid == 2 )
+		return 2;
+	FLOAT PathDistSq = (Pawn->Location - TestLocation).SizeSquared();
+	if( PathDistSq > MaxDistSq )
+		return 0;
+	for( INT i=1; i<16; i++ )
+	{
+		if( RouteCache[i-1] )
+		{
+			if( !RouteCache[i] )
+			{
+				// The last leg: the stock computes it and does not test it.
+				PathDistSq += (RouteCache[i-1]->Location - TestLocation).SizeSquared();
+				break;
+			}
+			PathDistSq += (RouteCache[i-1]->Location - RouteCache[i]->Location).SizeSquared();
+		}
+		if( PathDistSq > MaxDistSq )
+			return 0;
+	}
+	return 1;
 	unguard;
 }
 
-// Stock 0x1037f710.
-void AController::MaybeAddCoverLocation( const FVector& TestLocation, const APawn& PawnToAvoid, FLOAT MinDistance, FLOAT MaxDistance, FLOAT MinDeltaZ, FLOAT MaxDeltaZ, INT RetailUnknown7, INT RetailUnknown8 )
+// Stock 0x1037f710: the floor under TestLocation (traced 4096 down) must be world geometry; the pawn is put
+// there (FarMoveActor finds the spot it fits) and back. The place it got is added to the candidates (sorted by
+// distance, at most 64) when its squared distance from the pawn and its height above the pawn are in range,
+// no living team mate's current cover spot is within 100 of it, the list is not full of nearer places, and
+// with bTraceCheck the line from the eyes of the pawn to avoid to it is blocked.
+void AController::MaybeAddCoverLocation( const FVector& TestLocation, const APawn& PawnToAvoid, FLOAT MinDistSq, FLOAT MaxDistSq, FLOAT MinDeltaZ, FLOAT MaxDeltaZ, INT bTraceCheck, INT Type )
 {
 	guard(AController::MaybeAddCoverLocation);
-	RETAIL_NOT_PORTED( TEXT("AController::MaybeAddCoverLocation (stock 0x1037f710)") );
+	FVector CoverLocation(0,0,0);
+	FCheckResult Hit(1.f);
+	GetLevel()->SingleLineCheck( Hit, NULL, FVector(TestLocation.X, TestLocation.Y, TestLocation.Z - 4096.f), TestLocation, TRACE_World, FVector(0,0,0) );
+	if( !Hit.Actor || !Hit.Actor->bWorldGeometry )
+		return;
+	FVector OldLocation = Pawn->Location;
+	if( !GetLevel()->FarMoveActor( Pawn, Hit.Location + FVector(0.f,0.f,1.f) * GCoverPawnDefaults->CollisionHeight, 1, 0, 0 ) )
+		return;
+	CoverLocation = Pawn->Location;
+	if( !GetLevel()->FarMoveActor( Pawn, OldLocation, 1, 1, 0 ) )
+		debugf( NAME_Warning, TEXT("(ASSERT) couldn't restore location for %s in MaybeAddCoverLocation!"), Pawn->GetName() );
+	FLOAT DistSq = (Pawn->Location - CoverLocation).SizeSquared();
+	if( DistSq < MinDistSq || DistSq > MaxDistSq )
+		return;
+	FLOAT DeltaZ = CoverLocation.Z - Pawn->Location.Z;
+	if( DeltaZ < MinDeltaZ || DeltaZ > MaxDeltaZ )
+		return;
+	if( GNumCoverCandidates == 64 && GCoverCandidates[63].DistSq <= DistSq )
+		return;
+	for( AController* C=GetLevel()->GetLevelInfo()->ControllerList; C; C=C->nextController )
+		if( C != this && C->Pawn && C->Pawn->Health > 0 && Pawn->CompareTeams( C->Pawn, -1, 0 ) == 1 && C->CurrentCoverSpot
+			&& Abs( C->CurrentCoverSpot->Location.Z - CoverLocation.Z ) < 100.0
+			&& (C->CurrentCoverSpot->Location - CoverLocation).Size2D() < 100.0 )
+			return;
+	if( bTraceCheck )
+	{
+		FVector EyeLocation( PawnToAvoid.Location.X, PawnToAvoid.Location.Y, PawnToAvoid.Location.Z + PawnToAvoid.BaseEyeHeight );
+		FCheckResult EyeHit(1.f);
+		GetLevel()->SingleLineCheck( EyeHit, (AActor*)&PawnToAvoid, CoverLocation, EyeLocation, TRACE_ProjTargets | TRACE_StopAtFirstHit, FVector(0,0,0) );
+		if( !EyeHit.Actor )
+			return;
+	}
+	INT i;
+	for( i=0; i<GNumCoverCandidates && GCoverCandidates[i].DistSq < DistSq; i++ );
+	for( INT j=Min( GNumCoverCandidates-1, 62 ); j>=i; j-- )
+		GCoverCandidates[j+1] = GCoverCandidates[j];
+	GCoverCandidates[i].Location = CoverLocation;
+	GCoverCandidates[i].DistSq = DistSq;
+	GCoverCandidates[i].Type = Type;
+	if( GNumCoverCandidates < 64 )
+		GNumCoverCandidates++;
 	unguard;
 }
 
-// Stock 0x1037fbd0.
-void AController::MaybeAddCoverLocationSpecial( const AActor& CoverActor, const APawn& PawnToAvoid, FLOAT MinDistance, FLOAT MaxDistance, FLOAT MinDeltaZ, FLOAT MaxDeltaZ )
+// Stock 0x1037fbd0: places behind a cover actor: 50 outside each trace vertex of a cover volume (away from its
+// centre, traced), 50 behind a cover volume without vertices (seen from the pawn to avoid), or behind any
+// other cover actor at 4 times its radius plus 50, at the height of its top.
+void AController::MaybeAddCoverLocationSpecial( const AActor& CoverActor, const APawn& PawnToAvoid, FLOAT MinDistSq, FLOAT MaxDistSq, FLOAT MinDeltaZ, FLOAT MaxDeltaZ )
 {
 	guard(AController::MaybeAddCoverLocationSpecial);
-	RETAIL_NOT_PORTED( TEXT("AController::MaybeAddCoverLocationSpecial (stock 0x1037fbd0)") );
+	FVector Spot;
+	INT Type;
+	if( CoverActor.IsA(ACoverVolume::StaticClass()) )
+	{
+		const ACoverVolume& Volume = (const ACoverVolume&)CoverActor;
+		if( Volume.TraceVertices.Num() )
+		{
+			for( INT i=0; i<Volume.TraceVertices.Num(); i++ )
+			{
+				const FVector& Vertex = Volume.TraceVertices(i);
+				FVector Dir = FVector( Vertex.X - CoverActor.Location.X, Vertex.Y - CoverActor.Location.Y, 0.f ).SafeNormal();
+				Spot = Vertex + Dir * 50.f;
+				Spot.Z += 50.0;
+				MaybeAddCoverLocation( Spot, PawnToAvoid, MinDistSq, MaxDistSq, MinDeltaZ, MaxDeltaZ, 1, 3 );
+			}
+			return;
+		}
+		FVector Dir = FVector( CoverActor.Location.X - PawnToAvoid.Location.X, CoverActor.Location.Y - PawnToAvoid.Location.Y, 0.f ).SafeNormal();
+		Spot = CoverActor.Location + Dir * (FLOAT)(CoverActor.CollisionRadius + 50.0);
+		Spot.Z += 50.0;
+		Type = 3;
+	}
+	else
+	{
+		FVector Dir = FVector( CoverActor.Location.X - PawnToAvoid.Location.X, CoverActor.Location.Y - PawnToAvoid.Location.Y, 0.f ).SafeNormal();
+		Spot = FVector( CoverActor.Location.X, CoverActor.Location.Y, CoverActor.Location.Z + CoverActor.CollisionHeight )
+			+ Dir * (FLOAT)((CoverActor.CollisionRadius + 50.0) * 4.0);
+		Type = 1;
+	}
+	MaybeAddCoverLocation( Spot, PawnToAvoid, MinDistSq, MaxDistSq, MinDeltaZ, MaxDeltaZ, 0, Type );
 	unguard;
 }
 
-// Stock 0x1037feb0.
+// Stock 0x1037feb0: gathers the candidates (navigation points but doors, lift centres, ladders and teleporters;
+// cover points; places behind the other cover actors) without the pawn's doors, special moves and ladders, and
+// spawns a CoverSpot at the nearest one ValidCoverDestination accepts.
 ACoverSpot* AController::FindCoverSpot( const APawn& PawnToAvoid, FLOAT MinDistance, FLOAT MaxDistance, FLOAT MinDeltaZ, FLOAT MaxDeltaZ, FLOAT CosMinAngle, FLOAT CosMaxAngle, INT bIncludePathable )
 {
 	guard(AController::FindCoverSpot);
-	RETAIL_NOT_PORTED( TEXT("AController::FindCoverSpot (stock 0x1037feb0)") );
-	return NULL;
+	FLOAT MinDistSq = MinDistance * MinDistance;
+	FLOAT MaxDistSq = MaxDistance * MaxDistance;
+	DWORD bOldCanOpenDoors = Pawn->bCanOpenDoors;
+	DWORD bOldCanDoSpecial = Pawn->bCanDoSpecial;
+	DWORD bOldCanClimbLadders = Pawn->bCanClimbLadders;
+	Pawn->bCanOpenDoors = 0;
+	Pawn->bCanDoSpecial = 0;
+	Pawn->bCanClimbLadders = 0;
+	GNumCoverCandidates = 0;
+	for( ANavigationPoint* Nav=Level->NavigationPointList; Nav; Nav=Nav->nextNavigationPoint )
+		if( !Nav->IsA(ADoor::StaticClass()) && !Nav->IsA(ALiftCenter::StaticClass())
+			&& !Nav->IsA(ALadder::StaticClass()) && !Nav->IsA(ATeleporter::StaticClass()) )
+			MaybeAddCoverLocation( Nav->Location, PawnToAvoid, MinDistSq, MaxDistSq, MinDeltaZ, MaxDeltaZ, 1, 5 );
+	for( INT i=0; i<Level->CoverActorList.Num(); i++ )
+	{
+		AActor* CoverActor = Level->CoverActorList(i);
+		if( !CoverActor )
+			debugf( NAME_DevSpam, TEXT("%8.3f WARNING: CoverActorList is corrupt at entry %d!"), GetLevel()->TimeSeconds, i );
+		else if( CoverActor->IsA(ACoverPoint::StaticClass()) )
+			MaybeAddCoverLocation( CoverActor->Location, PawnToAvoid, MinDistSq, MaxDistSq, MinDeltaZ, MaxDeltaZ, 1, 2 );
+		else
+			MaybeAddCoverLocationSpecial( *CoverActor, PawnToAvoid, MinDistSq, MaxDistSq, MinDeltaZ, MaxDeltaZ );
+	}
+	INT Best = -1;
+	for( INT i=0; i<GNumCoverCandidates; i++ )
+	{
+		if( ValidCoverDestination( GCoverCandidates[i].Location, PawnToAvoid, GCoverCandidates[i].DistSq, MinDistSq, MaxDistSq, CosMaxAngle, CosMinAngle, bIncludePathable ) )
+		{
+			Best = i;
+			break;
+		}
+	}
+	ACoverSpot* Spot = NULL;
+	if( Best >= 0 )
+		Spot = (ACoverSpot*)GetLevel()->SpawnActor( ACoverSpot::StaticClass(), NAME_None, GCoverCandidates[Best].Location, FRotator(0,0,0) );
+	Pawn->bCanOpenDoors = bOldCanOpenDoors;
+	Pawn->bCanDoSpecial = bOldCanDoSpecial;
+	Pawn->bCanClimbLadders = bOldCanClimbLadders;
+	return Spot;
 	unguard;
 }
 
-// Stock 0x10380590.
+// Stock 0x10380590. (The scripts: U2NPCControllerBasic's cover states, FindCoverActor, with MinDistance 0 and
+// delta Z +-2048; the spot becomes CurrentCoverSpot, the destination of the move.)
 void AController::execFindCoverSpot( FFrame& Stack, RESULT_DECL )
 {
 	guard(AController::execFindCoverSpot);
@@ -2016,8 +2180,42 @@ void AController::execFindCoverSpot( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(CosMaxAngle);
 	P_GET_UBOOL(bIncludePathable);
 	P_FINISH;
-	RETAIL_NOT_PORTED( TEXT("AController::execFindCoverSpot (stock 0x10380590)") );
 	*(ACoverSpot**)Result = NULL;
+	if( CosMinAngle <= CosMaxAngle )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: CosMinAngle <= CosMaxAngle") );
+		return;
+	}
+	if( MinDistance >= MaxDistance )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: MinDistance >= MaxDistance") );
+		return;
+	}
+	if( MinDeltaZ >= MaxDeltaZ )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: MinDeltaZ >= MaxDeltaZ") );
+		return;
+	}
+	if( bDeleteMe || !IsValid() )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: Controller is invalid") );
+		return;
+	}
+	if( !Pawn || Pawn->bDeleteMe || !Pawn->IsValid() )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: Pawn is invalid") );
+		return;
+	}
+	if( !PawnToAvoid || PawnToAvoid->bDeleteMe || !PawnToAvoid->IsValid()
+		|| !PawnToAvoid->Controller || PawnToAvoid->Controller->bDeleteMe || !PawnToAvoid->Controller->IsValid() )
+	{
+		debugf( NAME_Warning, TEXT("FindCoverSpot: PawnToAvoid is invalid") );
+		return;
+	}
+	GCoverPawnDefaults = (APawn*)Pawn->GetClass()->GetDefaultObject();
+	SetCoverActorCollision( this, 1, 0 );
+	*(ACoverSpot**)Result = FindCoverSpot( *PawnToAvoid, MinDistance, MaxDistance, MinDeltaZ, MaxDeltaZ, CosMinAngle, CosMaxAngle, bIncludePathable );
+	SetCoverActorCollision( this, 0, 0 );
 	unguardexec;
 }
 

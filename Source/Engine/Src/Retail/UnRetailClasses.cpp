@@ -146,7 +146,8 @@ UTextureFactory::UTextureFactory()
 	unguard;
 }
 
-// (stock 0x1035bf40, 3605 bytes: BMP and PCX import; XMP's Editor/Src/UnEdFact.cpp has a larger one)
+// (stock 0x1035bf40, 3605 bytes: BMP (8 bit), PCX (8 and 24 bit, RLE), TGA (16, 24, 32 bit) and DDS (DXT1/3/5)
+// import, close to UT2003's Editor/Src/UnEdFact.cpp. Editor only: not ported - nothing in the game imports.)
 UObject* UTextureFactory::FactoryCreateBinary( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, const TCHAR* Type, const BYTE*& Buffer, const BYTE* BufferEnd, FFeedbackContext* Warn )
 {
 	RETAIL_NOT_PORTED( TEXT("UTextureFactory::FactoryCreateBinary (stock 0x1035bf40)") );
@@ -166,11 +167,150 @@ UFontFactory::UFontFactory()
 	unguard;
 }
 
-// (stock 0x1035aef0, 696 bytes: a font from a bitmap)
+// A glyph box border pixel of a font bitmap, always read in the first mipmap: 255 in a palettized one, the
+// colour B,G,R = 0xdb,0x00,0x6b in an RGBA one (inline in the stock helpers below).
+static inline UBOOL IsFontBorder( UTexture* Texture, INT X, INT Y )
+{
+	BYTE* Data = &Texture->Mips(0).DataArray(0);
+	if( Texture->Format == TEXF_RGBA8 )
+	{
+		BYTE* Pixel = Data + (X + Y * Texture->USize) * 4;
+		return Pixel[0] == 0xdb && Pixel[1] == 0x00 && Pixel[2] == 0x6b;
+	}
+	return Data[X + Y * Texture->USize] == 255;
+}
+
+// (stock 0x1035a0a0, Y in a register, no guard) UT2003's ScanFontBox: the glyph box whose upper left corner is
+// X,Y; its size in XL,YL.
+static UBOOL ScanFontBox( UTexture* Texture, INT X, INT Y, INT& XL, INT& YL )
+{
+	INT NewXL = 1;
+	while( IsFontBorder(Texture,X+NewXL,Y) && !IsFontBorder(Texture,X+NewXL,Y+1) )
+		NewXL++;
+	if( !IsFontBorder(Texture,X+NewXL,Y) )
+		return 0;
+	INT NewYL = 1;
+	while( IsFontBorder(Texture,X,Y+NewYL) && !IsFontBorder(Texture,X+1,Y+NewYL) )
+		NewYL++;
+	if( !IsFontBorder(Texture,X,Y+NewYL) )
+		return 0;
+	XL = NewXL - 1;
+	YL = NewYL - 1;
+	return 1;
+}
+
+// (stock 0x10359f30, the texture in a register, no guard) The borders are cleared: in an RGBA bitmap the whole
+// pixel of each mipmap where the first mipmap has the border colour, in a palettized one every 255.
+static void ClearFontBorders( UTexture* Texture )
+{
+	if( Texture->Format == TEXF_RGBA8 )
+	{
+		for( INT i=0; i<Texture->Mips.Num(); i++ )
+		{
+			BYTE* Data = &Texture->Mips(i).DataArray(0);
+			for( INT Y=0; Y<Texture->VSize; Y++ )
+				for( INT X=0; X<Texture->USize; X++ )
+					if( IsFontBorder(Texture,X,Y) )
+					{
+						BYTE* Pixel = Data + (X + Y * Texture->USize) * 4;
+						Pixel[0] = 0;
+						Pixel[1] = 0;
+						Pixel[2] = 0;
+						Pixel[3] = 0;
+					}
+		}
+	}
+	else
+	{
+		for( INT i=0; i<Texture->Mips.Num(); i++ )
+			for( INT j=0; j<Texture->Mips(i).DataArray.Num(); j++ )
+				if( Texture->Mips(i).DataArray(j) == 255 )
+					Texture->Mips(i).DataArray(j) = 0;
+	}
+}
+
+// (stock 0x105c8618) Codepage 850 -> Latin-1 (UT2003's FontRemap).
+static BYTE FontRemap[256] =
+{
+	  0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15,
+	 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+	 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+	 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,
+	 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+	 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+	 96, 97, 98, 99,100,101,102,103,104,105,106,107,108,109,110,111,
+	112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,
+	  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+	  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+	 26,173,184,156,207,190,124,245, 28,184,166,174,170,196,169,238,
+	248,241,253,252,239,230,244,250,247,251,248,175,172,171,243,168,
+	183,181,182,199,142,143,146,128,212,144,210,211,222,214,215,216,
+	209,165,227,224,226,229,153,158,157,235,233,234,154,237,231,225,
+	133,160,131,196,132,134,145,135,138,130,136,137,141,161,140,139,
+	208,164,149,162,147,228,148,246,155,151,163,150,129,236,232,152,
+};
+
+// (stock 0x1035aef0: UT2003's font import for the retail font - characters and textures in the font - with
+// RGBA bitmaps too; in the stock it lives in TTFontImport.cpp)
 UObject* UFontFactory::FactoryCreateBinary( UClass* Class, UObject* InParent, FName Name, DWORD Flags, UObject* Context, const TCHAR* Type, const BYTE*& Buffer, const BYTE* BufferEnd, FFeedbackContext* Warn )
 {
-	RETAIL_NOT_PORTED( TEXT("UFontFactory::FactoryCreateBinary (stock 0x1035aef0)") );
-	return NULL;
+	guard(UFontFactory::FactoryCreateBinary);
+	check(Class==UFont::StaticClass());
+	UFont* Font = new( InParent, Name, Flags )UFont;
+	UTexture* Texture = CastChecked<UTexture>( UTextureFactory::FactoryCreateBinary( UTexture::StaticClass(), Font, NAME_None, 0, Context, Type, Buffer, BufferEnd, Warn ) );
+	Font->Textures.AddItem( Texture );
+	if( !Texture )
+		return NULL;
+	if( Texture->Format == TEXF_RGBA8 )
+		Texture->bAlphaTexture = 1;
+	else
+		Texture->bMasked = 1;
+	Font->Characters.AddZeroed( 256 );
+
+	// Scan in all glyphs, starting at 32.
+	INT i = 32;
+	INT Y = 0;
+	do
+	{
+		INT X = 0;
+		while( !IsFontBorder(Texture,X,Y) && Y<Texture->VSize )
+		{
+			X++;
+			if( X >= Texture->USize )
+			{
+				X = 0;
+				if( ++Y >= Texture->VSize )
+					break;
+			}
+		}
+
+		// All glyphs in this row.
+		if( Y < Texture->VSize )
+		{
+			INT XL=0, YL=0, MaxYL=0;
+			while( i<Font->Characters.Num() && ScanFontBox(Texture,X,Y,XL,YL) )
+			{
+				Font->Characters(i).StartU = X+1;
+				Font->Characters(i).StartV = Y+1;
+				Font->Characters(i).USize  = XL;
+				Font->Characters(i).VSize  = YL;
+				X += XL + 1;
+				i++;
+				if( YL > MaxYL )
+					MaxYL = YL;
+			}
+			Y += MaxYL + 1;
+		}
+	} while( i<Font->Characters.Num() && Y<Texture->VSize );
+
+	ClearFontBorders( Texture );
+
+	// Remap old fonts.
+	TArray<FFontCharacter> Old = Font->Characters;
+	for( i=0; i<Font->Characters.Num(); i++ )
+		Font->Characters(i) = Old(FontRemap[i]);
+	return Font;
+	unguard;
 }
 
 // (stock 0x1035a2f0: XMP's Editor/Src/TTFontImport.cpp without Kerning and the drop shadows)
@@ -353,11 +493,162 @@ void* FStaticRenderTarget::GetRawTextureData(INT MipIndex)
 	unguard;
 }
 
-// (stock 0x10466ac0, 1402 bytes: build 829's FStaticTexture::GetTextureData - coloured mips, DXT blocks copied
-// with a check of the formats ("UnTex.cpp" line 2241), the rest converted)
+// (stock 0x10466ac0: build 829's FStaticTexture::GetTextureData - the retail FStaticTexture's (UnTex.cpp, stock
+// 0x10466370) without its check for missing data, and DXT rows always copied one by one. No retail package
+// holds a render target and no stock DLL makes one: the game never calls this.)
 void FStaticRenderTarget::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips)
 {
-	RETAIL_NOT_PORTED( TEXT("FStaticRenderTarget::GetTextureData (stock 0x10466ac0)") );
+	guard(FStaticRenderTarget::GetTextureData);
+
+	FMipmap&		Mipmap = Texture->Mips(MipIndex);
+	ETextureFormat	SourceFormat = (ETextureFormat) Texture->Format;
+
+	if(!Texture->bParametric)
+		Mipmap.DataArray.Load();
+
+	if( ColoredMips )
+	{
+		// The colour runs from blue for the first mipmap to red for the last; the 16 bit colour of the DXT
+		// blocks is the 555 one, in the block's upper half.
+		INT		NumMips = Texture->Mips.Num();
+		INT		Middle = Abs( MipIndex - (NumMips / 2) / NumMips );
+		FLOAT	Fraction = MipIndex * 255.f / NumMips;
+		FColor	MipColor;
+		MipColor.B = (BYTE)(INT)( 255.f - Fraction );
+		MipColor.G = (BYTE)(INT)( Middle * 255.f );
+		MipColor.R = (BYTE)(INT)( Fraction );
+		MipColor.A = 128;
+
+		if( DestFormat == TEXF_DXT1 )
+		{
+			QWORD	ColorPattern = (QWORD)MipColor.HiColor555() << 32;
+			INT		USize		= Max(Mipmap.USize,4),
+					VSize		= Max(Mipmap.VSize,4),
+					NumRows		= VSize / 4,
+					NumColums	= USize / 4;
+			BYTE*	Dummy		= (BYTE*) Dest;
+			for( INT Y=0; Y<NumRows; Y++ )
+			{
+				QWORD* DestData = (QWORD*) Dummy;
+				for( INT X=0; X<NumColums; X++ )
+					*(DestData++) = ColorPattern;
+				Dummy += DestStride;
+			}
+		}
+		else if( (DestFormat == TEXF_DXT3) || (DestFormat == TEXF_DXT5) )
+		{
+			// Alpha is set to 0.5.
+			QWORD	ColorPattern = (QWORD)MipColor.HiColor555() << 32,
+#if __GNUG__
+					AlphaPattern = (DestFormat == TEXF_DXT3) ? 0x7777777777777777LLU : 0x8081ffffffffffffLLU;
+#else
+					AlphaPattern = (DestFormat == TEXF_DXT3) ? 0x7777777777777777 : 0x8081ffffffffffff;
+#endif
+			INT		USize		= Max(Mipmap.USize,4),
+					VSize		= Max(Mipmap.VSize,4),
+					NumRows		= VSize / 4,
+					NumColums	= USize / 4;
+			BYTE*	Dummy		= (BYTE*) Dest;
+			for( INT Y=0; Y<NumRows; Y++ )
+			{
+				QWORD* DestData = (QWORD*) Dummy;
+				for( INT X=0; X<NumColums; X++ )
+				{
+					*(DestData++) = AlphaPattern;
+					*(DestData++) = ColorPattern;
+				}
+				Dummy += DestStride;
+			}
+		}
+		else if( DestFormat == TEXF_RGBA8 )
+		{
+			DWORD	Color = MipColor.DWColor();
+			DWORD*	DestData = (DWORD*) Dest;
+			for( INT i=DestStride * Mipmap.VSize / 4; i>0; --i )
+				*(DestData++) = Color;
+		}
+	}
+	else if( DestFormat == TEXF_DXT1 || DestFormat == TEXF_DXT3 || DestFormat == TEXF_DXT5 )
+	{
+		check(SourceFormat == DestFormat);
+
+		BYTE*	SourceData = &Mipmap.DataArray(0);
+		BYTE*	DestData = (BYTE*) Dest;
+		INT		USize = Max(Mipmap.USize,4),
+				VSize = Max(Mipmap.VSize,4),
+				NumRows = VSize / 4,
+				SourceStride = GetBytesPerPixel(SourceFormat,USize) * 4;
+
+		for( INT Y=0; Y<NumRows; Y++ )
+		{
+			appMemcpy(DestData,SourceData,SourceStride);
+			SourceData += SourceStride;
+			DestData += DestStride;
+		}
+	}
+	else if( SourceFormat == DestFormat )
+	{
+		// No format conversion.
+		BYTE*	SourceData = &Mipmap.DataArray(0);
+		BYTE*	DestData = (BYTE*) Dest;
+		INT		SourceStride = GetBytesPerPixel(SourceFormat,Mipmap.USize);
+
+		if( SourceStride == DestStride )
+			appMemcpy(DestData,SourceData,SourceStride * Mipmap.VSize);
+		else
+		{
+			for( INT Y=0; Y<Mipmap.VSize; Y++ )
+			{
+				appMemcpy(DestData,SourceData,SourceStride);
+				SourceData += SourceStride;
+				DestData += DestStride;
+			}
+		}
+	}
+	else if( SourceFormat == TEXF_P8 && DestFormat == TEXF_RGBA8 )
+	{
+		// Expand palettized texture to 32-bit RGBA (stock palette 0x107689d0).
+		static DWORD	Palette[256];
+		BYTE*			SourceData = &Mipmap.DataArray(0);
+
+		appMemcpy(Palette,&Texture->Palette->Colors(0),Texture->Palette->Colors.Num() * sizeof(FColor));
+		if(Texture->bMasked)
+			Palette[0] = 0;
+
+		DWORD*	DestData = (DWORD*) Dest;
+		INT		Width = Mipmap.USize,
+				DestSkip = DestStride / sizeof(DWORD),
+				Height = Mipmap.VSize;
+
+		for( INT Y=0; Y<Height; Y++ )
+		{
+			for( INT X=0; X<Width; X++ )
+				DestData[X] = Palette[SourceData[X]];
+			DestData += DestSkip;
+			SourceData += Width;
+		}
+	}
+	else if( SourceFormat == TEXF_G16 && DestFormat == TEXF_RGBA8 )
+	{
+		// Expand 16-bit greyscale to 32-bit RGBA.
+		_WORD*	SourceData = (_WORD*) &Mipmap.DataArray(0);
+		FColor*	DestData = (FColor*) Dest;
+
+		for( INT Y=0; Y<Mipmap.VSize; Y++ )
+		{
+			for( INT X=0; X<Mipmap.USize; X++ )
+			{
+				BYTE	Intensity = (*SourceData++) >> 8;
+				*DestData++ = FColor(Intensity,Intensity,Intensity,255);
+			}
+			DestData += (DestStride - Mipmap.USize * sizeof(FColor)) / sizeof(FColor);
+		}
+	}
+
+	if(!GIsEditor && !Texture->bParametric)
+		Mipmap.DataArray.Unload();
+
+	unguardf((TEXT("%s"),Texture->GetPathName()));
 }
 
 /*-----------------------------------------------------------------------------

@@ -101,6 +101,10 @@ void AHUD::execDraw3DLine( FFrame& Stack, RESULT_DECL )
 	    overrides (and FillVertexBuffer, UpdateActorHitList).
 	  AEmitter: Spawned, PostLoad, Destroy, PostEditChange, Tick, Render.
 	No retail map places an emitter (none of Maps/*.un2 names these classes).
+	Checked again (cover worker): no retail script but these classes' own names
+	them, and no package but Engine.u (maps, textures, static meshes, meshes,
+	prefabs, sounds, System/*.u, ParticleRes) has their names: the game's
+	particles are Legend's ParticleSystems. execSpawnParticle stays unported.
 -----------------------------------------------------------------------------*/
 
 IMPLEMENT_CLASS(UParticleEmitter);
