@@ -140,7 +140,7 @@ void RGemRagdoll::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100d5460, "?GemObjInitAttributes@RGemRagdoll@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x100d6a50.)
-bool RGemRagdoll::GemObjAttributeGet( unsigned long Attr )
+bool RGemRagdoll::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemRagdollData* Data = GlmCast<RGemRagdollData>( GemObjGetData( true ) ) )
 	{
@@ -155,20 +155,20 @@ bool RGemRagdoll::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100d6a50, "?GemObjAttributeGet@RGemRagdoll@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100d4e20.)
-bool RGemRagdoll::GemObjAttributeSet( unsigned long Attr )
+bool RGemRagdoll::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	return true;
 }
 GLM_HOOK_SYM( 0x100d4e20, "?GemObjAttributeSet@RGemRagdoll@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100d4e30; the editor's, not reached.)
-unsigned long RGemRagdoll::GemObjGetEditDialogClassCount()
+GlmUnsignedLong RGemRagdoll::GemObjGetEditDialogClassCount()
 {
 	return 2;
 }
 
 // (Stock 0x100d4e40.)
-const char* RGemRagdoll::GemObjGetEditDialogName( unsigned long Index )
+const char* RGemRagdoll::GemObjGetEditDialogName( GlmUnsignedLong Index )
 {
 	if( !Index )
 		return "Solids";
@@ -243,17 +243,17 @@ static void GemModelReadCoords( IFileRead* File, VCoords3& Coords )
 }
 
 // The solids, then the joints (see the top). (Stock 0x100d6ac0.)
-bool RGemRagdollData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemRagdollData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long SolidCount = GemModelAttrInt( Attrs, "SolidCount" );
-	unsigned long JointCount = GemModelAttrInt( Attrs, "JointCount" );
+	GlmUnsignedLong SolidCount = GemModelAttrInt( Attrs, "SolidCount" );
+	GlmUnsignedLong JointCount = GemModelAttrInt( Attrs, "JointCount" );
 	if( SolidCount )
 	{
 		mSolids.Add( SolidCount );
-		for( unsigned long i=0; i<SolidCount; i++ )
+		for( GlmUnsignedLong i=0; i<SolidCount; i++ )
 		{
 			SSolid& Solid = mSolids.mData[i];
 			Solid.mRetailUnknown00 = GemModelReadDword( File );
@@ -262,14 +262,14 @@ bool RGemRagdollData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 			GemModelReadCoords( File, Solid.mCoords );
 			Solid.mRetailUnknown48 = GemModelReadFloat( File, 0.f );
 			File->FileRead( &Solid.mRetailUnknown4c, 12 );
-			for( unsigned long n=15; n; n-- )
+			for( GlmUnsignedLong n=15; n; n-- )
 				File->FileRead( &GGemModelReadDword(), 4 );
 		}
 	}
 	if( JointCount )
 	{
 		mJoints.Add( JointCount );
-		for( unsigned long i=0; i<JointCount; i++ )
+		for( GlmUnsignedLong i=0; i<JointCount; i++ )
 		{
 			SJoint& Joint = mJoints.mData[i];
 			Joint.mRetailUnknown00 = GemModelReadDword( File );
@@ -277,13 +277,13 @@ bool RGemRagdollData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 			Joint.mName = GemModelReadDword( File );
 			GemModelReadCoords( File, Joint.mCoords );
 			float* Floats = Joint.mLimits;
-			for( unsigned long k=0; k<8; k++ )
+			for( GlmUnsignedLong k=0; k<8; k++ )
 				Floats[k] = GemModelReadFloat( File, 0.f );
 			File->FileRead( &Joint.mAxes[0], 12 );
 			File->FileRead( &Joint.mAxes[1], 12 );
 			Joint.mSolids[0] = GemModelReadDword( File );
 			Joint.mSolids[1] = GemModelReadDword( File );
-			for( unsigned long n=11; n; n-- )
+			for( GlmUnsignedLong n=11; n; n-- )
 				File->FileRead( &GGemModelReadDword(), 4 );
 		}
 	}
@@ -298,7 +298,7 @@ template<class T> static inline void RagdollWrite( IFileWrite* File, T Value )
 }
 
 // A frame as the file has it, the rotation made a quaternion again (rows made unit; ZYXRows: GemModelAxesQuat's).
-static void GemModelWriteCoords( IFileWrite* File, const VCoords3& Coords, unsigned long ZYXRows )
+static void GemModelWriteCoords( IFileWrite* File, const VCoords3& Coords, GlmUnsignedLong ZYXRows )
 {
 	float Q[4];
 	GemModelAxesQuat( Coords.r, Q, ZYXRows );
@@ -318,42 +318,42 @@ bool RGemRagdollData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long SolidCount = GemModelAttrInt( Attrs, "SolidCount" );
-	unsigned long JointCount = GemModelAttrInt( Attrs, "JointCount" );
+	GlmUnsignedLong SolidCount = GemModelAttrInt( Attrs, "SolidCount" );
+	GlmUnsignedLong JointCount = GemModelAttrInt( Attrs, "JointCount" );
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
-	for( unsigned long i=0; i<SolidCount; i++ )
+	for( GlmUnsignedLong i=0; i<SolidCount; i++ )
 	{
 		SSolid& Solid = mSolids.mData[i];
-		RagdollWrite<unsigned long>( File, Solid.mRetailUnknown00 );
-		RagdollWrite<unsigned long>( File, Solid.mRetailUnknown04 );
+		RagdollWrite<GlmUnsignedLong>( File, Solid.mRetailUnknown00 );
+		RagdollWrite<GlmUnsignedLong>( File, Solid.mRetailUnknown04 );
 		Fixups->FixupAddNames( File->FileTell(), 1 );
-		RagdollWrite<unsigned long>( File, Solid.mName.mIndex );
+		RagdollWrite<GlmUnsignedLong>( File, Solid.mName.mIndex );
 		GemModelWriteCoords( File, Solid.mCoords, 0 );
 		File->FileWrite( &Solid.mRetailUnknown48, 4 );
 		File->FileWrite( &Solid.mRetailUnknown4c, 12 );
-		for( unsigned long n=15; n; n-- )
-			RagdollWrite<unsigned long>( File, 0 );
+		for( GlmUnsignedLong n=15; n; n-- )
+			RagdollWrite<GlmUnsignedLong>( File, 0 );
 	}
-	for( unsigned long i=0; i<JointCount; i++ )
+	for( GlmUnsignedLong i=0; i<JointCount; i++ )
 	{
 		SJoint& Joint = mJoints.mData[i];
-		RagdollWrite<unsigned long>( File, Joint.mRetailUnknown00 );
-		RagdollWrite<unsigned long>( File, Joint.mRetailUnknown04 );
+		RagdollWrite<GlmUnsignedLong>( File, Joint.mRetailUnknown00 );
+		RagdollWrite<GlmUnsignedLong>( File, Joint.mRetailUnknown04 );
 		Fixups->FixupAddNames( File->FileTell(), 1 );
-		RagdollWrite<unsigned long>( File, Joint.mName.mIndex );
+		RagdollWrite<GlmUnsignedLong>( File, Joint.mName.mIndex );
 		GemModelWriteCoords( File, Joint.mCoords, 6 );
-		const unsigned long* Floats = (const unsigned long*)Joint.mLimits;	// (copied as dwords, as the stock)
-		for( unsigned long k=0; k<8; k++ )
-			RagdollWrite<unsigned long>( File, Floats[k] );
+		const GlmUnsignedLong* Floats = (const GlmUnsignedLong*)Joint.mLimits;	// (copied as dwords, as the stock)
+		for( GlmUnsignedLong k=0; k<8; k++ )
+			RagdollWrite<GlmUnsignedLong>( File, Floats[k] );
 		File->FileWrite( &Joint.mAxes[0], 12 );
 		File->FileWrite( &Joint.mAxes[1], 12 );
 		Fixups->FixupAddNames( File->FileTell(), 2 );
-		RagdollWrite<unsigned long>( File, Joint.mSolids[0].mIndex );
-		RagdollWrite<unsigned long>( File, Joint.mSolids[1].mIndex );
-		for( unsigned long n=11; n; n-- )
-			RagdollWrite<unsigned long>( File, 0 );
+		RagdollWrite<GlmUnsignedLong>( File, Joint.mSolids[0].mIndex );
+		RagdollWrite<GlmUnsignedLong>( File, Joint.mSolids[1].mIndex );
+		for( GlmUnsignedLong n=11; n; n-- )
+			RagdollWrite<GlmUnsignedLong>( File, 0 );
 	}
 	Fixups->FixupEnd();
 	return true;

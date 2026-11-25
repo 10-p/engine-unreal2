@@ -38,7 +38,7 @@ CRefPtrLink* CRefPtr::StaticPoolAlloc()
 	CRefPtrLink* Link = sFreeList.mPrev;
 	if( Link==&sFreeList )
 	{
-		unsigned long Saved = MEM_GetAlloc()->MemGetOption( 1 );
+		GlmUnsignedLong Saved = MEM_GetAlloc()->MemGetOption( 1 );
 		MEM_GetAlloc()->MemSetOption( 1, 0 );
 		void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(CRefPtrLink) );
 		Link = Memory ? GlmConstruct<CRefPtrLink>( Memory ) : 0;
@@ -155,7 +155,7 @@ void* RObject::Cast( RClass* Class )
 {
 	if( Class )
 	{
-		unsigned long Offset = (unsigned long)Class;	// (the stock function uses its parameter's place for the result)
+		GlmUnsignedLong Offset = GlmAddressBits( Class );	// (the stock function uses its parameter's place for the result)
 		if( GetClass()->IsDerivedFrom( Class, &Offset ) )
 			return (char*)this + Offset;
 	}
@@ -225,7 +225,7 @@ GLM_HOOK_SYM( 0x10072c70, "?GetClass@RClass@GLM@@UAEPAV12@XZ" )
 // parents; *Offset is then where that part is in the object. (Stock 0x10074a40. As there, the offset of an
 // interface found in a parent is read from this class's own interfaces at the same index.)
 //
-bool RClass::IsDerivedFrom( RClass* Class, unsigned long* Offset )
+bool RClass::IsDerivedFrom( RClass* Class, GlmUnsignedLong* Offset )
 {
 	if( !Class )
 		return false;
@@ -236,7 +236,7 @@ bool RClass::IsDerivedFrom( RClass* Class, unsigned long* Offset )
 		return true;
 	}
 	for( RClass* Test = this; Test; Test = Test->mSuper )
-		for( unsigned long i=0; i<Test->mInterfaces.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Test->mInterfaces.mCount; i++ )
 			if( Test->mInterfaces.mData[i].mClass==Class )
 			{
 				if( Offset )
@@ -248,9 +248,9 @@ bool RClass::IsDerivedFrom( RClass* Class, unsigned long* Offset )
 GLM_HOOK( 0x10074a40, RClass::IsDerivedFrom )
 
 // (Stock 0x10075010.)
-void RClass::AddInterface( RClass* Class, unsigned long Offset )
+void RClass::AddInterface( RClass* Class, GlmUnsignedLong Offset )
 {
-	unsigned long i = mInterfaces.AddUninitialized( 1 );
+	GlmUnsignedLong i = mInterfaces.AddUninitialized( 1 );
 	mInterfaces.mData[i].mClass = Class;
 	mInterfaces.mData[i].mOffset = Offset;
 }
@@ -261,8 +261,8 @@ RClass* RClass::StaticGetClassNamed( const char* Name )
 {
 	if( !Name )
 		return 0;
-	unsigned long Hash = STR_Hashi( Name );
-	for( unsigned long i=0; i<StaticGetClassList()->mCount; i++ )
+	GlmUnsignedLong Hash = STR_Hashi( Name );
+	for( GlmUnsignedLong i=0; i<StaticGetClassList()->mCount; i++ )
 	{
 		RClass* Class = StaticGetClassList()->mData[i];
 		if( Class->mNameHash==Hash && _stricmp( *Class->mName, Name )==0 )
@@ -275,7 +275,7 @@ GLM_HOOK( 0x100756d0, RClass::StaticGetClassNamed )
 //
 // Names the class and puts it on the list of classes. (Stock 0x10075750.)
 //
-void RClass::ClassInit( const char* Name, RClass* Super, unsigned long Flags, RObject* (*InStaticNew)() )
+void RClass::ClassInit( const char* Name, RClass* Super, GlmUnsignedLong Flags, RObject* (*InStaticNew)() )
 {
 	mName = Name;
 	mNameHash = STR_Hashi( Name );
@@ -283,7 +283,7 @@ void RClass::ClassInit( const char* Name, RClass* Super, unsigned long Flags, RO
 	mFlags = Flags;
 	mStaticNew = InStaticNew;
 	TDatArray<RClass*>* List = StaticGetClassList();
-	unsigned long i = List->AddUninitialized( 1 );
+	GlmUnsignedLong i = List->AddUninitialized( 1 );
 	List->mData[i] = this;
 }
 GLM_HOOK_SYM( 0x10075750, "?ClassInit@RClass@GLM@@UAEXPBDPAV12@KP6APAVRObject@2@XZ@Z" )
@@ -306,7 +306,7 @@ GLM_HOOK_SYM( 0x10072610, "??1RClass@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x10072760, "??_GRClass@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x100704d0, 0x100704f0: in the allocator's memory, cleared.)
-void* RClass::operator new( unsigned int Size )
+void* RClass::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RClass) );
 	memset( Memory, 0, sizeof(RClass) );
@@ -345,14 +345,14 @@ TDatArray<RClass*>* RClass::StaticGetClassList()
 GLM_HOOK_SYM( 0x10072080, "?StaticGetClassList@RClass@GLM@@KAPAV?$TDatArray@PAVRClass@GLM@@@2@XZ" )
 
 // (Stock 0x10074ac0.)
-unsigned long RClass::GetCommandCount()
+GlmUnsignedLong RClass::GetCommandCount()
 {
 	return mCommands.mCount;
 }
 GLM_HOOK( 0x10074ac0, RClass::GetCommandCount )
 
 // (Stock 0x10074ad0.)
-RClass::SRefCmd* RClass::GetCommandIndexed( unsigned long Index )
+RClass::SRefCmd* RClass::GetCommandIndexed( GlmUnsignedLong Index )
 {
 	if( Index >= mCommands.mCount )
 		return 0;
@@ -365,8 +365,8 @@ RClass::SRefCmd* RClass::GetCommandNamed( const char* Name )
 {
 	if( !Name )
 		return 0;
-	unsigned long Hash = STR_Hashi( Name );
-	for( unsigned long i=0; i<mCommands.mCount; i++ )
+	GlmUnsignedLong Hash = STR_Hashi( Name );
+	for( GlmUnsignedLong i=0; i<mCommands.mCount; i++ )
 	{
 		SRefCmd* Cmd = &mCommands.mData[i];
 		if( Cmd->mNameHash==Hash && _stricmp( *Cmd->mName, Name )==0 )
@@ -514,7 +514,7 @@ bool RClass::StaticParseCommandVarTypes( const char* ReturnType, const char* Par
 	}
 	if( Lexer->LexGetToken( &Token, false )==CMDTOK_RightParen )
 		return true;
-	unsigned long ParmIndex = ParmTypes.Add( 1 );	// (first: the array may move)
+	GlmUnsignedLong ParmIndex = ParmTypes.Add( 1 );	// (first: the array may move)
 	SRefCmdVarType* Parm = &ParmTypes.mData[ParmIndex];
 	if( !Lexer->LexGetToken( &Token, true ) )
 	{
@@ -562,7 +562,7 @@ bool RClass::StaticParseCommandVarTypes( const char* ReturnType, const char* Par
 				LOG_Logf( (char*)"Expecting ',' or ')'" );
 				return false;
 			}
-			unsigned long ParmIndex2 = ParmTypes.Add( 1 );	// (first: the array may move)
+			GlmUnsignedLong ParmIndex2 = ParmTypes.Add( 1 );	// (first: the array may move)
 			Parm = &ParmTypes.mData[ParmIndex2];
 		}
 		if( !Lexer->LexGetToken( &Token, true ) )
@@ -594,13 +594,13 @@ bool RClass::RegisterCommand( void* Function, const char* ReturnType, const char
 		LOG_Logf( (char*)"Unable to register command %s %s%s: Return type is an invalid size", ReturnType, Name, Parms );
 		return false;
 	}
-	for( unsigned long i=0; i<ParmTypes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<ParmTypes.mCount; i++ )
 		if( ParmTypes.mData[i].mSize!=4 )
 		{
 			LOG_Logf( (char*)"Unable to register command %s %s%s: Parameter %d type is an invalid size", ReturnType, Name, Parms, i );
 			return false;
 		}
-	unsigned long CmdIndex = mCommands.Add( 1 );	// (first: the array may move)
+	GlmUnsignedLong CmdIndex = mCommands.Add( 1 );	// (first: the array may move)
 	SRefCmd* Cmd = &mCommands.mData[CmdIndex];
 	Cmd->mName = Name;
 	Cmd->mNameHash = STR_Hashi( Name );
@@ -616,7 +616,7 @@ GLM_HOOK( 0x10075820, RClass::RegisterCommand )
 	(the template's own, GlmCore.h: here only made and put in place).
 -----------------------------------------------------------------------------*/
 
-template TDatArray<RClass::SRefCmd>::TDatArray( unsigned long );
+template TDatArray<RClass::SRefCmd>::TDatArray( GlmUnsignedLong );
 template TDatArray<RClass::SRefCmd>::~TDatArray();
 template TDatArray<RClass::SInterface>::~TDatArray();
 template TDatArray<RClass::SRefCmdVarType>::~TDatArray();

@@ -110,7 +110,7 @@ void RGemBoneHierarchy::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100cd5c0, "?GemObjInitAttributes@RGemBoneHierarchy@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x100d1d20.)
-bool RGemBoneHierarchy::GemObjAttributeGet( unsigned long Attr )
+bool RGemBoneHierarchy::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemBoneHierarchyData* Data = GlmCast<RGemBoneHierarchyData>( GemObjGetData( true ) ) )
 	{
@@ -121,8 +121,8 @@ bool RGemBoneHierarchy::GemObjAttributeGet( unsigned long Attr )
 			Attrs->AttrSetInt( Attr, Data->mRelays.mCount );
 		else if( Attr==Attrs->AttrFind( "RelayAdjustCount", 0 ) )
 		{
-			unsigned long Count = 0;
-			for( unsigned long i=0; i<Data->mRelays.mCount; i++ )
+			GlmUnsignedLong Count = 0;
+			for( GlmUnsignedLong i=0; i<Data->mRelays.mCount; i++ )
 				Count += Data->mRelays.mData[i].mAdjusts.mCount;
 			Attrs->AttrSetInt( Attr, Count );
 		}
@@ -132,27 +132,27 @@ bool RGemBoneHierarchy::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100d1d20, "?GemObjAttributeGet@RGemBoneHierarchy@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100ccb60; the editor's, not reached.)
-unsigned long RGemBoneHierarchy::GemObjGetEditDialogClassCount()
+GlmUnsignedLong RGemBoneHierarchy::GemObjGetEditDialogClassCount()
 {
 	return 1;
 }
 
 // (Stock 0x100ccb70.)
-const char* RGemBoneHierarchy::GemObjGetEditDialogName( unsigned long Index )
+const char* RGemBoneHierarchy::GemObjGetEditDialogName( GlmUnsignedLong Index )
 {
 	return Index ? 0 : "Hierarchy";
 }
 GLM_HOOK_SYM( 0x100ccb70, "?GemObjGetEditDialogName@RGemBoneHierarchy@GLM@@UAEPBDK@Z" )
 
 // (Stock 0x100cd6b0.)
-unsigned long RGemBoneHierarchy::HierGetNodeCount()
+GlmUnsignedLong RGemBoneHierarchy::HierGetNodeCount()
 {
 	return GemModelAttrInt( mAttributes, "BoneCount" );
 }
 GLM_HOOK( 0x100cd6b0, RGemBoneHierarchy::HierGetNodeCount )
 
 // (Stock 0x100d1dd0.)
-REntNode* RGemBoneHierarchy::HierGetNode( unsigned long Index )
+REntNode* RGemBoneHierarchy::HierGetNode( GlmUnsignedLong Index )
 {
 	RGemBoneHierarchyData* Data = GlmCast<RGemBoneHierarchyData>( GemObjGetData( false ) );
 	if( Data && Index<Data->mNodes.mCount )
@@ -170,7 +170,7 @@ REntNode* RGemBoneHierarchy::HierGetNodeNamed( const char* Name )
 	if( !Data )
 		return 0;
 	CGemRefString Ref( Name );
-	for( unsigned long i=0; i<Data->mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mNodes.mCount; i++ )
 	{
 		RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( Data->mNodes.mData[i].mLink->mObject );
 		if( Node && Node->mName.mIndex==Ref.mIndex )
@@ -193,10 +193,10 @@ GLM_HOOK_SYM( 0x100a4060, "??0RGemBoneHierarchyData@GLM@@QAE@XZ" )
 // The nodes are taken out of their tree, then deleted. (Stock 0x100a40c0.)
 RGemBoneHierarchyData::~RGemBoneHierarchyData()
 {
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 		if( RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject ) )
 			Node->TreeSetParent( 0, false );
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 		if( GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject ) )
 			if( RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject ) )
 				delete Node;
@@ -211,25 +211,25 @@ void RGemBoneHierarchyData::StaticClassInit()
 GLM_HOOK( 0x100cd6d0, RGemBoneHierarchyData::StaticClassInit )
 
 // The nodes, made here, and the relays (see the top). (Stock 0x100d1470.)
-bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
-	unsigned long RelayCount = GemModelAttrInt( Attrs, "RelayCount" );
-	unsigned long AdjustCount = GemModelAttrInt( Attrs, "RelayAdjustCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
+	GlmUnsignedLong RelayCount = GemModelAttrInt( Attrs, "RelayCount" );
+	GlmUnsignedLong AdjustCount = GemModelAttrInt( Attrs, "RelayAdjustCount" );
 	if( !BoneCount )
 		return true;
 	((FModelRefPtrArray&)mNodes).AddNull( BoneCount );
-	for( unsigned long i=0; i<BoneCount; i++ )
+	for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 	{
 		void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemBoneHierarchyNode) );
 		memset( Memory, 0, sizeof(RGemBoneHierarchyNode) );
 		RGemBoneHierarchyNode* Node = Memory ? GlmConstruct<RGemBoneHierarchyNode>( Memory ) : 0;
 		mNodes.mData[i].Set( Node );
 	}
-	for( unsigned long i=0; i<BoneCount; i++ )
+	for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 	{
 		RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject );
 		Node->mEntity.Set( (RObject*)0 );
@@ -238,7 +238,7 @@ bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, unsigned long Versi
 		RGemBoneHierarchyNode* Parent;
 		if( !File->FileRead( &GGemModelReadDword(), 4 ) )
 			Parent = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[0].mLink->mObject );
-		else if( GGemModelReadDword()==~0ul )
+		else if( GGemModelReadDword()==~0u )
 			Parent = 0;
 		else
 			Parent = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[GGemModelReadDword()].mLink->mObject );
@@ -256,25 +256,25 @@ bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, unsigned long Versi
 	}
 	if( RelayCount )
 	{
-		struct SRecord { RObject* mObject; unsigned short mCount, mFirst; };
-		struct SAdjustRecord { unsigned long mName; unsigned long mValue; };
+		struct SRecord { GlmUnsignedLong mObject; unsigned short mCount, mFirst; };	// (mObject: GemFixupValue)
+		struct SAdjustRecord { GlmUnsignedLong mName; GlmUnsignedLong mValue; };
 		TDatArray<SRecord> Records( RelayCount );
 		File->FileRead( Records.mData, RelayCount*sizeof(SRecord) );
 		TDatArray<SAdjustRecord> Adjusts( AdjustCount );
 		if( AdjustCount )
 			File->FileRead( Adjusts.mData, AdjustCount*sizeof(SAdjustRecord) );
 		mRelays.Add( RelayCount );
-		for( unsigned long i=0; i<RelayCount; i++ )
+		for( GlmUnsignedLong i=0; i<RelayCount; i++ )
 		{
 			SRelay& Relay = mRelays.mData[i];
 			SRecord& Record = Records.mData[i];
-			Relay.mObject.Set( Record.mObject );
+			Relay.mObject.Set( GemFixupObject( Record.mObject ) );
 			if( Record.mCount )
 			{
-				unsigned long First = Relay.mAdjusts.AddUninitialized( Record.mCount );
-				for( unsigned long k=First; k<First+Record.mCount; k++ )
+				GlmUnsignedLong First = Relay.mAdjusts.AddUninitialized( Record.mCount );
+				for( GlmUnsignedLong k=First; k<First+Record.mCount; k++ )
 					::new( &Relay.mAdjusts.mData[k].mName, GlmPlacement ) CGemRefString;
-				for( unsigned long j=0; j<Record.mCount; j++ )
+				for( GlmUnsignedLong j=0; j<Record.mCount; j++ )
 				{
 					Relay.mAdjusts.mData[j].mName = Adjusts.mData[Record.mFirst+j].mName;
 					Relay.mAdjusts.mData[j].mValue = Adjusts.mData[Record.mFirst+j].mValue;
@@ -287,7 +287,7 @@ bool RGemBoneHierarchyData::GemObjDataLoad( IFileRead* File, unsigned long Versi
 GLM_HOOK_SYM( 0x100d1470, "?GemObjDataLoad@RGemBoneHierarchyData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
 
 // A value written from a temporary, as the stock code writes them (Size bytes of it: a word is the low half).
-template<class T> static inline void BonesWrite( IFileWrite* File, T Value, unsigned long Size )
+template<class T> static inline void BonesWrite( IFileWrite* File, T Value, GlmUnsignedLong Size )
 {
 	File->FileWrite( &Value, Size );
 }
@@ -304,15 +304,15 @@ bool RGemBoneHierarchyData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fi
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
-	unsigned long RelayCount = GemModelAttrInt( Attrs, "RelayCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
+	GlmUnsignedLong RelayCount = GemModelAttrInt( Attrs, "RelayCount" );
 	GemModelAttrInt( Attrs, "RelayAdjustCount" );
 	if( !BoneCount )
 		return true;
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
-	for( unsigned long i=0; i<BoneCount; i++ )
+	for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 	{
 		if( !GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject ) )
 		{
@@ -323,8 +323,8 @@ bool RGemBoneHierarchyData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fi
 		}
 		RGemBoneHierarchyNode* Node = GlmCast<RGemBoneHierarchyNode>( mNodes.mData[i].mLink->mObject );
 		Fixups->FixupAddNames( File->FileTell(), 1 );
-		BonesWrite<unsigned long>( File, Node->mName.mIndex, 4 );
-		BonesWrite<unsigned long>( File, Node->mParent ? Node->mParent->NodeGetIndex() : ~0ul, 4 );
+		BonesWrite<GlmUnsignedLong>( File, Node->mName.mIndex, 4 );
+		BonesWrite<GlmUnsignedLong>( File, Node->mParent ? Node->mParent->NodeGetIndex() : ~0u, 4 );
 		float Q[4];
 		File->FileWrite( &Node->mCoords.t, 12 );
 		GemModelAxesQuat( Node->mCoords.r, Q, 0 );
@@ -337,25 +337,25 @@ bool RGemBoneHierarchyData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fi
 	}
 	if( RelayCount )
 	{
-		unsigned long First = 0;
-		for( unsigned long i=0; i<RelayCount; i++ )
+		GlmUnsignedLong First = 0;
+		for( GlmUnsignedLong i=0; i<RelayCount; i++ )
 		{
 			SRelay& Relay = mRelays.mData[i];
 			Fixups->FixupAddObjects( File->FileTell(), 1 );
-			BonesWrite<RGemBoneHierarchy*>( File, GlmCast<RGemBoneHierarchy>( Relay.mObject.mLink->mObject ), 4 );
-			BonesWrite<unsigned long>( File, (unsigned short)Relay.mAdjusts.mCount, 2 );
-			BonesWrite<unsigned long>( File, First, 2 );
+			BonesWrite<GlmUnsignedLong>( File, GemFixupValue( GlmCast<RGemBoneHierarchy>( Relay.mObject.mLink->mObject ) ), 4 );
+			BonesWrite<GlmUnsignedLong>( File, (unsigned short)Relay.mAdjusts.mCount, 2 );
+			BonesWrite<GlmUnsignedLong>( File, First, 2 );
 			First += Relay.mAdjusts.mCount;
 		}
-		for( unsigned long i=0; i<RelayCount; i++ )
+		for( GlmUnsignedLong i=0; i<RelayCount; i++ )
 		{
 			SRelay& Relay = mRelays.mData[i];
-			for( unsigned long j=0; j<Relay.mAdjusts.mCount; j++ )
+			for( GlmUnsignedLong j=0; j<Relay.mAdjusts.mCount; j++ )
 			{
 				SRelayAdjust& Adjust = Relay.mAdjusts.mData[j];
 				Fixups->FixupAddNames( File->FileTell(), 1 );
-				BonesWrite<unsigned long>( File, Adjust.mName.mIndex, 4 );
-				BonesWrite<unsigned long>( File, Adjust.mValue, 4 );
+				BonesWrite<GlmUnsignedLong>( File, Adjust.mName.mIndex, 4 );
+				BonesWrite<GlmUnsignedLong>( File, Adjust.mValue, 4 );
 			}
 		}
 	}
@@ -410,7 +410,7 @@ void RGemBonePoints::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100d1f10, "?GemObjInitAttributes@RGemBonePoints@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x100cf5e0.)
-bool RGemBonePoints::GemObjAttributeGet( unsigned long Attr )
+bool RGemBonePoints::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemBonePointsData* Data = GlmCast<RGemBonePointsData>( GemObjGetData( true ) ) )
 	{
@@ -421,8 +421,8 @@ bool RGemBonePoints::GemObjAttributeGet( unsigned long Attr )
 			Attrs->AttrSetInt( Attr, Data->mPoints.mCount );
 		else if( Attr==Attrs->AttrFind( "WeightCount", 0 ) )
 		{
-			unsigned long Count = 0;
-			for( unsigned long i=0; i<Data->mPoints.mCount; i++ )
+			GlmUnsignedLong Count = 0;
+			for( GlmUnsignedLong i=0; i<Data->mPoints.mCount; i++ )
 				Count += Data->mPoints.mData[i].mWeights.mCount;
 			Attrs->AttrSetInt( Attr, Count );
 		}
@@ -436,7 +436,7 @@ bool RGemBonePoints::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100cf5e0, "?GemObjAttributeGet@RGemBonePoints@GLM@@UAE_NK@Z" )
 
 // The hierarchy changed: the data is bound to it again. (Stock 0x100d4040.)
-bool RGemBonePoints::GemObjAttributeSet( unsigned long Attr )
+bool RGemBonePoints::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	IGemAttrTable* Attrs = mAttributes;
 	if( Attr==Attrs->AttrFind( "BoneHierarchy", 0 ) )
@@ -453,7 +453,7 @@ bool RGemBonePoints::GemObjAttributeSet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100d4040, "?GemObjAttributeSet@RGemBonePoints@GLM@@UAE_NK@Z" )
 
 // IEntModelSkin. (Stock 0x100cd6f0.)
-unsigned long RGemBonePoints::SkinGetPointCount()
+GlmUnsignedLong RGemBonePoints::SkinGetPointCount()
 {
 	return GemModelAttrInt( mAttributes, "PointCount" );
 }
@@ -468,7 +468,7 @@ SEntModelSkinPoint* RGemBonePoints::SkinGetPoints()
 GLM_HOOK_SYM( 0x100cf6e0, "?SkinGetPoints@RGemBonePoints@GLM@@UAEPAUSEntModelSkinPoint@2@XZ" )
 
 // (Stock 0x100cd710.)
-unsigned long RGemBonePoints::SkinGetNormalCount()
+GlmUnsignedLong RGemBonePoints::SkinGetNormalCount()
 {
 	return GemModelAttrInt( mAttributes, "NormalCount" );
 }
@@ -483,14 +483,14 @@ SEntModelSkinNormal* RGemBonePoints::SkinGetNormals()
 GLM_HOOK_SYM( 0x100cf710, "?SkinGetNormals@RGemBonePoints@GLM@@UAEPAUSEntModelSkinNormal@2@XZ" )
 
 // (Stock 0x100cd730.)
-unsigned long RGemBonePoints::SkinGetNodeCount()
+GlmUnsignedLong RGemBonePoints::SkinGetNodeCount()
 {
 	return GemModelAttrInt( mAttributes, "BoneCount" );
 }
 GLM_HOOK_SYM( 0x100cd730, "?SkinGetNodeCount@RGemBonePoints@GLM@@UAEKXZ" )
 
 // (Stock 0x100cf740.)
-const char* RGemBonePoints::SkinGetNodeName( unsigned long Index )
+const char* RGemBonePoints::SkinGetNodeName( GlmUnsignedLong Index )
 {
 	RGemBonePointsData* Data = GlmCast<RGemBonePointsData>( GemObjGetData( false ) );
 	if( Data && Index<Data->mBones.mCount )
@@ -523,22 +523,22 @@ void RGemBonePointsData::StaticClassInit()
 GLM_HOOK( 0x100cd6e0, RGemBonePointsData::StaticClassInit )
 
 // The skin as the file has it (see the top), then bound and turned into the programs. (Stock 0x100d3940.)
-bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
-	unsigned long PointCount = GemModelAttrInt( Attrs, "PointCount" );
-	unsigned long WeightCount = GemModelAttrInt( Attrs, "WeightCount" );
-	unsigned long NormalCount = GemModelAttrInt( Attrs, "NormalCount" );
-	unsigned long TangentCount = GemModelAttrInt( Attrs, "TangentCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "PointCount" );
+	GlmUnsignedLong WeightCount = GemModelAttrInt( Attrs, "WeightCount" );
+	GlmUnsignedLong NormalCount = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong TangentCount = GemModelAttrInt( Attrs, "TangentCount" );
 	if( BoneCount )
 	{
-		unsigned long First = mBones.AddUninitialized( BoneCount );
-		for( unsigned long i=First; i<First+BoneCount; i++ )
+		GlmUnsignedLong First = mBones.AddUninitialized( BoneCount );
+		for( GlmUnsignedLong i=First; i<First+BoneCount; i++ )
 			::new( &mBones.mData[i], GlmPlacement ) CGemRefString;
-		for( unsigned long i=0; i<BoneCount; i++ )
+		for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 			mBones.mData[i] = GemModelReadDword( File );
 	}
 	struct SPointRecord { VVec3 mPoint; unsigned short mCount, mFirst; };
@@ -560,7 +560,7 @@ bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, unsigned long Version 
 	if( PointCount )
 	{
 		mPoints.Add( PointCount );
-		for( unsigned long i=0; i<mPoints.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mPoints.mCount; i++ )
 		{
 			SEntModelSkinPoint& Point = mPoints.mData[i];
 			SPointRecord& Record = Points.mData[i];
@@ -568,7 +568,7 @@ bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, unsigned long Version 
 			if( Record.mCount )
 			{
 				Point.mWeights.AddUninitialized( Record.mCount );
-				for( unsigned long j=0; j<Record.mCount; j++ )
+				for( GlmUnsignedLong j=0; j<Record.mCount; j++ )
 				{
 					Point.mWeights.mData[j].mBone = Weights.mData[Record.mFirst+j].mBone;
 					Point.mWeights.mData[j].mWeight = Weights.mData[Record.mFirst+j].mWeight;
@@ -579,7 +579,7 @@ bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, unsigned long Version 
 	if( NormalCount )
 	{
 		mNormals.Add( NormalCount );
-		for( unsigned long i=0; i<mNormals.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mNormals.mCount; i++ )
 		{
 			mNormals.mData[i].mNormal = Normals.mData[i].mNormal;
 			mNormals.mData[i].mPoint = Normals.mData[i].mPoint;
@@ -588,7 +588,7 @@ bool RGemBonePointsData::GemObjDataLoad( IFileRead* File, unsigned long Version 
 	if( TangentCount )
 	{
 		mTangents.Add( TangentCount );
-		for( unsigned long i=0; i<mTangents.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mTangents.mCount; i++ )
 		{
 			mTangents.mData[i].mVectors[0] = Tangents.mData[i].mVectors[0];
 			mTangents.mData[i].mVectors[1] = Tangents.mData[i].mVectors[1];
@@ -607,61 +607,61 @@ bool RGemBonePointsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixup
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
-	unsigned long PointCount = GemModelAttrInt( Attrs, "PointCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "BoneCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "PointCount" );
 	GemModelAttrInt( Attrs, "WeightCount" );
-	unsigned long NormalCount = GemModelAttrInt( Attrs, "NormalCount" );
-	unsigned long TangentCount = GemModelAttrInt( Attrs, "TangentCount" );
+	GlmUnsignedLong NormalCount = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong TangentCount = GemModelAttrInt( Attrs, "TangentCount" );
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
 	if( BoneCount )
 	{
 		Fixups->FixupAddNames( File->FileTell(), BoneCount );
-		for( unsigned long i=0; i<BoneCount; i++ )
+		for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 		{
-			unsigned long Name = mBones.mData[i].mIndex;
+			GlmUnsignedLong Name = mBones.mData[i].mIndex;
 			File->FileWrite( &Name, 4 );
 		}
 	}
 	if( PointCount )
 	{
-		unsigned long First = 0;
-		for( unsigned long i=0; i<PointCount; i++ )
+		GlmUnsignedLong First = 0;
+		for( GlmUnsignedLong i=0; i<PointCount; i++ )
 		{
 			SEntModelSkinPoint& Point = mPoints.mData[i];
 			File->FileWrite( &Point.mPoint, sizeof(VVec3) );
-			unsigned long Word = (unsigned short)Point.mWeights.mCount;
+			GlmUnsignedLong Word = (unsigned short)Point.mWeights.mCount;
 			File->FileWrite( &Word, 2 );
 			Word = First;
 			File->FileWrite( &Word, 2 );
 			First += Point.mWeights.mCount;
 		}
-		for( unsigned long i=0; i<PointCount; i++ )
+		for( GlmUnsignedLong i=0; i<PointCount; i++ )
 		{
 			SEntModelSkinPoint& Point = mPoints.mData[i];
-			for( unsigned long j=0; j<Point.mWeights.mCount; j++ )
+			for( GlmUnsignedLong j=0; j<Point.mWeights.mCount; j++ )
 			{
-				unsigned long Bone = Point.mWeights.mData[j].mBone & 0xff;
+				GlmUnsignedLong Bone = Point.mWeights.mData[j].mBone & 0xff;
 				File->FileWrite( &Bone, 4 );
 				float Weight = Point.mWeights.mData[j].mWeight;
 				File->FileWrite( &Weight, 4 );
 			}
 		}
 	}
-	for( unsigned long i=0; i<NormalCount; i++ )
+	for( GlmUnsignedLong i=0; i<NormalCount; i++ )
 	{
 		File->FileWrite( &mNormals.mData[i].mNormal, sizeof(VVec3) );
-		unsigned long Word = (unsigned short)mNormals.mData[i].mPoint;
+		GlmUnsignedLong Word = (unsigned short)mNormals.mData[i].mPoint;
 		File->FileWrite( &Word, 2 );
 		Word = 0;
 		File->FileWrite( &Word, 2 );
 	}
-	for( unsigned long i=0; i<TangentCount; i++ )
+	for( GlmUnsignedLong i=0; i<TangentCount; i++ )
 	{
 		File->FileWrite( &mTangents.mData[i].mVectors[0], sizeof(VVec3) );
 		File->FileWrite( &mTangents.mData[i].mVectors[1], sizeof(VVec3) );
-		unsigned long Word = (unsigned short)mTangents.mData[i].mPoint;
+		GlmUnsignedLong Word = (unsigned short)mTangents.mData[i].mPoint;
 		File->FileWrite( &Word, 2 );
 		Word = 0;
 		File->FileWrite( &Word, 2 );
@@ -684,23 +684,23 @@ bool RGemBonePointsData::BonePointsBindHierarchy()
 		return false;
 	mBoneNodes.AddUninitialized( mBones.mCount );
 	TDatArray<VCoords3> Coords( mBones.mCount );
-	for( unsigned long i=0; i<mBoneNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mBoneNodes.mCount; i++ )
 	{
 		REntNode* Node = GlmCast<RGemBoneHierarchy>( Points->mHierarchy.mLink->mObject )->HierGetNodeNamed( *mBones.mData[i] );
-		mBoneNodes.mData[i] = Node ? Node->NodeGetIndex() : ~0ul;
+		mBoneNodes.mData[i] = Node ? Node->NodeGetIndex() : ~0u;
 		if( Node )
 			Coords.mData[i] = Node->NodeGetCoords( true );
 		else
 			LOG_Logf( (char*)"DEBUG: BindHierarchy: Could not locate bone \"%s\"", *mBones.mData[i] );
 	}
-	for( unsigned long i=0; i<mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mPoints.mCount; i++ )
 	{
 		SEntModelSkinPoint& Point = mPoints.mData[i];
-		unsigned long Count = Point.mWeights.mCount;
+		GlmUnsignedLong Count = Point.mWeights.mCount;
 		if( !Count )
 			continue;
 		Point.mLocal.SetCountExact( Count );
-		for( unsigned long j=0; j<Count; j++ )
+		for( GlmUnsignedLong j=0; j<Count; j++ )
 		{
 			VCoords3& C = Coords.mData[Point.mWeights.mData[j].mBone];
 			VVec3 D;
@@ -713,26 +713,26 @@ bool RGemBonePointsData::BonePointsBindHierarchy()
 			Point.mLocal.mData[j].z = R.z / C.s.z;
 		}
 	}
-	for( unsigned long i=0; i<mNormals.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNormals.mCount; i++ )
 	{
 		SEntModelSkinNormal& Normal = mNormals.mData[i];
 		SEntModelSkinPoint& Point = mPoints.mData[Normal.mPoint];
-		unsigned long Count = Point.mWeights.mCount;
+		GlmUnsignedLong Count = Point.mWeights.mCount;
 		if( !Count )
 			continue;
 		Normal.mLocal.SetCountExact( Count );
-		for( unsigned long j=0; j<Count; j++ )
+		for( GlmUnsignedLong j=0; j<Count; j++ )
 			Normal.mLocal.mData[j] = GemModelRotate( Normal.mNormal, Coords.mData[Point.mWeights.mData[j].mBone].r );
 	}
-	for( unsigned long i=0; i<mTangents.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mTangents.mCount; i++ )
 	{
 		STangent& Tangent = mTangents.mData[i];
 		SEntModelSkinPoint& Point = mPoints.mData[Tangent.mPoint];
-		unsigned long Count = Point.mWeights.mCount;
+		GlmUnsignedLong Count = Point.mWeights.mCount;
 		if( !Count )
 			continue;
 		Tangent.mLocal.SetCountExact( Count );
-		for( unsigned long j=0; j<Count; j++ )
+		for( GlmUnsignedLong j=0; j<Count; j++ )
 		{
 			VVec3* Out = (VVec3*)&Tangent.mLocal.mData[j];
 			VAxes3& R = Coords.mData[Point.mWeights.mData[j].mBone].r;
@@ -748,10 +748,10 @@ GLM_HOOK( 0x100d2c60, RGemBonePointsData::BonePointsBindHierarchy )
 // The programs BonePointsEval runs: for each point (normal) its vector and its weights, the heaviest weight's bone
 // noted in the point's operation; then the end. (Stock 0x100ce940.)
 //
-static void GemModelBuildProgram( TDatArray<unsigned long>& Program, const VVec3& Vector, const SEntModelSkinPoint& Point )
+static void GemModelBuildProgram( TDatArray<GlmUnsignedLong>& Program, const VVec3& Vector, const SEntModelSkinPoint& Point )
 {
-	unsigned long Count = Point.mWeights.mCount;
-	unsigned long At = Program.AddUninitialized( 1 );
+	GlmUnsignedLong Count = Point.mWeights.mCount;
+	GlmUnsignedLong At = Program.AddUninitialized( 1 );
 	((unsigned char*)&Program.mData[At])[0] = RGemBonePointsData::BONEOP_Point;
 	At = Program.AddUninitialized( 3 );
 	memcpy( &Program.mData[At], &Vector, sizeof(VVec3) );
@@ -760,12 +760,12 @@ static void GemModelBuildProgram( TDatArray<unsigned long>& Program, const VVec3
 	At = Program.AddUninitialized( Count );
 	unsigned char* Ops = (unsigned char*)&Program.mData[At];
 	float Best = -1.f;
-	for( unsigned long j=0; j<Count; j++ )
+	for( GlmUnsignedLong j=0; j<Count; j++ )
 	{
 		unsigned char* Op = Ops + j*4;
 		Op[0] = RGemBonePointsData::BONEOP_Weight;
 		Op[1] = (unsigned char)Point.mWeights.mData[j].mBone;
-		*(unsigned short*)( Op+2 ) = (unsigned short)(long)( Point.mWeights.mData[j].mWeight * 65535.f );
+		*(unsigned short*)( Op+2 ) = (unsigned short)(GlmLong)( Point.mWeights.mData[j].mWeight * 65535.f );
 		if( Best<Point.mWeights.mData[j].mWeight )
 		{
 			Best = Point.mWeights.mData[j].mWeight;
@@ -781,13 +781,13 @@ bool RGemBonePointsData::BonePointsBuildRuntimeWeights()
 	mPointProgram.Shrink();
 	mNormalProgram.Remove( 0, mNormalProgram.mCount );
 	mNormalProgram.Shrink();
-	for( unsigned long i=0; i<mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mPoints.mCount; i++ )
 		GemModelBuildProgram( mPointProgram, mPoints.mData[i].mPoint, mPoints.mData[i] );
-	unsigned long PointEnd = mPointProgram.AddUninitialized( 1 );	// (first: the array may move)
+	GlmUnsignedLong PointEnd = mPointProgram.AddUninitialized( 1 );	// (first: the array may move)
 	((unsigned char*)&mPointProgram.mData[PointEnd])[0] = BONEOP_End;
-	for( unsigned long i=0; i<mNormals.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNormals.mCount; i++ )
 		GemModelBuildProgram( mNormalProgram, mNormals.mData[i].mNormal, mPoints.mData[mNormals.mData[i].mPoint] );
-	unsigned long NormalEnd = mNormalProgram.AddUninitialized( 1 );	// (first: the array may move)
+	GlmUnsignedLong NormalEnd = mNormalProgram.AddUninitialized( 1 );	// (first: the array may move)
 	((unsigned char*)&mNormalProgram.mData[NormalEnd])[0] = BONEOP_End;
 	return true;
 }
@@ -805,7 +805,7 @@ GLM_HOOK( 0x100ce940, RGemBonePointsData::BonePointsBuildRuntimeWeights )
 //
 static void GemModelNodeFrame( REntNode* Node, VCoords3* Frames, unsigned char* Done )
 {
-	unsigned long Index = Node->NodeGetIndex();
+	GlmUnsignedLong Index = Node->NodeGetIndex();
 	if( Done[Index] )
 		return;
 	VCoords3& C = Frames[Index];
@@ -880,10 +880,22 @@ GLM_HOOK( 0x100ce660, FModelNodeIterator::Init )
 // The stock's working memory of BonePointsEval: per node of the entity its frame (constructed once, at the first
 // call), whether the frame is worked out yet, and the 4x4 matrix the points are moved by.
 #if GLM_HYBRID
-GLM_VAR( unsigned long,		GSkinFramesGuard,	0x102b65b8 )
+GLM_VAR( GlmUnsignedLong,		GSkinFramesGuard,	0x102b65b8 )
 GLM_VAR( VCoords3[256],		GSkinFrames,		0x102b29b8 )
 #endif
+#if GLM_HYBRID || U2_STOCK_ABI
 GLM_VAR( unsigned char[256],	GSkinFrameDone,		0x102b28b8 )
+#else
+// (Natively the frames follow the done-bytes in one block, as in the stock DLL's data, 0x102b28b8 and 0x102b29b8:
+// the frame of a bone without a node, -1, then lies over the last 60 done-bytes as there, not outside any variable.)
+struct FSkinFrameBlock
+{
+	unsigned char	mDone[256];
+	VCoords3		mFrames[256];
+};
+static FSkinFrameBlock GSkinFrameBlock;
+static inline unsigned char* GSkinFrameDone() { return GSkinFrameBlock.mDone; }
+#endif
 GLM_VAR( float[256][16],		GSkinMatrices,		0x102ae8b8 )
 
 static VCoords3* GemSkinFrames()
@@ -892,13 +904,15 @@ static VCoords3* GemSkinFrames()
 	if( !(GSkinFramesGuard() & 1) )
 	{
 		GSkinFramesGuard() |= 1;
-		for( unsigned long i=0; i<256; i++ )
+		for( GlmUnsignedLong i=0; i<256; i++ )
 			GlmConstruct<VCoords3>( &GSkinFrames()[i] );
 	}
 	return GSkinFrames();
-#else
+#elif U2_STOCK_ABI
 	static VCoords3 Frames[256];
 	return Frames;
+#else
+	return GSkinFrameBlock.mFrames;
 #endif
 }
 
@@ -910,7 +924,7 @@ static inline float GemSkinSqrt( float X ) { return (float)__builtin_sqrt( (doub
 #endif
 
 // A vector of a program (BONEOP_Point's three dwords).
-static inline VVec3 GemSkinOpVector( const unsigned long* Op )
+static inline VVec3 GemSkinOpVector( const GlmUnsignedLong* Op )
 {
 	VVec3 V;
 	V.x = *(const float*)&Op[1];
@@ -921,10 +935,10 @@ static inline VVec3 GemSkinOpVector( const unsigned long* Op )
 
 // A program's first operation for the evaluation's first point (normal): the stock walks the program from the start,
 // counting points; Index ends one before First. (Stock 0x100d0168-0x100d018d, 0x100d037e-0x100d03a0.)
-static unsigned long* GemSkinProgramStart( unsigned long* Op, unsigned long First, long& Index )
+static GlmUnsignedLong* GemSkinProgramStart( GlmUnsignedLong* Op, GlmUnsignedLong First, GlmLong& Index )
 {
 	Index = -1;
-	if( (long)First>-1 )
+	if( (GlmLong)First>-1 )
 	{
 		do
 		{
@@ -935,7 +949,7 @@ static unsigned long* GemSkinProgramStart( unsigned long* Op, unsigned long Firs
 			}
 			Op++;
 		}
-		while( Index<(long)First );
+		while( Index<(GlmLong)First );
 	}
 	Index--;
 	return Op-4;
@@ -964,15 +978,15 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 	memset( Done, 0, 256 );
 
 	// The nodes' frames in the entity. (Stock 0x100cf85b.)
-	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	for( GlmUnsignedLong b=0; b<Data->mBoneNodes.mCount; b++ )
 	{
-		unsigned long Index = Data->mBoneNodes.mData[b];
+		GlmUnsignedLong Index = Data->mBoneNodes.mData[b];
 		REntNode* Node;
-		if( Index!=~0ul && (Node = Entity->EntityGetNode( Index, false ))!=0 )
+		if( Index!=~0u && (Node = Entity->EntityGetNode( Index, false ))!=0 )
 			GemModelNodeFrame( Node, Frames, Done );
 		else
 		{
-			VCoords3& C = Frames[Index];
+			VCoords3& C = Frames[(GlmLong)Index];		// (~0: frame -1)
 			C.r.vX.x = 1.f; C.r.vX.y = 0.f; C.r.vX.z = 0.f;
 			C.r.vY.x = 0.f; C.r.vY.y = 1.f; C.r.vY.z = 0.f;
 			C.r.vZ.x = 0.f; C.r.vZ.y = 0.f; C.r.vZ.z = 1.f;
@@ -982,11 +996,11 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 	}
 
 	// Into the entity's origin (asked again for each bone; a bone without a node too). (Stock 0x100cf8d8.)
-	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	for( GlmUnsignedLong b=0; b<Data->mBoneNodes.mCount; b++ )
 	{
-		unsigned long Index = Data->mBoneNodes.mData[b];
+		GlmUnsignedLong Index = Data->mBoneNodes.mData[b];
 		VCoords3 E = Entity->EntityGetOriginCoords();
-		VCoords3& C = Frames[Index];
+		VCoords3& C = Frames[(GlmLong)Index];		// (~0: frame -1)
 		float SX = E.s.x*C.s.x;
 		float SY = C.s.y*E.s.y;
 		float SZ = C.s.z*E.s.z;
@@ -1017,11 +1031,11 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 
 	// Relative to the node's frame in the model: F = inverse( M * inverse( F ) ), and F as a matrix. (Stock
 	// 0x100cfad8.)
-	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	for( GlmUnsignedLong b=0; b<Data->mBoneNodes.mCount; b++ )
 	{
-		unsigned long Index = Data->mBoneNodes.mData[b];
+		GlmUnsignedLong Index = Data->mBoneNodes.mData[b];
 		REntNode* ModelNode;
-		if( Index==~0ul || !Entity->EntityGetNode( Index, false ) || (ModelNode = Entity->EntityGetNode( Index, true ))==0 )
+		if( Index==~0u || !Entity->EntityGetNode( Index, false ) || (ModelNode = Entity->EntityGetNode( Index, true ))==0 )
 			continue;
 		VCoords3& F = Frames[Index];
 		VCoords3 M = ModelNode->NodeGetCoords( true );
@@ -1110,21 +1124,21 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 	// Points. (Stock 0x100d0111.)
 	if( Eval.mPoints.mFlags & 1 )
 	{
-		unsigned long First = Eval.mPoints.mFirst;
-		long Last = (long)( Eval.mPoints.mCount-1+First );
+		GlmUnsignedLong First = Eval.mPoints.mFirst;
+		GlmLong Last = (GlmLong)( Eval.mPoints.mCount-1+First );
 		VVec3* Out = (VVec3*)Eval.mPoints.mData + First;
 		memset( Out, 0, Eval.mPoints.mCount*sizeof(VVec3) );
 		if( Data->mPointProgram.mCount )
 		{
-			long i;
-			unsigned long* Op = GemSkinProgramStart( Data->mPointProgram.mData, First, i );
+			GlmLong i;
+			GlmUnsignedLong* Op = GemSkinProgramStart( Data->mPointProgram.mData, First, i );
 			Out--;
 			VVec3 P;
 			if( Eval.mPoints.mEvalStyle==1 )
 			{
 				while( i<=Last )
 				{
-					unsigned long Code = *Op;
+					GlmUnsignedLong Code = *Op;
 					switch( Code & 0xff )
 					{
 						case RGemBonePointsData::BONEOP_End:
@@ -1151,7 +1165,7 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 			{
 				while( i<=Last )
 				{
-					unsigned long Code = *Op;
+					GlmUnsignedLong Code = *Op;
 					switch( Code & 0xff )
 					{
 						case RGemBonePointsData::BONEOP_End:
@@ -1160,7 +1174,7 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 							break;
 						case RGemBonePointsData::BONEOP_Weight:
 						{
-							float Weight = (float)(long)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
+							float Weight = (float)(GlmLong)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
 							VVec3 R;
 							GemModelTransformPoint( &R, &P, Matrices[(Code >> 8) & 0xff] );
 							float WZ = Weight*R.z;
@@ -1185,9 +1199,9 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 	// Normals: rotated by the frames. (Stock 0x100d02ce.)
 	if( Eval.mNormals.mFlags & 1 )
 	{
-		unsigned long First = Eval.mNormals.mFirst;
-		unsigned long Count = Eval.mNormals.mCount;
-		long Last = (long)( Count-1+First );
+		GlmUnsignedLong First = Eval.mNormals.mFirst;
+		GlmUnsignedLong Count = Eval.mNormals.mCount;
+		GlmLong Last = (GlmLong)( Count-1+First );
 		if( Eval.mNormals.mEvalStyle==2 )
 		{
 			VVec3* Out = (VVec3*)Eval.mNormals.mData + First;
@@ -1205,15 +1219,15 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 			memset( Out, 0, Count*sizeof(VVec3) );
 			if( Data->mNormalProgram.mCount )
 			{
-				long i;
-				unsigned long* Op = GemSkinProgramStart( Data->mNormalProgram.mData, First, i );
+				GlmLong i;
+				GlmUnsignedLong* Op = GemSkinProgramStart( Data->mNormalProgram.mData, First, i );
 				Out--;
 				VVec3 N;
 				if( Eval.mNormals.mEvalStyle==1 )
 				{
 					while( i<=Last )
 					{
-						unsigned long Code = *Op;
+						GlmUnsignedLong Code = *Op;
 						switch( Code & 0xff )
 						{
 							case RGemBonePointsData::BONEOP_End:
@@ -1245,7 +1259,7 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 				{
 					while( i<=Last )
 					{
-						unsigned long Code = *Op;
+						GlmUnsignedLong Code = *Op;
 						switch( Code & 0xff )
 						{
 							case RGemBonePointsData::BONEOP_End:
@@ -1258,7 +1272,7 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 								float X = N.z*R.vZ.x + N.y*R.vY.x + N.x*R.vX.x;
 								float Y = N.x*R.vX.y + N.z*R.vZ.y + N.y*R.vY.y;
 								float Z = N.x*R.vX.z + N.z*R.vZ.z + N.y*R.vY.z;
-								float Weight = (float)(long)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
+								float Weight = (float)(GlmLong)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
 								float WX = X*Weight;
 								float WY = Weight*Y;
 								float WZ = Weight*Z;
@@ -1285,20 +1299,20 @@ bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
 	// 0x100d056b; the stock's loop over the weights is unrolled by four, in the same order.)
 	if( (Eval.mTangents.mFlags & 1) && Data->mTangents.mCount )
 	{
-		unsigned long First = Eval.mTangents.mFirst;
-		unsigned long Last = Eval.mTangents.mCount-1+First;
+		GlmUnsignedLong First = Eval.mTangents.mFirst;
+		GlmUnsignedLong Last = Eval.mTangents.mCount-1+First;
 		float* Out = (float*)Eval.mTangents.mData + First*6;
 		if( First<=Last )
 		{
 			RGemBonePointsData::STangent* Tangent = &Data->mTangents.mData[First];
-			unsigned long Left = Last-First+1;
+			GlmUnsignedLong Left = Last-First+1;
 			do
 			{
 				Out[0] = 0.f; Out[1] = 0.f; Out[2] = 0.f;
 				Out[3] = 0.f; Out[4] = 0.f; Out[5] = 0.f;
 				SEntModelSkinPoint& Point = Data->mPoints.mData[Tangent->mPoint];
-				unsigned long Count = Point.mWeights.mCount;
-				for( unsigned long j=0; j<Count; j++ )
+				GlmUnsignedLong Count = Point.mWeights.mCount;
+				for( GlmUnsignedLong j=0; j<Count; j++ )
 				{
 					VAxes3& R = Frames[Point.mWeights.mData[j].mBone].r;
 					const float* V = (const float*)&Tangent->mLocal.mData[j];
@@ -1392,7 +1406,7 @@ void RGemBoneFrames::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100d3dd0, "?GemObjInitAttributes@RGemBoneFrames@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x100d0f80.)
-bool RGemBoneFrames::GemObjAttributeGet( unsigned long Attr )
+bool RGemBoneFrames::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemBoneFramesData* Data = GlmCast<RGemBoneFramesData>( GemObjGetData( true ) ) )
 	{
@@ -1413,7 +1427,7 @@ bool RGemBoneFrames::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100d0f80, "?GemObjAttributeGet@RGemBoneFrames@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100d4000.)
-bool RGemBoneFrames::GemObjAttributeSet( unsigned long Attr )
+bool RGemBoneFrames::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	IGemAttrTable* Attrs = mAttributes;
 	if( Attr==Attrs->AttrFind( "BoneHierarchy", 0 ) )
@@ -1446,27 +1460,27 @@ void RGemBoneFramesData::StaticClassInit()
 GLM_HOOK( 0x100cd7b0, RGemBoneFramesData::StaticClassInit )
 
 // (Stock 0x100d1080; the format at the top.)
-bool RGemBoneFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemBoneFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "UsedBoneCount" );
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long TranslateCount = GemModelAttrInt( Attrs, "TranslateCount" );
-	unsigned long RotateCount = GemModelAttrInt( Attrs, "RotateCount" );
-	unsigned long ScaleCount = GemModelAttrInt( Attrs, "ScaleCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "UsedBoneCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong TranslateCount = GemModelAttrInt( Attrs, "TranslateCount" );
+	GlmUnsignedLong RotateCount = GemModelAttrInt( Attrs, "RotateCount" );
+	GlmUnsignedLong ScaleCount = GemModelAttrInt( Attrs, "ScaleCount" );
 	if( BoneCount )
 	{
-		unsigned long First = mBones.AddUninitialized( BoneCount );
-		for( unsigned long i=First; i<First+BoneCount; i++ )
+		GlmUnsignedLong First = mBones.AddUninitialized( BoneCount );
+		for( GlmUnsignedLong i=First; i<First+BoneCount; i++ )
 			::new( &mBones.mData[i], GlmPlacement ) CGemRefString;
-		for( unsigned long i=0; i<BoneCount; i++ )
+		for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 			mBones.mData[i] = GemModelReadDword( File );
 	}
 	if( FrameCount && BoneCount )
 	{
-		unsigned long Bytes = (((BoneCount-1) >> 3) + 1) * FrameCount;
+		GlmUnsignedLong Bytes = (((BoneCount-1) >> 3) + 1) * FrameCount;
 		mTranslateBits.AddUninitialized( Bytes );
 		File->FileRead( mTranslateBits.mData, Bytes );
 		mRotateBits.AddUninitialized( Bytes );
@@ -1501,26 +1515,26 @@ bool RGemBoneFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixup
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BoneCount = GemModelAttrInt( Attrs, "UsedBoneCount" );
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long TranslateCount = GemModelAttrInt( Attrs, "TranslateCount" );
-	unsigned long RotateCount = GemModelAttrInt( Attrs, "RotateCount" );
-	unsigned long ScaleCount = GemModelAttrInt( Attrs, "ScaleCount" );
+	GlmUnsignedLong BoneCount = GemModelAttrInt( Attrs, "UsedBoneCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong TranslateCount = GemModelAttrInt( Attrs, "TranslateCount" );
+	GlmUnsignedLong RotateCount = GemModelAttrInt( Attrs, "RotateCount" );
+	GlmUnsignedLong ScaleCount = GemModelAttrInt( Attrs, "ScaleCount" );
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
 	if( BoneCount )
 	{
 		Fixups->FixupAddNames( File->FileTell(), BoneCount );
-		for( unsigned long i=0; i<BoneCount; i++ )
+		for( GlmUnsignedLong i=0; i<BoneCount; i++ )
 		{
-			unsigned long Name = mBones.mData[i].mIndex;
+			GlmUnsignedLong Name = mBones.mData[i].mIndex;
 			File->FileWrite( &Name, 4 );
 		}
 	}
 	if( FrameCount && BoneCount )
 	{
-		unsigned long Bytes = (((BoneCount-1) >> 3) + 1) * FrameCount;
+		GlmUnsignedLong Bytes = (((BoneCount-1) >> 3) + 1) * FrameCount;
 		File->FileWrite( mTranslateBits.mData, Bytes );
 		File->FileWrite( mRotateBits.mData, Bytes );
 		File->FileWrite( mScaleBits.mData, Bytes );

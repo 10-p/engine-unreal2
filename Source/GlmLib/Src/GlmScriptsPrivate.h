@@ -28,7 +28,7 @@ namespace GLM
 -----------------------------------------------------------------------------*/
 
 // N bytes of a plain element.
-template<unsigned long N> struct FScriptBytes
+template<GlmUnsignedLong N> struct FScriptBytes
 {
 	unsigned char	mBytes[N];
 };
@@ -37,12 +37,12 @@ template<class T> class FScriptArray : public TDatArray<T>
 {
 public:
 	// Num elements more, not constructed; the index of the first (the stock helpers of 143 bytes).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
 		return this->AddUninitialized( Num );
 	}
 	// Num elements more, constructed; the index of the first.
-	unsigned long AddNew( unsigned long Num )
+	GlmUnsignedLong AddNew( GlmUnsignedLong Num )
 	{
 		return TDatArray<T>::Add( Num );
 	}
@@ -52,17 +52,17 @@ public:
 		this->Shrink();
 	}
 	// Exactly Num elements' memory, counted, not constructed (the stock helpers of 122 bytes).
-	void SetCount( unsigned long Num )
+	void SetCount( GlmUnsignedLong Num )
 	{
 		this->SetCountExact( Num );
 	}
 	// Num elements from Index destroyed and taken out.
-	void RemoveAt( unsigned long Index, unsigned long Num )
+	void RemoveAt( GlmUnsignedLong Index, GlmUnsignedLong Num )
 	{
 		this->Remove( Index, Num );
 	}
 	// The constructor with a count (the elements constructed).
-	FScriptArray* Construct( unsigned long Num )
+	FScriptArray* Construct( GlmUnsignedLong Num )
 	{
 		::new( (void*)this, GlmPlacement ) TDatArray<T>( Num );
 		return this;
@@ -103,7 +103,7 @@ public:
 
 #if GLM_HYBRID
 // (The hybrid build's only: the stock DLL's random generator, GlmAbilities1Private.h. Offsets are MSVC's.)
-template<class R, class... A> inline R GlmSlot( const void* Object, unsigned long Offset, A... Args )
+template<class R, class... A> inline R GlmSlot( const void* Object, GlmUnsignedLong Offset, A... Args )
 {
 	typedef R (__thiscall* FSlot)( const void*, A... );
 	return ((FSlot)(*(void* const* const*)Object)[Offset/4])( Object, Args... );
@@ -115,15 +115,15 @@ template<class R, class... A> inline R GlmSlot( const void* Object, unsigned lon
 	the DLL, and 0 when the file ends.
 -----------------------------------------------------------------------------*/
 
-GLM_VAR( unsigned long, GScriptReadDword, 0x102ae430 )
+GLM_VAR( GlmUnsignedLong, GScriptReadDword, 0x102ae430 )
 GLM_VAR( float, GScriptReadFloat, 0x102ae42c )
 GLM_VAR( unsigned short, GScriptReadWord, 0x102ae868 )
 
-inline unsigned long ScriptReadDword( IFileRead* File )
+inline GlmUnsignedLong ScriptReadDword( IFileRead* File )
 {
 	return File->FileRead( &GScriptReadDword(), 4 ) ? GScriptReadDword() : 0;
 }
-inline unsigned long ScriptReadWord( IFileRead* File )
+inline GlmUnsignedLong ScriptReadWord( IFileRead* File )
 {
 	return File->FileRead( &GScriptReadWord(), 2 ) ? GScriptReadWord() : 0;
 }
@@ -133,7 +133,7 @@ inline float ScriptReadFloat( IFileRead* File )
 }
 
 // The text of a reference string's index (the stock code inlines CGemRefString's operator*).
-inline const char* ScriptRefText( unsigned long Index )
+inline const char* ScriptRefText( GlmUnsignedLong Index )
 {
 	CGemRefStringTable* Table = CGemRefString::StaticGetGlobalTable();
 	if( !Index || !Table->mEntries.mData[Index-1]->mText.mData )

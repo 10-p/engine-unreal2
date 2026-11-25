@@ -28,13 +28,13 @@ public:
 	RGemBlueprintBase();
 	RGemBlueprintBase( const RGemBlueprintBase& );
 	virtual ~RGemBlueprintBase();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBlueprintBase& operator=( const RGemBlueprintBase& );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBlueprintBase* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -52,7 +52,7 @@ public:
 	RGemBlueprint();
 	RGemBlueprint( const RGemBlueprint& );
 	virtual ~RGemBlueprint();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBlueprint& operator=( const RGemBlueprint& );
 protected:
@@ -60,14 +60,14 @@ protected:
 public:
 	virtual const char* EntityFactoryGetName();
 	virtual REntEntity* EntityFactoryNew( const char* Params );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual bool GemObjSetModified();
 	virtual RClass* GetClass();
 	IGemAttrTable* GetUnifiedAttributes();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBlueprint* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;

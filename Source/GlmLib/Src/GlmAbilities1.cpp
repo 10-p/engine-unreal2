@@ -14,7 +14,7 @@
 extern "C" __declspec(dllimport) int __stdcall PlaySoundA( const char* Sound, void* Module, unsigned long Flags );
 #else
 // (Natively Golem plays no sound files of its own: the Windows one played a .wav by name, asynchronously. Logged.)
-static int PlaySoundA( const char* Sound, void* Module, unsigned long Flags )
+static int PlaySoundA( const char* Sound, void* Module, GLM::GlmUnsignedLong Flags )
 {
 	GLM::LOG_Logf( (char*)"APlaySound: \"%s\" not played (no sound of Golem's own natively)", Sound ? Sound : "" );
 	return 0;
@@ -273,7 +273,7 @@ bool AHideEntity::AbilityExit()
 		Count->mCount--;
 	if( !Count->mCount )
 	{
-		Entity->EntitySetFlags( Entity->EntityGetFlags() & ~1ul );
+		Entity->EntitySetFlags( Entity->EntityGetFlags() & ~1u );
 		Property->PropertyDestroy();
 	}
 	return true;
@@ -418,13 +418,13 @@ bool AMaterialAlphaFader::AbilityEval()
 			Faded = 0.f;
 	}
 	float Alpha = 1.f - Faded;
-	for( unsigned long i=0; i<Entity->EntityGetMaterialCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetMaterialCount(); i++ )
 	{
 		REntMaterial* Material = Entity->EntityGetMaterial( i, false );
 		if( Material )
 		{
-			unsigned long Color = Material->MaterialGetColor( (EEntMaterialColor)4 ) & 0xffffff;
-			Material->MaterialSetColor( (EEntMaterialColor)4, Color | ((unsigned long)(long)(Alpha * 255.f) << 24) );
+			GlmUnsignedLong Color = Material->MaterialGetColor( (EEntMaterialColor)4 ) & 0xffffff;
+			Material->MaterialSetColor( (EEntMaterialColor)4, Color | ((GlmUnsignedLong)(GlmLong)(Alpha * 255.f) << 24) );
 			if( mNoDepthWrite )
 				Material->MaterialSetFlags( Material->MaterialGetFlags() | 0x10000 );
 		}
@@ -439,7 +439,7 @@ bool AMaterialAlphaFader::AbilityExit()
 	REntEntity* Entity = AbilEntity( mThread );
 	if( !Entity )
 		return false;
-	for( unsigned long i=0; i<Entity->EntityGetMaterialCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetMaterialCount(); i++ )
 	{
 		REntMaterial* Material = Entity->EntityGetMaterial( i, false );
 		REntMaterial* Model;
@@ -534,14 +534,14 @@ REntEntity* RSurfaceWalkerAttachment::AttachmentGetOwner()
 }
 GLM_HOOK_SYM( 0x10162140, "?AttachmentGetOwner@RSurfaceWalkerAttachment@GLM@@UAEPAVREntEntity@2@XZ" )
 // (Stock 0x1015fbb0.)
-bool RSurfaceWalkerAttachment::AttachmentSetIndex( unsigned long Index )
+bool RSurfaceWalkerAttachment::AttachmentSetIndex( GlmUnsignedLong Index )
 {
 	mIndex = Index;
 	return true;
 }
 GLM_HOOK_SYM( 0x1015fbb0, "?AttachmentSetIndex@RSurfaceWalkerAttachment@GLM@@UAE_NK@Z" )
 // (Stock 0x1015fbc0.)
-unsigned long RSurfaceWalkerAttachment::AttachmentGetIndex()
+GlmUnsignedLong RSurfaceWalkerAttachment::AttachmentGetIndex()
 {
 	return mIndex;
 }
@@ -586,13 +586,13 @@ REntEntity* RSurfaceWalkerAttachment::AttachmentGetEntity()
 }
 GLM_HOOK_SYM( 0x10162160, "?AttachmentGetEntity@RSurfaceWalkerAttachment@GLM@@UAEPAVREntEntity@2@XZ" )
 // (Stock 0x1015fbf0.)
-unsigned long RSurfaceWalkerAttachment::AttachmentGetCoordsCount()
+GlmUnsignedLong RSurfaceWalkerAttachment::AttachmentGetCoordsCount()
 {
 	return mCoords.mCount;
 }
 GLM_HOOK_SYM( 0x1015fbf0, "?AttachmentGetCoordsCount@RSurfaceWalkerAttachment@GLM@@UAEKXZ" )
 // (Stock 0x1015fcb0: the array grows to Index.)
-bool RSurfaceWalkerAttachment::AttachmentSetCoords( unsigned long Index, const VCoords3& Coords )
+bool RSurfaceWalkerAttachment::AttachmentSetCoords( GlmUnsignedLong Index, const VCoords3& Coords )
 {
 	if( Index>=mCoords.mCount )
 		((FScriptArray<VCoords3>&)mCoords).AddNew( Index - mCoords.mCount + 1 );	// (stock 0x1014eb60)
@@ -601,7 +601,7 @@ bool RSurfaceWalkerAttachment::AttachmentSetCoords( unsigned long Index, const V
 }
 GLM_HOOK_SYM( 0x1015fcb0, "?AttachmentSetCoords@RSurfaceWalkerAttachment@GLM@@UAE_NKABVVCoords3@2@@Z" )
 // (Stock 0x1015fc00: the identity past the end.)
-VCoords3 RSurfaceWalkerAttachment::AttachmentGetCoords( unsigned long Index )
+VCoords3 RSurfaceWalkerAttachment::AttachmentGetCoords( GlmUnsignedLong Index )
 {
 	if( Index>=mCoords.mCount )
 		return VCoords3();
@@ -609,14 +609,14 @@ VCoords3 RSurfaceWalkerAttachment::AttachmentGetCoords( unsigned long Index )
 }
 GLM_HOOK_SYM( 0x1015fc00, "?AttachmentGetCoords@RSurfaceWalkerAttachment@GLM@@UAE?AVVCoords3@2@K@Z" )
 // (Stock 0x1015fbd0: flag 2 always set.)
-bool RSurfaceWalkerAttachment::AttachmentSetFlags( unsigned long Flags )
+bool RSurfaceWalkerAttachment::AttachmentSetFlags( GlmUnsignedLong Flags )
 {
 	mFlags = Flags | 2;
 	return true;
 }
 GLM_HOOK_SYM( 0x1015fbd0, "?AttachmentSetFlags@RSurfaceWalkerAttachment@GLM@@UAE_NK@Z" )
 // (Stock 0x1015fbe0.)
-unsigned long RSurfaceWalkerAttachment::AttachmentGetFlags()
+GlmUnsignedLong RSurfaceWalkerAttachment::AttachmentGetFlags()
 {
 	return mFlags;
 }
@@ -624,7 +624,7 @@ GLM_HOOK_SYM( 0x1015fbe0, "?AttachmentGetFlags@RSurfaceWalkerAttachment@GLM@@UAE
 
 // From the blueprint's attributes of the attachment's index: AttachBlueprint (the walkers' blueprint), AttachName,
 // AttachScript; the walkers' entity is made by WalkersSetActive. (Stock 0x10161ce0.)
-bool RSurfaceWalkerAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, unsigned long Index )
+bool RSurfaceWalkerAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, GlmUnsignedLong Index )
 {
 	RGemBlueprintBase* Blueprint = GlmCast<RGemBlueprintBase>( Attributes->AttrGetObject( Attributes->AttrFind( "AttachBlueprint", Index ), 0 ) );
 	if( !Blueprint )
@@ -679,8 +679,8 @@ struct FWalkerLinkPoint
 {
 	unsigned short	mEdgeCount;			// 0x00: the edges from the point
 	unsigned short	mTriCount;			// 0x02: the triangles at the point
-	unsigned long	mFirstEdge;			// 0x04: in the connect list
-	unsigned long	mFirstTri;			// 0x08: in the connect list
+	GlmUnsignedLong	mFirstEdge;			// 0x04: in the connect list
+	GlmUnsignedLong	mFirstTri;			// 0x08: in the connect list
 };
 struct FWalkerLinkEdge
 {
@@ -688,7 +688,7 @@ struct FWalkerLinkEdge
 	unsigned short	mPoint1;			// 0x02: to
 	unsigned short	mTwin;				// 0x04: the edge from mPoint1 to mPoint0
 	unsigned short	mRetailUnknown06;	// 0x06
-	unsigned long	mRetailUnknown08;	// 0x08
+	GlmUnsignedLong	mRetailUnknown08;	// 0x08
 };
 struct FWalkerLinkTri
 {
@@ -706,11 +706,11 @@ static VVec3* WalkerPointNormal( VVec3* Out, IEntModelLinks* Links, const FWalke
 {
 	const unsigned short* Tris = Links->LinksGetConnects() + Point->mFirstTri;
 	float Sx = 0.f, Sy = 0.f, Sz = 0.f;
-	for( unsigned long i=0; i<Point->mTriCount; i++ )
+	for( GlmUnsignedLong i=0; i<Point->mTriCount; i++ )
 	{
 		const FWalkerLinkTri& Tri = ((const FWalkerLinkTri*)Links->LinksGetTris())[Tris[i]];
 		VVec3 V[3];
-		for( unsigned long c=0; c<3; c++ )
+		for( GlmUnsignedLong c=0; c<3; c++ )
 			V[c] = Positions[((const FWalkerLinkEdge*)Links->LinksGetEdges())[Tri.mEdges[c]].mPoint0];
 		double Ax = (double)V[0].x - V[1].x, Ay = (double)V[0].y - V[1].y, Az = (double)V[0].z - V[1].z;
 		float Bx = (float)((double)V[2].x - V[1].x), By = (float)((double)V[2].y - V[1].y);
@@ -739,8 +739,8 @@ GLM_HOOK( 0x1015e020, WalkerPointNormal )
 //
 static bool WalkerEdgeEnds( IEntModelLinks* Links, const FWalkerLinkEdge* Edge, CEntVertexEval* Eval, VVec3* PA, VVec3* PB, VVec3* NA, VVec3* NB )
 {
-	unsigned long A = Edge->mPoint0, B = Edge->mPoint1;
-	unsigned long First = Eval->mPoints.mFirst;
+	GlmUnsignedLong A = Edge->mPoint0, B = Edge->mPoint1;
+	GlmUnsignedLong First = Eval->mPoints.mFirst;
 	if( A < First || A >= First + Eval->mPoints.mCount || B < First || B >= First + Eval->mPoints.mCount )
 		return false;
 	const VVec3* Positions = (const VVec3*)Eval->mPoints.mData;
@@ -818,13 +818,13 @@ void RSurfaceWalkerAttachment::AttachmentVertexUpdate( CEntVertexEval* Eval )
 	IEntModelLinks* Links = Level->LevelGetLinks();
 	if( !Links || !Links->LinksGetPointCount() || !Links->LinksGetEdgeCount() )
 		return;
-	for( unsigned long i=0; i<mWalkers.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mWalkers.mCount; i++ )
 	{
 		SWalker& W = mWalkers.mData[i];
-		if( W.mEdge==(unsigned long)-1 )
+		if( W.mEdge==(GlmUnsignedLong)-1 )
 		{
-			unsigned long Count = Links->LinksGetEdgeCount();
-			unsigned long Random = AbilRand();
+			GlmUnsignedLong Count = Links->LinksGetEdgeCount();
+			GlmUnsignedLong Random = AbilRand();
 			W.mEdgePos = 0.f;
 			W.mDistance = 0.f;
 			W.mEdge = Random % Count;
@@ -835,7 +835,7 @@ void RSurfaceWalkerAttachment::AttachmentVertexUpdate( CEntVertexEval* Eval )
 		VVec3 PA, PB, NA, NB;
 		if( !WalkerEdgeEnds( Links, &Edges[W.mEdge], Eval, &PA, &PB, &NA, &NB ) )
 			continue;
-		unsigned long NextPoint = Edges[W.mEdge].mPoint1;
+		GlmUnsignedLong NextPoint = Edges[W.mEdge].mPoint1;
 
 		// The walk.
 		while( W.mDistance > 0.f )
@@ -871,10 +871,10 @@ void RSurfaceWalkerAttachment::AttachmentVertexUpdate( CEntVertexEval* Eval )
 				// Past the end: the next edge from that point, from a random place in its edges (the random number
 				// masked by the count, as the stock does).
 				const FWalkerLinkPoint& Point = Points[NextPoint];
-				unsigned long k = AbilRand() & Point.mEdgeCount;
+				GlmUnsignedLong k = AbilRand() & Point.mEdgeCount;
 				const unsigned short* Connects = Links->LinksGetConnects() + Point.mFirstEdge;
 				bool Back = false;
-				unsigned long Next;
+				GlmUnsignedLong Next;
 				for( ;; )
 				{
 					Next = Connects[k];
@@ -1013,7 +1013,7 @@ GLM_HOOK_SYM( 0x1015fd40, "?AttachmentVertexUpdate@RSurfaceWalkerAttachment@GLM@
 template<class T> class FAbilArray : public TDatArray<T>
 {
 public:
-	void AddNew( unsigned long Num )	{ TDatArray<T>::Add( Num ); }
+	void AddNew( GlmUnsignedLong Num )	{ TDatArray<T>::Add( Num ); }
 	void EmptyKeep()					{ this->Empty(); }
 };
 GLM_HOOK( 0x1015e890, FScriptArray<RSurfaceWalkerAttachment::SWalker>::Construct )
@@ -1081,7 +1081,7 @@ GLM_HOOK( 0x101617c0, ASurfaceWalkers::StaticClassInit )
 // first random reset distance; then the walkers' entity. (Stock 0x101622d0.)
 bool ASurfaceWalkers::AbilityInit()
 {
-	unsigned long Count = AbilParam( mParams, "WalkerCount" )->ValueGetInt();
+	GlmUnsignedLong Count = AbilParam( mParams, "WalkerCount" )->ValueGetInt();
 	mAttachName = AbilParam( mParams, "AttachName" )->ValueGetString();
 	mMoveDistance = AbilParam( mParams, "MoveDistance" )->ValueGetFloat();
 	mMoveFrames = AbilParam( mParams, "MoveFrameCount" )->ValueGetFloat();
@@ -1108,7 +1108,7 @@ bool ASurfaceWalkers::AbilityInit()
 		return false;
 	Walkers->mWalkers.Empty();
 	Walkers->mWalkers.Add( Count );
-	for( unsigned long i=0; i<Count; i++ )
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		RSurfaceWalkerAttachment::SWalker& Walker = Walkers->mWalkers.mData[i];
 		Walker.mCoords.s.x = Scale;
@@ -1162,7 +1162,7 @@ bool ASurfaceWalkers::AbilityEval()
 	mWalked = Walked;
 	if( Delta < 0.f || Delta == 0.f )
 		return false;
-	for( unsigned long i=0; i<Walkers->mWalkers.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Walkers->mWalkers.mCount; i++ )
 	{
 		RSurfaceWalkerAttachment::SWalker* Walker = &Walkers->mWalkers.mData[i];
 		if( Walker->mResetDistance > 0.f )
@@ -1171,7 +1171,7 @@ bool ASurfaceWalkers::AbilityEval()
 			Walker = &Walkers->mWalkers.mData[i];
 			if( Walker->mResetDistance < 0.f || Walker->mResetDistance == 0.f )
 			{
-				Walker->mEdge = (unsigned long)-1;
+				Walker->mEdge = (GlmUnsignedLong)-1;
 				Walker = &Walkers->mWalkers.mData[i];
 				float Random = AbilRandomUnit();
 				Walker->mResetDistance = Random * (mResetMax - mResetMin) + mResetMin;

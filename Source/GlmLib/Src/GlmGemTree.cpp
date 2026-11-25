@@ -78,7 +78,7 @@ GLM_HOOK_SYM( 0x100ab400, "??1RGemTreeItem@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x10086bf0, "??_GRGemTreeItem@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x10086b00: always the size of a tree item, zeroed.)
-void* RGemTreeItem::operator new( unsigned int Size )
+void* RGemTreeItem::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemTreeItem) );
 	memset( Memory, 0, sizeof(RGemTreeItem) );
@@ -100,7 +100,7 @@ RGemTreeItem* RGemTreeItem::StaticNew()
 }
 
 // (Stock 0x10086b40.)
-unsigned long RGemTreeItem::StaticGetClassFlags()
+GlmUnsignedLong RGemTreeItem::StaticGetClassFlags()
 {
 	return 0;
 }
@@ -189,7 +189,7 @@ bool RGemTreeItem::GemItemGetModified()
 GLM_HOOK_SYM( 0x10086b70, "?GemItemGetModified@RGemTreeItem@GLM@@UAE_NXZ" )
 
 // (Stock 0x10086b80.)
-unsigned long RGemTreeItem::GemItemGetImageListIndex( bool )
+GlmUnsignedLong RGemTreeItem::GemItemGetImageListIndex( bool )
 {
 	return 0;
 }
@@ -272,7 +272,7 @@ GLM_HOOK_SYM( 0x10087140, "??1RGemFolder@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x10087180, "??_GRGemFolder@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x100870e0: always the size of a folder, zeroed.)
-void* RGemFolder::operator new( unsigned int Size )
+void* RGemFolder::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemFolder) );
 	memset( Memory, 0, sizeof(RGemFolder) );
@@ -338,7 +338,7 @@ bool RGemFolder::GemItemGetModified()
 GLM_HOOK_SYM( 0x100abaa0, "?GemItemGetModified@RGemFolder@GLM@@UAE_NXZ" )
 
 // (Stock 0x100aae50.)
-unsigned long RGemFolder::GemItemGetImageListIndex( bool Open )
+GlmUnsignedLong RGemFolder::GemItemGetImageListIndex( bool Open )
 {
 	RGemImageList::StaticGetInstance();
 	return Open ? 3 : 4;

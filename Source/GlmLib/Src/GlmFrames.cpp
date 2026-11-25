@@ -70,7 +70,7 @@ void RGemTexUVFrames::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100fa3a0, "?GemObjInitAttributes@RGemTexUVFrames@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x100fa560.)
-bool RGemTexUVFrames::GemObjAttributeGet( unsigned long Attr )
+bool RGemTexUVFrames::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	RGemTexUVFramesData* Data = GlmCast<RGemTexUVFramesData>( GemObjGetData( true ) );
 	if( Data )
@@ -96,14 +96,14 @@ bool RGemTexUVFrames::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100fa560, "?GemObjAttributeGet@RGemTexUVFrames@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100fa2f0.)
-bool RGemTexUVFrames::GemObjAttributeSet( unsigned long Attr )
+bool RGemTexUVFrames::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	return true;
 }
 GLM_HOOK_SYM( 0x100fa2f0, "?GemObjAttributeSet@RGemTexUVFrames@GLM@@UAE_NK@Z" )
 
 // The texture coordinates of a stage: frame 0's, whatever the time. (Stock 0x100fa5f0.)
-bool RGemTexUVFrames::TexUVFramesEval( REntEntity* Entity, CEntVertexEval& Eval, float Time, unsigned long Stage )
+bool RGemTexUVFrames::TexUVFramesEval( REntEntity* Entity, CEntVertexEval& Eval, float Time, GlmUnsignedLong Stage )
 {
 	if( !Entity )
 		return false;
@@ -146,18 +146,18 @@ void RGemTexUVFramesData::StaticClassInit()
 GLM_HOOK( 0x100fa450, RGemTexUVFramesData::StaticClassInit )
 
 // (Stock 0x100fa670.)
-bool RGemTexUVFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemTexUVFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "TexUVCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "TexUVCount" );
 	if( FrameCount )
 	{
 		((FModelArrayOfArrays<VTexUV>&)mFrames).Add( FrameCount );
 		if( Count )
-			for( unsigned long i=0; i<FrameCount; i++ )
+			for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			{
 				TDatArray<VTexUV>& Frame = mFrames.mData[i];
 				Frame.SetCountExact( Count );
@@ -174,10 +174,10 @@ bool RGemTexUVFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixu
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "TexUVCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "TexUVCount" );
 	if( FrameCount && Count )
-		for( unsigned long i=0; i<FrameCount; i++ )
+		for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			File->FileWrite( mFrames.mData[i].mData, Count*sizeof(VTexUV) );
 	return true;
 }
@@ -276,18 +276,18 @@ void RGemNormalFramesData::StaticClassInit()
 GLM_HOOK( 0x100d4150, RGemNormalFramesData::StaticClassInit )
 
 // (Stock 0x100d45a0.)
-bool RGemNormalFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemNormalFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "NormalCount" );
 	if( FrameCount )
 	{
 		((FModelArrayOfArrays<VVec3>&)mFrames).Add( FrameCount );
 		if( Count )
-			for( unsigned long i=0; i<FrameCount; i++ )
+			for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			{
 				TDatArray<VVec3>& Frame = mFrames.mData[i];
 				Frame.SetCountExact( Count );
@@ -304,10 +304,10 @@ bool RGemNormalFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fix
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "NormalCount" );
 	if( FrameCount && Count )
-		for( unsigned long i=0; i<FrameCount; i++ )
+		for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			File->FileWrite( mFrames.mData[i].mData, Count*sizeof(VVec3) );
 	return true;
 }
@@ -333,18 +333,18 @@ void RGemQuantNormalFramesData::StaticClassInit()
 GLM_HOOK( 0x100d4160, RGemQuantNormalFramesData::StaticClassInit )
 
 // (Stock 0x100d4940.)
-bool RGemQuantNormalFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemQuantNormalFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "NormalCount" );
 	if( FrameCount )
 	{
 		((FModelArrayOfArrays<unsigned short>&)mFrames).Add( FrameCount );
 		if( Count )
-			for( unsigned long i=0; i<FrameCount; i++ )
+			for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			{
 				TDatArray<unsigned short>& Frame = mFrames.mData[i];
 				Frame.SetCountExact( Count );
@@ -361,10 +361,10 @@ bool RGemQuantNormalFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
-	unsigned long Count = GemModelAttrInt( Attrs, "NormalCount" );
+	GlmUnsignedLong FrameCount = GemModelAttrInt( Attrs, "FrameCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "NormalCount" );
 	if( FrameCount && Count )
-		for( unsigned long i=0; i<FrameCount; i++ )
+		for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			File->FileWrite( mFrames.mData[i].mData, Count*sizeof(unsigned short) );
 	return true;
 }

@@ -43,6 +43,22 @@ template<class T> inline T* GlmCast( RObject* Object )
 	return (T*)Object->Cast( (RClass*)T::StaticGetClass() );
 }
 
+//
+// An object in a 32-bit word of a .gem object's data or attributes. The file has the object's number there, which
+// the load's fixups (RGemFile::GemFileApplyObjectFixup) replace by the object; the data classes read the word back
+// as the object. The stock code writes the object's address into the word, and so does ours where addresses are
+// 32 bits. Where they are wider, the word gets a number of the object instead (one, from 1 on, for each object ever
+// put into a word: GlmGemFile.cpp). GemFixupValue is what goes into a word for Object, GemFixupObject the object a
+// word holds; 0 is no object either way.
+//
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ > 4
+GlmUnsignedLong GemFixupValue( RObject* Object );
+RObject* GemFixupObject( GlmUnsignedLong Value );
+#else
+inline GlmUnsignedLong GemFixupValue( RObject* Object ) { return (GlmUnsignedLong)Object; }
+inline RObject* GemFixupObject( GlmUnsignedLong Value ) { return (RObject*)Value; }
+#endif
+
 /*-----------------------------------------------------------------------------
 	Attribute and fixup tables.
 -----------------------------------------------------------------------------*/
@@ -66,26 +82,26 @@ public:
 	virtual void AttrRelease() = 0;													// 0: deletes the table
 	virtual void AttrSetNotifyModify( bool Notify ) = 0;							// 1 (name?) changes ask the owner first and tell it after
 	virtual void AttrSetNotifyAccess( bool Set, bool Get ) = 0;					// 2 (name?) the owner's GemObjAttributeSet/Get are called
-	virtual unsigned long AttrGetCount() = 0;										// 3: entries, free ones included
-	virtual unsigned long AttrFind( const char* Name, unsigned long Index ) = 0;	// 4
-	virtual unsigned long AttrAdd( const char* Name, unsigned long Index ) = 0;		// 5 (name?)
-	virtual bool AttrRemove( unsigned long Attr ) = 0;								// 6
-	virtual unsigned long AttrGetNextIndex( const char* Name ) = 0;					// 7 (name?) one more than the highest index of Name (wildcards)
-	virtual const char* AttrGetName( unsigned long Attr ) = 0;						// 8
-	virtual bool AttrSetName( unsigned long Attr, const char* Name ) = 0;			// 9
-	virtual unsigned short AttrGetIndex( unsigned long Attr ) = 0;					// 10
-	virtual bool AttrSetIndex( unsigned long Attr, unsigned short Index ) = 0;		// 11
-	virtual unsigned long AttrGetUser( unsigned long Attr ) = 0;					// 12 (name?) flags; 4: GemObjAttributeGet on reading
-	virtual bool AttrSetUser( unsigned long Attr, unsigned long Value ) = 0;		// 13 (name?)
-	virtual unsigned short AttrGetType( unsigned long Attr ) = 0;					// 14: an EAttrType
-	virtual bool AttrSetInt( unsigned long Attr, long Value ) = 0;					// 15
-	virtual long AttrGetInt( unsigned long Attr, long Default ) = 0;				// 16
-	virtual bool AttrSetFloat( unsigned long Attr, float Value ) = 0;				// 17
-	virtual float AttrGetFloat( unsigned long Attr, float Default ) = 0;			// 18
-	virtual bool AttrSetString( unsigned long Attr, const char* Value ) = 0;		// 19
-	virtual const char* AttrGetString( unsigned long Attr, const char* Default ) = 0;	// 20
-	virtual bool AttrSetObject( unsigned long Attr, RObject* Value ) = 0;			// 21
-	virtual RGemObject* AttrGetObject( unsigned long Attr, RGemObject* Default ) = 0;	// 22
+	virtual GlmUnsignedLong AttrGetCount() = 0;										// 3: entries, free ones included
+	virtual GlmUnsignedLong AttrFind( const char* Name, GlmUnsignedLong Index ) = 0;	// 4
+	virtual GlmUnsignedLong AttrAdd( const char* Name, GlmUnsignedLong Index ) = 0;		// 5 (name?)
+	virtual bool AttrRemove( GlmUnsignedLong Attr ) = 0;								// 6
+	virtual GlmUnsignedLong AttrGetNextIndex( const char* Name ) = 0;					// 7 (name?) one more than the highest index of Name (wildcards)
+	virtual const char* AttrGetName( GlmUnsignedLong Attr ) = 0;						// 8
+	virtual bool AttrSetName( GlmUnsignedLong Attr, const char* Name ) = 0;			// 9
+	virtual unsigned short AttrGetIndex( GlmUnsignedLong Attr ) = 0;					// 10
+	virtual bool AttrSetIndex( GlmUnsignedLong Attr, unsigned short Index ) = 0;		// 11
+	virtual GlmUnsignedLong AttrGetUser( GlmUnsignedLong Attr ) = 0;					// 12 (name?) flags; 4: GemObjAttributeGet on reading
+	virtual bool AttrSetUser( GlmUnsignedLong Attr, GlmUnsignedLong Value ) = 0;		// 13 (name?)
+	virtual unsigned short AttrGetType( GlmUnsignedLong Attr ) = 0;					// 14: an EAttrType
+	virtual bool AttrSetInt( GlmUnsignedLong Attr, GlmLong Value ) = 0;					// 15
+	virtual GlmLong AttrGetInt( GlmUnsignedLong Attr, GlmLong Default ) = 0;				// 16
+	virtual bool AttrSetFloat( GlmUnsignedLong Attr, float Value ) = 0;				// 17
+	virtual float AttrGetFloat( GlmUnsignedLong Attr, float Default ) = 0;			// 18
+	virtual bool AttrSetString( GlmUnsignedLong Attr, const char* Value ) = 0;		// 19
+	virtual const char* AttrGetString( GlmUnsignedLong Attr, const char* Default ) = 0;	// 20
+	virtual bool AttrSetObject( GlmUnsignedLong Attr, RObject* Value ) = 0;			// 21
+	virtual RGemObject* AttrGetObject( GlmUnsignedLong Attr, RGemObject* Default ) = 0;	// 22
 	virtual bool AttrAppend( IGemAttrTable* Other, unsigned short IndexOffset ) = 0;	// 23 (name?) Other's attributes added, their indices moved
 };
 
@@ -98,10 +114,10 @@ class IGemFixupTable
 public:
 	virtual void FixupRelease() = 0;											// 0: deletes the table
 	virtual bool FixupClear() = 0;												// 1
-	virtual unsigned long FixupGetCount() = 0;									// 2: commands
-	virtual unsigned long* FixupGetData() = 0;									// 3: the commands (0 when there are none)
-	virtual bool FixupAddNames( unsigned long Offset, unsigned long Count ) = 0;	// 4
-	virtual bool FixupAddObjects( unsigned long Offset, unsigned long Count ) = 0;	// 5
+	virtual GlmUnsignedLong FixupGetCount() = 0;									// 2: commands
+	virtual GlmUnsignedLong* FixupGetData() = 0;									// 3: the commands (0 when there are none)
+	virtual bool FixupAddNames( GlmUnsignedLong Offset, GlmUnsignedLong Count ) = 0;	// 4
+	virtual bool FixupAddObjects( GlmUnsignedLong Offset, GlmUnsignedLong Count ) = 0;	// 5
 	virtual bool FixupEnd() = 0;												// 6: the end command; no more can be added
 	virtual CDatString FixupGetName() = 0;										// 7 (name?) stock 0x10071d50, an empty string
 };
@@ -138,11 +154,11 @@ public:
 	virtual void GemItemSetName( const CGemRefString& Name );	// 6
 	virtual CDatString GemItemGetFullName( bool Disk );			// 7: with the folders above; Disk: the path on disk
 	virtual bool GemItemGetModified();							// 8
-	virtual unsigned long GemItemGetImageListIndex( bool );		// 9 (the editor's tree view)
+	virtual GlmUnsignedLong GemItemGetImageListIndex( bool );		// 9 (the editor's tree view)
 
 	RGemTreeItem();
 	RGemTreeItem( const RGemTreeItem& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTreeItem& operator=( const RGemTreeItem& );
 	RGemTreeItem* GemItemFindChildNamed( CGemRefString& Name, bool Deep );
@@ -151,7 +167,7 @@ public:
 	void GemItemSetParent( RGemTreeItem* Parent );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTreeItem* StaticNew();
 
 	// The first child as the stock code takes it (the child list's mChildPrev end; 0 when there is none).
@@ -168,17 +184,17 @@ public:
 	virtual ~RGemFolder();										// 2
 	virtual RClass* GetClass();									// 3
 	virtual bool GemItemGetModified();							// 8: a file below is
-	virtual unsigned long GemItemGetImageListIndex( bool );		// 9
+	virtual GlmUnsignedLong GemItemGetImageListIndex( bool );		// 9
 
 	RGemFolder();
 	RGemFolder( const RGemFolder& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemFolder& operator=( const RGemFolder& );
 	RVssProject* GemFolderCreateVssProject();
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemFolder* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -206,7 +222,7 @@ public:
 	CDatString				mLabelText;		// 0x58
 	CDatString				mDescription;	// 0x68
 	RGemObjectDataClass*	mDataClass;		// 0x78
-	unsigned long			mImage;			// 0x7c: ~0 none
+	GlmUnsignedLong			mImage;			// 0x7c: ~0 none
 	void*					mImageData;		// 0x80
 	TDatArray<SStdAttr>		mStdAttrs;		// 0x84
 
@@ -214,29 +230,29 @@ public:
 	RGemObjectClass( const RGemObjectClass& );
 	virtual ~RGemObjectClass();						// 2
 	virtual RClass* GetClass();						// 3
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemObjectClass& operator=( const RGemObjectClass& );
 	void GemObjClassAddStdAttr( const char* Name, IGemAttrTable::EAttrType Type );
 	RGemObjectDataClass* GemObjClassGetDataClass();
 	const char* GemObjClassGetDescription();
-	bool GemObjClassGetImage( unsigned long& Image, void*& Data );
-	unsigned long GemObjClassGetImageListIndex();
+	bool GemObjClassGetImage( GlmUnsignedLong& Image, void*& Data );
+	GlmUnsignedLong GemObjClassGetImageListIndex();
 	const char* GemObjClassGetLabelText();
-	unsigned long GemObjClassGetStdAttrCount();
-	const char* GemObjClassGetStdAttrName( unsigned long Index );
-	IGemAttrTable::EAttrType GemObjClassGetStdAttrType( unsigned long Index );
+	GlmUnsignedLong GemObjClassGetStdAttrCount();
+	const char* GemObjClassGetStdAttrName( GlmUnsignedLong Index );
+	IGemAttrTable::EAttrType GemObjClassGetStdAttrType( GlmUnsignedLong Index );
 	const char* GemObjClassGetTypeName();
 	const CGemRefString& GemObjClassGetTypeNameRef();
 	void GemObjClassSetDataClass( RGemObjectDataClass* Class );
 	void GemObjClassSetDescription( const char* Text );
-	void GemObjClassSetImage( unsigned long Image, void* Data );
+	void GemObjClassSetImage( GlmUnsignedLong Image, void* Data );
 	void GemObjClassSetLabelText( const char* Text );
 	void GemObjClassSetTypeName( const char* Name );
 	static void StaticClassInit();
 	static RGemObjectClass* StaticFindObjectClass( CGemRefString& TypeName );
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemObjectClass* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -249,23 +265,23 @@ private:
 class GLM_API RGemObjectDataClass : public RClass
 {
 public:
-	unsigned long	mVersion;		// 0x54
+	GlmUnsignedLong	mVersion;		// 0x54
 	bool			mFlushable;		// 0x58: 1
 
 	RGemObjectDataClass();
 	RGemObjectDataClass( const RGemObjectDataClass& );
 	virtual ~RGemObjectDataClass();					// 2
 	virtual RClass* GetClass();						// 3
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemObjectDataClass& operator=( const RGemObjectDataClass& );
 	bool GemObjDataClassGetFlushable();
-	unsigned long GemObjDataClassGetVersion();
+	GlmUnsignedLong GemObjDataClassGetVersion();
 	void GemObjDataClassSetFlushable( bool Flushable );
-	void GemObjDataClassSetVersion( unsigned long Version );
+	void GemObjDataClassSetVersion( GlmUnsignedLong Version );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemObjectDataClass* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -301,9 +317,9 @@ public:
 	bool				mModified;			// 0x70
 	bool				mLoading;			// 0x71: while the data reads itself (GemObjGetData then answers 0)
 	bool				mNoModify;			// 0x72: the workspace is being closed (GemWorkspaceClosePreventModify)
-	unsigned long		mDataVersion;		// 0x74: of the data in the file
-	unsigned long		mDataSize;			// 0x78: in the file (0: no data there)
-	unsigned long		mDataOffset;		// 0x7c
+	GlmUnsignedLong		mDataVersion;		// 0x74: of the data in the file
+	GlmUnsignedLong		mDataSize;			// 0x78: in the file (0: no data there)
+	GlmUnsignedLong		mDataOffset;		// 0x7c
 	unsigned char		mDataHash[16];		// 0x80: MD5 of the data in the file (all 0: not checked)
 
 	virtual CDatString RefPtrOwnerGetName();					// 0
@@ -312,23 +328,23 @@ public:
 	virtual RClass* GetClass();									// 3
 	virtual void GemItemSetName( const CGemRefString& Name );	// 6
 	virtual bool GemItemGetModified();							// 8
-	virtual unsigned long GemItemGetImageListIndex( bool );		// 9
+	virtual GlmUnsignedLong GemItemGetImageListIndex( bool );		// 9
 	virtual const char* GemObjGetTypeName();					// 10
 	virtual const CGemRefString& GemObjGetTypeNameRef();		// 11
 	virtual RGemObjectData* GemObjGetData( bool IfLoaded );		// 12: IfLoaded: only data already read
 	virtual RGemObject* GemObjDuplicate();						// 13
 	virtual void GemObjInitAttributes();						// 14
-	virtual bool GemObjAttributeGet( unsigned long Attr );		// 15
-	virtual bool GemObjAttributeSet( unsigned long Attr );		// 16
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );		// 15
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );		// 16
 	virtual bool GemObjSetModified();							// 17
 	virtual bool GemObjRequestModify();							// 18
-	virtual unsigned long GemObjGetEditDialogClassCount();		// 19
-	virtual WDialogClass* GemObjGetEditDialogClass( unsigned long Index );	// 20
-	virtual const char* GemObjGetEditDialogName( unsigned long Index );	// 21
+	virtual GlmUnsignedLong GemObjGetEditDialogClassCount();		// 19
+	virtual WDialogClass* GemObjGetEditDialogClass( GlmUnsignedLong Index );	// 20
+	virtual const char* GemObjGetEditDialogName( GlmUnsignedLong Index );	// 21
 
 	RGemObject();
 	RGemObject( const RGemObject& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemObject& operator=( const RGemObject& );
 	IGemAttrTable* GemObjCreatePrivateAttributes( IGemAttrTable* Base );
@@ -337,7 +353,7 @@ public:
 	static void StaticClassInit();
 	static RGemObject* StaticFindObject( CGemRefString& TypeName, CGemRefString& Name );
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemObject* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -357,20 +373,20 @@ public:
 	virtual CDatString RefPtrOwnerGetName();								// 0
 	virtual ~RGemObjectData();												// 2
 	virtual RClass* GetClass();												// 3
-	virtual unsigned long GemObjDataGetVersion();							// 10: the class's
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version ) = 0;	// 11
+	virtual GlmUnsignedLong GemObjDataGetVersion();							// 10: the class's
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version ) = 0;	// 11
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups ) = 0;	// 12
 	virtual bool GemObjDataGetFlushable();									// 13: the class's
 
 	RGemObjectData();
 	RGemObjectData( const RGemObjectData& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemObjectData& operator=( const RGemObjectData& );
 	RGemObject* GemObjDataGetObject();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemObjectData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -402,13 +418,13 @@ class RGemObjectDataUnknown : public RGemObjectData
 {
 public:
 	TDatArray<unsigned char>	mBytes;		// 0x38 (element size 1 at 0x44)
-	unsigned long				mVersion;	// 0x48: of the data in the file
+	GlmUnsignedLong				mVersion;	// 0x48: of the data in the file
 
 	RGemObjectDataUnknown();													// (stock 0x100ab870)
 	virtual ~RGemObjectDataUnknown();											// 2 (stock 0x100abc10)
 	virtual RClass* GetClass();													// 3 (stock 0x100ac280)
-	virtual unsigned long GemObjDataGetVersion();								// 10 (stock 0x100ab8c0)
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );		// 11 (stock 0x100ab8d0)
+	virtual GlmUnsignedLong GemObjDataGetVersion();								// 10 (stock 0x100ab8c0)
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );		// 11 (stock 0x100ab8d0)
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );	// 12 (stock 0x100ab930)
 	static RGemObjectDataClass* StaticGetClass();								// (stock 0x100abb90)
 	static RObject* StaticNew();												// (stock 0x100abb30)
@@ -428,15 +444,15 @@ class CGemAttrTable : public IGemAttrTable
 public:
 	struct SAttr
 	{
-		unsigned long	mFileName;		// 0x00: as in the file (after the load's fixup: a reference string's index)
-		unsigned long	mFileValue;		// 0x04: int, float bits, a name or an object (after the fixups: the object)
+		GlmUnsignedLong	mFileName;		// 0x00: as in the file (after the load's fixup: a reference string's index)
+		GlmUnsignedLong	mFileValue;		// 0x04: int, float bits, a name or an object (after the fixups: the object)
 		unsigned short	mType;			// 0x08: EAttrType; ATTR_None: a free entry
 		unsigned short	mIndex;			// 0x0a
-		unsigned long	mRetailUnknown0c;	// 0x0c
+		GlmUnsignedLong	mRetailUnknown0c;	// 0x0c
 		CGemRefString	mName;			// 0x10
 		CGemRefString	mString;		// 0x14
 		CRefPtr			mObject;		// 0x18
-		unsigned long	mUser;			// 0x1c (name?) 4: GemObjAttributeGet before reading
+		GlmUnsignedLong	mUser;			// 0x1c (name?) 4: GemObjAttributeGet before reading
 		SAttr();						// (stock 0x100a66d0)
 		SAttr( const SAttr& Other );	// (stock 0x100a8380)
 		~SAttr();						// (stock 0x100a68e0)
@@ -455,34 +471,34 @@ public:
 	void AttrRelease();
 	void AttrSetNotifyModify( bool Notify );
 	void AttrSetNotifyAccess( bool Set, bool Get );
-	unsigned long AttrGetCount();
-	unsigned long AttrFind( const char* Name, unsigned long Index );
-	unsigned long AttrAdd( const char* Name, unsigned long Index );
-	bool AttrRemove( unsigned long Attr );
-	unsigned long AttrGetNextIndex( const char* Name );
-	const char* AttrGetName( unsigned long Attr );
-	bool AttrSetName( unsigned long Attr, const char* Name );
-	unsigned short AttrGetIndex( unsigned long Attr );
-	bool AttrSetIndex( unsigned long Attr, unsigned short Index );
-	unsigned long AttrGetUser( unsigned long Attr );
-	bool AttrSetUser( unsigned long Attr, unsigned long Value );
-	unsigned short AttrGetType( unsigned long Attr );
-	bool AttrSetInt( unsigned long Attr, long Value );
-	long AttrGetInt( unsigned long Attr, long Default );
-	bool AttrSetFloat( unsigned long Attr, float Value );
-	float AttrGetFloat( unsigned long Attr, float Default );
-	bool AttrSetString( unsigned long Attr, const char* Value );
-	const char* AttrGetString( unsigned long Attr, const char* Default );
-	bool AttrSetObject( unsigned long Attr, RObject* Value );
-	RGemObject* AttrGetObject( unsigned long Attr, RGemObject* Default );
+	GlmUnsignedLong AttrGetCount();
+	GlmUnsignedLong AttrFind( const char* Name, GlmUnsignedLong Index );
+	GlmUnsignedLong AttrAdd( const char* Name, GlmUnsignedLong Index );
+	bool AttrRemove( GlmUnsignedLong Attr );
+	GlmUnsignedLong AttrGetNextIndex( const char* Name );
+	const char* AttrGetName( GlmUnsignedLong Attr );
+	bool AttrSetName( GlmUnsignedLong Attr, const char* Name );
+	unsigned short AttrGetIndex( GlmUnsignedLong Attr );
+	bool AttrSetIndex( GlmUnsignedLong Attr, unsigned short Index );
+	GlmUnsignedLong AttrGetUser( GlmUnsignedLong Attr );
+	bool AttrSetUser( GlmUnsignedLong Attr, GlmUnsignedLong Value );
+	unsigned short AttrGetType( GlmUnsignedLong Attr );
+	bool AttrSetInt( GlmUnsignedLong Attr, GlmLong Value );
+	GlmLong AttrGetInt( GlmUnsignedLong Attr, GlmLong Default );
+	bool AttrSetFloat( GlmUnsignedLong Attr, float Value );
+	float AttrGetFloat( GlmUnsignedLong Attr, float Default );
+	bool AttrSetString( GlmUnsignedLong Attr, const char* Value );
+	const char* AttrGetString( GlmUnsignedLong Attr, const char* Default );
+	bool AttrSetObject( GlmUnsignedLong Attr, RObject* Value );
+	RGemObject* AttrGetObject( GlmUnsignedLong Attr, RGemObject* Default );
 	bool AttrAppend( IGemAttrTable* Other, unsigned short IndexOffset );
 	void AttrPostLoad();									// (stock 0x100a67a0) the file's records made live
 	void AttrSyncRecords();									// (stock 0x100a50b0) the live values back into the records
 	bool AttrCopyTo( CGemAttrTable* Other );				// (stock 0x100a74e0) Other's attributes become these
-	bool AttrCommit( unsigned long Attr, SAttr& Entry, SAttr& Saved );	// (stock 0x100a82f0) a change asked for, or undone
-	void AttrBeforeGet( unsigned long Attr, SAttr& Entry );	// (inline in the Get slots)
+	bool AttrCommit( GlmUnsignedLong Attr, SAttr& Entry, SAttr& Saved );	// (stock 0x100a82f0) a change asked for, or undone
+	void AttrBeforeGet( GlmUnsignedLong Attr, SAttr& Entry );	// (inline in the Get slots)
 	bool AttrCanModify();									// (stock 0x100a78a0)
-	void AttrModified( bool Set, unsigned long Attr );		// (stock 0x100a78c0)
+	void AttrModified( bool Set, GlmUnsignedLong Attr );		// (stock 0x100a78c0)
 	static void operator delete( void* Memory ) { MEM_GetAlloc()->MemFree( Memory ); }
 };
 
@@ -490,20 +506,20 @@ public:
 class CGemFixupTable : public IGemFixupTable
 {
 public:
-	TDatArray<unsigned long>	mCommands;	// 0x04
-	unsigned long				mLast;		// 0x14: 0; ~0 once ended (its upper half is compared with an offset's)
+	TDatArray<GlmUnsignedLong>	mCommands;	// 0x04
+	GlmUnsignedLong				mLast;		// 0x14: 0; ~0 once ended (its upper half is compared with an offset's)
 
 	CGemFixupTable();												// (stock 0x100a6030)
 	~CGemFixupTable();												// (stock 0x100a6790)
 	void FixupRelease();
 	bool FixupClear();
-	unsigned long FixupGetCount();
-	unsigned long* FixupGetData();
-	bool FixupAddNames( unsigned long Offset, unsigned long Count );
-	bool FixupAddObjects( unsigned long Offset, unsigned long Count );
+	GlmUnsignedLong FixupGetCount();
+	GlmUnsignedLong* FixupGetData();
+	bool FixupAddNames( GlmUnsignedLong Offset, GlmUnsignedLong Count );
+	bool FixupAddObjects( GlmUnsignedLong Offset, GlmUnsignedLong Count );
 	bool FixupEnd();
 	CDatString FixupGetName();
-	bool FixupAddRun( unsigned long Kind, unsigned long Offset, unsigned long Count );	// (stock 0x100a60f0)
+	bool FixupAddRun( GlmUnsignedLong Kind, GlmUnsignedLong Offset, GlmUnsignedLong Count );	// (stock 0x100a60f0)
 	static void operator delete( void* Memory ) { MEM_GetAlloc()->MemFree( Memory ); }
 };
 
@@ -529,11 +545,11 @@ public:
 		CGemRefString				mTypeName;	// 0x00
 		CGemRefString				mName;		// 0x04
 		CRefPtr						mObject;	// 0x08: its owner is the file
-		TDatArray<unsigned long*>	mPlaces;	// 0x0c: where the object goes once it is found (GemFilePostLoad)
+		TDatArray<GlmUnsignedLong*>	mPlaces;	// 0x0c: where the object goes once it is found (GemFilePostLoad)
 		SLink();								// (stock 0x100a6d80)
 	};
 
-	unsigned long			mFlags;		// 0x38
+	GlmUnsignedLong			mFlags;		// 0x38
 	TDatArray<CGemRefString> mNames;	// 0x3c: the file's names, by number
 	TDatArray<CRefPtr>		mObjects;	// 0x4c: the file's objects, by number less one (owners: the file)
 	TDatArray<SLink>		mLinks;		// 0x5c
@@ -544,17 +560,17 @@ public:
 	virtual ~RGemFile();										// 2
 	virtual RClass* GetClass();									// 3
 	virtual bool GemItemGetModified();							// 8
-	virtual unsigned long GemItemGetImageListIndex( bool );		// 9
+	virtual GlmUnsignedLong GemItemGetImageListIndex( bool );		// 9
 
 	RGemFile();
 	RGemFile( const RGemFile& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemFile& operator=( const RGemFile& );
 private:
 	bool GemFileApplyFixupTable( IGemFixupTable* Table, void* Data, bool Defer, bool Save );
-	bool GemFileApplyObjectFixup( unsigned long* Place, bool Defer, bool Save );
-	bool GemFileApplyStringFixup( unsigned long* Place, bool Save );
+	bool GemFileApplyObjectFixup( GlmUnsignedLong* Place, bool Defer, bool Save );
+	bool GemFileApplyStringFixup( GlmUnsignedLong* Place, bool Save );
 	bool GemFileClose();
 public:
 	RVssFile* GemFileCreateVssFile();
@@ -569,7 +585,7 @@ public:
 	static void StaticClassInit();
 	static RGemFile* StaticFindFile( RGemFolder* Folder, const char* Name );
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemFile* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -607,14 +623,14 @@ public:
 	virtual ~RGemWorkspaceFolder();								// 2
 	virtual RClass* GetClass();									// 3
 	virtual CDatString GemItemGetFullName( bool Disk );			// 7
-	virtual unsigned long GemItemGetImageListIndex( bool );		// 9
+	virtual GlmUnsignedLong GemItemGetImageListIndex( bool );		// 9
 
 	RGemWorkspaceFolder();
 	RGemWorkspaceFolder( const RGemWorkspaceFolder& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemWorkspaceFolder& operator=( const RGemWorkspaceFolder& );
-	unsigned long GemWorkspaceAddEventSpy( IGemItemEventSpy* Spy );
+	GlmUnsignedLong GemWorkspaceAddEventSpy( IGemItemEventSpy* Spy );
 	bool GemWorkspaceBeginFileLoading();
 private:
 	bool GemWorkspaceClose();
@@ -622,7 +638,7 @@ private:
 public:
 	bool GemWorkspaceEndFileLoading( bool Progress );
 	void GemWorkspaceEventSpyEvent( RGemTreeItem* Item, EGemTreeItemEvent Event );
-	unsigned long GemWorkspaceFlush( float Seconds );
+	GlmUnsignedLong GemWorkspaceFlush( float Seconds );
 	float GemWorkspaceGetCurrentTime();
 	const char* GemWorkspaceGetFileName();
 	const char* GemWorkspaceGetRoot();
@@ -631,7 +647,7 @@ public:
 	const char* GemWorkspaceGetVssProjectRoot();
 	bool GemWorkspaceIsReadOnly();
 	bool GemWorkspaceLoad( const char* FileName );
-	void GemWorkspaceRemoveEventSpy( unsigned long Spy );
+	void GemWorkspaceRemoveEventSpy( GlmUnsignedLong Spy );
 	bool GemWorkspaceSave( const char* FileName );
 	void GemWorkspaceSetCurrentTime( float Time );
 	void GemWorkspaceSetRoot( const char* Root );
@@ -639,7 +655,7 @@ public:
 	void GemWorkspaceTick( float Seconds );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemWorkspaceFolder* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;

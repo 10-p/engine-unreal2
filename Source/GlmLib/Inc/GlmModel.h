@@ -37,7 +37,7 @@ class RGemColorFrames;
 class RGemMaterials;
 
 // N bytes of an element whose members no reached code explains.
-template<unsigned long N> struct FModelBytes
+template<GlmUnsignedLong N> struct FModelBytes
 {
 	unsigned char	mBytes[N];
 };
@@ -66,51 +66,51 @@ struct SEntModelTrisTri
 
 // What the render device draws of a level (sizes from the arrays of RGemTrianglesData::CTriLevel; the members are
 // read by the engine, not by the library).
-struct SEntModelPrimsBatch		{ unsigned long mRetailUnknown[2]; };	// 8 bytes
-struct SEntModelPrimsCommand	{ unsigned long mRetailUnknown[3]; };	// 12 bytes
+struct SEntModelPrimsBatch		{ GlmUnsignedLong mRetailUnknown[2]; };	// 8 bytes
+struct SEntModelPrimsCommand	{ GlmUnsignedLong mRetailUnknown[3]; };	// 12 bytes
 // The links of a level (connectivity for the point abilities).
-struct SEntModelLinksPoint		{ unsigned long mRetailUnknown[3]; };	// 12 bytes
-struct SEntModelLinksEdge		{ unsigned long mRetailUnknown[3]; };	// 12 bytes
-struct SEntModelLinksTri		{ unsigned long mRetailUnknown[2]; };	// 8 bytes
+struct SEntModelLinksPoint		{ GlmUnsignedLong mRetailUnknown[3]; };	// 12 bytes
+struct SEntModelLinksEdge		{ GlmUnsignedLong mRetailUnknown[3]; };	// 12 bytes
+struct SEntModelLinksTri		{ GlmUnsignedLong mRetailUnknown[2]; };	// 8 bytes
 
 class IEntModelTris
 {
 public:
-	virtual unsigned long TrisGetTriangleCount() = 0;			// 0
+	virtual GlmUnsignedLong TrisGetTriangleCount() = 0;			// 0
 	virtual SEntModelTrisTri* TrisGetTriangles() = 0;			// 1
 };
 class IEntModelPrims
 {
 public:
-	virtual unsigned long PrimsGetBatchCount() = 0;				// 0
+	virtual GlmUnsignedLong PrimsGetBatchCount() = 0;				// 0
 	virtual SEntModelPrimsBatch* PrimsGetBatches() = 0;			// 1
-	virtual unsigned long PrimsGetCommandCount() = 0;			// 2
+	virtual GlmUnsignedLong PrimsGetCommandCount() = 0;			// 2
 	virtual SEntModelPrimsCommand* PrimsGetCommands() = 0;		// 3
-	virtual unsigned long PrimsGetIndexCount() = 0;				// 4
+	virtual GlmUnsignedLong PrimsGetIndexCount() = 0;				// 4
 	virtual unsigned short* PrimsGetIndices() = 0;				// 5
 };
 class IEntModelLinks
 {
 public:
-	virtual unsigned long LinksGetPointCount() = 0;				// 0
+	virtual GlmUnsignedLong LinksGetPointCount() = 0;				// 0
 	virtual SEntModelLinksPoint* LinksGetPoints() = 0;			// 1
-	virtual unsigned long LinksGetEdgeCount() = 0;				// 2
+	virtual GlmUnsignedLong LinksGetEdgeCount() = 0;				// 2
 	virtual SEntModelLinksEdge* LinksGetEdges() = 0;			// 3
-	virtual unsigned long LinksGetTriCount() = 0;				// 4
+	virtual GlmUnsignedLong LinksGetTriCount() = 0;				// 4
 	virtual SEntModelLinksTri* LinksGetTris() = 0;				// 5
-	virtual unsigned long LinksGetConnectCount() = 0;			// 6
+	virtual GlmUnsignedLong LinksGetConnectCount() = 0;			// 6
 	virtual unsigned short* LinksGetConnects() = 0;				// 7
 };
 class IEntModelLevel
 {
 public:
-	virtual unsigned long LevelGetIndex() = 0;					// 0
+	virtual GlmUnsignedLong LevelGetIndex() = 0;					// 0
 	virtual float LevelGetDetail() = 0;							// 1
-	virtual unsigned long LevelGetVertexCount() = 0;			// 2
-	virtual unsigned long LevelGetPointCount() = 0;				// 3
-	virtual unsigned long LevelGetNormalCount() = 0;			// 4
-	virtual unsigned long LevelGetPointEvalStyle() = 0;			// 5
-	virtual unsigned long LevelGetNormalEvalStyle() = 0;		// 6
+	virtual GlmUnsignedLong LevelGetVertexCount() = 0;			// 2
+	virtual GlmUnsignedLong LevelGetPointCount() = 0;				// 3
+	virtual GlmUnsignedLong LevelGetNormalCount() = 0;			// 4
+	virtual GlmUnsignedLong LevelGetPointEvalStyle() = 0;			// 5
+	virtual GlmUnsignedLong LevelGetNormalEvalStyle() = 0;		// 6
 	virtual IEntModelTris* LevelGetTris() = 0;					// 7
 	virtual IEntModelPrims* LevelGetPrims() = 0;				// 8
 	virtual IEntModelLinks* LevelGetLinks() = 0;				// 9
@@ -119,7 +119,7 @@ public:
 // A bone's share of a point of the skin (8 bytes).
 struct SEntModelSkinWeight
 {
-	unsigned long	mBone;		// 0x00: the skin's bone (RGemBonePointsData::mBones)
+	GlmUnsignedLong	mBone;		// 0x00: the skin's bone (RGemBonePointsData::mBones)
 	float			mWeight;	// 0x04
 };
 // A point of the skin (RGemBonePoints, 0x2c bytes; stock array helper 0x100cf1f0): where it is, which bones move
@@ -135,29 +135,29 @@ struct SEntModelSkinPoint
 struct SEntModelSkinNormal
 {
 	VVec3							mNormal;	// 0x00
-	unsigned long					mPoint;		// 0x0c
+	GlmUnsignedLong					mPoint;		// 0x0c
 	TDatArray<VVec3>				mLocal;		// 0x10: per weight of the point
 };
 class IEntModelSkin
 {
 public:
-	virtual unsigned long SkinGetPointCount() = 0;				// 0
+	virtual GlmUnsignedLong SkinGetPointCount() = 0;				// 0
 	virtual SEntModelSkinPoint* SkinGetPoints() = 0;			// 1
-	virtual unsigned long SkinGetNormalCount() = 0;				// 2
+	virtual GlmUnsignedLong SkinGetNormalCount() = 0;				// 2
 	virtual SEntModelSkinNormal* SkinGetNormals() = 0;			// 3
-	virtual unsigned long SkinGetNodeCount() = 0;				// 4
-	virtual const char* SkinGetNodeName( unsigned long Index ) = 0;	// 5
+	virtual GlmUnsignedLong SkinGetNodeCount() = 0;				// 4
+	virtual const char* SkinGetNodeName( GlmUnsignedLong Index ) = 0;	// 5
 };
 
 class IEntModel
 {
 public:
-	virtual unsigned long ModelGetVertexCount() = 0;			// 0
+	virtual GlmUnsignedLong ModelGetVertexCount() = 0;			// 0
 	virtual SEntModelVertex* ModelGetVertices() = 0;			// 1
-	virtual unsigned long ModelGetTextureStageCount() = 0;		// 2
-	virtual unsigned short* ModelGetVertexUVs( unsigned long Stage ) = 0;	// 3: per vertex, the index of its UV in the stage
-	virtual unsigned long ModelGetLevelCount() = 0;				// 4
-	virtual IEntModelLevel* ModelGetLevel( unsigned long Index ) = 0;	// 5
+	virtual GlmUnsignedLong ModelGetTextureStageCount() = 0;		// 2
+	virtual unsigned short* ModelGetVertexUVs( GlmUnsignedLong Stage ) = 0;	// 3: per vertex, the index of its UV in the stage
+	virtual GlmUnsignedLong ModelGetLevelCount() = 0;				// 4
+	virtual IEntModelLevel* ModelGetLevel( GlmUnsignedLong Index ) = 0;	// 5
 	virtual IEntModelLevel* ModelGetLevelForDetail( float Detail ) = 0;	// 6
 	virtual IEntModelSkin* ModelGetSkin() = 0;					// 7
 };
@@ -169,12 +169,12 @@ public:
 //
 struct CEntVertexEvalBuffer
 {
-	unsigned long	mFlags;				// 0x00: 1: to be filled
+	GlmUnsignedLong	mFlags;				// 0x00: 1: to be filled
 	void*			mData;				// 0x04
 	void*			mData2;				// 0x08 (name?)
-	unsigned long	mFirst;				// 0x0c
-	unsigned long	mCount;				// 0x10
-	unsigned long	mEvalStyle;			// 0x14: points, normals: 1 by the heaviest bone alone, 2 (normals) the skin's as they are, else weighted (the engine leaves 0)
+	GlmUnsignedLong	mFirst;				// 0x0c
+	GlmUnsignedLong	mCount;				// 0x10
+	GlmUnsignedLong	mEvalStyle;			// 0x14: points, normals: 1 by the heaviest bone alone, 2 (normals) the skin's as they are, else weighted (the engine leaves 0)
 };
 class CEntVertexEval
 {
@@ -184,7 +184,7 @@ public:
 	CEntVertexEvalBuffer	mColors;		// 0x30: 4 bytes (cleared to ~0 when the model has no colour frames)
 	CEntVertexEvalBuffer	mTangents;		// 0x48 (name?) 24 bytes: (1,0,0),(0,1,0) when the model has no skin
 	CEntVertexEvalBuffer	mTexUVs[8];		// 0x60: 8 bytes, per texture stage
-	unsigned long			mRetailUnknown120[2];	// 0x120
+	GlmUnsignedLong			mRetailUnknown120[2];	// 0x120
 };
 
 /*-----------------------------------------------------------------------------
@@ -197,26 +197,26 @@ public:
 class GLM_API RGemModelBase : public RGemObject, public IEntModel
 {
 public:
-	virtual unsigned long GemModelGetNodeCount() = 0;						// 22
-	virtual REntNode* GemModelGetNode( unsigned long Index ) = 0;			// 23
+	virtual GlmUnsignedLong GemModelGetNodeCount() = 0;						// 22
+	virtual REntNode* GemModelGetNode( GlmUnsignedLong Index ) = 0;			// 23
 	virtual REntNode* GemModelGetNodeNamed( const char* Name ) = 0;			// 24
-	virtual unsigned long GemModelGetMaterialCount() = 0;					// 25
-	virtual REntMaterial* GemModelGetMaterial( unsigned long Index ) = 0;	// 26
+	virtual GlmUnsignedLong GemModelGetMaterialCount() = 0;					// 25
+	virtual REntMaterial* GemModelGetMaterial( GlmUnsignedLong Index ) = 0;	// 26
 	virtual REntMaterial* GemModelGetMaterialNamed( const char* Name ) = 0;	// 27
-	virtual unsigned long GemModelGetColorCount() = 0;						// 28
-	virtual unsigned long GemModelGetTextureStageCount() = 0;				// 29
-	virtual unsigned long GemModelGetTexUVCount( unsigned long Stage ) = 0;	// 30
+	virtual GlmUnsignedLong GemModelGetColorCount() = 0;						// 28
+	virtual GlmUnsignedLong GemModelGetTextureStageCount() = 0;				// 29
+	virtual GlmUnsignedLong GemModelGetTexUVCount( GlmUnsignedLong Stage ) = 0;	// 30
 	virtual bool GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval ) = 0;	// 31
 	RGemModelBase( const RGemModelBase& );
 	RGemModelBase();
 	virtual ~RGemModelBase();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemModelBase& operator=( const RGemModelBase& );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemModelBase* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -240,33 +240,33 @@ public:
 	RGemModel( const RGemModel& );
 	RGemModel();
 	virtual ~RGemModel();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemModel& operator=( const RGemModel& );
-	virtual unsigned long GemModelGetColorCount();
-	virtual REntMaterial* GemModelGetMaterial( unsigned long Index );
-	virtual unsigned long GemModelGetMaterialCount();
+	virtual GlmUnsignedLong GemModelGetColorCount();
+	virtual REntMaterial* GemModelGetMaterial( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemModelGetMaterialCount();
 	virtual REntMaterial* GemModelGetMaterialNamed( const char* Name );
-	virtual REntNode* GemModelGetNode( unsigned long Index );
-	virtual unsigned long GemModelGetNodeCount();
+	virtual REntNode* GemModelGetNode( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemModelGetNodeCount();
 	virtual REntNode* GemModelGetNodeNamed( const char* Name );
-	virtual unsigned long GemModelGetTexUVCount( unsigned long Stage );
-	virtual unsigned long GemModelGetTextureStageCount();
+	virtual GlmUnsignedLong GemModelGetTexUVCount( GlmUnsignedLong Stage );
+	virtual GlmUnsignedLong GemModelGetTextureStageCount();
 	virtual bool GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
-	virtual IEntModelLevel* ModelGetLevel( unsigned long Index );
-	virtual unsigned long ModelGetLevelCount();
+	virtual IEntModelLevel* ModelGetLevel( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong ModelGetLevelCount();
 	virtual IEntModelLevel* ModelGetLevelForDetail( float Detail );
 	virtual IEntModelSkin* ModelGetSkin();
-	virtual unsigned long ModelGetTextureStageCount();
-	virtual unsigned long ModelGetVertexCount();
-	virtual unsigned short* ModelGetVertexUVs( unsigned long Stage );
+	virtual GlmUnsignedLong ModelGetTextureStageCount();
+	virtual GlmUnsignedLong ModelGetVertexCount();
+	virtual unsigned short* ModelGetVertexUVs( GlmUnsignedLong Stage );
 	virtual SEntModelVertex* ModelGetVertices();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemModel* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -284,15 +284,15 @@ public:
 	RGemVertices( const RGemVertices& );
 	RGemVertices();
 	virtual ~RGemVertices();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemVertices& operator=( const RGemVertices& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemVertices* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -309,15 +309,15 @@ public:
 	RGemVerticesData( const RGemVerticesData& );
 	RGemVerticesData();
 	virtual ~RGemVerticesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemVerticesData& operator=( const RGemVerticesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemVerticesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -340,18 +340,18 @@ public:
 	RGemTexUVFrames( const RGemTexUVFrames& );
 	RGemTexUVFrames();
 	virtual ~RGemTexUVFrames();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTexUVFrames& operator=( const RGemTexUVFrames& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTexUVFrames* StaticNew();
-	bool TexUVFramesEval( REntEntity* Entity, CEntVertexEval& Eval, float Time, unsigned long Stage );
+	bool TexUVFramesEval( REntEntity* Entity, CEntVertexEval& Eval, float Time, GlmUnsignedLong Stage );
 private:
 	GLM_DATA static RGemObjectClass* sClass;
 };
@@ -364,15 +364,15 @@ public:
 	RGemTexUVFramesData( const RGemTexUVFramesData& );
 	RGemTexUVFramesData();
 	virtual ~RGemTexUVFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTexUVFramesData& operator=( const RGemTexUVFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTexUVFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -416,15 +416,15 @@ public:
 	RGemNormalFramesData( const RGemNormalFramesData& );
 	RGemNormalFramesData();
 	virtual ~RGemNormalFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemNormalFramesData& operator=( const RGemNormalFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemNormalFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -438,15 +438,15 @@ public:
 	RGemQuantNormalFramesData( const RGemQuantNormalFramesData& );
 	RGemQuantNormalFramesData();
 	virtual ~RGemQuantNormalFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemQuantNormalFramesData& operator=( const RGemQuantNormalFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemQuantNormalFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -461,7 +461,7 @@ struct SGemPointFrame
 // A frame of quantised point frames (0x38 bytes; stock array constructor 0x1009e240).
 struct SGemQuantPointFrame
 {
-	TDatArray<unsigned long>	mPoints;				// 0x00
+	TDatArray<GlmUnsignedLong>	mPoints;				// 0x00
 	TDatArray< FModelBytes<0x18> >	mRetailUnknown10;	// 0x10
 	unsigned char				mRetailUnknown20[0x18];	// 0x20 (not made by the constructor)
 };
@@ -475,15 +475,15 @@ public:
 	RGemPointFramesData( const RGemPointFramesData& );
 	RGemPointFramesData();
 	virtual ~RGemPointFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemPointFramesData& operator=( const RGemPointFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemPointFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -497,15 +497,15 @@ public:
 	RGemQuantPointFramesData( const RGemQuantPointFramesData& );
 	RGemQuantPointFramesData();
 	virtual ~RGemQuantPointFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemQuantPointFramesData& operator=( const RGemQuantPointFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemQuantPointFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -515,20 +515,20 @@ private:
 class GLM_API RGemColorFramesData : public RGemObjectData
 {
 public:
-	TDatArray< TDatArray<unsigned long> >	mFrames;	// 0x38
+	TDatArray< TDatArray<GlmUnsignedLong> >	mFrames;	// 0x38
 
 	RGemColorFramesData( const RGemColorFramesData& );
 	RGemColorFramesData();
 	virtual ~RGemColorFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemColorFramesData& operator=( const RGemColorFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemColorFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -542,19 +542,19 @@ private:
 class GLM_API RGemTrianglesBase : public RGemObject
 {
 public:
-	virtual unsigned long TrisGetLevelCount() = 0;							// 22
-	virtual IEntModelLevel* TrisGetLevel( unsigned long Index ) = 0;		// 23
+	virtual GlmUnsignedLong TrisGetLevelCount() = 0;							// 22
+	virtual IEntModelLevel* TrisGetLevel( GlmUnsignedLong Index ) = 0;		// 23
 	virtual IEntModelLevel* TrisGetLevelForDetail( float Detail ) = 0;		// 24
 	RGemTrianglesBase( const RGemTrianglesBase& );
 	RGemTrianglesBase();
 	virtual ~RGemTrianglesBase();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTrianglesBase& operator=( const RGemTrianglesBase& );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTrianglesBase* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -567,21 +567,21 @@ public:
 	RGemTriangles( const RGemTriangles& );
 	RGemTriangles();
 	virtual ~RGemTriangles();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTriangles& operator=( const RGemTriangles& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual WDialogClass* GemObjGetEditDialogClass( unsigned long Index );
-	virtual unsigned long GemObjGetEditDialogClassCount();
-	virtual const char* GemObjGetEditDialogName( unsigned long Index );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual WDialogClass* GemObjGetEditDialogClass( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemObjGetEditDialogClassCount();
+	virtual const char* GemObjGetEditDialogName( GlmUnsignedLong Index );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTriangles* StaticNew();
-	virtual IEntModelLevel* TrisGetLevel( unsigned long Index );
-	virtual unsigned long TrisGetLevelCount();
+	virtual IEntModelLevel* TrisGetLevel( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong TrisGetLevelCount();
 	virtual IEntModelLevel* TrisGetLevelForDetail( float Detail );
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -597,13 +597,13 @@ public:
 	class CTriLevel : public IEntModelLevel, public IEntModelTris, public IEntModelPrims, public IEntModelLinks
 	{
 	public:
-		unsigned long						mIndex;				// 0x10
+		GlmUnsignedLong						mIndex;				// 0x10
 		float								mDetail;			// 0x14
-		unsigned long						mVertexCount;		// 0x18
-		unsigned long						mPointCount;		// 0x1c
-		unsigned long						mNormalCount;		// 0x20
-		unsigned long						mPointEvalStyle;	// 0x24
-		unsigned long						mNormalEvalStyle;	// 0x28
+		GlmUnsignedLong						mVertexCount;		// 0x18
+		GlmUnsignedLong						mPointCount;		// 0x1c
+		GlmUnsignedLong						mNormalCount;		// 0x20
+		GlmUnsignedLong						mPointEvalStyle;	// 0x24
+		GlmUnsignedLong						mNormalEvalStyle;	// 0x28
 		TDatArray<SEntModelTrisTri>			mTris;				// 0x2c
 		TDatArray<SEntModelPrimsBatch>		mBatches;			// 0x3c
 		TDatArray<SEntModelPrimsCommand>	mCommands;			// 0x4c
@@ -620,34 +620,34 @@ public:
 		bool LevelBuildTriLinks( RGemVerticesData* Vertices );
 		bool LevelBuildTriPrims();
 		// IEntModelLevel.
-		virtual unsigned long LevelGetIndex();
+		virtual GlmUnsignedLong LevelGetIndex();
 		virtual float LevelGetDetail();
-		virtual unsigned long LevelGetVertexCount();
-		virtual unsigned long LevelGetPointCount();
-		virtual unsigned long LevelGetNormalCount();
-		virtual unsigned long LevelGetPointEvalStyle();
-		virtual unsigned long LevelGetNormalEvalStyle();
+		virtual GlmUnsignedLong LevelGetVertexCount();
+		virtual GlmUnsignedLong LevelGetPointCount();
+		virtual GlmUnsignedLong LevelGetNormalCount();
+		virtual GlmUnsignedLong LevelGetPointEvalStyle();
+		virtual GlmUnsignedLong LevelGetNormalEvalStyle();
 		virtual IEntModelTris* LevelGetTris();
 		virtual IEntModelPrims* LevelGetPrims();
 		virtual IEntModelLinks* LevelGetLinks();
 		// IEntModelTris.
-		virtual unsigned long TrisGetTriangleCount();
+		virtual GlmUnsignedLong TrisGetTriangleCount();
 		virtual SEntModelTrisTri* TrisGetTriangles();
 		// IEntModelPrims.
-		virtual unsigned long PrimsGetBatchCount();
+		virtual GlmUnsignedLong PrimsGetBatchCount();
 		virtual SEntModelPrimsBatch* PrimsGetBatches();
-		virtual unsigned long PrimsGetCommandCount();
+		virtual GlmUnsignedLong PrimsGetCommandCount();
 		virtual SEntModelPrimsCommand* PrimsGetCommands();
-		virtual unsigned long PrimsGetIndexCount();
+		virtual GlmUnsignedLong PrimsGetIndexCount();
 		virtual unsigned short* PrimsGetIndices();
 		// IEntModelLinks.
-		virtual unsigned long LinksGetPointCount();
+		virtual GlmUnsignedLong LinksGetPointCount();
 		virtual SEntModelLinksPoint* LinksGetPoints();
-		virtual unsigned long LinksGetEdgeCount();
+		virtual GlmUnsignedLong LinksGetEdgeCount();
 		virtual SEntModelLinksEdge* LinksGetEdges();
-		virtual unsigned long LinksGetTriCount();
+		virtual GlmUnsignedLong LinksGetTriCount();
 		virtual SEntModelLinksTri* LinksGetTris();
-		virtual unsigned long LinksGetConnectCount();
+		virtual GlmUnsignedLong LinksGetConnectCount();
 		virtual unsigned short* LinksGetConnects();
 	};
 
@@ -656,15 +656,15 @@ public:
 	RGemTrianglesData( const RGemTrianglesData& );
 	RGemTrianglesData();
 	virtual ~RGemTrianglesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTrianglesData& operator=( const RGemTrianglesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTrianglesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -677,15 +677,15 @@ public:
 	RGemTriPrims( const RGemTriPrims& );
 	RGemTriPrims();
 	virtual ~RGemTriPrims();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTriPrims& operator=( const RGemTriPrims& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTriPrims* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -701,15 +701,15 @@ public:
 	RGemTriPrimsData( const RGemTriPrimsData& );
 	RGemTriPrimsData();
 	virtual ~RGemTriPrimsData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTriPrimsData& operator=( const RGemTriPrimsData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTriPrimsData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -722,15 +722,15 @@ public:
 	RGemTriLinks( const RGemTriLinks& );
 	RGemTriLinks();
 	virtual ~RGemTriLinks();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTriLinks& operator=( const RGemTriLinks& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTriLinks* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -747,15 +747,15 @@ public:
 	RGemTriLinksData( const RGemTriLinksData& );
 	RGemTriLinksData();
 	virtual ~RGemTriLinksData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemTriLinksData& operator=( const RGemTriLinksData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemTriLinksData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -768,14 +768,14 @@ public:
 	RGemLodInfo( const RGemLodInfo& );
 	RGemLodInfo();
 	virtual ~RGemLodInfo();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemLodInfo& operator=( const RGemLodInfo& );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemLodInfo* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -791,29 +791,29 @@ public:
 	struct SPoint
 	{
 		unsigned char				mRetailUnknown00[0xc];	// 0x00
-		TDatArray<unsigned long>	mRetailUnknown0c;		// 0x0c
-		TDatArray<unsigned long>	mRetailUnknown1c;		// 0x1c
-		TDatArray<unsigned long>	mRetailUnknown2c;		// 0x2c
+		TDatArray<GlmUnsignedLong>	mRetailUnknown0c;		// 0x0c
+		TDatArray<GlmUnsignedLong>	mRetailUnknown1c;		// 0x1c
+		TDatArray<GlmUnsignedLong>	mRetailUnknown2c;		// 0x2c
 	};
 	// A collapse as the file has it (0x20 bytes; stock array constructor 0x100ff910, destructor 0x100fe550). In the
 	// file: the count of the second array, its values, the count of the first, its values.
 	struct SCollapse
 	{
-		TDatArray<unsigned long>	mRetailUnknown00;		// 0x00
-		TDatArray<unsigned long>	mRetailUnknown10;		// 0x10
+		TDatArray<GlmUnsignedLong>	mRetailUnknown00;		// 0x00
+		TDatArray<GlmUnsignedLong>	mRetailUnknown10;		// 0x10
 	};
 	// The new order of the model's vertices, points and normals (0x30 bytes; stock destructor 0x100fefa0).
 	struct SReorder
 	{
-		TDatArray<unsigned long>	mVertices;				// 0x00: LodVertexCount
-		TDatArray<unsigned long>	mPoints;				// 0x10: LodPointCount
-		TDatArray<unsigned long>	mNormals;				// 0x20: LodNormalCount
+		TDatArray<GlmUnsignedLong>	mVertices;				// 0x00: LodVertexCount
+		TDatArray<GlmUnsignedLong>	mPoints;				// 0x10: LodPointCount
+		TDatArray<GlmUnsignedLong>	mNormals;				// 0x20: LodNormalCount
 	};
 
 	TDatArray<SPoint>					mPoints;			// 0x38 (name?) the computation's (Construct; not reached)
 	TDatArray< FModelBytes<0x20> >		mRetailUnknown48;	// 0x48 (SLodCollapse? the computation's)
 	TDatArray<unsigned char>			mRetailUnknown58;	// 0x58
-	unsigned long						mRetailUnknown68;	// 0x68 (not made by the constructor)
+	GlmUnsignedLong						mRetailUnknown68;	// 0x68 (not made by the constructor)
 	TDatArray< FModelBytes<8> >			mTris;				// 0x6c: LodTriCount
 	TDatArray<SCollapse>				mCollapses;			// 0x7c: LodCollapseCount
 	SReorder							mReorder;			// 0x8c
@@ -821,38 +821,38 @@ public:
 	RGemLodInfoData( const RGemLodInfoData& );
 	RGemLodInfoData();
 	virtual ~RGemLodInfoData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemLodInfoData& operator=( const RGemLodInfoData& );
 protected:
-	SLodCollapse* AddCollapse( unsigned long, unsigned long );
+	SLodCollapse* AddCollapse( GlmUnsignedLong, GlmUnsignedLong );
 	bool ApplyReorderToBonePoints( RGemBonePoints* );
-	bool ApplyReorderToTriangles( RGemTriangles*, RGemVertices*, unsigned long, bool, bool );
+	bool ApplyReorderToTriangles( RGemTriangles*, RGemVertices*, GlmUnsignedLong, bool, bool );
 	bool ApplyReorderToVertices( RGemVertices* );
-	float ComputePointCollapseCost( unsigned long, unsigned long );
-	bool ComputeReorder( unsigned long );
-	bool ComputeVertexCollapse( unsigned long );
-	float ComputeVertexCollapseCost( unsigned long, unsigned long );
+	float ComputePointCollapseCost( GlmUnsignedLong, GlmUnsignedLong );
+	bool ComputeReorder( GlmUnsignedLong );
+	bool ComputeVertexCollapse( GlmUnsignedLong );
+	float ComputeVertexCollapseCost( GlmUnsignedLong, GlmUnsignedLong );
 public:
 	bool Construct( RGemModel* );
 protected:
-	unsigned long FindAddTri( unsigned long*, unsigned long );
-	bool FindBestVertexCollapse( unsigned long&, unsigned long& );
+	GlmUnsignedLong FindAddTri( GlmUnsignedLong*, GlmUnsignedLong );
+	bool FindBestVertexCollapse( GlmUnsignedLong&, GlmUnsignedLong& );
 public:
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
-	bool Imprint( RGemTriangles*, RGemVertices*, unsigned long, unsigned long );
+	bool Imprint( RGemTriangles*, RGemVertices*, GlmUnsignedLong, GlmUnsignedLong );
 protected:
 	bool InitModel( RGemModel* );
-	unsigned long PerformCollapse( SLodCollapse* );
+	GlmUnsignedLong PerformCollapse( SLodCollapse* );
 public:
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemLodInfoData* StaticNew();
 protected:
-	void UpdatePointAdjacents( unsigned long );
+	void UpdatePointAdjacents( GlmUnsignedLong );
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
 };
@@ -868,21 +868,21 @@ public:
 	RGemBoneHierarchy( const RGemBoneHierarchy& );
 	RGemBoneHierarchy();
 	virtual ~RGemBoneHierarchy();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBoneHierarchy& operator=( const RGemBoneHierarchy& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual WDialogClass* GemObjGetEditDialogClass( unsigned long Index );
-	virtual unsigned long GemObjGetEditDialogClassCount();
-	virtual const char* GemObjGetEditDialogName( unsigned long Index );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual WDialogClass* GemObjGetEditDialogClass( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemObjGetEditDialogClassCount();
+	virtual const char* GemObjGetEditDialogName( GlmUnsignedLong Index );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
-	REntNode* HierGetNode( unsigned long Index );
-	unsigned long HierGetNodeCount();
+	REntNode* HierGetNode( GlmUnsignedLong Index );
+	GlmUnsignedLong HierGetNodeCount();
 	REntNode* HierGetNodeNamed( const char* Name );
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBoneHierarchy* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -895,7 +895,7 @@ public:
 	struct SRelayAdjust
 	{
 		CGemRefString	mName;		// 0x00
-		unsigned long	mValue;		// 0x04
+		GlmUnsignedLong	mValue;		// 0x04
 	};
 	// A relay (0x14 bytes; stock constructor 0x100a2f00): an object and its values (no model file of the game has
 	// one: RelayCount is 0 in all).
@@ -912,15 +912,15 @@ public:
 	RGemBoneHierarchyData( const RGemBoneHierarchyData& );
 	RGemBoneHierarchyData();
 	virtual ~RGemBoneHierarchyData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBoneHierarchyData& operator=( const RGemBoneHierarchyData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBoneHierarchyData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -935,23 +935,23 @@ public:
 	RGemBonePoints( const RGemBonePoints& );
 	RGemBonePoints();
 	virtual ~RGemBonePoints();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBonePoints& operator=( const RGemBonePoints& );
 	bool BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
-	virtual unsigned long SkinGetNodeCount();
-	virtual const char* SkinGetNodeName( unsigned long Index );
-	virtual unsigned long SkinGetNormalCount();
+	virtual GlmUnsignedLong SkinGetNodeCount();
+	virtual const char* SkinGetNodeName( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong SkinGetNormalCount();
 	virtual SEntModelSkinNormal* SkinGetNormals();
-	virtual unsigned long SkinGetPointCount();
+	virtual GlmUnsignedLong SkinGetPointCount();
 	virtual SEntModelSkinPoint* SkinGetPoints();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBonePoints* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -965,7 +965,7 @@ public:
 	struct STangent
 	{
 		VVec3							mVectors[2];	// 0x00
-		unsigned long					mPoint;			// 0x18
+		GlmUnsignedLong					mPoint;			// 0x18
 		TDatArray< FModelBytes<0x18> >	mLocal;			// 0x1c: per weight of the point, the two vectors
 	};
 	// The runtime programs (BonePointsBuildRuntimeWeights, run by RGemBonePoints::BonePointsEval): dwords; an
@@ -981,24 +981,24 @@ public:
 	TDatArray<SEntModelSkinPoint>		mPoints;		// 0x48
 	TDatArray<SEntModelSkinNormal>		mNormals;		// 0x58
 	TDatArray<STangent>					mTangents;		// 0x68
-	TDatArray<unsigned long>			mBoneNodes;		// 0x78: per bone, the index of its node in the hierarchy; ~0 none
-	TDatArray<unsigned long>			mPointProgram;	// 0x88
-	TDatArray<unsigned long>			mNormalProgram;	// 0x98
+	TDatArray<GlmUnsignedLong>			mBoneNodes;		// 0x78: per bone, the index of its node in the hierarchy; ~0 none
+	TDatArray<GlmUnsignedLong>			mPointProgram;	// 0x88
+	TDatArray<GlmUnsignedLong>			mNormalProgram;	// 0x98
 
 	RGemBonePointsData( const RGemBonePointsData& );
 	RGemBonePointsData();
 	virtual ~RGemBonePointsData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBonePointsData& operator=( const RGemBonePointsData& );
 	bool BonePointsBindHierarchy();
 	bool BonePointsBuildRuntimeWeights();
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBonePointsData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -1013,11 +1013,11 @@ public:
 	RGemBoneFrames( const RGemBoneFrames& );
 	RGemBoneFrames();
 	virtual ~RGemBoneFrames();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBoneFrames& operator=( const RGemBoneFrames& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 protected:
@@ -1025,7 +1025,7 @@ protected:
 public:
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBoneFrames* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -1047,15 +1047,15 @@ public:
 	RGemBoneFramesData( const RGemBoneFramesData& );
 	RGemBoneFramesData();
 	virtual ~RGemBoneFramesData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBoneFramesData& operator=( const RGemBoneFramesData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBoneFramesData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;
@@ -1071,19 +1071,19 @@ public:
 	RGemRagdoll( const RGemRagdoll& );
 	RGemRagdoll();
 	virtual ~RGemRagdoll();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemRagdoll& operator=( const RGemRagdoll& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
-	virtual WDialogClass* GemObjGetEditDialogClass( unsigned long Index );
-	virtual unsigned long GemObjGetEditDialogClassCount();
-	virtual const char* GemObjGetEditDialogName( unsigned long Index );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
+	virtual WDialogClass* GemObjGetEditDialogClass( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemObjGetEditDialogClassCount();
+	virtual const char* GemObjGetEditDialogName( GlmUnsignedLong Index );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemRagdoll* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -1097,8 +1097,8 @@ public:
 	// three floats, 60 bytes not read.
 	struct SSolid
 	{
-		unsigned long	mRetailUnknown00;	// 0x00
-		unsigned long	mRetailUnknown04;	// 0x04
+		GlmUnsignedLong	mRetailUnknown00;	// 0x00
+		GlmUnsignedLong	mRetailUnknown04;	// 0x04
 		CGemRefString	mName;				// 0x08 (name?) a bone of the hierarchy
 		VCoords3		mCoords;			// 0x0c: identity when made
 		float			mRetailUnknown48;	// 0x48: 1 when made
@@ -1109,8 +1109,8 @@ public:
 	// bytes): the two dwords, the name, the frame, eight floats, two vectors, the two solids' names, 44 bytes not read.
 	struct SJoint
 	{
-		unsigned long	mRetailUnknown00;	// 0x00
-		unsigned long	mRetailUnknown04;	// 0x04
+		GlmUnsignedLong	mRetailUnknown00;	// 0x00
+		GlmUnsignedLong	mRetailUnknown04;	// 0x04
 		CGemRefString	mName;				// 0x08
 		VCoords3		mCoords;			// 0x0c: identity when made
 		float			mLimits[2];			// 0x48 (name?) -180, 180 when made
@@ -1127,15 +1127,15 @@ public:
 	RGemRagdollData( const RGemRagdollData& );
 	RGemRagdollData();
 	virtual ~RGemRagdollData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemRagdollData& operator=( const RGemRagdollData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemRagdollData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;

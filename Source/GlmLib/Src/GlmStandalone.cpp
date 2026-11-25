@@ -33,18 +33,18 @@ RClass* RGemObjectDataUnknown::GetClass()
 }
 
 // The version the data had in the file. (Stock 0x100ab8c0.)
-unsigned long RGemObjectDataUnknown::GemObjDataGetVersion()
+GlmUnsignedLong RGemObjectDataUnknown::GemObjDataGetVersion()
 {
 	return mVersion;
 }
 
 // The whole data, kept as bytes. (Stock 0x100ab8d0: what FileRead answers is not looked at.)
-bool RGemObjectDataUnknown::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemObjectDataUnknown::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File )
 		return false;
 	mVersion = Version;
-	unsigned long Size = File->FileGetSize();
+	GlmUnsignedLong Size = File->FileGetSize();
 	if( mBytes.mCount!=Size || mBytes.mAlloc!=Size )
 	{
 		mBytes.mAlloc = Size;
@@ -116,13 +116,13 @@ CRefPtr::CRefPtr( RObject* Object )
 }
 
 // (Stock 0x100720f0.)
-unsigned long RClass::StaticGetClassCount()
+GlmUnsignedLong RClass::StaticGetClassCount()
 {
 	return StaticGetClassList()->mCount;
 }
 
 // (Stock 0x10072100: no check of the index.)
-RClass* RClass::StaticGetClassIndexed( unsigned long Index )
+RClass* RClass::StaticGetClassIndexed( GlmUnsignedLong Index )
 {
 	return StaticGetClassList()->mData[Index];
 }
@@ -171,9 +171,9 @@ RClass* RGemTrianglesBase::GetClass()	{ return StaticGetClass(); }
 
 // The editor's dialog classes of these objects (stock 0x101026f0 (triangles), 0x100cf410 (hierarchy), 0x100d6980
 // (ragdoll), cut in reach.txt): a game has no editor, so none, as RGemScripts' (GlmScripts.cpp).
-WDialogClass* RGemTriangles::GemObjGetEditDialogClass( unsigned long Index )		{ return 0; }
-WDialogClass* RGemBoneHierarchy::GemObjGetEditDialogClass( unsigned long Index )	{ return 0; }
-WDialogClass* RGemRagdoll::GemObjGetEditDialogClass( unsigned long Index )		{ return 0; }
+WDialogClass* RGemTriangles::GemObjGetEditDialogClass( GlmUnsignedLong Index )		{ return 0; }
+WDialogClass* RGemBoneHierarchy::GemObjGetEditDialogClass( GlmUnsignedLong Index )	{ return 0; }
+WDialogClass* RGemRagdoll::GemObjGetEditDialogClass( GlmUnsignedLong Index )		{ return 0; }
 
 //
 // The editor's image list of the workspace tree (as GlmGemObject.cpp declares it). The stock function (0x100a9c30)
@@ -188,7 +188,7 @@ public:
 };
 RGemImageList* RGemImageList::StaticGetInstance()
 {
-	static unsigned long NoImageList[16] = { 0 };	// (an array at +0x18 with no elements)
+	static GlmUnsignedLong NoImageList[16] = { 0 };	// (an array at +0x18 with no elements)
 	return (RGemImageList*)NoImageList;
 }
 

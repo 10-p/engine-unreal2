@@ -22,11 +22,11 @@ namespace GLM
 
 // A standard attribute: made (with a value of Type) when the object has none of that name and index, then given
 // the user flags Flags (4: GemObjAttributeGet is asked before it is read, 0x10: shown read-only (name?)).
-inline void GemModelAttrInit( IGemAttrTable* Attrs, const char* Name, IGemAttrTable::EAttrType Type, unsigned long Flags )
+inline void GemModelAttrInit( IGemAttrTable* Attrs, const char* Name, IGemAttrTable::EAttrType Type, GlmUnsignedLong Flags )
 {
 	if( !Attrs->AttrFind( Name, 0 ) )
 	{
-		unsigned long Attr = Attrs->AttrAdd( Name, 0 );
+		GlmUnsignedLong Attr = Attrs->AttrAdd( Name, 0 );
 		switch( Type )
 		{
 		case IGemAttrTable::ATTR_Int:		Attrs->AttrSetInt( Attr, 0 ); break;
@@ -36,12 +36,12 @@ inline void GemModelAttrInit( IGemAttrTable* Attrs, const char* Name, IGemAttrTa
 		default: break;
 		}
 	}
-	if( unsigned long Attr = Attrs->AttrFind( Name, 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( Name, 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | Flags );
 }
 
 // An int attribute of the object, index 0 (0 when there is none).
-inline long GemModelAttrInt( IGemAttrTable* Attrs, const char* Name )
+inline GlmLong GemModelAttrInt( IGemAttrTable* Attrs, const char* Name )
 {
 	return Attrs->AttrGetInt( Attrs->AttrFind( Name, 0 ), 0 );
 }
@@ -57,11 +57,11 @@ inline RGemObject* GemModelDataObject( RGemObjectData* Data )
 	into a variable of the DLL and takes it from there).
 -----------------------------------------------------------------------------*/
 
-GLM_VAR( unsigned long, GGemModelReadDword, 0x102ae430 )
+GLM_VAR( GlmUnsignedLong, GGemModelReadDword, 0x102ae430 )
 GLM_VAR( float, GGemModelReadFloat, 0x102ae42c )
 GLM_VAR( unsigned char, GGemModelReadByte, 0x102ae434 )
 
-inline unsigned long GemModelReadDword( IFileRead* File )
+inline GlmUnsignedLong GemModelReadDword( IFileRead* File )
 {
 	return File->FileRead( &GGemModelReadDword(), 4 ) ? GGemModelReadDword() : 0;
 }
@@ -81,11 +81,11 @@ inline unsigned char GemModelReadByte( IFileRead* File )
 	that many bytes.
 -----------------------------------------------------------------------------*/
 
-template<unsigned long N> class FModelArray : public TDatArray< FModelBytes<N> >
+template<GlmUnsignedLong N> class FModelArray : public TDatArray< FModelBytes<N> >
 {
 public:
 	// Num elements more, not constructed; the index of the first (the stock helpers of 143 bytes).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
 		return this->AddUninitialized( Num );
 	}
@@ -95,7 +95,7 @@ public:
 		this->Shrink();
 	}
 	// Exactly Num elements' memory, counted (the stock helpers of 122 bytes).
-	void SetCount( unsigned long Num )
+	void SetCount( GlmUnsignedLong Num )
 	{
 		this->SetCountExact( Num );
 	}
@@ -120,10 +120,10 @@ public:
 class FModelRefPtrArray : public TDatArray<CRefPtr>
 {
 public:
-	unsigned long AddNull( unsigned long Num )
+	GlmUnsignedLong AddNull( GlmUnsignedLong Num )
 	{
-		unsigned long Index = AddUninitialized( Num );
-		for( unsigned long i=Index; i<Index+Num; i++ )
+		GlmUnsignedLong Index = AddUninitialized( Num );
+		for( GlmUnsignedLong i=Index; i<Index+Num; i++ )
 			::new( &mData[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 		return Index;
 	}
@@ -159,7 +159,7 @@ inline void GemModelQuatAxes( const float* Q, VAxes3& R )
 // the editor's). ZYXRows: bit r set, row r's squares are summed (z z + y y) + x x, else (x x + z z) + y y, as
 // that copy of the stock code sums them. Float arithmetic (the stock's x87 keeps some intermediates wider).
 //
-inline void GemModelAxesQuat( const VAxes3& R, float* Q, unsigned long ZYXRows )
+inline void GemModelAxesQuat( const VAxes3& R, float* Q, GlmUnsignedLong ZYXRows )
 {
 	static const int Next[3] = { 1, 2, 0 };
 	const VVec3* Rows[3] = { &R.vX, &R.vY, &R.vZ };
@@ -214,7 +214,7 @@ inline VVec3 GemModelRotate( const VVec3& V, const VAxes3& R )
 template<class T> class FModelArrayOfArrays : public TDatArray< TDatArray<T> >
 {
 public:
-	void Add( unsigned long Num )
+	void Add( GlmUnsignedLong Num )
 	{
 		TDatArray< TDatArray<T> >::Add( Num );
 	}
@@ -225,7 +225,7 @@ public:
 template<class T> class FModelArrayOf : public TDatArray<T>
 {
 public:
-	FModelArrayOf* Construct( unsigned long Num )
+	FModelArrayOf* Construct( GlmUnsignedLong Num )
 	{
 		::new( (void*)this, GlmPlacement ) TDatArray<T>( Num );
 		return this;

@@ -73,7 +73,7 @@ GLM_HOOK_SYM( 0x1009d970, "??1RGemBoneHierarchyNode@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x1009dda0, "??_GRGemBoneHierarchyNode@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x10094ac0: always the size of a node, zeroed.)
-void* RGemBoneHierarchyNode::operator new( unsigned int Size )
+void* RGemBoneHierarchyNode::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemBoneHierarchyNode) );
 	memset( Memory, 0, sizeof(RGemBoneHierarchyNode) );
@@ -104,7 +104,7 @@ REntEntity* RGemBoneHierarchyNode::NodeGetEntity()
 GLM_HOOK_SYM( 0x100a3260, "?NodeGetEntity@RGemBoneHierarchyNode@GLM@@UAEPAVREntEntity@2@XZ" )
 
 // (Stock 0x10094b30.)
-bool RGemBoneHierarchyNode::NodeSetIndex( unsigned long Index )
+bool RGemBoneHierarchyNode::NodeSetIndex( GlmUnsignedLong Index )
 {
 	mIndex = Index;
 	return true;
@@ -112,7 +112,7 @@ bool RGemBoneHierarchyNode::NodeSetIndex( unsigned long Index )
 GLM_HOOK_SYM( 0x10094b30, "?NodeSetIndex@RGemBoneHierarchyNode@GLM@@UAE_NK@Z" )
 
 // (Stock 0x10094b40.)
-unsigned long RGemBoneHierarchyNode::NodeGetIndex()
+GlmUnsignedLong RGemBoneHierarchyNode::NodeGetIndex()
 {
 	return mIndex;
 }
@@ -264,7 +264,7 @@ GLM_HOOK_SYM( 0x1009d740, "?NodeClone@RGemBoneHierarchyNode@GLM@@UAEPAVREntNode@
 -----------------------------------------------------------------------------*/
 
 // (Stock 0x10094fb0: always the size of a material, zeroed.)
-void* RGemMaterialsMat::operator new( unsigned int Size )
+void* RGemMaterialsMat::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemMaterialsMat) );
 	memset( Memory, 0, sizeof(RGemMaterialsMat) );
@@ -295,7 +295,7 @@ REntEntity* RGemMaterialsMat::MaterialGetEntity()
 GLM_HOOK_SYM( 0x100a3390, "?MaterialGetEntity@RGemMaterialsMat@GLM@@UAEPAVREntEntity@2@XZ" )
 
 // (Stock 0x10095010.)
-bool RGemMaterialsMat::MaterialSetIndex( unsigned long Index )
+bool RGemMaterialsMat::MaterialSetIndex( GlmUnsignedLong Index )
 {
 	mIndex = Index;
 	return true;
@@ -303,7 +303,7 @@ bool RGemMaterialsMat::MaterialSetIndex( unsigned long Index )
 GLM_HOOK_SYM( 0x10095010, "?MaterialSetIndex@RGemMaterialsMat@GLM@@UAE_NK@Z" )
 
 // (Stock 0x10095020.)
-unsigned long RGemMaterialsMat::MaterialGetIndex()
+GlmUnsignedLong RGemMaterialsMat::MaterialGetIndex()
 {
 	return mIndex;
 }
@@ -325,7 +325,7 @@ const char* RGemMaterialsMat::MaterialGetName()
 GLM_HOOK_SYM( 0x1009e0d0, "?MaterialGetName@RGemMaterialsMat@GLM@@UAEPBDXZ" )
 
 // (Stock 0x10095030.)
-bool RGemMaterialsMat::MaterialSetFlags( unsigned long Flags )
+bool RGemMaterialsMat::MaterialSetFlags( GlmUnsignedLong Flags )
 {
 	mRecords.mData->mFlags = Flags;
 	return true;
@@ -333,7 +333,7 @@ bool RGemMaterialsMat::MaterialSetFlags( unsigned long Flags )
 GLM_HOOK_SYM( 0x10095030, "?MaterialSetFlags@RGemMaterialsMat@GLM@@UAE_NK@Z" )
 
 // (Stock 0x10095040.)
-unsigned long RGemMaterialsMat::MaterialGetFlags()
+GlmUnsignedLong RGemMaterialsMat::MaterialGetFlags()
 {
 	return mRecords.mData->mFlags;
 }
@@ -378,9 +378,9 @@ EEntMaterialBlend RGemMaterialsMat::MaterialGetDstBlend()
 GLM_HOOK_SYM( 0x100950a0, "?MaterialGetDstBlend@RGemMaterialsMat@GLM@@UAE?AW4EEntMaterialBlend@2@XZ" )
 
 // (Stock 0x100950b0: five colours.)
-bool RGemMaterialsMat::MaterialSetColor( EEntMaterialColor Which, unsigned long Color )
+bool RGemMaterialsMat::MaterialSetColor( EEntMaterialColor Which, GlmUnsignedLong Color )
 {
-	if( (unsigned long)Which > 4 )
+	if( (GlmUnsignedLong)Which > 4 )
 		return false;
 	mRecords.mData->mColors[Which] = Color;
 	return true;
@@ -388,9 +388,9 @@ bool RGemMaterialsMat::MaterialSetColor( EEntMaterialColor Which, unsigned long 
 GLM_HOOK_SYM( 0x100950b0, "?MaterialSetColor@RGemMaterialsMat@GLM@@UAE_NW4EEntMaterialColor@2@K@Z" )
 
 // (Stock 0x10095130.)
-unsigned long RGemMaterialsMat::MaterialGetColor( EEntMaterialColor Which )
+GlmUnsignedLong RGemMaterialsMat::MaterialGetColor( EEntMaterialColor Which )
 {
-	if( (unsigned long)Which > 4 )
+	if( (GlmUnsignedLong)Which > 4 )
 		return 0;
 	return mRecords.mData->mColors[Which];
 }
@@ -427,14 +427,14 @@ const char* RGemMaterialsMat::MaterialGetPixelShaderName()
 GLM_HOOK_SYM( 0x1009e170, "?MaterialGetPixelShaderName@RGemMaterialsMat@GLM@@UAEPBDXZ" )
 
 // (Stock 0x10095190.)
-unsigned long RGemMaterialsMat::MaterialGetStageCount()
+GlmUnsignedLong RGemMaterialsMat::MaterialGetStageCount()
 {
 	return 8;
 }
 GLM_HOOK_SYM( 0x10095190, "?MaterialGetStageCount@RGemMaterialsMat@GLM@@UAEKXZ" )
 
 // (Stock 0x100951a0.)
-IEntMaterialStage* RGemMaterialsMat::MaterialGetStage( unsigned long Index )
+IEntMaterialStage* RGemMaterialsMat::MaterialGetStage( GlmUnsignedLong Index )
 {
 	if( Index > 7 )
 		return 0;
@@ -469,7 +469,7 @@ REntMaterial* RGemMaterialsMat::MaterialClone()
 	Clone->mName = mName;
 	Clone->mRetailUnknown20 = mRetailUnknown20;
 	Clone->mPriority = mPriority;
-	for( unsigned long i=0; i<mRecords.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mRecords.mCount; i++ )
 		Clone->mRecords.mData[i] = mRecords.mData[i];
 	return Clone;
 }
@@ -521,18 +521,18 @@ class FMaterialRecords : public TDatArray<RGemMaterialsMat::SRecord>
 {
 public:
 	// The constructor with a count of records, made (stock 0x1009f730).
-	FMaterialRecords* Construct( unsigned long Num )
+	FMaterialRecords* Construct( GlmUnsignedLong Num )
 	{
 		::new( (void*)this, GlmPlacement ) TDatArray<RGemMaterialsMat::SRecord>( Num );
 		return this;
 	}
 	// Num records more, made; the index of the first (stock 0x1009f7d0).
-	unsigned long AddRecords( unsigned long Num )
+	GlmUnsignedLong AddRecords( GlmUnsignedLong Num )
 	{
 		return Add( Num );
 	}
 	// Num records from Index on destroyed and taken out (stock 0x100a06a0).
-	void RemoveRecords( unsigned long Index, unsigned long Num )
+	void RemoveRecords( GlmUnsignedLong Index, GlmUnsignedLong Num )
 	{
 		Remove( Index, Num );
 	}
@@ -592,7 +592,7 @@ const char* CGemMaterialStage::StageGetTextureName()
 GLM_HOOK_SYM( 0x1009e080, "?StageGetTextureName@CGemMaterialStage@GLM@@UAEPBDXZ" )
 
 // (Stock 0x1009dfc0.)
-bool CGemMaterialStage::StageSetFlags( unsigned long Flags )
+bool CGemMaterialStage::StageSetFlags( GlmUnsignedLong Flags )
 {
 	mFlags = Flags;
 	return true;
@@ -600,14 +600,14 @@ bool CGemMaterialStage::StageSetFlags( unsigned long Flags )
 GLM_HOOK_SYM( 0x1009dfc0, "?StageSetFlags@CGemMaterialStage@GLM@@UAE_NK@Z" )
 
 // (Stock 0x1009dfd0.)
-unsigned long CGemMaterialStage::StageGetFlags()
+GlmUnsignedLong CGemMaterialStage::StageGetFlags()
 {
 	return mFlags;
 }
 GLM_HOOK_SYM( 0x1009dfd0, "?StageGetFlags@CGemMaterialStage@GLM@@UAEKXZ" )
 
 // (Stock 0x1009dfe0.)
-bool CGemMaterialStage::StageSetColorOp( unsigned long Op )
+bool CGemMaterialStage::StageSetColorOp( GlmUnsignedLong Op )
 {
 	mColorOp = Op;
 	return true;
@@ -615,14 +615,14 @@ bool CGemMaterialStage::StageSetColorOp( unsigned long Op )
 GLM_HOOK_SYM( 0x1009dfe0, "?StageSetColorOp@CGemMaterialStage@GLM@@UAE_NK@Z" )
 
 // (Stock 0x1009dff0.)
-unsigned long CGemMaterialStage::StageGetColorOp()
+GlmUnsignedLong CGemMaterialStage::StageGetColorOp()
 {
 	return mColorOp;
 }
 GLM_HOOK_SYM( 0x1009dff0, "?StageGetColorOp@CGemMaterialStage@GLM@@UAEKXZ" )
 
 // (Stock 0x1009e000.)
-bool CGemMaterialStage::StageSetAlphaOp( unsigned long Op )
+bool CGemMaterialStage::StageSetAlphaOp( GlmUnsignedLong Op )
 {
 	mAlphaOp = Op;
 	return true;
@@ -630,7 +630,7 @@ bool CGemMaterialStage::StageSetAlphaOp( unsigned long Op )
 GLM_HOOK_SYM( 0x1009e000, "?StageSetAlphaOp@CGemMaterialStage@GLM@@UAE_NK@Z" )
 
 // (Stock 0x1009e010.)
-unsigned long CGemMaterialStage::StageGetAlphaOp()
+GlmUnsignedLong CGemMaterialStage::StageGetAlphaOp()
 {
 	return mAlphaOp;
 }

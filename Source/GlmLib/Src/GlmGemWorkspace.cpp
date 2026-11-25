@@ -22,12 +22,12 @@ extern "C"
 #else
 // The Win32 calls of this file, natively (GlmPlatform.h): the .gws read by Golem's own .ini reader; every root is
 // on a local, writable drive (DRIVE_FIXED); Sleep( 0 ) only lets other threads run, and Golem's loading has none.
-static inline unsigned long GetPrivateProfileStringA( const char* Section, const char* Key, const char* Default, char* Result, unsigned long Size, const char* File )
+static inline GLM::GlmUnsignedLong GetPrivateProfileStringA( const char* Section, const char* Key, const char* Default, char* Result, GLM::GlmUnsignedLong Size, const char* File )
 {
 	return GLM::PLAT_ReadIniString( Section, Key, Default, Result, Size, File );
 }
 static inline unsigned int GetDriveTypeA( const char* Root ) { return 3; }
-static inline void Sleep( unsigned long Milliseconds ) {}
+static inline void Sleep( GLM::GlmUnsignedLong Milliseconds ) {}
 #endif
 
 namespace GLM
@@ -64,8 +64,8 @@ static inline void VssDelete( void* Object ) {}
 RGemWorkspaceFolder::RGemWorkspaceFolder()
 :	mReadOnly( false ), mVssDatabase( 0 ), mFlushList( 0 ), mTime( 0.f )
 {
-	unsigned long First = mEventSpies.AddUninitialized( 32 );
-	for( unsigned long i=0; i<32; i++ )
+	GlmUnsignedLong First = mEventSpies.AddUninitialized( 32 );
+	for( GlmUnsignedLong i=0; i<32; i++ )
 		mEventSpies.mData[First+i] = 0;
 }
 GLM_HOOK_SYM( 0x100a69f0, "??0RGemWorkspaceFolder@GLM@@QAE@XZ" )
@@ -79,7 +79,7 @@ GLM_HOOK_SYM( 0x100a9680, "??1RGemWorkspaceFolder@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x10087330, "??_GRGemWorkspaceFolder@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x100871e0: always the size of a workspace, zeroed.)
-void* RGemWorkspaceFolder::operator new( unsigned int Size )
+void* RGemWorkspaceFolder::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemWorkspaceFolder) );
 	memset( Memory, 0, sizeof(RGemWorkspaceFolder) );
@@ -217,7 +217,7 @@ CDatString RGemWorkspaceFolder::RefPtrOwnerGetName()
 GLM_HOOK_SYM( 0x100a6640, "?RefPtrOwnerGetName@RGemWorkspaceFolder@GLM@@UAE?AVCDatString@2@XZ" )
 
 // (Stock 0x100aae80.)
-unsigned long RGemWorkspaceFolder::GemItemGetImageListIndex( bool )
+GlmUnsignedLong RGemWorkspaceFolder::GemItemGetImageListIndex( bool )
 {
 	RGemImageList::StaticGetInstance();
 	return 9;
@@ -227,7 +227,7 @@ GLM_HOOK_SYM( 0x100aae80, "?GemItemGetImageListIndex@RGemWorkspaceFolder@GLM@@UA
 // Tells every event spy. (Stock 0x100a51b0.)
 void RGemWorkspaceFolder::GemWorkspaceEventSpyEvent( RGemTreeItem* Item, EGemTreeItemEvent Event )
 {
-	for( unsigned long i=0; i<mEventSpies.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mEventSpies.mCount; i++ )
 		if( IGemItemEventSpy* Spy = mEventSpies.mData[i] )
 			Spy->GemItemEventSpyEvent( Item, Event );
 }
@@ -245,8 +245,8 @@ static void GemWorkspaceLoadFolder( RGemFolder* Folder )
 {
 	TDatArray<CDatString> Names;
 	DISK_FindFiles( "*.gem", Names, false, false );
-	unsigned long Progress = 0;
-	for( unsigned long i=0; i<Names.mCount; i++, Progress+=100 )
+	GlmUnsignedLong Progress = 0;
+	for( GlmUnsignedLong i=0; i<Names.mCount; i++, Progress+=100 )
 	{
 		RGemFile* File = RGemFile::StaticNew();
 		File->GemItemSetParent( Folder );
@@ -261,7 +261,7 @@ static void GemWorkspaceLoadFolder( RGemFolder* Folder )
 			delete File;
 	}
 	DISK_FindFiles( "*.*", Names, true, false );
-	for( unsigned long i=0; i<Names.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Names.mCount; i++ )
 	{
 		CDatString Current;
 		Current = DISK_GetCurrentFolder();
@@ -411,7 +411,7 @@ bool RGemWorkspaceFolder::GemWorkspaceEndFileLoading( bool Progress )
 {
 	bool BrokenLinks = false;
 	LIB_SetProgress( 0, "Postloading files...", 0 );
-	for( unsigned long i=0; i<mLoadedFiles.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mLoadedFiles.mCount; i++ )
 	{
 		RGemFile* File = mLoadedFiles.mData[i];
 		if( !File )
@@ -423,7 +423,7 @@ bool RGemWorkspaceFolder::GemWorkspaceEndFileLoading( bool Progress )
 			BrokenLinks = true;
 	}
 	LIB_SetProgress( 0, "Initializing attributes...", 0 );
-	for( unsigned long i=0; i<mLoadedFiles.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mLoadedFiles.mCount; i++ )
 	{
 		RGemFile* File = mLoadedFiles.mData[i];
 		if( !File )
@@ -438,8 +438,8 @@ bool RGemWorkspaceFolder::GemWorkspaceEndFileLoading( bool Progress )
 				Object->mAttributes->AttrSetNotifyModify( true );
 			}
 	}
-	unsigned long Percent = 0;
-	for( unsigned long i=0; i<mLoadedFiles.mCount; i++, Percent+=100 )
+	GlmUnsignedLong Percent = 0;
+	for( GlmUnsignedLong i=0; i<mLoadedFiles.mCount; i++, Percent+=100 )
 	{
 		RGemFile* File = mLoadedFiles.mData[i];
 		if( !File )
@@ -486,7 +486,7 @@ bool RGemWorkspaceFolder::GemWorkspaceEndFileLoading( bool Progress )
 			if( RGemObject* Object = GlmCast<RGemObject>( *It ) )
 				Object->GemItemSetParent( File );
 		RGemFile* Reloaded = File->mReloaded;
-		unsigned long Left = 0;
+		GlmUnsignedLong Left = 0;
 		for( TDatTreeItem<RGemTreeItem>* Link = Reloaded->mChildPrev; Link!=Reloaded->ChildHead(); Link = Link->mPrev )
 			Left++;
 		if( Left )
@@ -517,10 +517,10 @@ GLM_HOOK( 0x100aae90, RGemWorkspaceFolder::GemWorkspaceEndFileLoading )
 // The data of every object that was last asked for more than Seconds ago and is not modified is deleted (it is
 // read again when it is asked for). The bytes of memory that came free. (Stock 0x100a9770.)
 //
-unsigned long RGemWorkspaceFolder::GemWorkspaceFlush( float Seconds )
+GlmUnsignedLong RGemWorkspaceFolder::GemWorkspaceFlush( float Seconds )
 {
 	float Now = mTime;
-	unsigned long Freed = 0;
+	GlmUnsignedLong Freed = 0;
 	RGemObject::CFlushLink* Link = mFlushList.mNext;
 	while( Link!=&mFlushList )
 	{
@@ -533,11 +533,11 @@ unsigned long RGemWorkspaceFolder::GemWorkspaceFlush( float Seconds )
 			RGemObjectData* Data = GlmCast<RGemObjectData>( Object->FirstChild() );
 			if( Data )
 			{
-				unsigned long Before = MEM_GetAlloc()->MemGetBytes();
+				GlmUnsignedLong Before = MEM_GetAlloc()->MemGetBytes();
 				Data->Unlink();
 				Data->mParent = 0;
 				delete Data;
-				unsigned long After = MEM_GetAlloc()->MemGetBytes();
+				GlmUnsignedLong After = MEM_GetAlloc()->MemGetBytes();
 				Link->ListUnlink();
 				Freed += Before - After;
 			}

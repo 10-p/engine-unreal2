@@ -32,7 +32,7 @@ GLM_VAR( ILibApp*,			GDefaultApp,		0x10276264 )	// the one made when nobody give
 GLM_VAR( void*,				GLibraryHandle,		0x10276268 )
 GLM_VAR( void*,				GApplicationHandle,	0x1027626c )
 GLM_VAR( ILibProgressSpy*[16], GProgressSpies,	0x10276220 )
-GLM_VAR( unsigned long,		GProgressPercent,	0x10276284 )
+GLM_VAR( GlmUnsignedLong,		GProgressPercent,	0x10276284 )
 GLM_VAR( CDatString,		GProgressTitle,		0x10276288 )
 GLM_VAR( CDatString,		GProgressText,		0x10276298 )
 GLM_VAR( IMemAlloc*,		GAlloc,				0x102762a8 )	// the allocator (MEM_SetAlloc)
@@ -52,8 +52,8 @@ public:
 	float AppGetVersion()					{ return 0.f; }			// 0x10001410
 	void AppQuit()							{ exit( 1 ); }			// 0x10001420
 	void AppError( char* Text )				{ exit( 1 ); }			// 0x10001430
-	unsigned long AppArgc()					{ return 0; }			// 0x10001440
-	char* AppArgv( unsigned long Index )	{ return 0; }			// 0x10001450
+	GlmUnsignedLong AppArgc()					{ return 0; }			// 0x10001440
+	char* AppArgv( GlmUnsignedLong Index )	{ return 0; }			// 0x10001450
 };
 GLM_HOOK_SYM( 0x100013f0, "?AppGetName@CLibStdApp@GLM@@UAEPAD_N@Z" )
 GLM_HOOK_SYM( 0x10001410, "?AppGetVersion@CLibStdApp@GLM@@UAEMXZ" )
@@ -127,14 +127,14 @@ void LIB_Errorf( char* Fmt, ... )
 GLM_HOOK( 0x10001800, LIB_Errorf )
 
 // (Stock 0x10001830.)
-unsigned long LIB_Argc()
+GlmUnsignedLong LIB_Argc()
 {
 	return GetApp()->AppArgc();
 }
 GLM_HOOK( 0x10001830, LIB_Argc )
 
 // (Stock 0x10001840.)
-char* LIB_Argv( unsigned long Index )
+char* LIB_Argv( GlmUnsignedLong Index )
 {
 	return GetApp()->AppArgv( Index );
 }
@@ -144,11 +144,11 @@ GLM_HOOK( 0x10001840, LIB_Argv )
 // The index of the argument "-Name" or "/Name", 0 when there is none. The last Reserve arguments (and one
 // more) are not looked at: an option that takes values needs them after it. (Stock 0x10001860.)
 //
-unsigned long LIB_ArgOption( const char* Name, unsigned long Reserve )
+GlmUnsignedLong LIB_ArgOption( const char* Name, GlmUnsignedLong Reserve )
 {
 	if( !Name )
 		return 0;
-	for( unsigned long i=1; (int)i < (int)(LIB_Argc()-Reserve); i++ )
+	for( GlmUnsignedLong i=1; (int)i < (int)(LIB_Argc()-Reserve); i++ )
 		if( (LIB_Argv(i)[0]=='-' || LIB_Argv(i)[0]=='/') && _stricmp( LIB_Argv(i)+1, Name )==0 )
 			return i;
 	return 0;
@@ -156,7 +156,7 @@ unsigned long LIB_ArgOption( const char* Name, unsigned long Reserve )
 GLM_HOOK( 0x10001860, LIB_ArgOption )
 
 // (Stock 0x100018e0.)
-void LIB_SetProgress( unsigned long Percent, const char* Title, const char* Text )
+void LIB_SetProgress( GlmUnsignedLong Percent, const char* Title, const char* Text )
 {
 	GProgressPercent() = Percent;
 	if( Title )
@@ -198,7 +198,7 @@ int LIB_Random()
 //
 struct SLibProgress
 {
-	unsigned long	mPercent;	// 0x00
+	GlmUnsignedLong	mPercent;	// 0x00
 	CDatString		mTitle;		// 0x04
 	CDatString		mText;		// 0x14
 	SLibProgress();
@@ -206,8 +206,8 @@ struct SLibProgress
 struct SLibProgressStack
 {
 	TDatArray<SLibProgress>	mStack;	// 0x00
-	unsigned long			mTop;	// 0x10
-	SLibProgressStack( unsigned long Num );
+	GlmUnsignedLong			mTop;	// 0x10
+	SLibProgressStack( GlmUnsignedLong Num );
 };
 GLM_LAYOUT( sizeof(SLibProgress)==0x24 && sizeof(SLibProgressStack)==0x14 );
 
@@ -218,12 +218,12 @@ SLibProgress::SLibProgress()
 GLM_HOOK_SYM( 0x10001b10, "??0SLibProgress@GLM@@QAE@XZ" )
 
 // (Stock 0x10002110.)
-SLibProgressStack::SLibProgressStack( unsigned long Num )
+SLibProgressStack::SLibProgressStack( GlmUnsignedLong Num )
 :	mStack( Num ), mTop( 0 )
 {
 }
 GLM_HOOK_SYM( 0x10002110, "??0SLibProgressStack@GLM@@QAE@K@Z" )
-template TDatArray<SLibProgress>::TDatArray( unsigned long );
+template TDatArray<SLibProgress>::TDatArray( GlmUnsignedLong );
 GLM_HOOK_SYM( 0x10001c10, "??0?$TDatArray@USLibProgress@GLM@@@GLM@@QAE@K@Z" )
 
 /*-----------------------------------------------------------------------------
@@ -237,16 +237,16 @@ GLM_HOOK_SYM( 0x10001c10, "??0?$TDatArray@USLibProgress@GLM@@@GLM@@QAE@K@Z" )
 namespace GLM
 {
 // (Visual C++'s size of a block of malloc's, natively the C library's: at least what was asked for.)
-static inline unsigned long _msize( void* Memory ) { return (unsigned long)malloc_usable_size( Memory ); }
+static inline GlmUnsignedLong _msize( void* Memory ) { return (GlmUnsignedLong)malloc_usable_size( Memory ); }
 #endif
 // The allocator of a program that gives none: the C runtime's, counted (stock "CMemStdAlloc", table 0x1021a580).
 // In the hybrid build the stock DLL's own is used (0x100024e0): memory it has handed out is freed through it.
 class CMemStdAlloc : public IMemAlloc
 {
 public:
-	unsigned long	mBytes, mCount;
+	GlmUnsignedLong	mBytes, mCount;
 	CMemStdAlloc() : mBytes( 0 ), mCount( 0 ) {}
-	void* MemMalloc( unsigned long Size )						// 0x100022f0
+	void* MemMalloc( GlmUnsignedLong Size )						// 0x100022f0
 	{
 		void* Memory = malloc( Size );
 		if( !Memory )
@@ -255,7 +255,7 @@ public:
 		mBytes += _msize( Memory );
 		return Memory;
 	}
-	void* MemRealloc( void* Memory, unsigned long Size )		// 0x10002340
+	void* MemRealloc( void* Memory, GlmUnsignedLong Size )		// 0x10002340
 	{
 		mBytes -= _msize( Memory );
 		Memory = realloc( Memory, Size );
@@ -273,11 +273,11 @@ public:
 			free( Memory );
 		}
 	}
-	unsigned long MemSize( void* Memory )	{ return Memory ? _msize( Memory ) : 0; }	// 0x100023e0
-	unsigned long MemGetBytes()				{ return mBytes; }							// 0x10002400
-	unsigned long MemGetCount()				{ return mCount; }							// 0x10002410
-	bool MemSetOption( unsigned long Option, unsigned long Value )	{ return false; }	// 0x10002420
-	unsigned long MemGetOption( unsigned long Option )				{ return 0; }		// 0x10002430
+	GlmUnsignedLong MemSize( void* Memory )	{ return Memory ? _msize( Memory ) : 0; }	// 0x100023e0
+	GlmUnsignedLong MemGetBytes()				{ return mBytes; }							// 0x10002400
+	GlmUnsignedLong MemGetCount()				{ return mCount; }							// 0x10002410
+	bool MemSetOption( GlmUnsignedLong Option, GlmUnsignedLong Value )	{ return false; }	// 0x10002420
+	GlmUnsignedLong MemGetOption( GlmUnsignedLong Option )				{ return 0; }		// 0x10002430
 };
 #endif
 
@@ -324,7 +324,15 @@ char* STR_Va( char*& Fmt, char* Buffer )
 		return 0;
 	if( !Buffer )
 		Buffer = GVaBuffer();
+#if defined(__i386__) || defined(_M_IX86)
 	vsprintf( Buffer, Fmt, (va_list)(&Fmt + 1) );
+#else
+	// (Only 32-bit x86 passes a variadic function's arguments on the stack behind the last named one. Golem's own
+	// callers format with a va_list natively, GlmAgent.cpp.)
+	LOG_Logf( (char*)"!!NOT PORTED STR_Va off 32-bit x86: \"%s\" left unformatted", Fmt );
+	strncpy( Buffer, Fmt, 5119 );
+	Buffer[5119] = 0;
+#endif
 	return Buffer;
 }
 GLM_HOOK( 0x10003e80, STR_Va )
@@ -358,16 +366,16 @@ GLM_HOOK( 0x10003f00, STR_TrimWhitespace )
 //
 // The hash of a name, whatever its case. (Stock 0x10004130.)
 //
-unsigned long STR_Hashi( const char* Text )
+GlmUnsignedLong STR_Hashi( const char* Text )
 {
 	if( !Text )
 		return 0;
-	unsigned long Hash = (unsigned long)strlen( Text ) ^ 0x55555555;
+	GlmUnsignedLong Hash = (GlmUnsignedLong)strlen( Text ) ^ 0x55555555;
 	for( ; *Text; Text++ )
 	{
-		unsigned long C = (unsigned long)toupper( *Text );
-		unsigned long X = ((C ^ 0x65) + 5) ^ Hash ^ 0x11;
-		unsigned long Shift = Hash & 0x1f;
+		GlmUnsignedLong C = (GlmUnsignedLong)toupper( *Text );
+		GlmUnsignedLong X = ((C ^ 0x65) + 5) ^ Hash ^ 0x11;
+		GlmUnsignedLong Shift = Hash & 0x1f;
 		Hash = ((X << Shift) | (Shift ? X >> (32 - Shift) : 0)) + C;
 	}
 	return Hash;
@@ -423,7 +431,7 @@ CDatString& CDatString::operator=( const char* Text )
 {
 	if( Text && *Text )
 	{
-		unsigned long Len = 0;
+		GlmUnsignedLong Len = 0;
 		while( Text[Len] )
 			Len++;
 		SetCountExact( Len+1 );
@@ -451,7 +459,7 @@ CDatString& CDatString::operator=( const CDatString& Other )
 GLM_HOOK_SYM( 0x10001760, "??4CDatString@GLM@@QAEAAV01@ABV01@@Z" )
 
 // (Stock 0x10001580.)
-void CDatString::SetCountExact( unsigned long Num )
+void CDatString::SetCountExact( GlmUnsignedLong Num )
 {
 	if( mCount!=Num || mAlloc!=Num )
 	{
@@ -481,8 +489,8 @@ CDatString& CDatString::operator+=( const char* Text )
 	{
 		if( !mCount || mCount-1==0 )
 			return *this = Text;
-		unsigned long Len = mCount-1;
-		((TDatArray<char>*)this)->AddUninitialized( (unsigned long)strlen( Text ) );
+		GlmUnsignedLong Len = mCount-1;
+		((TDatArray<char>*)this)->AddUninitialized( (GlmUnsignedLong)strlen( Text ) );
 		strcpy( mData+Len, Text );
 	}
 	return *this;
@@ -540,7 +548,7 @@ CDatString operator+( const CDatString& A, const CDatString& B )
 GLM_HOOK_SYM( 0x10088710, "??HGLM@@YA?AVCDatString@0@ABV10@0@Z" )
 
 // The array a string is (stock: the out-of-line copies of TDatArray<char>'s functions).
-template TDatArray<char>::TDatArray( unsigned long );
+template TDatArray<char>::TDatArray( GlmUnsignedLong );
 GLM_HOOK_SYM( 0x10001530, "??0?$TDatArray@D@GLM@@QAE@K@Z" )
 template TDatArray<char>::~TDatArray();
 GLM_HOOK_SYM( 0x10001980, "??1?$TDatArray@D@GLM@@QAE@XZ" )
@@ -684,7 +692,7 @@ bool PLG_Init( const char* Folder )
 	CDatString Pattern = CDatString( Folder ) + CDatString( "\\*." ) + CDatString( "gpi" );
 	TDatArray<CDatString> Files;
 	if( DISK_FindFiles( *Pattern, Files, false, true ) )
-		for( unsigned long i=0; i<Files.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Files.mCount; i++ )
 		{
 			void* Module = LoadLibraryA( *Files[i] );
 			if( Module )
@@ -697,7 +705,7 @@ GLM_HOOK( 0x1008a5c0, PLG_Init )
 // (Stock 0x100886a0. Always true.)
 bool PLG_Shutdown()
 {
-	for( unsigned long i=0; i<GPlugins().mCount; i++ )
+	for( GlmUnsignedLong i=0; i<GPlugins().mCount; i++ )
 		if( GPlugins()[i] )
 		{
 			FreeLibrary( GPlugins()[i] );
@@ -720,49 +728,49 @@ struct SSysModuleInfo
 {
 	CDatString		mName;		// 0x00: the file name, without its folder
 	void*			mBase;		// 0x10
-	unsigned long	mSize;		// 0x14
+	GlmUnsignedLong	mSize;		// 0x14
 };
 GLM_LAYOUT( sizeof(SSysModuleInfo)==0x18 );
 
 struct SToolModuleEntry		// MODULEENTRY32
 {
-	unsigned long	dwSize, th32ModuleID, th32ProcessID, GlblcntUsage, ProccntUsage;
+	GlmUnsignedLong	dwSize, th32ModuleID, th32ProcessID, GlblcntUsage, ProccntUsage;
 	unsigned char*	modBaseAddr;
-	unsigned long	modBaseSize;
+	GlmUnsignedLong	modBaseSize;
 	void*			hModule;
 	char			szModule[256];
 	char			szExePath[260];
 };
 struct SOsVersionInfo		// OSVERSIONINFOA
 {
-	unsigned long	dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId;
+	GlmUnsignedLong	dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId;
 	char			szCSDVersion[128];
 };
 #if defined(_WIN32)
 extern "C"
 {
 	__declspec(dllimport) int __stdcall GetVersionExA( SOsVersionInfo* Info );
-	__declspec(dllimport) void* __stdcall CreateToolhelp32Snapshot( unsigned long Flags, unsigned long ProcessId );
+	__declspec(dllimport) void* __stdcall CreateToolhelp32Snapshot( GlmUnsignedLong Flags, GlmUnsignedLong ProcessId );
 	__declspec(dllimport) int __stdcall Module32First( void* Snapshot, SToolModuleEntry* Entry );
 	__declspec(dllimport) int __stdcall Module32Next( void* Snapshot, SToolModuleEntry* Entry );
 	__declspec(dllimport) int __stdcall CloseHandle( void* Handle );
-	__declspec(dllimport) unsigned long __stdcall GetCurrentProcessId();
+	__declspec(dllimport) GlmUnsignedLong __stdcall GetCurrentProcessId();
 }
 #else
 // (Natively no module list: Golem is linked into the program, and the list served the editor's plug-ins. The
 // version query fails, so AddProcessModules adds none.)
 static inline int GetVersionExA( SOsVersionInfo* Info ) { return 0; }
-static inline void* CreateToolhelp32Snapshot( unsigned long Flags, unsigned long ProcessId ) { return (void*)-1; }
+static inline void* CreateToolhelp32Snapshot( GlmUnsignedLong Flags, GlmUnsignedLong ProcessId ) { return (void*)-1; }
 static inline int Module32First( void* Snapshot, SToolModuleEntry* Entry ) { return 0; }
 static inline int Module32Next( void* Snapshot, SToolModuleEntry* Entry ) { return 0; }
 static inline int CloseHandle( void* Handle ) { return 0; }
-static inline unsigned long GetCurrentProcessId() { return 0; }
+static inline GlmUnsignedLong GetCurrentProcessId() { return 0; }
 #endif
 
-GLM_API unsigned long SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules );
+GLM_API GlmUnsignedLong SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules );
 
 // The modules of a process added to Modules. (Stock 0x1006e760, called with the array in EDI: not hooked.)
-static void AddProcessModules( TDatArray<SSysModuleInfo>& Modules, unsigned long ProcessId )
+static void AddProcessModules( TDatArray<SSysModuleInfo>& Modules, GlmUnsignedLong ProcessId )
 {
 	SOsVersionInfo Version;
 	Version.dwOSVersionInfoSize = sizeof(SOsVersionInfo);
@@ -785,7 +793,7 @@ static void AddProcessModules( TDatArray<SSysModuleInfo>& Modules, unsigned long
 }
 
 // The modules of this process, in place of what Modules held; how many. (Stock 0x1006f080.)
-unsigned long SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules )
+GlmUnsignedLong SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules )
 {
 	Modules.Remove( 0, Modules.mCount );
 	Modules.Shrink();

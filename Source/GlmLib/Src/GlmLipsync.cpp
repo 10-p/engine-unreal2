@@ -25,7 +25,7 @@ GLM_HOOK_SYM( 0x101562e0, "??1RGemLipsyncCurve@GLM@@UAE@XZ" )
 GLM_HOOK( 0x10156340, FScriptDeleter<RGemLipsyncCurve>::Delete )
 
 // (Stock 0x10156260.)
-void* RGemLipsyncCurve::operator new( unsigned int Size )
+void* RGemLipsyncCurve::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemLipsyncCurve) );
 	memset( Memory, 0, sizeof(RGemLipsyncCurve) );
@@ -37,7 +37,7 @@ void RGemLipsyncCurve::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x101562b0.)
-unsigned long RGemLipsyncCurve::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong RGemLipsyncCurve::StaticGetClassFlags()	{ return 0; }
 
 // (Stock 0x10156e40.)
 RGemLipsyncCurve* RGemLipsyncCurve::StaticNew()
@@ -84,9 +84,9 @@ RClass* RGemLipsyncCurve::GetClass()
 GLM_HOOK_SYM( 0x1015ca60, "?GetClass@RGemLipsyncCurve@GLM@@UAEPAVRClass@2@XZ" )
 
 // (Stock 0x101562f0.)
-bool RGemLipsyncCurve::GemObjAttributeGet( unsigned long Attr )	{ return true; }
+bool RGemLipsyncCurve::GemObjAttributeGet( GlmUnsignedLong Attr )	{ return true; }
 // (Stock 0x10156300.)
-bool RGemLipsyncCurve::GemObjAttributeSet( unsigned long Attr )	{ return true; }
+bool RGemLipsyncCurve::GemObjAttributeSet( GlmUnsignedLong Attr )	{ return true; }
 GLM_HOOK_SYM( 0x101562f0, "?GemObjAttributeGet@RGemLipsyncCurve@GLM@@UAE_NK@Z" )
 GLM_HOOK_SYM( 0x10156300, "?GemObjAttributeSet@RGemLipsyncCurve@GLM@@UAE_NK@Z" )
 
@@ -96,19 +96,19 @@ void RGemLipsyncCurve::GemObjInitAttributes()
 	IGemAttrTable* Attrs = mAttributes;
 	if( !Attrs->AttrFind( "TextLength", 0 ) )
 		Attrs->AttrSetInt( Attrs->AttrAdd( "TextLength", 0 ), 0 );
-	if( unsigned long Attr = Attrs->AttrFind( "TextLength", 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( "TextLength", 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 0x10 );
 	if( !Attrs->AttrFind( "PlayRate", 0 ) )
 		Attrs->AttrSetFloat( Attrs->AttrAdd( "PlayRate", 0 ), 1.f );
-	if( unsigned long Attr = Attrs->AttrFind( "PlayRate", 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( "PlayRate", 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 0x10 );
 	if( !Attrs->AttrFind( "FrameCount", 0 ) )
 		Attrs->AttrSetInt( Attrs->AttrAdd( "FrameCount", 0 ), 0 );
-	if( unsigned long Attr = Attrs->AttrFind( "FrameCount", 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( "FrameCount", 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 0x10 );
 	if( !Attrs->AttrFind( "SrcFileName", 0 ) )
 		Attrs->AttrSetString( Attrs->AttrAdd( "SrcFileName", 0 ), 0 );
-	if( unsigned long Attr = Attrs->AttrFind( "SrcFileName", 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( "SrcFileName", 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 0x10 );
 }
 GLM_HOOK_SYM( 0x10156eb0, "?GemObjInitAttributes@RGemLipsyncCurve@GLM@@UAEXXZ" )
@@ -169,7 +169,7 @@ FEAST::ILexLexer* GEM_LipsyncLexer()
 GLM_HOOK( 0x10155f90, GEM_LipsyncLexer )
 
 // The next number, with its minus sign. (Stock 0x101560d0.)
-long __stdcall GEM_LipsyncReadInt( FEAST::ILexLexer* Lexer )
+GlmLong __stdcall GEM_LipsyncReadInt( FEAST::ILexLexer* Lexer )
 {
 	FEAST::SLexToken Token;
 	bool Minus = false;
@@ -180,7 +180,7 @@ long __stdcall GEM_LipsyncReadInt( FEAST::ILexLexer* Lexer )
 	}
 	Lexer->LexGetToken( &Token, true );
 	sprintf( GLipsyncIntText(), "%0.*s", (int)Token.mLexemeLen, Token.mLexeme );
-	long Value = atoi( GLipsyncIntText() );
+	GlmLong Value = atoi( GLipsyncIntText() );
 	return Minus ? -Value : Value;
 }
 GLM_HOOK( 0x101560d0, GEM_LipsyncReadInt )
@@ -236,7 +236,7 @@ GLM_HOOK( 0x10157fd0, FScriptArray<FScriptBytes<16>>::Destroy )
 
 // The copy constructor of the arrays (stock 0x10157360 for 12 bytes, 0x10157460 for 16): memory for Other's
 // count, then each element added and copied.
-template<unsigned long N> class FScriptArrayCopy : public TDatArray< FScriptBytes<N> >
+template<GlmUnsignedLong N> class FScriptArrayCopy : public TDatArray< FScriptBytes<N> >
 {
 public:
 	FScriptArrayCopy* Copy( const TDatArray< FScriptBytes<N> >& Other )
@@ -247,9 +247,9 @@ public:
 		this->mElemSize = N;
 		this->mData = Other.mCount ? (FScriptBytes<N>*)MEM_GetAlloc()->MemMalloc( this->mAlloc*this->mElemSize ) : 0;
 		this->mCount = 0;
-		for( unsigned long i=0; i<Other.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Other.mCount; i++ )
 		{
-			unsigned long CopyIndex = this->AddUninitialized( 1 );	// (first: the array may move)
+			GlmUnsignedLong CopyIndex = this->AddUninitialized( 1 );	// (first: the array may move)
 			this->mData[CopyIndex] = Other.mData[i];
 		}
 		return this;

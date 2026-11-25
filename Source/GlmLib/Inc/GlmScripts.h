@@ -47,8 +47,8 @@ class IEntScriptGroup
 public:
 	virtual const char* EntScriptGroupGetName() = 0;						// 0
 	virtual IGemAttrTable* EntScriptGroupGetAttributes() = 0;				// 1
-	virtual unsigned long EntScriptGroupGetScriptCount() = 0;				// 2
-	virtual IEntScript* EntScriptGroupGetScript( unsigned long Index ) = 0;	// 3
+	virtual GlmUnsignedLong EntScriptGroupGetScriptCount() = 0;				// 2
+	virtual IEntScript* EntScriptGroupGetScript( GlmUnsignedLong Index ) = 0;	// 3
 	virtual IEntScript* EntScriptGroupGetScriptNamed( const char* Name ) = 0;	// 4
 };
 
@@ -74,21 +74,21 @@ public:
 	virtual void ProcessDestroy() = 0;										// 0: the abilities are let go of, then the process deleted
 	virtual IEntScript* ProcessGetScript() = 0;								// 1
 	virtual REntEntity* ProcessGetEntity() = 0;								// 2
-	virtual unsigned long ProcessGetThreadCount() = 0;						// 3
-	virtual IEntScriptThread* ProcessGetThread( unsigned long Index ) = 0;	// 4
+	virtual GlmUnsignedLong ProcessGetThreadCount() = 0;						// 3
+	virtual IEntScriptThread* ProcessGetThread( GlmUnsignedLong Index ) = 0;	// 4
 	virtual void ProcessSetFrame( float Frame ) = 0;						// 5: in frames of the script; the threads follow
 	virtual float ProcessGetFrame() = 0;									// 6
 	virtual void ProcessSetBlend( float Blend ) = 0;						// 7: kept within 0 and 1
 	virtual float ProcessGetBlend() = 0;									// 8
 	virtual void ProcessSetBlendTime( float Seconds ) = 0;					// 9
 	virtual float ProcessGetBlendTime() = 0;								// 10
-	virtual void ProcessSetFlags( unsigned long Flags ) = 0;				// 11
-	virtual unsigned long ProcessGetFlags() = 0;							// 12
+	virtual void ProcessSetFlags( GlmUnsignedLong Flags ) = 0;				// 11
+	virtual GlmUnsignedLong ProcessGetFlags() = 0;							// 12
 	virtual void ProcessClearNotifies() = 0;								// 13 (name?)
 	virtual void ProcessAddNotify( float Time, const char* Text ) = 0;		// 14
-	virtual unsigned long ProcessGetNotifyCount() = 0;						// 15
-	virtual float ProcessGetNotifyTime( unsigned long Index ) = 0;			// 16
-	virtual const char* ProcessGetNotifyText( unsigned long Index ) = 0;	// 17
+	virtual GlmUnsignedLong ProcessGetNotifyCount() = 0;						// 15
+	virtual float ProcessGetNotifyTime( GlmUnsignedLong Index ) = 0;			// 16
+	virtual const char* ProcessGetNotifyText( GlmUnsignedLong Index ) = 0;	// 17
 	virtual bool ProcessUpdate() = 0;										// 18: AbilityEval of every thread's ability
 	virtual EEntVertexEvalBufferUse ProcessVertexEvalGetUse( EEntVertexEvalBuffer Buffer ) = 0;	// 19 (name?)
 	virtual bool ProcessVertexEval( CEntVertexEval& Eval ) = 0;				// 20 (name?)
@@ -99,7 +99,7 @@ class IEntScriptThread
 {
 public:
 	virtual IEntScriptProcess* ThreadGetProcess() = 0;		// 0
-	virtual unsigned long ThreadGetIndex() = 0;				// 1
+	virtual GlmUnsignedLong ThreadGetIndex() = 0;				// 1
 	virtual const char* ThreadGetAbilityName() = 0;			// 2: of the ability running now ("" when none)
 	virtual float ThreadGetTime() = 0;						// 3: frames since its item began
 };
@@ -123,8 +123,8 @@ public:
 	class IParamValue
 	{
 	public:
-		virtual void ValueSetInt( long Value ) = 0;				// 0
-		virtual long ValueGetInt() = 0;							// 1
+		virtual void ValueSetInt( GlmLong Value ) = 0;				// 0
+		virtual GlmLong ValueGetInt() = 0;							// 1
 		virtual void ValueSetFloat( float Value ) = 0;			// 2
 		virtual float ValueGetFloat() = 0;						// 3
 		virtual void ValueSetString( const char* Value ) = 0;	// 4
@@ -135,10 +135,10 @@ public:
 	class CValueInteger : public IParamValue
 	{
 	public:
-		long			mValue;		// 0x04
+		GlmLong			mValue;		// 0x04
 		CValueInteger() : mValue( 0 ) {}
-		void ValueSetInt( long Value );
-		long ValueGetInt();
+		void ValueSetInt( GlmLong Value );
+		GlmLong ValueGetInt();
 		void ValueSetFloat( float Value );
 		float ValueGetFloat();
 		void ValueSetString( const char* Value );
@@ -151,8 +151,8 @@ public:
 	public:
 		float			mValue;		// 0x04
 		CValueFloat() : mValue( 0.f ) {}
-		void ValueSetInt( long Value );
-		long ValueGetInt();
+		void ValueSetInt( GlmLong Value );
+		GlmLong ValueGetInt();
 		void ValueSetFloat( float Value );
 		float ValueGetFloat();
 		void ValueSetString( const char* Value );
@@ -164,8 +164,8 @@ public:
 	{
 	public:
 		CGemRefString	mValue;		// 0x04
-		void ValueSetInt( long Value );
-		long ValueGetInt();
+		void ValueSetInt( GlmLong Value );
+		GlmLong ValueGetInt();
 		void ValueSetFloat( float Value );
 		float ValueGetFloat();
 		void ValueSetString( const char* Value );
@@ -179,8 +179,8 @@ public:
 	public:
 		CRefPtr			mValue;		// 0x04
 		CValueObject();				// (stock 0x100ef850)
-		void ValueSetInt( long Value );
-		long ValueGetInt();
+		void ValueSetInt( GlmLong Value );
+		GlmLong ValueGetInt();
 		void ValueSetFloat( float Value );
 		float ValueGetFloat();
 		void ValueSetString( const char* Value );
@@ -209,8 +209,8 @@ public:
 			PARAM_Object	= 4,
 		};
 		CGemRefString			mName;			// 0x04
-		unsigned long			mCount;			// 0x08: values it takes; 0 any number
-		unsigned long			mIndex;			// 0x0c: in the class's list
+		GlmUnsignedLong			mCount;			// 0x08: values it takes; 0 any number
+		GlmUnsignedLong			mIndex;			// 0x0c: in the class's list
 		TDatArray<CDatString>	mChoices;		// 0x10 (name?)
 		TDatArray<CDatString>	mChoices2;		// 0x20 (name?)
 
@@ -218,18 +218,18 @@ public:
 		~IParam();																// (stock 0x100f2470)
 		virtual const char* ParamGetName();										// 0
 		virtual const CGemRefString& ParamGetNameRef();							// 1
-		virtual unsigned long ParamGetIndex();									// 2
+		virtual GlmUnsignedLong ParamGetIndex();									// 2
 		virtual EParamType ParamGetType() = 0;									// 3
-		virtual unsigned long ParamGetValueCount() = 0;							// 4
-		virtual IParamValue* ParamGetValue( unsigned long Index, bool Grow ) = 0;	// 5: Grow: values are added up to Index
-		virtual unsigned long ParamGetCount();									// 6
-		virtual void ParamRemoveValues( unsigned long Index, unsigned long Num ) = 0;	// 7
-		virtual unsigned long ParamGetChoiceCount();							// 8
-		virtual const char* ParamGetChoice( unsigned long Index );				// 9
-		virtual void __cdecl ParamSetChoices( unsigned long Num, ... );			// 10 (cdecl: stock 0x100f22d0)
-		virtual unsigned long ParamGetChoice2Count();							// 11
-		virtual const char* ParamGetChoice2( unsigned long Index );				// 12
-		virtual void __cdecl ParamSetChoices2( unsigned long Num, ... );		// 13 (stock 0x100f23a0)
+		virtual GlmUnsignedLong ParamGetValueCount() = 0;							// 4
+		virtual IParamValue* ParamGetValue( GlmUnsignedLong Index, bool Grow ) = 0;	// 5: Grow: values are added up to Index
+		virtual GlmUnsignedLong ParamGetCount();									// 6
+		virtual void ParamRemoveValues( GlmUnsignedLong Index, GlmUnsignedLong Num ) = 0;	// 7
+		virtual GlmUnsignedLong ParamGetChoiceCount();							// 8
+		virtual const char* ParamGetChoice( GlmUnsignedLong Index );				// 9
+		virtual void __cdecl ParamSetChoices( GlmUnsignedLong Num, ... );			// 10 (cdecl: stock 0x100f22d0)
+		virtual GlmUnsignedLong ParamGetChoice2Count();							// 11
+		virtual const char* ParamGetChoice2( GlmUnsignedLong Index );				// 12
+		virtual void __cdecl ParamSetChoices2( GlmUnsignedLong Num, ... );		// 13 (stock 0x100f23a0)
 		virtual void ParamDestroy() = 0;										// 14: deletes the parameter
 		virtual bool ParamCopyValues( IParam* Other ) = 0;						// 15: of a parameter of the same type
 	};
@@ -241,9 +241,9 @@ public:
 
 		~TParam();
 		EParamType ParamGetType();
-		unsigned long ParamGetValueCount();
-		IParamValue* ParamGetValue( unsigned long Index, bool Grow );
-		void ParamRemoveValues( unsigned long Index, unsigned long Num );
+		GlmUnsignedLong ParamGetValueCount();
+		IParamValue* ParamGetValue( GlmUnsignedLong Index, bool Grow );
+		void ParamRemoveValues( GlmUnsignedLong Index, GlmUnsignedLong Num );
 		void ParamDestroy();
 		bool ParamCopyValues( IParam* Other );
 		static void operator delete( void* Memory ) { MEM_GetAlloc()->MemFree( Memory ); }
@@ -260,7 +260,7 @@ public:
 	{
 	public:
 		IParam* NewParam( IParam::EParamType Type );					// (stock 0x100f3520; does not use the list)
-		IParam* AddParam( const char* Name, IParam::EParamType Type, unsigned long Count );	// (stock 0x100f3650)
+		IParam* AddParam( const char* Name, IParam::EParamType Type, GlmUnsignedLong Count );	// (stock 0x100f3650)
 		IParam* FindParam( const CGemRefString& Name );					// (stock 0x100ee180)
 		IParam* FindParam( const char* Name );							// (stock 0x100f1130)
 		void DestroyParams();											// (stock 0x100eeef0) every parameter deleted
@@ -278,36 +278,36 @@ public:
 	CDatString				mDescription;	// 0x5c
 	CParamList				mParams;		// 0x6c
 	TDatArray<CDatString>	mParamDescs;	// 0x7c: by parameter
-	long					mCategory;		// 0x8c: in sCategories; -1 none
+	GlmLong					mCategory;		// 0x8c: in sCategories; -1 none
 
 	AClass( const AClass& );
 	AClass();
 	virtual ~AClass();							// 2
 	virtual RClass* GetClass();					// 3
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AClass& operator=( const AClass& );
-	IParam* AbilityClassAddParamBoolean( const char* Name, unsigned long Count, const char* Desc );
-	IParam* AbilityClassAddParamFloat( const char* Name, unsigned long Count, const char* Desc );
-	IParam* AbilityClassAddParamInteger( const char* Name, unsigned long Count, const char* Desc );
-	IParam* AbilityClassAddParamObject( const char* Name, unsigned long Count, const char* Desc );
-	IParam* AbilityClassAddParamString( const char* Name, unsigned long Count, const char* Desc );
+	IParam* AbilityClassAddParamBoolean( const char* Name, GlmUnsignedLong Count, const char* Desc );
+	IParam* AbilityClassAddParamFloat( const char* Name, GlmUnsignedLong Count, const char* Desc );
+	IParam* AbilityClassAddParamInteger( const char* Name, GlmUnsignedLong Count, const char* Desc );
+	IParam* AbilityClassAddParamObject( const char* Name, GlmUnsignedLong Count, const char* Desc );
+	IParam* AbilityClassAddParamString( const char* Name, GlmUnsignedLong Count, const char* Desc );
 	int AbilityClassGetCategoryIndex();
 	const char* AbilityClassGetCategoryName();
 	const char* AbilityClassGetDescription();
 	const char* AbilityClassGetName( bool Short );
 	const CGemRefString& AbilityClassGetNameRef( bool Short );
-	const char* AbilityClassGetParamDesc( unsigned long Index );
+	const char* AbilityClassGetParamDesc( GlmUnsignedLong Index );
 	CParamList& AbilityClassGetParams();
 	void AbilityClassSetCategoryName( const char* Name );
 	void AbilityClassSetDescription( const char* Text );
 	void AbilityClassSetNames( const char* Name, const char* ShortName );
-	static TDatArray<AClass*>& StaticAbilityClassGetCategoryClasses( unsigned long Index );
-	static unsigned long StaticAbilityClassGetCategoryCount();
-	static const char* StaticAbilityClassGetCategoryName( unsigned long Index );
+	static TDatArray<AClass*>& StaticAbilityClassGetCategoryClasses( GlmUnsignedLong Index );
+	static GlmUnsignedLong StaticAbilityClassGetCategoryCount();
+	static const char* StaticAbilityClassGetCategoryName( GlmUnsignedLong Index );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AClass* StaticNew();
 protected:
 	GLM_DATA static TDatArray<SCategory> sCategories;
@@ -339,7 +339,7 @@ public:
 	virtual EEntVertexEvalBufferUse AbilityVertexEvalGetUse( EEntVertexEvalBuffer Buffer );	// 6
 	virtual bool AbilityVertexEval( CEntVertexEval& Eval );						// 7
 	virtual bool AbilityExit();													// 8
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AAbility& operator=( const AAbility& );
 	void AbilityCreate( IEntScriptThread* Thread, AClass::CParamList* Params );
@@ -348,7 +348,7 @@ public:
 	IEntScriptThread* AbilityGetThread();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AAbility* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -380,7 +380,7 @@ public:
 	RGemScriptsBase( const RGemScriptsBase& );
 	RGemScriptsBase();
 	virtual ~RGemScriptsBase();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemScriptsBase& operator=( const RGemScriptsBase& );
 	virtual IGemAttrTable* EntScriptGroupGetAttributes();
@@ -389,9 +389,9 @@ public:
 	void GemScriptsSetShared( bool Shared );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
-	static unsigned long StaticGemScriptsGetSharedScripts( TDatArray<RGemScriptsBase*>& Scripts );
+	static GlmUnsignedLong StaticGemScriptsGetSharedScripts( TDatArray<RGemScriptsBase*>& Scripts );
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemScriptsBase* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -404,22 +404,22 @@ public:
 	RGemScripts( const RGemScripts& );
 	RGemScripts();
 	virtual ~RGemScripts();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemScripts& operator=( const RGemScripts& );
-	virtual IEntScript* EntScriptGroupGetScript( unsigned long Index );
-	virtual unsigned long EntScriptGroupGetScriptCount();
+	virtual IEntScript* EntScriptGroupGetScript( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong EntScriptGroupGetScriptCount();
 	virtual IEntScript* EntScriptGroupGetScriptNamed( const char* Name );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
-	virtual WDialogClass* GemObjGetEditDialogClass( unsigned long Index );
-	virtual unsigned long GemObjGetEditDialogClassCount();
-	virtual const char* GemObjGetEditDialogName( unsigned long Index );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
+	virtual WDialogClass* GemObjGetEditDialogClass( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong GemObjGetEditDialogClassCount();
+	virtual const char* GemObjGetEditDialogName( GlmUnsignedLong Index );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemScripts* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -441,9 +441,9 @@ public:
 		CGemRefString			mClassName;		// 0x00: as scripts name the class (AClass::mNames[0])
 		AClass*					mClass;			// 0x04: 0 when there is no such class
 		float					mStart;			// 0x08: frame
-		unsigned long			mThread;		// 0x0c
+		GlmUnsignedLong			mThread;		// 0x0c
 		AClass::CParamList		mParams;		// 0x10: the class's, with the values of the file
-		unsigned long			mFlags;			// 0x20: 1 off (name?)
+		GlmUnsignedLong			mFlags;			// 0x20: 1 off (name?)
 		SItem() {}								// (stock 0x100f1b30 inline)
 		~SItem();								// (stock 0x100f0cc0)
 	};
@@ -466,7 +466,7 @@ public:
 		TDatArray<SItem>					mItems;			// 0x10
 		IGemAttrTable*						mAttributes;	// 0x20: the script's own ("NotifyCount", "NotifyTime", ...)
 		TDatArray< TDatArray<SThreadInfoBlock> >	mThreads;	// 0x24: by thread
-		unsigned long						mSerial;		// 0x34 (name?) 0 when read; a process whose copy differs starts over
+		GlmUnsignedLong						mSerial;		// 0x34 (name?) 0 when read; a process whose copy differs starts over
 		RGemScripts*						mScripts;		// 0x38
 
 		CScript( const CScript& );
@@ -480,7 +480,7 @@ public:
 		virtual IGemAttrTable* EntScriptGetAttributes();
 		virtual IEntScriptGroup* EntScriptGetGroup();
 		void BuildThreadInfo();
-		SThreadInfoBlock* ThreadInfoBlockForFrame( unsigned long Thread, float Frame );
+		SThreadInfoBlock* ThreadInfoBlockForFrame( GlmUnsignedLong Thread, float Frame );
 	};
 
 	// A thread of a process (0x14 bytes; table stock 0x102254cc). Names mine.
@@ -488,12 +488,12 @@ public:
 	{
 	public:
 		CScriptProcess*			mProcess;		// 0x04
-		unsigned long			mIndex;			// 0x08
+		GlmUnsignedLong			mIndex;			// 0x08
 		SThreadInfoBlock*		mBlock;			// 0x0c: the item running now
 		AAbility*				mAbility;		// 0x10
 
 		IEntScriptProcess* ThreadGetProcess();
-		unsigned long ThreadGetIndex();
+		GlmUnsignedLong ThreadGetIndex();
 		const char* ThreadGetAbilityName();
 		float ThreadGetTime();
 		void ThreadSetFrame( float Frame );								// (stock 0x100f45d0)
@@ -519,8 +519,8 @@ public:
 		float					mFrame;			// 0x1c
 		float					mBlend;			// 0x20
 		float					mBlendTime;		// 0x24
-		unsigned long			mFlags;			// 0x28
-		unsigned long			mSerial;		// 0x2c: the script's mSerial when the threads were made
+		GlmUnsignedLong			mFlags;			// 0x28
+		GlmUnsignedLong			mSerial;		// 0x2c: the script's mSerial when the threads were made
 		TDatArray<SNotify>		mNotifies;		// 0x30
 
 		CScriptProcess();
@@ -528,21 +528,21 @@ public:
 		void ProcessDestroy();
 		IEntScript* ProcessGetScript();
 		REntEntity* ProcessGetEntity();
-		unsigned long ProcessGetThreadCount();
-		IEntScriptThread* ProcessGetThread( unsigned long Index );
+		GlmUnsignedLong ProcessGetThreadCount();
+		IEntScriptThread* ProcessGetThread( GlmUnsignedLong Index );
 		void ProcessSetFrame( float Frame );
 		float ProcessGetFrame();
 		void ProcessSetBlend( float Blend );
 		float ProcessGetBlend();
 		void ProcessSetBlendTime( float Seconds );
 		float ProcessGetBlendTime();
-		void ProcessSetFlags( unsigned long Flags );
-		unsigned long ProcessGetFlags();
+		void ProcessSetFlags( GlmUnsignedLong Flags );
+		GlmUnsignedLong ProcessGetFlags();
 		void ProcessClearNotifies();
 		void ProcessAddNotify( float Time, const char* Text );
-		unsigned long ProcessGetNotifyCount();
-		float ProcessGetNotifyTime( unsigned long Index );
-		const char* ProcessGetNotifyText( unsigned long Index );
+		GlmUnsignedLong ProcessGetNotifyCount();
+		float ProcessGetNotifyTime( GlmUnsignedLong Index );
+		const char* ProcessGetNotifyText( GlmUnsignedLong Index );
 		bool ProcessUpdate();
 		EEntVertexEvalBufferUse ProcessVertexEvalGetUse( EEntVertexEvalBuffer Buffer );
 		bool ProcessVertexEval( CEntVertexEval& Eval );
@@ -560,15 +560,15 @@ public:
 	RGemScriptsData( const RGemScriptsData& );
 	RGemScriptsData();
 	virtual ~RGemScriptsData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemScriptsData& operator=( const RGemScriptsData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemScriptsData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;

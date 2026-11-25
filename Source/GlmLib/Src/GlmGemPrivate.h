@@ -46,7 +46,7 @@ GLM_API void WIN_OkBox( const char* Title, char* Fmt, ... );
 GLM_API bool WIN_YesNoBox( const char* Title, char* Fmt, ... );
 GLM_API RVssDatabase* VSS_CreateDatabase( const char* IniPath, const char* User, const char* Password );
 enum EMemOneWayHash { MEMHASH_MD5 = 1 };
-GLM_API bool MEM_OneWayHash( EMemOneWayHash Kind, void* Data, unsigned long Size, TDatArray<unsigned char>& Result );
+GLM_API bool MEM_OneWayHash( EMemOneWayHash Kind, void* Data, GlmUnsignedLong Size, TDatArray<unsigned char>& Result );
 
 } // namespace GLM
 

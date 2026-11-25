@@ -86,7 +86,7 @@ void RGemModel::GemObjInitAttributes()
 {
 	IGemAttrTable* Attrs = mAttributes;
 	static const char* const Names[] = { "Vertices", "Triangles", "BonePoints", "PointFrames", "ColorFrames", "TexUVFrames", "Materials" };
-	for( unsigned long i=0; i<7; i++ )
+	for( GlmUnsignedLong i=0; i<7; i++ )
 		GemModelAttrInit( Attrs, Names[i], IGemAttrTable::ATTR_Object, 2 );
 
 	mVertices.Set( GlmCast<RGemVertices>( Attrs->AttrGetObject( Attrs->AttrFind( "Vertices", 0 ), 0 ) ) );
@@ -97,12 +97,12 @@ void RGemModel::GemObjInitAttributes()
 
 	mTexUVFrames.Remove( 0, mTexUVFrames.mCount );
 	mTexUVFrames.Shrink();
-	unsigned long Index = 0;
+	GlmUnsignedLong Index = 0;
 	for( RGemTexUVFrames* Frames = GlmCast<RGemTexUVFrames>( Attrs->AttrGetObject( Attrs->AttrFind( "TexUVFrames", Index ), 0 ) ); Frames;
 		Frames = GlmCast<RGemTexUVFrames>( Attrs->AttrGetObject( Attrs->AttrFind( "TexUVFrames", ++Index ), 0 ) ) )
 	{
 		CRefPtr Ptr( Frames );
-		unsigned long At = ((FModelRefPtrArray&)mTexUVFrames).AddNull( 1 );
+		GlmUnsignedLong At = ((FModelRefPtrArray&)mTexUVFrames).AddNull( 1 );
 		mTexUVFrames.mData[At].Set( Ptr.mLink->mObject );
 	}
 
@@ -113,14 +113,14 @@ void RGemModel::GemObjInitAttributes()
 		Materials = GlmCast<RGemMaterials>( Attrs->AttrGetObject( Attrs->AttrFind( "Materials", ++Index ), 0 ) ) )
 	{
 		CRefPtr Ptr( Materials );
-		unsigned long At = ((FModelRefPtrArray&)mMaterials).AddNull( 1 );
+		GlmUnsignedLong At = ((FModelRefPtrArray&)mMaterials).AddNull( 1 );
 		mMaterials.mData[At].Set( Ptr.mLink->mObject );
 	}
 }
 GLM_HOOK_SYM( 0x100cbb30, "?GemObjInitAttributes@RGemModel@GLM@@UAEXXZ" )
 
 // An attribute naming one of the objects was changed: the reference follows. (Stock 0x100cc0f0.)
-bool RGemModel::GemObjAttributeSet( unsigned long Attr )
+bool RGemModel::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	IGemAttrTable* Attrs = mAttributes;
 	if( Attr==Attrs->AttrFind( "Vertices", 0 ) )
@@ -150,7 +150,7 @@ bool RGemModel::GemObjAttributeSet( unsigned long Attr )
 	}
 	if( !_stricmp( Attrs->AttrGetName( Attr ), "TexUVFrames" ) )
 	{
-		unsigned long Index = Attrs->AttrGetIndex( Attr );
+		GlmUnsignedLong Index = Attrs->AttrGetIndex( Attr );
 		if( Index>=mTexUVFrames.mCount )
 			((FModelRefPtrArray&)mTexUVFrames).AddNull( Index - mTexUVFrames.mCount + 1 );
 		CRefPtr* Ptr = &mTexUVFrames.mData[Index];
@@ -159,7 +159,7 @@ bool RGemModel::GemObjAttributeSet( unsigned long Attr )
 	}
 	if( !_stricmp( Attrs->AttrGetName( Attr ), "Materials" ) )
 	{
-		unsigned long Index = Attrs->AttrGetIndex( Attr );
+		GlmUnsignedLong Index = Attrs->AttrGetIndex( Attr );
 		if( Index>=mMaterials.mCount )
 			((FModelRefPtrArray&)mMaterials).AddNull( Index - mMaterials.mCount + 1 );
 		CRefPtr* Ptr = &mMaterials.mData[Index];
@@ -170,7 +170,7 @@ bool RGemModel::GemObjAttributeSet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100cc0f0, "?GemObjAttributeSet@RGemModel@GLM@@UAE_NK@Z" )
 
 // The bones are the skin's hierarchy's. (Stock 0x100cc470.)
-unsigned long RGemModel::GemModelGetNodeCount()
+GlmUnsignedLong RGemModel::GemModelGetNodeCount()
 {
 	if( !GlmCast<RGemBonePoints>( mBonePoints.mLink->mObject ) )
 		return 0;
@@ -181,7 +181,7 @@ unsigned long RGemModel::GemModelGetNodeCount()
 GLM_HOOK_SYM( 0x100cc470, "?GemModelGetNodeCount@RGemModel@GLM@@UAEKXZ" )
 
 // (Stock 0x100cc4f0.)
-REntNode* RGemModel::GemModelGetNode( unsigned long Index )
+REntNode* RGemModel::GemModelGetNode( GlmUnsignedLong Index )
 {
 	if( !GlmCast<RGemBonePoints>( mBonePoints.mLink->mObject ) )
 		return 0;
@@ -203,7 +203,7 @@ REntNode* RGemModel::GemModelGetNodeNamed( const char* Name )
 GLM_HOOK_SYM( 0x100cc580, "?GemModelGetNodeNamed@RGemModel@GLM@@UAEPAVREntNode@2@PBD@Z" )
 
 // The triangles' MaterialCount. (Stock 0x100cc2e0.)
-unsigned long RGemModel::GemModelGetMaterialCount()
+GlmUnsignedLong RGemModel::GemModelGetMaterialCount()
 {
 	if( !GlmCast<RGemTrianglesBase>( mTriangles.mLink->mObject ) )
 		return 0;
@@ -212,7 +212,7 @@ unsigned long RGemModel::GemModelGetMaterialCount()
 GLM_HOOK_SYM( 0x100cc2e0, "?GemModelGetMaterialCount@RGemModel@GLM@@UAEKXZ" )
 
 // The material named by the model's MaterialName[Index], from its materials objects. (Stock 0x100cb8f0.)
-REntMaterial* RGemModel::GemModelGetMaterial( unsigned long Index )
+REntMaterial* RGemModel::GemModelGetMaterial( GlmUnsignedLong Index )
 {
 	if( Index>=GemModelGetMaterialCount() )
 		return 0;
@@ -229,7 +229,7 @@ REntMaterial* RGemModel::GemModelGetMaterialNamed( const char* Name )
 {
 	if( !Name )
 		return 0;
-	for( unsigned long i=0; i<mMaterials.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mMaterials.mCount; i++ )
 		if( GlmCast<RGemMaterials>( mMaterials.mData[i].mLink->mObject ) )
 			if( REntMaterial* Material = GlmCast<RGemMaterials>( mMaterials.mData[i].mLink->mObject )->MaterialsGetMatNamed( Name ) )
 				return Material;
@@ -238,7 +238,7 @@ REntMaterial* RGemModel::GemModelGetMaterialNamed( const char* Name )
 GLM_HOOK_SYM( 0x100cc610, "?GemModelGetMaterialNamed@RGemModel@GLM@@UAEPAVREntMaterial@2@PBD@Z" )
 
 // The vertices' ColorCount. (Stock 0x100cc680.)
-unsigned long RGemModel::GemModelGetColorCount()
+GlmUnsignedLong RGemModel::GemModelGetColorCount()
 {
 	if( !GlmCast<RGemVertices>( mVertices.mLink->mObject ) )
 		return 0;
@@ -247,7 +247,7 @@ unsigned long RGemModel::GemModelGetColorCount()
 GLM_HOOK_SYM( 0x100cc680, "?GemModelGetColorCount@RGemModel@GLM@@UAEKXZ" )
 
 // The vertices' TextureStageCount. (Stock 0x100cc6d0.)
-unsigned long RGemModel::GemModelGetTextureStageCount()
+GlmUnsignedLong RGemModel::GemModelGetTextureStageCount()
 {
 	if( !GlmCast<RGemVertices>( mVertices.mLink->mObject ) )
 		return 0;
@@ -256,7 +256,7 @@ unsigned long RGemModel::GemModelGetTextureStageCount()
 GLM_HOOK_SYM( 0x100cc6d0, "?GemModelGetTextureStageCount@RGemModel@GLM@@UAEKXZ" )
 
 // The vertices' TexUVCount[Stage]. (Stock 0x100cc720.)
-unsigned long RGemModel::GemModelGetTexUVCount( unsigned long Stage )
+GlmUnsignedLong RGemModel::GemModelGetTexUVCount( GlmUnsignedLong Stage )
 {
 	if( !GlmCast<RGemVertices>( mVertices.mLink->mObject ) )
 		return 0;
@@ -283,7 +283,7 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 			if( Eval.mPoints.mFlags & 1 )
 			{
 				VVec3* Points = (VVec3*)Eval.mPoints.mData;
-				for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+				for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 				{
 					Points[i].x = 0.f;
 					Points[i].y = 0.f;
@@ -293,7 +293,7 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 			if( Eval.mNormals.mFlags & 1 )
 			{
 				VVec3* Normals = (VVec3*)Eval.mNormals.mData;
-				for( unsigned long i=Eval.mNormals.mFirst; i<Eval.mNormals.mFirst+Eval.mNormals.mCount; i++ )
+				for( GlmUnsignedLong i=Eval.mNormals.mFirst; i<Eval.mNormals.mFirst+Eval.mNormals.mCount; i++ )
 				{
 					Normals[i].x = 0.f;
 					Normals[i].y = 0.f;
@@ -303,7 +303,7 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 			if( Eval.mTangents.mFlags & 1 )
 			{
 				VVec3* Tangents = (VVec3*)Eval.mTangents.mData;
-				for( unsigned long i=Eval.mTangents.mFirst; i<Eval.mTangents.mFirst+Eval.mTangents.mCount; i++ )
+				for( GlmUnsignedLong i=Eval.mTangents.mFirst; i<Eval.mTangents.mFirst+Eval.mTangents.mCount; i++ )
 				{
 					Tangents[i*2].x = 1.f;
 					Tangents[i*2].y = 0.f;
@@ -321,12 +321,12 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 			GlmCast<RGemColorFrames>( mColorFrames.mLink->mObject )->ColorFramesEval( Entity, Eval, 0.f );
 		else
 		{
-			unsigned long* Colors = (unsigned long*)Eval.mColors.mData;
-			for( unsigned long i=Eval.mColors.mFirst; i<Eval.mColors.mFirst+Eval.mColors.mCount; i++ )
-				Colors[i] = ~0ul;
+			GlmUnsignedLong* Colors = (GlmUnsignedLong*)Eval.mColors.mData;
+			for( GlmUnsignedLong i=Eval.mColors.mFirst; i<Eval.mColors.mFirst+Eval.mColors.mCount; i++ )
+				Colors[i] = ~0u;
 		}
 	}
-	for( unsigned long Stage=0; Stage<8; Stage++ )
+	for( GlmUnsignedLong Stage=0; Stage<8; Stage++ )
 	{
 		CEntVertexEvalBuffer& Buffer = Eval.mTexUVs[Stage];
 		if( Buffer.mFlags & 1 )
@@ -336,7 +336,7 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 			else
 			{
 				VTexUV* UVs = (VTexUV*)Buffer.mData;
-				for( unsigned long i=Buffer.mFirst; i<Buffer.mFirst+Buffer.mCount; i++ )
+				for( GlmUnsignedLong i=Buffer.mFirst; i<Buffer.mFirst+Buffer.mCount; i++ )
 				{
 					UVs[i].u = 0.5f;
 					UVs[i].v = 0.5f;
@@ -349,7 +349,7 @@ bool RGemModel::GemModelVertexEval( REntEntity* Entity, CEntVertexEval& Eval )
 GLM_HOOK_SYM( 0x100cc780, "?GemModelVertexEval@RGemModel@GLM@@UAE_NPAVREntEntity@2@AAVCEntVertexEval@2@@Z" )
 
 // IEntModel: the vertices' VertexCount. (Stock 0x100cc980.)
-unsigned long RGemModel::ModelGetVertexCount()
+GlmUnsignedLong RGemModel::ModelGetVertexCount()
 {
 	if( !GlmCast<RGemVertices>( mVertices.mLink->mObject ) )
 		return 0;
@@ -371,14 +371,14 @@ SEntModelVertex* RGemModel::ModelGetVertices()
 GLM_HOOK_SYM( 0x100cc9d0, "?ModelGetVertices@RGemModel@GLM@@UAEPAUSEntModelVertex@2@XZ" )
 
 // (Stock 0x100cb530.)
-unsigned long RGemModel::ModelGetTextureStageCount()
+GlmUnsignedLong RGemModel::ModelGetTextureStageCount()
 {
 	return GemModelGetTextureStageCount();
 }
 GLM_HOOK_SYM( 0x100cb530, "?ModelGetTextureStageCount@RGemModel@GLM@@UAEKXZ" )
 
 // (Stock 0x100cca20.)
-unsigned short* RGemModel::ModelGetVertexUVs( unsigned long Stage )
+unsigned short* RGemModel::ModelGetVertexUVs( GlmUnsignedLong Stage )
 {
 	if( Stage<ModelGetTextureStageCount() && GlmCast<RGemVertices>( mVertices.mLink->mObject ) )
 	{
@@ -391,7 +391,7 @@ unsigned short* RGemModel::ModelGetVertexUVs( unsigned long Stage )
 GLM_HOOK_SYM( 0x100cca20, "?ModelGetVertexUVs@RGemModel@GLM@@UAEPAGK@Z" )
 
 // (Stock 0x100cc330.)
-unsigned long RGemModel::ModelGetLevelCount()
+GlmUnsignedLong RGemModel::ModelGetLevelCount()
 {
 	if( !GlmCast<RGemTrianglesBase>( mTriangles.mLink->mObject ) )
 		return 0;
@@ -400,7 +400,7 @@ unsigned long RGemModel::ModelGetLevelCount()
 GLM_HOOK_SYM( 0x100cc330, "?ModelGetLevelCount@RGemModel@GLM@@UAEKXZ" )
 
 // (Stock 0x100cc360.)
-IEntModelLevel* RGemModel::ModelGetLevel( unsigned long Index )
+IEntModelLevel* RGemModel::ModelGetLevel( GlmUnsignedLong Index )
 {
 	if( !GlmCast<RGemTrianglesBase>( mTriangles.mLink->mObject ) )
 		return 0;
@@ -469,7 +469,7 @@ void RGemVertices::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x101062d0, "?GemObjInitAttributes@RGemVertices@GLM@@UAEXXZ" )
 
 // VertexCount and TextureStageCount are the data's. (Stock 0x10106540.)
-bool RGemVertices::GemObjAttributeGet( unsigned long Attr )
+bool RGemVertices::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	RGemVerticesData* Data = GlmCast<RGemVerticesData>( GemObjGetData( true ) );
 	if( Data )
@@ -482,7 +482,7 @@ bool RGemVertices::GemObjAttributeGet( unsigned long Attr )
 		}
 		if( Attr==Attrs->AttrFind( "TextureStageCount", 0 ) )
 		{
-			unsigned long Stages = 0;
+			GlmUnsignedLong Stages = 0;
 			if( Data->mVertices.mCount && Data->mTexUVs.mCount && !(Data->mTexUVs.mCount % Data->mVertices.mCount) )
 				Stages = Data->mTexUVs.mCount / Data->mVertices.mCount;
 			Attrs->AttrSetInt( Attr, Stages );
@@ -516,13 +516,13 @@ void RGemVerticesData::StaticClassInit()
 GLM_HOOK( 0x101064b0, RGemVerticesData::StaticClassInit )
 
 // (Stock 0x101065d0.)
-bool RGemVerticesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemVerticesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long Count = GemModelAttrInt( Attrs, "VertexCount" );
-	unsigned long Stages = GemModelAttrInt( Attrs, "TextureStageCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "VertexCount" );
+	GlmUnsignedLong Stages = GemModelAttrInt( Attrs, "TextureStageCount" );
 	if( Count )
 	{
 		mVertices.AddUninitialized( Count );
@@ -543,8 +543,8 @@ bool RGemVerticesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups 
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long Count = GemModelAttrInt( Attrs, "VertexCount" );
-	unsigned long Stages = GemModelAttrInt( Attrs, "TextureStageCount" );
+	GlmUnsignedLong Count = GemModelAttrInt( Attrs, "VertexCount" );
+	GlmUnsignedLong Stages = GemModelAttrInt( Attrs, "TextureStageCount" );
 	if( Count )
 	{
 		File->FileWrite( mVertices.mData, Count*sizeof(SEntModelVertex) );
@@ -573,14 +573,14 @@ void RGemScriptsBase::GemScriptsSetShared( bool Shared )
 GLM_HOOK( 0x100d4b50, RGemScriptsBase::GemScriptsSetShared )
 
 // Every shared group; their count. (Stock 0x100d4bd0.)
-unsigned long RGemScriptsBase::StaticGemScriptsGetSharedScripts( TDatArray<RGemScriptsBase*>& Scripts )
+GlmUnsignedLong RGemScriptsBase::StaticGemScriptsGetSharedScripts( TDatArray<RGemScriptsBase*>& Scripts )
 {
 	Scripts.Remove( 0, Scripts.mCount );
 	Scripts.Shrink();
 	for( CShareLink* Link = sShareDummy.mPrev; Link!=&sShareDummy; Link = Link->mPrev )
 		if( Link->mScripts )
 		{
-			unsigned long Index = Scripts.AddUninitialized( 1 );
+			GlmUnsignedLong Index = Scripts.AddUninitialized( 1 );
 			Scripts.mData[Index] = Link->mScripts;
 		}
 	return Scripts.mCount;

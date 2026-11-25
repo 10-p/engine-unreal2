@@ -50,8 +50,8 @@ public:
 	float AppGetVersion()					{ return 1.f; }
 	void AppQuit()							{ exit( 0 ); }
 	void AppError( char* Text )				{ printf( "ERROR %s\n", Text ? Text : "" ); fflush( stdout ); exit( 1 ); }
-	unsigned long AppArgc()					{ return 0; }
-	char* AppArgv( unsigned long Index )	{ return 0; }
+	GlmUnsignedLong AppArgc()					{ return 0; }
+	char* AppArgv( GlmUnsignedLong Index )	{ return 0; }
 };
 
 // Every line the library logs, with the workspace's root folder (a full path, which differs between machines and
@@ -128,15 +128,15 @@ static int LibraryRandom()
 // a sum by that much divided by the count), while a point that moves does. compare.py takes one unit of the last
 // place either way as equal: a sum close to a rounding boundary may still fall either side of it.
 //
-static void PrintVectors( const char* What, const VVec3* Data, unsigned long Count, double Grid )
+static void PrintVectors( const char* What, const VVec3* Data, GlmUnsignedLong Count, double Grid )
 {
 	double Sum[3] = { 0, 0, 0 }, Squares[3] = { 0, 0, 0 };
-	unsigned long Good = 0, Bad = 0;
-	for( unsigned long i=0; i<Count; i++ )
+	GlmUnsignedLong Good = 0, Bad = 0;
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		const float* V = &Data[i].x;
 		if( GVerbose )
-			printf( "  %s %lu %.9g %.9g %.9g\n", What, i, V[0], V[1], V[2] );
+			printf( "  %s %lu %.9g %.9g %.9g\n", What, (unsigned long)i, V[0], V[1], V[2] );
 		if( !(V[0]==V[0]) || !(V[1]==V[1]) || !(V[2]==V[2]) || V[0]-V[0]!=0.f || V[1]-V[1]!=0.f || V[2]-V[2]!=0.f )
 		{
 			Bad++;
@@ -157,9 +157,9 @@ static void PrintVectors( const char* What, const VVec3* Data, unsigned long Cou
 		Mean[c] = Round( M, Grid );
 		Deviation[c] = Round( Variance > 0.0 ? sqrt( Variance ) : 0.0, Grid );
 	}
-	printf( " %s %lu m=(%d,%d,%d) s=(%d,%d,%d)", What, Count, Mean[0], Mean[1], Mean[2], Deviation[0], Deviation[1], Deviation[2] );
+	printf( " %s %lu m=(%d,%d,%d) s=(%d,%d,%d)", What, (unsigned long)Count, Mean[0], Mean[1], Mean[2], Deviation[0], Deviation[1], Deviation[2] );
 	if( Bad )
-		printf( " not-finite %lu", Bad );
+		printf( " not-finite %lu", (unsigned long)Bad );
 }
 
 /*-----------------------------------------------------------------------------
@@ -190,7 +190,7 @@ static void FindBlueprints( RGemTreeItem* Item, const char* Path )
 		GBlueprints[GBlueprintCount].mBlueprint = Blueprint;
 		GBlueprintCount++;
 	}
-	for( unsigned long i=0; i<Item->TreeGetChildCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Item->TreeGetChildCount(); i++ )
 		if( RGemTreeItem* Child = Item->TreeGetChild( i ) )
 			FindBlueprints( Child, Path[0] || Item->mParent ? Name : "" );
 }
@@ -210,7 +210,7 @@ static void Evaluate( REntEntity* Entity, const char* What )
 		printf( "  %s: no model level\n", What );
 		return;
 	}
-	unsigned long PointCount = Level->LevelGetPointCount(), NormalCount = Level->LevelGetNormalCount();
+	GlmUnsignedLong PointCount = Level->LevelGetPointCount(), NormalCount = Level->LevelGetNormalCount();
 	VVec3* Points = (VVec3*)calloc( PointCount+65536, sizeof(VVec3) );
 	VVec3* Normals = (VVec3*)calloc( NormalCount+65536, sizeof(VVec3) );
 	CEntVertexEval Eval;
@@ -235,7 +235,7 @@ static void Evaluate( REntEntity* Entity, const char* What )
 
 static void SetNodeBlends( REntEntity* Entity )
 {
-	for( unsigned long n=0; n<Entity->EntityGetNodeCount(); n++ )
+	for( GlmUnsignedLong n=0; n<Entity->EntityGetNodeCount(); n++ )
 		if( REntNode* Node = Entity->EntityGetNode( n, false ) )
 			Node->NodeSetBlend( 1.f );
 }
@@ -251,17 +251,17 @@ static void DumpBlueprint( FBlueprint& Item )
 		return;
 	}
 	IEntModel* Model = Entity->EntityGetModel();
-	unsigned long Anims = Entity->EntityGetAnimCount();
+	GlmUnsignedLong Anims = Entity->EntityGetAnimCount();
 	printf( "  model %s nodes %lu materials %lu attachments %lu scripts %lu channels %lu\n", Model ? "yes" : "no",
-		Entity->EntityGetNodeCount(), Entity->EntityGetMaterialCount(), Entity->EntityGetAttachmentCount(), Anims,
-		Entity->EntityGetChannelCount() );
+		(unsigned long)Entity->EntityGetNodeCount(), (unsigned long)Entity->EntityGetMaterialCount(),
+		(unsigned long)Entity->EntityGetAttachmentCount(), (unsigned long)Anims, (unsigned long)Entity->EntityGetChannelCount() );
 	if( !Model )
 		return;
 	SetNodeBlends( Entity );
 	Evaluate( Entity, "rest" );
 
 	// The first, middle and last scripts, at fixed fractions of their length, on channel 0.
-	unsigned long Picks[3] = { 0, Anims/2, Anims ? Anims-1 : 0 };
+	GlmUnsignedLong Picks[3] = { 0, Anims/2, Anims ? Anims-1 : 0 };
 	static const float Fractions[3] = { 0.f, 0.37f, 0.81f };
 	for( int p=0; p<3 && Anims; p++ )
 	{
@@ -273,7 +273,7 @@ static void DumpBlueprint( FBlueprint& Item )
 		IEntScriptProcess* Process = Script->EntScriptSpawnProcess( Entity );
 		if( !Process )
 		{
-			printf( "  script %lu %s: no process\n", Picks[p], Script->EntScriptGetName() );
+			printf( "  script %lu %s: no process\n", (unsigned long)Picks[p], Script->EntScriptGetName() );
 			continue;
 		}
 		Entity->EntitySetChannelProcess( 0, Process, false );
@@ -281,16 +281,16 @@ static void DumpBlueprint( FBlueprint& Item )
 		for( int f=0; f<3; f++ )
 		{
 			char What[256];
-			snprintf( What, sizeof(What), "script %lu %s frame %d/100 of %d", Picks[p], Script->EntScriptGetName(),
+			snprintf( What, sizeof(What), "script %lu %s frame %d/100 of %d", (unsigned long)Picks[p], Script->EntScriptGetName(),
 				(int)(Fractions[f]*100.f+0.5f), Round( Frames, 1.0 ) );
 			SetNodeBlends( Entity );
 			Process->ProcessSetFrame( Frames * Fractions[f] );
 			Process->ProcessSetBlend( 1.f );
 			Process->ProcessUpdate();
 			if( GVerbose )
-				for( unsigned long t=0; t<Process->ProcessGetThreadCount(); t++ )
+				for( GlmUnsignedLong t=0; t<Process->ProcessGetThreadCount(); t++ )
 					if( IEntScriptThread* Thread = Process->ProcessGetThread( t ) )
-						printf( "  thread %lu %s time %.9g\n", t, Thread->ThreadGetAbilityName(), Thread->ThreadGetTime() );
+						printf( "  thread %lu %s time %.9g\n", (unsigned long)t, Thread->ThreadGetAbilityName(), Thread->ThreadGetTime() );
 			Evaluate( Entity, What );
 		}
 		Entity->EntitySetChannelProcess( 0, 0, false );

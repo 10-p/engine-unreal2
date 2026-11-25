@@ -99,11 +99,11 @@ bool AApplyBoneFrames::AbilityInit()
 
 	// The nodes excluded, by index.
 	TDatArray<unsigned char> Excluded;
-	unsigned long NodeCount = Abil2Entity( mThread )->EntityGetNodeCount();
-	unsigned long First = Excluded.AddUninitialized( NodeCount );	// (stock 0x10003cf0)
+	GlmUnsignedLong NodeCount = Abil2Entity( mThread )->EntityGetNodeCount();
+	GlmUnsignedLong First = Excluded.AddUninitialized( NodeCount );	// (stock 0x10003cf0)
 	memset( Excluded.mData + First, 0, NodeCount );
 	AClass::IParam* Exclude = mParams->FindParam( "Exclude" );
-	for( unsigned long i=0; i<Exclude->ParamGetValueCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Exclude->ParamGetValueCount(); i++ )
 	{
 		const char* Text = Exclude->ParamGetValue( i, true )->ValueGetString();
 		CDatString Name;
@@ -116,7 +116,7 @@ bool AApplyBoneFrames::AbilityInit()
 		}
 	}
 	AClass::IParam* ExcludeTree = mParams->FindParam( "ExcludeTree" );
-	for( unsigned long i=0; i<ExcludeTree->ParamGetValueCount(); i++ )
+	for( GlmUnsignedLong i=0; i<ExcludeTree->ParamGetValueCount(); i++ )
 	{
 		const char* Text = ExcludeTree->ParamGetValue( i, true )->ValueGetString();
 		CDatString Name;
@@ -134,7 +134,7 @@ bool AApplyBoneFrames::AbilityInit()
 	if( !Data )
 		return false;
 	mBones.AddUninitialized( Data->mBones.mCount );		// (stock 0x10163880)
-	for( unsigned long i=0; i<mBones.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mBones.mCount; i++ )
 	{
 		mBones.mData[i].mNode = -1;
 		REntEntity* Entity = Abil2Entity( mThread );
@@ -155,9 +155,9 @@ GLM_HOOK_SYM( 0x10176990, "?AbilityInit@AApplyBoneFrames@GLM@@UAE_NXZ" )
 -----------------------------------------------------------------------------*/
 
 // The modulo the frames wrap by, for negative frames too (stock 0x10162940, cdecl, part 6a's range).
-static unsigned long AbfWrap( unsigned long Index, unsigned long Count )
+static GlmUnsignedLong AbfWrap( GlmUnsignedLong Index, GlmUnsignedLong Count )
 {
-	if( (long)Index >= 0 )
+	if( (GlmLong)Index >= 0 )
 		return Index % Count;
 	return (Count - ((Count - Index) - 1) % Count) - 1;
 }
@@ -179,9 +179,9 @@ struct FAbfFrameCursor
 	const unsigned char*	mRotations;
 	const VVec3*			mScales;
 
-	void Start( RGemBoneFramesData* Data, unsigned long Frame, unsigned long BytesPerFrame )
+	void Start( RGemBoneFramesData* Data, GlmUnsignedLong Frame, GlmUnsignedLong BytesPerFrame )
 	{
-		unsigned long Offset = BytesPerFrame * Frame;
+		GlmUnsignedLong Offset = BytesPerFrame * Frame;
 		mTranslateBits = Data->mTranslateBits.mData + Offset;
 		mRotateBits = Data->mRotateBits.mData + Offset;
 		mScaleBits = Data->mScaleBits.mData + Offset;
@@ -190,7 +190,7 @@ struct FAbfFrameCursor
 		mRotations = Data->mRotations.mData + Record.mRotation*5;
 		mScales = Data->mScales.mData + Record.mScale;
 	}
-	void Apply( VCoords3& C, unsigned long Byte, unsigned char Mask )
+	void Apply( VCoords3& C, GlmUnsignedLong Byte, unsigned char Mask )
 	{
 		if( mTranslateBits[Byte] & Mask )
 			C.t = *mTranslations++;
@@ -238,21 +238,21 @@ bool AApplyBoneFrames::AbilityEval()
 	RGemBoneFramesData* Data = GlmCast<RGemBoneFramesData>( GlmCast<RGemBoneFrames>( mBoneFrames.mLink->mObject )->GemObjGetData( false ) );
 	if( !Data )
 		return false;
-	unsigned long FrameCount = Data->mFrames.mCount;
+	GlmUnsignedLong FrameCount = Data->mFrames.mCount;
 	if( !FrameCount )
 		return true;
 
 	// The two frames and their weights.
 	float Frame = Time * mRateMultiplier + mStartFrame;
-	long Whole = (long)Frame;
-	unsigned long FrameA = AbfWrap( (unsigned long)Whole, FrameCount );
-	unsigned long FrameB = AbfWrap( (unsigned long)(Whole + 1), FrameCount );
+	GlmLong Whole = (GlmLong)Frame;
+	GlmUnsignedLong FrameA = AbfWrap( (GlmUnsignedLong)Whole, FrameCount );
+	GlmUnsignedLong FrameB = AbfWrap( (GlmUnsignedLong)(Whole + 1), FrameCount );
 	float WeightB = Frame - (float)Whole;
 	float WeightA = 1.f - WeightB;
-	unsigned long BoneCount = mBones.mCount;
+	GlmUnsignedLong BoneCount = mBones.mCount;
 	if( !BoneCount )
 		return true;
-	unsigned long BytesPerFrame = ((BoneCount - 1) >> 3) + 1;
+	GlmUnsignedLong BytesPerFrame = ((BoneCount - 1) >> 3) + 1;
 	FAbfFrameCursor CursorA, CursorB, Cursor0;
 	CursorA.Start( Data, FrameA, BytesPerFrame );
 	CursorB.Start( Data, FrameB, BytesPerFrame );
@@ -261,7 +261,7 @@ bool AApplyBoneFrames::AbilityEval()
 	// The frames, in the entity, of the nodes that are blended back afterwards.
 	if( !mUseFilterAsExclusion )
 	{
-		for( unsigned long i=0; i<Entity->EntityGetNodeCount(); i++ )
+		for( GlmUnsignedLong i=0; i<Entity->EntityGetNodeCount(); i++ )
 		{
 			REntNode* Node = Entity->EntityGetNode( i, false );
 			if( Node && !(Node->NodeGetBlend() >= 1.f) )
@@ -269,9 +269,9 @@ bool AApplyBoneFrames::AbilityEval()
 		}
 	}
 
-	for( unsigned long Bone=0; Bone<BoneCount; Bone++ )
+	for( GlmUnsignedLong Bone=0; Bone<BoneCount; Bone++ )
 	{
-		unsigned long Byte = Bone >> 3;
+		GlmUnsignedLong Byte = Bone >> 3;
 		unsigned char Mask = (unsigned char)(1 << (Bone & 7));
 
 		// The bone's frame at frame 0, and at the two frames.
@@ -283,7 +283,7 @@ bool AApplyBoneFrames::AbilityEval()
 		VCoords3 B = Z;
 		CursorB.Apply( B, Byte, Mask );
 
-		long NodeIndex = mBones.mData[Bone].mNode;
+		GlmLong NodeIndex = mBones.mData[Bone].mNode;
 		if( NodeIndex==-1 )
 			continue;
 		REntNode* Node = Entity->EntityGetNode( NodeIndex, false );
@@ -382,7 +382,7 @@ bool AApplyBoneFrames::AbilityEval()
 		return true;
 
 	// The nodes whose blend is below 1, turned back towards their frame before the update by their blend.
-	for( unsigned long i=0; i<Entity->EntityGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetNodeCount(); i++ )
 	{
 		REntNode* Node = Entity->EntityGetNode( i, false );
 		if( !Node || Node->NodeGetBlend() >= 1.f )

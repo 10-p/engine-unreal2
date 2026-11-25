@@ -19,7 +19,7 @@ namespace GLM
 
 // The value Index of the item's parameter Name (made when missing), as every AbilityInit reads it: FindParam (stock
 // 0x100f1130), then the parameter's slot 5 with Grow true.
-inline AClass::IParamValue* AbilParam( AClass::CParamList* Params, const char* Name, unsigned long Index = 0 )
+inline AClass::IParamValue* AbilParam( AClass::CParamList* Params, const char* Name, GlmUnsignedLong Index = 0 )
 {
 	return Params->FindParam( Name )->ParamGetValue( Index, true );
 }
@@ -127,7 +127,7 @@ enum
 	ABILQ_HeldYW	= 2,
 	ABILQ_HeldZW	= 4,
 };
-inline void AbilQuatAxes( double X, double Y, double Z, double W, VAxes3& R, unsigned long Held )
+inline void AbilQuatAxes( double X, double Y, double Z, double W, VAxes3& R, GlmUnsignedLong Held )
 {
 	double Y2 = Y + Y;
 	double Z2 = Z + Z;
@@ -172,7 +172,7 @@ enum
 	ABILAQ_Row0YZStored	= 8,
 	ABILAQ_First		= 16,
 };
-inline FAbilHeldQuat AbilAxesQuat( const VAxes3& R, unsigned long Style )
+inline FAbilHeldQuat AbilAxesQuat( const VAxes3& R, GlmUnsignedLong Style )
 {
 	const VVec3* Rows[3] = { &R.vX, &R.vY, &R.vZ };
 	float M[3][3];
@@ -298,7 +298,7 @@ inline FAbilHeldQuat AbilSlerp( const FAbilHeldQuat& A, const FAbilHeldQuat& B, 
 // what remains of 0x7fe (sign bit 21), made unit. (Stock 0x101639d0, and its copy 0x10156cb0 in the lip sync module:
 // register arguments, ESI the bits, EAX the result; written as an ordinary function its callers call.)
 //
-VVec3 AbilUnpackNormal( unsigned long Bits );
+VVec3 AbilUnpackNormal( GlmUnsignedLong Bits );
 //
 // A packed rotation of a bone frame (5 bytes: a packed axis, then the angle in 65536ths of a turn) as a quaternion.
 // (Stock 0x10163ac0, and its copy 0x10156da0: register arguments, EBX the bytes, EDI the result.)
@@ -314,35 +314,35 @@ FAbilQuat AbilUnpackRotation( const unsigned char* Packed );
 GLM_VAR( void*, GAbilRandGen, 0x1026e840 )
 inline float AbilRandomUnit()
 {
-	unsigned long Mask = GlmSlot<unsigned long>( GAbilRandGen(), 8 );
-	unsigned long Max = GlmSlot<unsigned long>( GAbilRandGen(), 8 );
-	unsigned long Rand = GlmSlot<unsigned long>( GAbilRandGen(), 0 );
+	GlmUnsignedLong Mask = GlmSlot<GlmUnsignedLong>( GAbilRandGen(), 8 );
+	GlmUnsignedLong Max = GlmSlot<GlmUnsignedLong>( GAbilRandGen(), 8 );
+	GlmUnsignedLong Rand = GlmSlot<GlmUnsignedLong>( GAbilRandGen(), 0 );
 	return (float)(Rand & Mask) / (float)Max;
 }
 // The generator's next number (its slot 0; the surface walkers call it inline).
-inline unsigned long AbilRand()
+inline GlmUnsignedLong AbilRand()
 {
-	return GlmSlot<unsigned long>( GAbilRandGen(), 0 );
+	return GlmSlot<GlmUnsignedLong>( GAbilRandGen(), 0 );
 }
 #elif U2_STOCK_ABI
-inline unsigned long AbilRand()
+inline GlmUnsignedLong AbilRand()
 {
-	return (unsigned long)rand();
+	return (GlmUnsignedLong)rand();
 }
 inline float AbilRandomUnit()
 {
-	unsigned long Rand = (unsigned long)rand();
+	GlmUnsignedLong Rand = (GlmUnsignedLong)rand();
 	return (float)(Rand & 0x7fff) / (float)0x7fff;
 }
 #else
 // (Natively the engine's generator, LIB_Random: the same range as the Visual C++ runtime's rand.)
-inline unsigned long AbilRand()
+inline GlmUnsignedLong AbilRand()
 {
-	return (unsigned long)LIB_Random();
+	return (GlmUnsignedLong)LIB_Random();
 }
 inline float AbilRandomUnit()
 {
-	unsigned long Rand = (unsigned long)LIB_Random();
+	GlmUnsignedLong Rand = (GlmUnsignedLong)LIB_Random();
 	return (float)(Rand & 0x7fff) / (float)0x7fff;
 }
 #endif

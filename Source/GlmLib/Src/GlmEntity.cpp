@@ -105,8 +105,8 @@ RClass* REntEntity::GetClass()
 template void TDatTreeItem<REntNode>::TreeSetParent( REntNode*, bool );
 template REntNode* TDatTreeItem<REntNode>::TreeGetParent();
 template bool TDatTreeItem<REntNode>::TreeHasChildren();
-template unsigned long TDatTreeItem<REntNode>::TreeGetChildCount();
-template REntNode* TDatTreeItem<REntNode>::TreeGetChild( unsigned long );
+template GlmUnsignedLong TDatTreeItem<REntNode>::TreeGetChildCount();
+template REntNode* TDatTreeItem<REntNode>::TreeGetChild( GlmUnsignedLong );
 GLM_HOOK_SYM( 0x10098180, "?TreeSetParent@?$TDatTreeItem@VREntNode@GLM@@@GLM@@QAEXPAVREntNode@2@_N@Z" )
 GLM_HOOK_SYM( 0x10095710, "?TreeGetParent@?$TDatTreeItem@VREntNode@GLM@@@GLM@@QAEPAVREntNode@2@XZ" )
 GLM_HOOK_SYM( 0x10095720, "?TreeHasChildren@?$TDatTreeItem@VREntNode@GLM@@@GLM@@QAE_NXZ" )
@@ -242,14 +242,14 @@ GLM_HOOK_SYM( 0x100c39a0, "??_GRGemEntity@GLM@@UAEPAXI@Z" )
 //
 RGemEntity::~RGemEntity()
 {
-	for( unsigned long i=0; i<mChannels.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mChannels.mCount; i++ )
 	{
 		if( mChannels[i].mProcess[0] )
 			mChannels[i].mProcess[0]->ProcessDestroy();
 		if( mChannels[i].mProcess[1] )
 			mChannels[i].mProcess[1]->ProcessDestroy();
 	}
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 	{
 		if( REntNode* Node = GlmCast<REntNode>( mNodes[i].mLink->mObject ) )
 		{
@@ -258,15 +258,15 @@ RGemEntity::~RGemEntity()
 			Item->mParent = 0;
 		}
 	}
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 		if( GlmCast<REntNode>( mNodes[i].mLink->mObject ) )
 			if( REntNode* Node = GlmCast<REntNode>( mNodes[i].mLink->mObject ) )
 				delete Node;
-	for( unsigned long i=0; i<mMaterials.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mMaterials.mCount; i++ )
 		if( GlmCast<REntMaterial>( mMaterials[i].mLink->mObject ) )
 			if( REntMaterial* Material = GlmCast<REntMaterial>( mMaterials[i].mLink->mObject ) )
 				delete Material;
-	for( unsigned long i=0; i<mAttachments.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttachments.mCount; i++ )
 		if( GlmCast<REntAttachment>( mAttachments[i].mLink->mObject ) )
 			if( REntAttachment* Attachment = GlmCast<REntAttachment>( mAttachments[i].mLink->mObject ) )
 				delete Attachment;
@@ -334,10 +334,10 @@ bool RGemEntity::EntitySetOriginCoords( const VCoords3& Coords )
 GLM_HOOK_SYM( 0x100bfa60, "?EntitySetOriginCoords@RGemEntity@GLM@@UAE_NABVVCoords3@2@@Z" )
 
 // The scripts of all groups. (Stock 0x100bfad0.)
-unsigned long RGemEntity::EntityGetAnimCount()
+GlmUnsignedLong RGemEntity::EntityGetAnimCount()
 {
-	unsigned long Count = 0;
-	for( unsigned long i=0; i<mScriptGroups.mCount; i++ )
+	GlmUnsignedLong Count = 0;
+	for( GlmUnsignedLong i=0; i<mScriptGroups.mCount; i++ )
 		if( mScriptGroups[i] )
 			Count += mScriptGroups[i]->EntScriptGroupGetScriptCount();
 	return Count;
@@ -345,13 +345,13 @@ unsigned long RGemEntity::EntityGetAnimCount()
 GLM_HOOK_SYM( 0x100bfad0, "?EntityGetAnimCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100bfb00.)
-IEntScript* RGemEntity::EntityGetAnimIndexed( unsigned long Index )
+IEntScript* RGemEntity::EntityGetAnimIndexed( GlmUnsignedLong Index )
 {
-	for( unsigned long i=0; i<mScriptGroups.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mScriptGroups.mCount; i++ )
 	{
 		if( IEntScriptGroup* Group = mScriptGroups[i] )
 		{
-			unsigned long Count = Group->EntScriptGroupGetScriptCount();
+			GlmUnsignedLong Count = Group->EntScriptGroupGetScriptCount();
 			if( Index<Count )
 				return mScriptGroups[i]->EntScriptGroupGetScript( Index );
 			Index -= Count;
@@ -389,7 +389,7 @@ IEntScript* RGemEntity::EntityGetAnimNamed( const char* Name )
 			}
 		}
 		// (Search may point into Buffer: it is used below, while Buffer is still there in the stock code; here too.)
-		for( unsigned long i=0; i<mScriptGroups.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mScriptGroups.mCount; i++ )
 		{
 			if( !mScriptGroups[i] )
 				continue;
@@ -400,7 +400,7 @@ IEntScript* RGemEntity::EntityGetAnimNamed( const char* Name )
 		}
 		return 0;
 	}
-	for( unsigned long i=0; i<mScriptGroups.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mScriptGroups.mCount; i++ )
 	{
 		if( !mScriptGroups[i] )
 			continue;
@@ -412,7 +412,7 @@ IEntScript* RGemEntity::EntityGetAnimNamed( const char* Name )
 GLM_HOOK_SYM( 0x100c2490, "?EntityGetAnimNamed@RGemEntity@GLM@@UAEPAVIEntScript@2@PBD@Z" )
 
 // (Stock 0x100bfb50.)
-unsigned long RGemEntity::EntityGetChannelCount()
+GlmUnsignedLong RGemEntity::EntityGetChannelCount()
 {
 	return mChannels.mCount;
 }
@@ -422,15 +422,15 @@ GLM_HOOK_SYM( 0x100bfb50, "?EntityGetChannelCount@RGemEntity@GLM@@UAEKXZ" )
 // A channel's process (Old: the one being blended out). A process of another entity (an attachment's script
 // proxy) is handed to that entity, and the channel only remembers whose it is. (Stock 0x100c2640.)
 //
-bool RGemEntity::EntitySetChannelProcess( unsigned long Channel, IEntScriptProcess* Process, bool Old )
+bool RGemEntity::EntitySetChannelProcess( GlmUnsignedLong Channel, IEntScriptProcess* Process, bool Old )
 {
 	if( Channel>=mChannels.mCount )
 	{
-		unsigned long Num = Channel - mChannels.mCount + 1;
-		unsigned long First = mChannels.AddUninitialized( Num );		// (stock 0x100c27b0)
+		GlmUnsignedLong Num = Channel - mChannels.mCount + 1;
+		GlmUnsignedLong First = mChannels.AddUninitialized( Num );		// (stock 0x100c27b0)
 		memset( &mChannels[First], 0, Num*sizeof(SChannel) );
-		unsigned long FirstOwner = mChannelOwners.AddUninitialized( Num );	// (stock 0x100c2870)
-		for( unsigned long i=FirstOwner; i<FirstOwner+Num; i++ )
+		GlmUnsignedLong FirstOwner = mChannelOwners.AddUninitialized( Num );	// (stock 0x100c2870)
+		for( GlmUnsignedLong i=FirstOwner; i<FirstOwner+Num; i++ )
 			::new( &mChannelOwners[i], GlmPlacement ) SChannelOwner{ CRefPtr( (RObject*)0 ), CRefPtr( (RObject*)0 ) };
 	}
 	int Which = Old ? 0 : 1;
@@ -453,7 +453,7 @@ bool RGemEntity::EntitySetChannelProcess( unsigned long Channel, IEntScriptProce
 GLM_HOOK_SYM( 0x100c2640, "?EntitySetChannelProcess@RGemEntity@GLM@@UAE_NKPAVIEntScriptProcess@2@_N@Z" )
 
 // (Stock 0x100c2980.)
-IEntScriptProcess* RGemEntity::EntityGetChannelProcess( unsigned long Channel, bool Old )
+IEntScriptProcess* RGemEntity::EntityGetChannelProcess( GlmUnsignedLong Channel, bool Old )
 {
 	if( Channel>=mChannels.mCount )
 		return 0;
@@ -465,14 +465,14 @@ IEntScriptProcess* RGemEntity::EntityGetChannelProcess( unsigned long Channel, b
 GLM_HOOK_SYM( 0x100c2980, "?EntityGetChannelProcess@RGemEntity@GLM@@UAEPAVIEntScriptProcess@2@K_N@Z" )
 
 // (Stock 0x100bfb60.)
-unsigned long RGemEntity::EntityGetScriptGroupCount()
+GlmUnsignedLong RGemEntity::EntityGetScriptGroupCount()
 {
 	return mScriptGroups.mCount;
 }
 GLM_HOOK_SYM( 0x100bfb60, "?EntityGetScriptGroupCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100bfb70.)
-IEntScriptGroup* RGemEntity::EntityGetScriptGroup( unsigned long Index )
+IEntScriptGroup* RGemEntity::EntityGetScriptGroup( GlmUnsignedLong Index )
 {
 	if( Index>=mScriptGroups.mCount )
 		return 0;
@@ -484,7 +484,7 @@ GLM_HOOK_SYM( 0x100bfb70, "?EntityGetScriptGroup@RGemEntity@GLM@@UAEPAVIEntScrip
 // here.)
 REntEntity* RGemEntity::EntityGetScriptGroupEntity( IEntScriptGroup* Group )
 {
-	for( unsigned long i=0; i<mScriptGroups.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mScriptGroups.mCount; i++ )
 		if( mScriptGroups[i]==Group )
 			return GlmCast<REntEntity>( mScriptGroupEntities[i].mLink->mObject );
 	return 0;
@@ -492,20 +492,20 @@ REntEntity* RGemEntity::EntityGetScriptGroupEntity( IEntScriptGroup* Group )
 GLM_HOOK_SYM( 0x100c2a30, "?EntityGetScriptGroupEntity@RGemEntity@GLM@@UAEPAVREntEntity@2@PAVIEntScriptGroup@2@@Z" )
 
 // (Stock 0x100bfb90.)
-unsigned long RGemEntity::EntityGetNodeCount()
+GlmUnsignedLong RGemEntity::EntityGetNodeCount()
 {
 	return mNodes.mCount;
 }
 GLM_HOOK_SYM( 0x100bfb90, "?EntityGetNodeCount@RGemEntity@GLM@@UAEKXZ" )
 
 // The node at an index (the array grows); the one there is deleted. (Stock 0x100c2a70.)
-bool RGemEntity::EntitySetNode( unsigned long Index, REntNode* Node )
+bool RGemEntity::EntitySetNode( GlmUnsignedLong Index, REntNode* Node )
 {
 	if( Index>=mNodes.mCount )
 	{
-		unsigned long Num = Index - mNodes.mCount + 1;		// (stock 0x100c2b10)
-		unsigned long First = mNodes.AddUninitialized( Num );
-		for( unsigned long i=First; i<First+Num; i++ )
+		GlmUnsignedLong Num = Index - mNodes.mCount + 1;		// (stock 0x100c2b10)
+		GlmUnsignedLong First = mNodes.AddUninitialized( Num );
+		for( GlmUnsignedLong i=First; i<First+Num; i++ )
 			::new( &mNodes[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 	}
 	if( GlmCast<REntNode>( mNodes[Index].mLink->mObject ) )
@@ -522,7 +522,7 @@ bool RGemEntity::EntitySetNode( unsigned long Index, REntNode* Node )
 GLM_HOOK_SYM( 0x100c2a70, "?EntitySetNode@RGemEntity@GLM@@UAE_NKPAVREntNode@2@@Z" )
 
 // The entity's node, or with Model the model's. (Stock 0x100c2c70.)
-REntNode* RGemEntity::EntityGetNode( unsigned long Index, bool Model )
+REntNode* RGemEntity::EntityGetNode( GlmUnsignedLong Index, bool Model )
 {
 	if( !Model )
 	{
@@ -542,7 +542,7 @@ REntNode* RGemEntity::EntityGetNodeNamed( const char* Name, bool Model )
 		return 0;
 	if( !Model )
 	{
-		for( unsigned long i=0; i<mNodes.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 		{
 			REntNode* Node = GlmCast<REntNode>( mNodes[i].mLink->mObject );
 			if( Node && Node->NodeGetName() && !_stricmp( Name, Node->NodeGetName() ) )
@@ -557,14 +557,14 @@ REntNode* RGemEntity::EntityGetNodeNamed( const char* Name, bool Model )
 GLM_HOOK_SYM( 0x100c2ce0, "?EntityGetNodeNamed@RGemEntity@GLM@@UAEPAVREntNode@2@PBD_N@Z" )
 
 // (Stock 0x100bfba0.)
-unsigned long RGemEntity::EntityGetMaterialCount()
+GlmUnsignedLong RGemEntity::EntityGetMaterialCount()
 {
 	return mMaterials.mCount;
 }
 GLM_HOOK_SYM( 0x100bfba0, "?EntityGetMaterialCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100c2da0.)
-REntMaterial* RGemEntity::EntityGetMaterial( unsigned long Index, bool Model )
+REntMaterial* RGemEntity::EntityGetMaterial( GlmUnsignedLong Index, bool Model )
 {
 	if( !Model )
 	{
@@ -578,20 +578,20 @@ REntMaterial* RGemEntity::EntityGetMaterial( unsigned long Index, bool Model )
 GLM_HOOK_SYM( 0x100c2da0, "?EntityGetMaterial@RGemEntity@GLM@@UAEPAVREntMaterial@2@K_N@Z" )
 
 // (Stock 0x100bfbb0.)
-unsigned long RGemEntity::EntityGetAttachmentCount()
+GlmUnsignedLong RGemEntity::EntityGetAttachmentCount()
 {
 	return mAttachments.mCount;
 }
 GLM_HOOK_SYM( 0x100bfbb0, "?EntityGetAttachmentCount@RGemEntity@GLM@@UAEKXZ" )
 
 // The attachment at an index (the array grows); the one there is deleted. (Stock 0x100c2e30.)
-bool RGemEntity::EntitySetAttachment( unsigned long Index, REntAttachment* Attachment )
+bool RGemEntity::EntitySetAttachment( GlmUnsignedLong Index, REntAttachment* Attachment )
 {
 	if( Index>=mAttachments.mCount )
 	{
-		unsigned long Num = Index - mAttachments.mCount + 1;		// (stock 0x100c2ed0)
-		unsigned long First = mAttachments.AddUninitialized( Num );
-		for( unsigned long i=First; i<First+Num; i++ )
+		GlmUnsignedLong Num = Index - mAttachments.mCount + 1;		// (stock 0x100c2ed0)
+		GlmUnsignedLong First = mAttachments.AddUninitialized( Num );
+		for( GlmUnsignedLong i=First; i<First+Num; i++ )
 			::new( &mAttachments[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 	}
 	if( GlmCast<REntAttachment>( mAttachments[Index].mLink->mObject ) )
@@ -608,7 +608,7 @@ bool RGemEntity::EntitySetAttachment( unsigned long Index, REntAttachment* Attac
 GLM_HOOK_SYM( 0x100c2e30, "?EntitySetAttachment@RGemEntity@GLM@@UAE_NKPAVREntAttachment@2@@Z" )
 
 // (Stock 0x100c3030.)
-REntAttachment* RGemEntity::EntityGetAttachmentIndexed( unsigned long Index )
+REntAttachment* RGemEntity::EntityGetAttachmentIndexed( GlmUnsignedLong Index )
 {
 	if( Index>=mAttachments.mCount )
 		return 0;
@@ -621,7 +621,7 @@ REntAttachment* RGemEntity::EntityGetAttachment( const char* Name )
 {
 	if( !Name )
 		return 0;
-	for( unsigned long i=0; i<mAttachments.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttachments.mCount; i++ )
 	{
 		REntAttachment* Attachment = GlmCast<REntAttachment>( mAttachments[i].mLink->mObject );
 		if( Attachment && Attachment->AttachmentGetName() && !_stricmp( Name, Attachment->AttachmentGetName() ) )
@@ -632,7 +632,7 @@ REntAttachment* RGemEntity::EntityGetAttachment( const char* Name )
 GLM_HOOK_SYM( 0x100c3060, "?EntityGetAttachment@RGemEntity@GLM@@UAEPAVREntAttachment@2@PBD@Z" )
 
 // The points of the model's first level. (Stock 0x100c30e0.)
-unsigned long RGemEntity::EntityGetPointCount()
+GlmUnsignedLong RGemEntity::EntityGetPointCount()
 {
 	if( GlmCast<RGemModel>( mModel.mLink->mObject ) )
 	{
@@ -645,7 +645,7 @@ unsigned long RGemEntity::EntityGetPointCount()
 GLM_HOOK_SYM( 0x100c30e0, "?EntityGetPointCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100c3130.)
-unsigned long RGemEntity::EntityGetNormalCount()
+GlmUnsignedLong RGemEntity::EntityGetNormalCount()
 {
 	if( GlmCast<RGemModel>( mModel.mLink->mObject ) )
 	{
@@ -658,7 +658,7 @@ unsigned long RGemEntity::EntityGetNormalCount()
 GLM_HOOK_SYM( 0x100c3130, "?EntityGetNormalCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100c3180. With no model the stock code returns what is left in a register: 0 here.)
-unsigned long RGemEntity::EntityGetColorCount()
+GlmUnsignedLong RGemEntity::EntityGetColorCount()
 {
 	if( !GlmCast<RGemModel>( mModel.mLink->mObject ) )
 		return 0;
@@ -667,7 +667,7 @@ unsigned long RGemEntity::EntityGetColorCount()
 GLM_HOOK_SYM( 0x100c3180, "?EntityGetColorCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100c31b0, as above.)
-unsigned long RGemEntity::EntityGetTextureStageCount()
+GlmUnsignedLong RGemEntity::EntityGetTextureStageCount()
 {
 	if( !GlmCast<RGemModel>( mModel.mLink->mObject ) )
 		return 0;
@@ -676,7 +676,7 @@ unsigned long RGemEntity::EntityGetTextureStageCount()
 GLM_HOOK_SYM( 0x100c31b0, "?EntityGetTextureStageCount@RGemEntity@GLM@@UAEKXZ" )
 
 // (Stock 0x100c31e0, as above.)
-unsigned long RGemEntity::EntityGetTexUVCount( unsigned long Stage )
+GlmUnsignedLong RGemEntity::EntityGetTexUVCount( GlmUnsignedLong Stage )
 {
 	if( !GlmCast<RGemModel>( mModel.mLink->mObject ) )
 		return 0;
@@ -689,7 +689,7 @@ GLM_HOOK_SYM( 0x100c31e0, "?EntityGetTexUVCount@RGemEntity@GLM@@UAEKK@Z" )
 // process when one of the channels' processes says it makes that kind itself (the latest channel first).
 // (Stock 0x100c3820.)
 //
-void RGemEntity::PrepareBuffer( CEntVertexEval& Eval, unsigned long Kind )
+void RGemEntity::PrepareBuffer( CEntVertexEval& Eval, GlmUnsignedLong Kind )
 {
 	CEntVertexEvalBuffer* Buffer = EntVertexEvalGetBuffer( Eval, Kind );
 	if( !Buffer || !(Buffer->mFlags & ENTVEBF_Evaluate) )
@@ -701,7 +701,7 @@ void RGemEntity::PrepareBuffer( CEntVertexEval& Eval, unsigned long Kind )
 	}
 	if( Buffer->mFlags & ENTVEBF_Replaced )
 		return;
-	for( long i=(long)mChannels.mCount-1; i>=0; i-- )
+	for( GlmLong i=(GlmLong)mChannels.mCount-1; i>=0; i-- )
 	{
 		IEntScriptProcess* Process = mChannels[i].mProcess[0];
 		if( Process && Process->ProcessVertexEvalGetUse( (EEntVertexEvalBuffer)Kind )==ENTVEBU_Replace )
@@ -730,18 +730,18 @@ bool RGemEntity::EntityVertexEval( CEntVertexEval& Eval )
 {
 	if( Eval.mRetailUnknown120[0] & ENTVEF_SkipUnchanged )
 	{
-		unsigned long Hash = 0;
-		for( unsigned long i=0; i<mChannels.mCount; i++ )
+		GlmUnsignedLong Hash = 0;
+		for( GlmUnsignedLong i=0; i<mChannels.mCount; i++ )
 		{
 			SChannel& C = mChannels[i];
-			unsigned long A = GlmRotl( i ^ Hash, 3 );
-			unsigned long S = GlmRotl( (unsigned long)C.mProcess[0] ^ A, 5 );
-			A = C.mProcess[0] ? (unsigned long)C.mProcess[0]->ProcessGetScript() : 0x87654321;
+			GlmUnsignedLong A = GlmRotl( i ^ Hash, 3 );
+			GlmUnsignedLong S = GlmRotl( GlmAddressBits( C.mProcess[0] ) ^ A, 5 );
+			A = C.mProcess[0] ? GlmAddressBits( C.mProcess[0]->ProcessGetScript() ) : 0x87654321;
 			S = GlmRotl( A ^ S, 7 );
 			float F = C.mProcess[0] ? C.mProcess[0]->ProcessGetFrame() : 3.1415925f;	// (stock 0x10222824: 0x40490fda)
 			A = GlmRotl( GlmFloatBits( F ) ^ S, 11 );
-			S = GlmRotl( (unsigned long)C.mProcess[1] ^ A, 13 );
-			A = C.mProcess[1] ? (unsigned long)C.mProcess[1]->ProcessGetScript() : 0xfedcba9;
+			S = GlmRotl( GlmAddressBits( C.mProcess[1] ) ^ A, 13 );
+			A = C.mProcess[1] ? GlmAddressBits( C.mProcess[1]->ProcessGetScript() ) : 0xfedcba9;
 			S = GlmRotl( A ^ S, 17 );
 			F = C.mProcess[1] ? C.mProcess[1]->ProcessGetFrame() : 2.71828f;		// (stock 0x10222828: 0x402df84d)
 			Hash = GlmRotl( GlmFloatBits( F ) ^ S, 19 );
@@ -794,8 +794,8 @@ bool RGemEntity::EntityVertexEval( CEntVertexEval& Eval )
 		Eval.mRetailUnknown120[1] = Hash;
 	}
 
-	unsigned long Saved[24];
-	for( unsigned long Kind=ENTVEB_Points; Kind<=ENTVEB_Buffer4; Kind++ )
+	GlmUnsignedLong Saved[24];
+	for( GlmUnsignedLong Kind=ENTVEB_Points; Kind<=ENTVEB_Buffer4; Kind++ )
 	{
 		PrepareBuffer( Eval, Kind );
 		CEntVertexEvalBuffer* Buffer = EntVertexEvalGetBuffer( Eval, Kind );
@@ -803,7 +803,7 @@ bool RGemEntity::EntityVertexEval( CEntVertexEval& Eval )
 		if( Buffer && (Buffer->mFlags & ENTVEBF_Replaced) )
 			Buffer->mFlags &= ~ENTVEBF_Evaluate;
 	}
-	for( unsigned long Kind=ENTVEB_TexUV0; Kind<=ENTVEB_TexUV0+7; Kind++ )
+	for( GlmUnsignedLong Kind=ENTVEB_TexUV0; Kind<=ENTVEB_TexUV0+7; Kind++ )
 	{
 		PrepareBuffer( Eval, Kind );
 		CEntVertexEvalBuffer* Buffer = EntVertexEvalGetBuffer( Eval, Kind );
@@ -813,20 +813,20 @@ bool RGemEntity::EntityVertexEval( CEntVertexEval& Eval )
 	}
 	if( GlmCast<RGemModel>( mModel.mLink->mObject ) )
 		GlmCast<RGemModel>( mModel.mLink->mObject )->GemModelVertexEval( this, Eval );
-	for( unsigned long Kind=ENTVEB_Points; Kind<=ENTVEB_Buffer4; Kind++ )
+	for( GlmUnsignedLong Kind=ENTVEB_Points; Kind<=ENTVEB_Buffer4; Kind++ )
 		if( CEntVertexEvalBuffer* Buffer = EntVertexEvalGetBuffer( Eval, Kind ) )
 			Buffer->mFlags = Saved[Kind];
-	for( unsigned long Kind=ENTVEB_TexUV0; Kind<=ENTVEB_TexUV0+7; Kind++ )
+	for( GlmUnsignedLong Kind=ENTVEB_TexUV0; Kind<=ENTVEB_TexUV0+7; Kind++ )
 		if( CEntVertexEvalBuffer* Buffer = EntVertexEvalGetBuffer( Eval, Kind ) )
 			Buffer->mFlags = Saved[Kind];
-	for( unsigned long i=0; i<mChannels.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mChannels.mCount; i++ )
 	{
 		if( mChannels[i].mProcess[0] )
 			mChannels[i].mProcess[0]->ProcessVertexEval( Eval );
 		if( mChannels[i].mProcess[1] )
 			mChannels[i].mProcess[1]->ProcessVertexEval( Eval );
 	}
-	for( unsigned long i=0; i<mAttachments.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttachments.mCount; i++ )
 		if( GlmCast<REntAttachment>( mAttachments[i].mLink->mObject ) )
 			GlmCast<REntAttachment>( mAttachments[i].mLink->mObject )->AttachmentVertexUpdate( &Eval );
 	return true;
@@ -861,7 +861,7 @@ IEntProperty* RGemEntity::EntityGetProperty( const char* Name )
 {
 	if( !Name )
 		return 0;
-	unsigned long Hash = STR_Hashi( Name );
+	GlmUnsignedLong Hash = STR_Hashi( Name );
 	for( CEntProperty* Property = CEntProperty::FromLink( mProperties.mLink.mPrev ); Property!=&mProperties;
 		Property = CEntProperty::FromLink( Property->mLink.mPrev ) )
 	{
@@ -876,7 +876,7 @@ IEntProperty* RGemEntity::EntityGetProperty( const char* Name )
 GLM_HOOK_SYM( 0x100bfbc0, "?EntityGetProperty@RGemEntity@GLM@@UAEPAVIEntProperty@2@PBD@Z" )
 
 // (Stock 0x100bf9e0.)
-bool RGemEntity::EntitySetFlags( unsigned long Flags )
+bool RGemEntity::EntitySetFlags( GlmUnsignedLong Flags )
 {
 	mFlags = Flags;
 	return true;
@@ -884,7 +884,7 @@ bool RGemEntity::EntitySetFlags( unsigned long Flags )
 GLM_HOOK_SYM( 0x100bf9e0, "?EntitySetFlags@RGemEntity@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100bf9f0.)
-unsigned long RGemEntity::EntityGetFlags()
+GlmUnsignedLong RGemEntity::EntityGetFlags()
 {
 	return mFlags;
 }
@@ -897,18 +897,18 @@ GLM_HOOK_SYM( 0x100bf9f0, "?EntityGetFlags@RGemEntity@GLM@@UAEKXZ" )
 -----------------------------------------------------------------------------*/
 
 // The stock code reads into these statics, then takes the value (or 0 when the read failed).
-GLM_VAR( unsigned long, GEntStateLong, 0x102ae430 )
-GLM_VAR( unsigned long, GEntStateFloat, 0x102ae42c )
+GLM_VAR( GlmUnsignedLong, GEntStateLong, 0x102ae430 )
+GLM_VAR( GlmUnsignedLong, GEntStateFloat, 0x102ae42c )
 GLM_VAR( unsigned char, GEntStateChar, 0x102ae434 )
 GLM_VAR( char[1024], GEntStateText, 0x102ae438 )
 
-static unsigned long ReadLong( IFileRead* File )
+static GlmUnsignedLong ReadLong( IFileRead* File )
 {
 	return File->FileRead( &GEntStateLong(), 4 ) ? GEntStateLong() : 0;
 }
 static float ReadFloat( IFileRead* File )
 {
-	union { unsigned long Bits; float Value; } V;
+	union { GlmUnsignedLong Bits; float Value; } V;
 	V.Bits = File->FileRead( &GEntStateFloat(), 4 ) ? GEntStateFloat() : 0;
 	return V.Value;
 }
@@ -938,7 +938,7 @@ static void WriteText( IFileWrite* File, const char* Text )
 		File->FileWrite( &Zero, 1 );
 	}
 	else
-		File->FileWrite( Text, (unsigned long)strlen( Text ) + 1 );
+		File->FileWrite( Text, (GlmUnsignedLong)strlen( Text ) + 1 );
 }
 
 //
@@ -1005,11 +1005,11 @@ static void SaveProcess( IEntScriptProcess* Process, IFileWrite* File )
 	File->FileWrite( &Value, 4 );
 	Value = Process->ProcessGetBlendTime();
 	File->FileWrite( &Value, 4 );
-	unsigned long Flags = Process->ProcessGetFlags();
+	GlmUnsignedLong Flags = Process->ProcessGetFlags();
 	File->FileWrite( &Flags, 4 );
-	unsigned long Count = Process->ProcessGetNotifyCount();
+	GlmUnsignedLong Count = Process->ProcessGetNotifyCount();
 	File->FileWrite( &Count, 4 );
-	for( unsigned long i=0; i<Count; i++ )
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		Value = Process->ProcessGetNotifyTime( i );
 		File->FileWrite( &Value, 4 );
@@ -1019,7 +1019,7 @@ static void SaveProcess( IEntScriptProcess* Process, IFileWrite* File )
 GLM_HOOK( 0x100bc470, SaveProcess )
 
 // (Stock 0x100c02b0: the process is made anew from the entity's script of that name.)
-static void LoadProcess( REntEntity* Entity, unsigned long Channel, bool Old, IFileRead* File )
+static void LoadProcess( REntEntity* Entity, GlmUnsignedLong Channel, bool Old, IFileRead* File )
 {
 	CDatString ScriptName;
 	ScriptName = EntReadText( File );
@@ -1028,12 +1028,12 @@ static void LoadProcess( REntEntity* Entity, unsigned long Channel, bool Old, IF
 	float Fraction = ReadFloat( File );
 	float Blend = ReadFloat( File );
 	float BlendTime = ReadFloat( File );
-	unsigned long Flags = ReadLong( File );
-	unsigned long Count = ReadLong( File );
+	GlmUnsignedLong Flags = ReadLong( File );
+	GlmUnsignedLong Count = ReadLong( File );
 	TDatArray<float> Times;
 	{
 		TDatArray<CDatString> Texts;			// (stock 0x100735e0, with 0)
-		for( unsigned long n=Count; n; n-- )
+		for( GlmUnsignedLong n=Count; n; n-- )
 		{
 			float Time = ReadFloat( File );
 			Times[Times.AddUninitialized( 1 )] = Time;	// (stock 0x100bcda0)
@@ -1051,7 +1051,7 @@ static void LoadProcess( REntEntity* Entity, unsigned long Channel, bool Old, IF
 			Process->ProcessSetBlendTime( BlendTime );
 			Process->ProcessSetFlags( Flags | 0x40 );
 			Process->ProcessClearNotifies();
-			for( unsigned long i=0; i<Count; i++ )
+			for( GlmUnsignedLong i=0; i<Count; i++ )
 				Process->ProcessAddNotify( Times[i], *Texts[i] );
 		}
 	}
@@ -1066,21 +1066,21 @@ bool RGemEntity::EntitySaveState( IFileWrite* File )
 {
 	if( !File )
 		return false;
-	unsigned long Value = 2;
+	GlmUnsignedLong Value = 2;
 	File->FileWrite( &Value, 4 );
-	unsigned long Channels = EntityGetChannelCount();
+	GlmUnsignedLong Channels = EntityGetChannelCount();
 	Value = EntityGetFlags();
 	File->FileWrite( &Value, 4 );
-	unsigned long Nodes = ((EntityGetFlags() >> 1) & 1) ? EntityGetNodeCount() : 0;
+	GlmUnsignedLong Nodes = ((EntityGetFlags() >> 1) & 1) ? EntityGetNodeCount() : 0;
 	Value = Nodes;
 	File->FileWrite( &Value, 4 );
-	for( unsigned long i=0; i<Nodes; i++ )
+	for( GlmUnsignedLong i=0; i<Nodes; i++ )
 	{
 		CDatString Name;
 		REntNode* Node = EntityGetNode( i, false );
 		if( Node )
 			Name = Node->NodeGetName();
-		File->FileWrite( *Name, (unsigned long)strlen( *Name ) + 1 );
+		File->FileWrite( *Name, (GlmUnsignedLong)strlen( *Name ) + 1 );
 		if( Name.mCount && Name.mCount-1 )
 		{
 			VCoords3 Coords = Node->NodeGetCoords( false );
@@ -1093,7 +1093,7 @@ bool RGemEntity::EntitySaveState( IFileWrite* File )
 	}
 	Value = Channels;
 	File->FileWrite( &Value, 4 );
-	for( unsigned long i=0; i<Channels; i++ )
+	for( GlmUnsignedLong i=0; i<Channels; i++ )
 	{
 		SaveProcess( EntityGetChannelProcess( i, false ), File );
 		SaveProcess( EntityGetChannelProcess( i, true ), File );
@@ -1103,7 +1103,7 @@ bool RGemEntity::EntitySaveState( IFileWrite* File )
 		IFileReadWrite* Memory = MEM_CreateMemoryFile( 0, 0 );
 		IFileWrite* Block = Memory ? static_cast<IFileWrite*>( Memory ) : 0;
 		EntityGetAgent()->AgentSaveState( Block );
-		unsigned long Size = Block->FileGetSize();
+		GlmUnsignedLong Size = Block->FileGetSize();
 		Value = Size;
 		File->FileWrite( &Value, 4 );
 		if( Size )
@@ -1130,7 +1130,7 @@ bool RGemEntity::EntityLoadState( IFileRead* File )
 	if( GEntStateLong()>=2 )
 	{
 		EntitySetFlags( ReadLong( File ) );
-		for( unsigned long n=ReadLong( File ); n; n-- )
+		for( GlmUnsignedLong n=ReadLong( File ); n; n-- )
 		{
 			CDatString Name( EntReadText( File ) );
 			if( Name.mCount && Name.mCount-1 )
@@ -1158,7 +1158,7 @@ bool RGemEntity::EntityLoadState( IFileRead* File )
 			}
 		}
 	}
-	for( unsigned long i=0; i<EntityGetChannelCount(); i++ )
+	for( GlmUnsignedLong i=0; i<EntityGetChannelCount(); i++ )
 	{
 		if( IEntScriptProcess* Process = EntityGetChannelProcess( i, false ) )
 		{
@@ -1171,14 +1171,14 @@ bool RGemEntity::EntityLoadState( IFileRead* File )
 			EntitySetChannelProcess( i, 0, true );
 		}
 	}
-	unsigned long Channels = ReadLong( File );
-	for( unsigned long i=0; i<Channels; i++ )
+	GlmUnsignedLong Channels = ReadLong( File );
+	for( GlmUnsignedLong i=0; i<Channels; i++ )
 	{
 		LoadProcess( this, i, false, File );
 		LoadProcess( this, i, true, File );
 	}
-	unsigned long Size = ReadLong( File );
-	unsigned long At = File->FileTell();
+	GlmUnsignedLong Size = ReadLong( File );
+	GlmUnsignedLong At = File->FileTell();
 	if( Size )
 	{
 		if( EntityGetAgent() )
@@ -1262,7 +1262,7 @@ REntEntity* RGemEntityAttachment::AttachmentGetOwner()
 GLM_HOOK_SYM( 0x100c2310, "?AttachmentGetOwner@RGemEntityAttachment@GLM@@UAEPAVREntEntity@2@XZ" )
 
 // (Stock 0x100be560.)
-bool RGemEntityAttachment::AttachmentSetIndex( unsigned long Index )
+bool RGemEntityAttachment::AttachmentSetIndex( GlmUnsignedLong Index )
 {
 	mIndex = Index;
 	return true;
@@ -1270,7 +1270,7 @@ bool RGemEntityAttachment::AttachmentSetIndex( unsigned long Index )
 GLM_HOOK_SYM( 0x100be560, "?AttachmentSetIndex@RGemEntityAttachment@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100be570.)
-unsigned long RGemEntityAttachment::AttachmentGetIndex()
+GlmUnsignedLong RGemEntityAttachment::AttachmentGetIndex()
 {
 	return mIndex;
 }
@@ -1322,14 +1322,14 @@ REntEntity* RGemEntityAttachment::AttachmentGetEntity()
 GLM_HOOK_SYM( 0x100c2350, "?AttachmentGetEntity@RGemEntityAttachment@GLM@@UAEPAVREntEntity@2@XZ" )
 
 // (Stock 0x100be580: one frame.)
-unsigned long RGemEntityAttachment::AttachmentGetCoordsCount()
+GlmUnsignedLong RGemEntityAttachment::AttachmentGetCoordsCount()
 {
 	return 1;
 }
 GLM_HOOK_SYM( 0x100be580, "?AttachmentGetCoordsCount@RGemEntityAttachment@GLM@@UAEKXZ" )
 
 // (Stock 0x100be5b0: only index 0.)
-bool RGemEntityAttachment::AttachmentSetCoords( unsigned long Index, const VCoords3& Coords )
+bool RGemEntityAttachment::AttachmentSetCoords( GlmUnsignedLong Index, const VCoords3& Coords )
 {
 	if( Index )
 		return false;
@@ -1339,7 +1339,7 @@ bool RGemEntityAttachment::AttachmentSetCoords( unsigned long Index, const VCoor
 GLM_HOOK_SYM( 0x100be5b0, "?AttachmentSetCoords@RGemEntityAttachment@GLM@@UAE_NKABVVCoords3@2@@Z" )
 
 // (Stock 0x100be620: the identity for any other index.)
-VCoords3 RGemEntityAttachment::AttachmentGetCoords( unsigned long Index )
+VCoords3 RGemEntityAttachment::AttachmentGetCoords( GlmUnsignedLong Index )
 {
 	if( Index )
 		return VCoords3();
@@ -1348,7 +1348,7 @@ VCoords3 RGemEntityAttachment::AttachmentGetCoords( unsigned long Index )
 GLM_HOOK_SYM( 0x100be620, "?AttachmentGetCoords@RGemEntityAttachment@GLM@@UAE?AVVCoords3@2@K@Z" )
 
 // (Stock 0x100be590.)
-bool RGemEntityAttachment::AttachmentSetFlags( unsigned long Flags )
+bool RGemEntityAttachment::AttachmentSetFlags( GlmUnsignedLong Flags )
 {
 	mFlags = Flags;
 	return true;
@@ -1356,7 +1356,7 @@ bool RGemEntityAttachment::AttachmentSetFlags( unsigned long Flags )
 GLM_HOOK_SYM( 0x100be590, "?AttachmentSetFlags@RGemEntityAttachment@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100be5a0.)
-unsigned long RGemEntityAttachment::AttachmentGetFlags()
+GlmUnsignedLong RGemEntityAttachment::AttachmentGetFlags()
 {
 	return mFlags;
 }
@@ -1373,7 +1373,7 @@ GLM_HOOK_SYM( 0x100be940, "?AttachmentAddModifier@RGemEntityAttachment@GLM@@UAE_
 // Every entry of it taken out. (Stock 0x100be850, 0x100be870.)
 bool RGemEntityAttachment::AttachmentRemoveModifier( IEntAttachmentModifier* Modifier )
 {
-	for( unsigned long i=0; i<mModifiers.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mModifiers.mCount; i++ )
 	{
 		if( mModifiers[i]==Modifier )
 		{
@@ -1390,7 +1390,7 @@ GLM_HOOK_SYM( 0x100be850, "?AttachmentRemoveModifier@RGemEntityAttachment@GLM@@U
 VCoords3 RGemEntityAttachment::AttachmentModifiersUpdateCoords( const VCoords3& Coords )
 {
 	VCoords3 Result = Coords;
-	for( unsigned long i=0; i<mModifiers.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mModifiers.mCount; i++ )
 		if( mModifiers[i] )
 			Result = mModifiers[i]->ModifierUpdateCoords( Result );
 	return Result;
@@ -1406,7 +1406,7 @@ GLM_HOOK_SYM( 0x100be6c0, "?AttachmentModifiersUpdateCoords@RGemEntityAttachment
 // operation by operation, read from its disassembly: the sums are grouped as it groups them, and K is its 0.f
 // (0x1021a4e4), by which its inline vector code multiplies where an operand is the identity.)
 //
-bool RGemEntityAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attrs, unsigned long Index )
+bool RGemEntityAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attrs, GlmUnsignedLong Index )
 {
 	const float K = 0.f;
 	RGemBlueprintBase* Blueprint = GlmCast<RGemBlueprintBase>( Attrs->AttrGetObject( Attrs->AttrFind( "AttachBlueprint", Index ), 0 ) );
@@ -1426,7 +1426,7 @@ bool RGemEntityAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* At
 	GlmCoordsIdentity( C );
 	if( const char* Axes = Attrs->AttrGetString( Attrs->AttrFind( "AttachAxes", Index ), 0 ) )
 	{
-		for( unsigned long i=0; i<3; i++ )
+		for( GlmUnsignedLong i=0; i<3; i++ )
 		{
 			VVec3& Row = (&C.r.vX)[i];
 			bool Negative = false;

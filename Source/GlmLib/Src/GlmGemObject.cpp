@@ -31,7 +31,7 @@ GLM_VAR( char[256], GAttrObjectBuffer, 0x102ae318 )		// AttrGetObject's "Type'Na
 
 // (Stock 0x1008a920.)
 RGemObjectClass::RGemObjectClass()
-:	mDataClass( 0 ), mImage( ~0ul )
+:	mDataClass( 0 ), mImage( ~0u )
 {
 }
 GLM_HOOK_SYM( 0x1008a920, "??0RGemObjectClass@GLM@@QAE@XZ" )
@@ -73,7 +73,7 @@ GLM_HOOK_SYM( 0x1008b280, "?GetClass@RGemObjectClass@GLM@@UAEPAVRClass@2@XZ" )
 // The class of a type name of the files ("GemModel"). (Stock 0x100a8cc0.)
 RGemObjectClass* RGemObjectClass::StaticFindObjectClass( CGemRefString& TypeName )
 {
-	for( unsigned long i=0; i<StaticGetClassList()->mCount; i++ )
+	for( GlmUnsignedLong i=0; i<StaticGetClassList()->mCount; i++ )
 	{
 		RGemObjectClass* Class = GlmCast<RGemObjectClass>( StaticGetClassList()->mData[i] );
 		if( Class && Class->mTypeName.mIndex==TypeName.mIndex )
@@ -84,14 +84,14 @@ RGemObjectClass* RGemObjectClass::StaticFindObjectClass( CGemRefString& TypeName
 GLM_HOOK( 0x100a8cc0, RGemObjectClass::StaticFindObjectClass )
 
 // Where the class's image is in the editor's image list (10 on). (Stock 0x100a9cc0.)
-unsigned long RGemObjectClass::GemObjClassGetImageListIndex()
+GlmUnsignedLong RGemObjectClass::GemObjClassGetImageListIndex()
 {
 	RGemImageList* List = RGemImageList::StaticGetInstance();
 	RGemObjectClass* volatile Self = this;	// (the stock code is called on a null class too)
 	if( !Self )
 		return 0;
 	TDatArray<RGemObjectClass*>& Classes = *(TDatArray<RGemObjectClass*>*)((char*)List + 0x18);
-	for( unsigned long i=0; i<Classes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Classes.mCount; i++ )
 		if( Classes.mData[i]==this )
 			return i+10;
 	return 0;
@@ -182,13 +182,13 @@ bool CGemFixupTable::FixupClear()
 }
 
 // (Stock 0x100a60b0.)
-unsigned long CGemFixupTable::FixupGetCount()
+GlmUnsignedLong CGemFixupTable::FixupGetCount()
 {
 	return mCommands.mCount;
 }
 
 // (Stock 0x100a60c0.)
-unsigned long* CGemFixupTable::FixupGetData()
+GlmUnsignedLong* CGemFixupTable::FixupGetData()
 {
 	return mCommands.mCount ? mCommands.mData : 0;
 }
@@ -197,14 +197,14 @@ unsigned long* CGemFixupTable::FixupGetData()
 // Count dwords from Offset on, as runs of at most 0x1000 (a run's offset in the lower 16 bits, an upper-bits
 // command before it when they change). (Stock 0x100a60f0.)
 //
-bool CGemFixupTable::FixupAddRun( unsigned long Kind, unsigned long Offset, unsigned long Count )
+bool CGemFixupTable::FixupAddRun( GlmUnsignedLong Kind, GlmUnsignedLong Offset, GlmUnsignedLong Count )
 {
 	if( !Count )
 		return false;
 	if( Offset < mLast )
 		return false;
 	if( Count > 0x1000 )
-		for( unsigned long Runs = ((Count-0x1001) >> 12) + 1; Runs; Runs-- )
+		for( GlmUnsignedLong Runs = ((Count-0x1001) >> 12) + 1; Runs; Runs-- )
 		{
 			FixupAddRun( Kind, Offset, 0x1000 );
 			Offset += 0x4000;
@@ -212,22 +212,22 @@ bool CGemFixupTable::FixupAddRun( unsigned long Kind, unsigned long Offset, unsi
 		}
 	if( (Offset >> 16)!=(mLast >> 16) )
 	{
-		unsigned long Index = mCommands.AddUninitialized( 1 );
+		GlmUnsignedLong Index = mCommands.AddUninitialized( 1 );
 		mCommands.mData[Index] = (Offset >> 16) | 0x80000000;
 	}
-	unsigned long Index = mCommands.AddUninitialized( 1 );
+	GlmUnsignedLong Index = mCommands.AddUninitialized( 1 );
 	mCommands.mData[Index] = ((Count-1) << 16) | (Offset & 0xffff) | Kind;
 	return true;
 }
 
 // (Stock 0x100a60d0.)
-bool CGemFixupTable::FixupAddNames( unsigned long Offset, unsigned long Count )
+bool CGemFixupTable::FixupAddNames( GlmUnsignedLong Offset, GlmUnsignedLong Count )
 {
 	return FixupAddRun( 0x40000000, Offset, Count );
 }
 
 // (Stock 0x100a61a0.)
-bool CGemFixupTable::FixupAddObjects( unsigned long Offset, unsigned long Count )
+bool CGemFixupTable::FixupAddObjects( GlmUnsignedLong Offset, GlmUnsignedLong Count )
 {
 	return FixupAddRun( 0x50000000, Offset, Count );
 }
@@ -235,10 +235,10 @@ bool CGemFixupTable::FixupAddObjects( unsigned long Offset, unsigned long Count 
 // (Stock 0x100a61c0.)
 bool CGemFixupTable::FixupEnd()
 {
-	unsigned long Index = mCommands.AddUninitialized( 1 );
+	GlmUnsignedLong Index = mCommands.AddUninitialized( 1 );
 	mCommands.mData[Index] = 0xf0000000;
 	mCommands.Shrink();
-	mLast = ~0ul;
+	mLast = ~0u;
 	return true;
 }
 
@@ -322,7 +322,7 @@ void CGemAttrTable::AttrSetNotifyAccess( bool Set, bool Get )
 }
 
 // (Stock 0x100a7830.)
-unsigned long CGemAttrTable::AttrGetCount()
+GlmUnsignedLong CGemAttrTable::AttrGetCount()
 {
 	return mAttrs.mCount;
 }
@@ -337,7 +337,7 @@ bool CGemAttrTable::AttrCanModify()
 GLM_HOOK( 0x100a78a0, CGemAttrTable::AttrCanModify )
 
 // (Stock 0x100a78c0.)
-void CGemAttrTable::AttrModified( bool Set, unsigned long Attr )
+void CGemAttrTable::AttrModified( bool Set, GlmUnsignedLong Attr )
 {
 	if( mOwner && mNotifyModify )
 		mOwner->GemObjSetModified();
@@ -347,10 +347,10 @@ void CGemAttrTable::AttrModified( bool Set, unsigned long Attr )
 GLM_HOOK( 0x100a78c0, CGemAttrTable::AttrModified )
 
 // The attribute of a name and index. (Stock 0x100a7960.)
-unsigned long CGemAttrTable::AttrFind( const char* Name, unsigned long Index )
+GlmUnsignedLong CGemAttrTable::AttrFind( const char* Name, GlmUnsignedLong Index )
 {
 	CGemRefString Key( Name );
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 	{
 		SAttr& Attr = mAttrs.mData[i];
 		if( Attr.mType && Attr.mName.mIndex==Key.mIndex && Attr.mIndex==Index )
@@ -363,14 +363,14 @@ unsigned long CGemAttrTable::AttrFind( const char* Name, unsigned long Index )
 // The attribute of a name and index, made when there is none (in a free entry, as an int; for an index above 0, a
 // copy of the one of index 0 when there is one). (Stock 0x100a7fa0.)
 //
-unsigned long CGemAttrTable::AttrAdd( const char* Name, unsigned long Index )
+GlmUnsignedLong CGemAttrTable::AttrAdd( const char* Name, GlmUnsignedLong Index )
 {
 	if( mOwner && mNotifyModify && !mOwner->GemObjRequestModify() )
 		return 0;
-	unsigned long Attr = AttrFind( Name, Index );
+	GlmUnsignedLong Attr = AttrFind( Name, Index );
 	if( Attr )
 		return Attr;
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 		if( mAttrs.mData[i].mType==ATTR_None )
 		{
 			Attr = i+1;
@@ -382,7 +382,7 @@ unsigned long CGemAttrTable::AttrAdd( const char* Name, unsigned long Index )
 		mAttrs.Shrink();
 	}
 	SAttr& Entry = mAttrs.mData[Attr-1];
-	unsigned long Model;
+	GlmUnsignedLong Model;
 	if( Index && (Model = AttrFind( Name, 0 ))!=0 )
 	{
 		Entry = mAttrs.mData[Model-1];
@@ -408,7 +408,7 @@ unsigned long CGemAttrTable::AttrAdd( const char* Name, unsigned long Index )
 }
 
 // The entry made free (and marked removed). (Stock 0x100a7a70.)
-bool CGemAttrTable::AttrRemove( unsigned long Attr )
+bool CGemAttrTable::AttrRemove( GlmUnsignedLong Attr )
 {
 	if( mOwner && mNotifyModify && !mOwner->GemObjRequestModify() )
 		return false;
@@ -428,29 +428,29 @@ bool CGemAttrTable::AttrRemove( unsigned long Attr )
 }
 
 // One more than the highest index of the attributes of a name (or of names matching a pattern). (Stock 0x100a7b90.)
-unsigned long CGemAttrTable::AttrGetNextIndex( const char* Name )
+GlmUnsignedLong CGemAttrTable::AttrGetNextIndex( const char* Name )
 {
 	if( !Name )
 		return 0;
-	long Highest = -1;
+	GlmLong Highest = -1;
 	if( !strchr( Name, '*' ) && !strchr( Name, '?' ) )
 	{
 		CGemRefString Key( Name );
-		for( unsigned long i=0; i<mAttrs.mCount; i++ )
-			if( mAttrs.mData[i].mType && mAttrs.mData[i].mName.mIndex==Key.mIndex && Highest<(long)mAttrs.mData[i].mIndex )
+		for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
+			if( mAttrs.mData[i].mType && mAttrs.mData[i].mName.mIndex==Key.mIndex && Highest<(GlmLong)mAttrs.mData[i].mIndex )
 				Highest = mAttrs.mData[i].mIndex;
 	}
 	else
 	{
-		for( unsigned long i=0; i<mAttrs.mCount; i++ )
-			if( mAttrs.mData[i].mType && STR_FileWild( Name, *mAttrs.mData[i].mName ) && Highest<(long)mAttrs.mData[i].mIndex )
+		for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
+			if( mAttrs.mData[i].mType && STR_FileWild( Name, *mAttrs.mData[i].mName ) && Highest<(GlmLong)mAttrs.mData[i].mIndex )
 				Highest = mAttrs.mData[i].mIndex;
 	}
 	return Highest+1;
 }
 
 // (Stock 0x100a7cd0.)
-const char* CGemAttrTable::AttrGetName( unsigned long Attr )
+const char* CGemAttrTable::AttrGetName( GlmUnsignedLong Attr )
 {
 	if( !Attr )
 		return "";
@@ -458,7 +458,7 @@ const char* CGemAttrTable::AttrGetName( unsigned long Attr )
 }
 
 // (Stock 0x100a7d10.)
-bool CGemAttrTable::AttrSetName( unsigned long Attr, const char* Name )
+bool CGemAttrTable::AttrSetName( GlmUnsignedLong Attr, const char* Name )
 {
 	if( mOwner && mNotifyModify && !mOwner->GemObjRequestModify() )
 		return false;
@@ -476,7 +476,7 @@ bool CGemAttrTable::AttrSetName( unsigned long Attr, const char* Name )
 }
 
 // (Stock 0x100a7840.)
-unsigned short CGemAttrTable::AttrGetIndex( unsigned long Attr )
+unsigned short CGemAttrTable::AttrGetIndex( GlmUnsignedLong Attr )
 {
 	if( !Attr )
 		return 0;
@@ -484,7 +484,7 @@ unsigned short CGemAttrTable::AttrGetIndex( unsigned long Attr )
 }
 
 // (Stock 0x100a7860.)
-bool CGemAttrTable::AttrSetIndex( unsigned long Attr, unsigned short Index )
+bool CGemAttrTable::AttrSetIndex( GlmUnsignedLong Attr, unsigned short Index )
 {
 	if( !AttrCanModify() || !Attr )
 		return false;
@@ -494,7 +494,7 @@ bool CGemAttrTable::AttrSetIndex( unsigned long Attr, unsigned short Index )
 }
 
 // (Stock 0x100a7900.)
-unsigned long CGemAttrTable::AttrGetUser( unsigned long Attr )
+GlmUnsignedLong CGemAttrTable::AttrGetUser( GlmUnsignedLong Attr )
 {
 	if( !Attr )
 		return 0;
@@ -502,7 +502,7 @@ unsigned long CGemAttrTable::AttrGetUser( unsigned long Attr )
 }
 
 // (Stock 0x100a7920.)
-bool CGemAttrTable::AttrSetUser( unsigned long Attr, unsigned long Value )
+bool CGemAttrTable::AttrSetUser( GlmUnsignedLong Attr, GlmUnsignedLong Value )
 {
 	if( !Attr )
 		return false;
@@ -511,7 +511,7 @@ bool CGemAttrTable::AttrSetUser( unsigned long Attr, unsigned long Value )
 }
 
 // (Stock 0x100a7940.)
-unsigned short CGemAttrTable::AttrGetType( unsigned long Attr )
+unsigned short CGemAttrTable::AttrGetType( GlmUnsignedLong Attr )
 {
 	if( !Attr )
 		return 0;
@@ -519,7 +519,7 @@ unsigned short CGemAttrTable::AttrGetType( unsigned long Attr )
 }
 
 // Before a value is read: the owner may make it (GemObjAttributeGet). (Inline in the four Get slots.)
-void CGemAttrTable::AttrBeforeGet( unsigned long Attr, SAttr& Entry )
+void CGemAttrTable::AttrBeforeGet( GlmUnsignedLong Attr, SAttr& Entry )
 {
 	if( mNoNotify )
 		return;
@@ -537,7 +537,7 @@ void CGemAttrTable::AttrBeforeGet( unsigned long Attr, SAttr& Entry )
 // After a value is changed: the owner may refuse it (then the entry is put back as it was in Saved).
 // (Stock 0x100a82f0.)
 //
-bool CGemAttrTable::AttrCommit( unsigned long Attr, SAttr& Entry, SAttr& Saved )
+bool CGemAttrTable::AttrCommit( GlmUnsignedLong Attr, SAttr& Entry, SAttr& Saved )
 {
 	if( mOwner && mNotifyModify && !mOwner->GemObjRequestModify() )
 	{
@@ -557,7 +557,7 @@ bool CGemAttrTable::AttrCommit( unsigned long Attr, SAttr& Entry, SAttr& Saved )
 GLM_HOOK( 0x100a82f0, CGemAttrTable::AttrCommit )
 
 // (Stock 0x100a81a0.)
-bool CGemAttrTable::AttrSetInt( unsigned long Attr, long Value )
+bool CGemAttrTable::AttrSetInt( GlmUnsignedLong Attr, GlmLong Value )
 {
 	if( !Attr )
 		return false;
@@ -575,7 +575,7 @@ bool CGemAttrTable::AttrSetInt( unsigned long Attr, long Value )
 }
 
 // (Stock 0x100a7e00.)
-long CGemAttrTable::AttrGetInt( unsigned long Attr, long Default )
+GlmLong CGemAttrTable::AttrGetInt( GlmUnsignedLong Attr, GlmLong Default )
 {
 	if( !Attr )
 		return Default;
@@ -583,8 +583,8 @@ long CGemAttrTable::AttrGetInt( unsigned long Attr, long Default )
 	AttrBeforeGet( Attr, Entry );
 	switch( Entry.mType )
 	{
-		case ATTR_Int:		return (long)Entry.mFileValue;
-		case ATTR_Float:	return (long)*(float*)&Entry.mFileValue;
+		case ATTR_Int:		return (GlmLong)Entry.mFileValue;
+		case ATTR_Float:	return (GlmLong)*(float*)&Entry.mFileValue;
 		case ATTR_String:	return atoi( *Entry.mString );
 		case ATTR_Object:	return Entry.mObject.mLink->mObject!=0;
 		default:			return Default;
@@ -592,14 +592,14 @@ long CGemAttrTable::AttrGetInt( unsigned long Attr, long Default )
 }
 
 // (Stock 0x100a8430.)
-bool CGemAttrTable::AttrSetFloat( unsigned long Attr, float Value )
+bool CGemAttrTable::AttrSetFloat( GlmUnsignedLong Attr, float Value )
 {
 	if( !Attr )
 		return false;
 	SAttr& Entry = mAttrs.mData[Attr-1];
 	SAttr Saved( Entry );
 	Entry.mType = ATTR_Float;
-	Entry.mFileValue = *(unsigned long*)&Value;
+	Entry.mFileValue = *(GlmUnsignedLong*)&Value;
 	Entry.mString = CGemRefString();
 	Entry.mObject.Set( (RObject*)0 );
 	if( !AttrCommit( Attr, Entry, Saved ) )
@@ -610,7 +610,7 @@ bool CGemAttrTable::AttrSetFloat( unsigned long Attr, float Value )
 }
 
 // (Stock 0x100a7ed0.)
-float CGemAttrTable::AttrGetFloat( unsigned long Attr, float Default )
+float CGemAttrTable::AttrGetFloat( GlmUnsignedLong Attr, float Default )
 {
 	if( !Attr )
 		return Default;
@@ -618,7 +618,7 @@ float CGemAttrTable::AttrGetFloat( unsigned long Attr, float Default )
 	AttrBeforeGet( Attr, Entry );
 	switch( Entry.mType )
 	{
-		case ATTR_Int:		return (float)(long)Entry.mFileValue;
+		case ATTR_Int:		return (float)(GlmLong)Entry.mFileValue;
 		case ATTR_Float:	return *(float*)&Entry.mFileValue;
 		case ATTR_String:	return (float)atof( *Entry.mString );
 		case ATTR_Object:	return (float)(Entry.mObject.mLink->mObject!=0);
@@ -627,7 +627,7 @@ float CGemAttrTable::AttrGetFloat( unsigned long Attr, float Default )
 }
 
 // (Stock 0x100a8580.)
-bool CGemAttrTable::AttrSetString( unsigned long Attr, const char* Value )
+bool CGemAttrTable::AttrSetString( GlmUnsignedLong Attr, const char* Value )
 {
 	if( !Attr )
 		return false;
@@ -645,7 +645,7 @@ bool CGemAttrTable::AttrSetString( unsigned long Attr, const char* Value )
 }
 
 // A string (numbers and objects written out in a buffer of the library). (Stock 0x100a98b0.)
-const char* CGemAttrTable::AttrGetString( unsigned long Attr, const char* Default )
+const char* CGemAttrTable::AttrGetString( GlmUnsignedLong Attr, const char* Default )
 {
 	if( !Attr )
 		return Default;
@@ -654,7 +654,7 @@ const char* CGemAttrTable::AttrGetString( unsigned long Attr, const char* Defaul
 	switch( Entry.mType )
 	{
 		case ATTR_Int:
-			sprintf( GAttrTextBuffer(), "%d", (long)Entry.mFileValue );
+			sprintf( GAttrTextBuffer(), "%d", (GlmLong)Entry.mFileValue );
 			return GAttrTextBuffer();
 		case ATTR_Float:
 			sprintf( GAttrTextBuffer(), "%f", (double)*(float*)&Entry.mFileValue );
@@ -675,14 +675,14 @@ const char* CGemAttrTable::AttrGetString( unsigned long Attr, const char* Defaul
 }
 
 // (Stock 0x100a86b0.)
-bool CGemAttrTable::AttrSetObject( unsigned long Attr, RObject* Value )
+bool CGemAttrTable::AttrSetObject( GlmUnsignedLong Attr, RObject* Value )
 {
 	if( !Attr )
 		return false;
 	SAttr& Entry = mAttrs.mData[Attr-1];
 	SAttr Saved( Entry );
 	Entry.mType = ATTR_Object;
-	Entry.mFileValue = (unsigned long)Value;
+	Entry.mFileValue = GemFixupValue( Value );
 	Entry.mString = CGemRefString();
 	Entry.mObject.Set( Value );
 	if( !AttrCommit( Attr, Entry, Saved ) )
@@ -693,7 +693,7 @@ bool CGemAttrTable::AttrSetObject( unsigned long Attr, RObject* Value )
 }
 
 // An object (a string "Type'Name'" is looked up). (Stock 0x100a99c0.)
-RGemObject* CGemAttrTable::AttrGetObject( unsigned long Attr, RGemObject* Default )
+RGemObject* CGemAttrTable::AttrGetObject( GlmUnsignedLong Attr, RGemObject* Default )
 {
 	if( !Attr )
 		return Default;
@@ -731,14 +731,14 @@ RGemObject* CGemAttrTable::AttrGetObject( unsigned long Attr, RGemObject* Defaul
 // The records (the part of an entry the files have) made live: names, strings, objects. (Stock 0x100a67a0.)
 void CGemAttrTable::AttrPostLoad()
 {
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 	{
 		SAttr& Entry = mAttrs.mData[i];
 		Entry.mName = Entry.mFileName;
 		if( Entry.mType==ATTR_String )
 			Entry.mString = Entry.mFileValue;
 		else if( Entry.mType==ATTR_Object )
-			Entry.mObject.Set( (RObject*)Entry.mFileValue );
+			Entry.mObject.Set( GemFixupObject( Entry.mFileValue ) );
 	}
 }
 GLM_HOOK( 0x100a67a0, CGemAttrTable::AttrPostLoad )
@@ -746,7 +746,7 @@ GLM_HOOK( 0x100a67a0, CGemAttrTable::AttrPostLoad )
 // The live values back into the records (the owner is asked for values it makes first). (Stock 0x100a50b0.)
 void CGemAttrTable::AttrSyncRecords()
 {
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 	{
 		if( mNoNotify )
 			continue;
@@ -759,14 +759,14 @@ void CGemAttrTable::AttrSyncRecords()
 			mNotifyModify = Saved;
 		}
 	}
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 	{
 		SAttr& Entry = mAttrs.mData[i];
 		Entry.mFileName = Entry.mName.mIndex;
 		if( Entry.mType==ATTR_String )
 			Entry.mFileValue = Entry.mString.mIndex;
 		else if( Entry.mType==ATTR_Object )
-			Entry.mFileValue = (unsigned long)Entry.mObject.mLink->mObject;
+			Entry.mFileValue = GemFixupValue( Entry.mObject.mLink->mObject );
 	}
 }
 GLM_HOOK( 0x100a50b0, CGemAttrTable::AttrSyncRecords )
@@ -777,18 +777,18 @@ bool CGemAttrTable::AttrCopyTo( CGemAttrTable* Other )
 	if( !Other )
 		return false;
 	AttrSyncRecords();
-	struct SRecord { unsigned long mData[4]; };
+	struct SRecord { GlmUnsignedLong mData[4]; };
 	TDatArray<SRecord> Records;
-	for( unsigned long i=0; i<mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
 		if( !(mAttrs.mData[i].mUser & 1) )
 		{
-			unsigned long Index = Records.AddUninitialized( 1 );
+			GlmUnsignedLong Index = Records.AddUninitialized( 1 );
 			memcpy( &Records.mData[Index], &mAttrs.mData[i], sizeof(SRecord) );
 		}
 	Other->mAttrs.Remove( 0, Other->mAttrs.mCount );
 	Other->mAttrs.Shrink();
-	unsigned long First = Other->mAttrs.Add( Records.mCount );
-	for( unsigned long i=0; i<Records.mCount; i++ )
+	GlmUnsignedLong First = Other->mAttrs.Add( Records.mCount );
+	for( GlmUnsignedLong i=0; i<Records.mCount; i++ )
 	{
 		SAttr& Entry = Other->mAttrs.mData[First+i];
 		memcpy( &Entry, &Records.mData[i], sizeof(SRecord) );
@@ -808,16 +808,16 @@ bool CGemAttrTable::AttrAppend( IGemAttrTable* OtherTable, unsigned short IndexO
 		return false;
 	CGemAttrTable* Other = (CGemAttrTable*)OtherTable;
 	Other->AttrSyncRecords();
-	struct SRecord { unsigned long mData[4]; };
+	struct SRecord { GlmUnsignedLong mData[4]; };
 	TDatArray<SRecord> Records;
-	for( unsigned long i=0; i<Other->mAttrs.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Other->mAttrs.mCount; i++ )
 		if( !(Other->mAttrs.mData[i].mUser & 1) )
 		{
-			unsigned long Index = Records.AddUninitialized( 1 );
+			GlmUnsignedLong Index = Records.AddUninitialized( 1 );
 			memcpy( &Records.mData[Index], &Other->mAttrs.mData[i], sizeof(SRecord) );
 		}
-	unsigned long First = mAttrs.Add( Records.mCount );
-	for( unsigned long i=0; i<Records.mCount; i++ )
+	GlmUnsignedLong First = mAttrs.Add( Records.mCount );
+	for( GlmUnsignedLong i=0; i<Records.mCount; i++ )
 	{
 		SAttr& Entry = mAttrs.mData[First+i];
 		memcpy( &Entry, &Records.mData[i], sizeof(SRecord) );
@@ -885,7 +885,7 @@ RGemObject* RGemObject::StaticNew()
 GLM_HOOK( 0x10086da0, RGemObject::StaticNew )
 
 // (Stock 0x10086e00.)
-unsigned long RGemObject::StaticGetClassFlags()
+GlmUnsignedLong RGemObject::StaticGetClassFlags()
 {
 	return 0;
 }
@@ -946,7 +946,7 @@ void RGemObject::GemItemSetName( const CGemRefString& Name )
 	// (The key is the type name and the name run together, "%s%s": the stock pushes the name, then the result of
 	// slot 10 (GemObjGetTypeName), then the text at 0x1021fd90. With quotes, every lookup by name missed.)
 	Key.Printf( (char*)"%s%s", GemObjGetTypeName(), *mName );
-	unsigned long Hash = STR_Hashi( *Key ) & (GEM_OBJECT_HASH-1);
+	GlmUnsignedLong Hash = STR_Hashi( *Key ) & (GEM_OBJECT_HASH-1);
 	mHashLink.ListLinkAfter( &GGemObjectHash()[Hash] );
 }
 GLM_HOOK_SYM( 0x100a8f30, "?GemItemSetName@RGemObject@GLM@@UAEXABVCGemRefString@2@@Z" )
@@ -956,7 +956,7 @@ RGemObject* RGemObject::StaticFindObject( CGemRefString& TypeName, CGemRefString
 {
 	CDatString Key;
 	Key.Printf( (char*)"%s%s", *TypeName, *Name );	// (as GemItemSetName: no quotes; stock 0x100a8e68)
-	unsigned long Hash = STR_Hashi( *Key ) & (GEM_OBJECT_HASH-1);
+	GlmUnsignedLong Hash = STR_Hashi( *Key ) & (GEM_OBJECT_HASH-1);
 	CFlushLink* Head = &GGemObjectHash()[Hash];
 	for( CFlushLink* Link = Head->mPrev; Link!=Head; Link = Link->mPrev )
 	{
@@ -976,7 +976,7 @@ bool RGemObject::GemItemGetModified()
 GLM_HOOK_SYM( 0x10086e10, "?GemItemGetModified@RGemObject@GLM@@UAE_NXZ" )
 
 // (Stock 0x1008b310.)
-unsigned long RGemObject::GemItemGetImageListIndex( bool )
+GlmUnsignedLong RGemObject::GemItemGetImageListIndex( bool )
 {
 	return GlmCast<RGemObjectClass>( GetClass() )->GemObjClassGetImageListIndex();
 }
@@ -1003,33 +1003,33 @@ void RGemObject::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x10086e30, "?GemObjInitAttributes@RGemObject@GLM@@UAEXXZ" )
 
 // (Stock 0x10086e40.)
-bool RGemObject::GemObjAttributeGet( unsigned long )
+bool RGemObject::GemObjAttributeGet( GlmUnsignedLong )
 {
 	return true;
 }
 GLM_HOOK_SYM( 0x10086e40, "?GemObjAttributeGet@RGemObject@GLM@@UAE_NK@Z" )
 
 // (Stock 0x10086e50.)
-bool RGemObject::GemObjAttributeSet( unsigned long )
+bool RGemObject::GemObjAttributeSet( GlmUnsignedLong )
 {
 	return true;
 }
 GLM_HOOK_SYM( 0x10086e50, "?GemObjAttributeSet@RGemObject@GLM@@UAE_NK@Z" )
 
 // (Stock 0x10086e60: no edit dialogs in the game.)
-unsigned long RGemObject::GemObjGetEditDialogClassCount()
+GlmUnsignedLong RGemObject::GemObjGetEditDialogClassCount()
 {
 	return 0;
 }
 
 // (Stock 0x10086e70.)
-WDialogClass* RGemObject::GemObjGetEditDialogClass( unsigned long )
+WDialogClass* RGemObject::GemObjGetEditDialogClass( GlmUnsignedLong )
 {
 	return 0;
 }
 
 // (Stock 0x10086e80.)
-const char* RGemObject::GemObjGetEditDialogName( unsigned long )
+const char* RGemObject::GemObjGetEditDialogName( GlmUnsignedLong )
 {
 	return 0;
 }
@@ -1175,7 +1175,7 @@ RGemObject* RGemObject::GemObjDuplicate()
 		{
 			RGemObjectData* NewData = GlmCast<RGemObjectData>( Data->GetClass()->mStaticNew() );
 			NewData->TreeSetParent( Copy, false );
-			unsigned long Size = Write->FileGetSize();
+			GlmUnsignedLong Size = Write->FileGetSize();
 			void* Bytes = Write->FileGetData();
 			IFileReadWrite* Read = MEM_CreateMemoryFile( Bytes, Size );
 			Copy->mLoading = true;
@@ -1211,7 +1211,7 @@ RGemObjectData* RGemObjectData::StaticNew()
 GLM_HOOK( 0x10086c50, RGemObjectData::StaticNew )
 
 // (Stock 0x10086ca0.)
-unsigned long RGemObjectData::StaticGetClassFlags()
+GlmUnsignedLong RGemObjectData::StaticGetClassFlags()
 {
 	return 0;
 }
@@ -1241,7 +1241,7 @@ RClass* RGemObjectData::GetClass()
 GLM_HOOK_SYM( 0x1008b2a0, "?GetClass@RGemObjectData@GLM@@UAEPAVRClass@2@XZ" )
 
 // (Stock 0x1008b2b0.)
-unsigned long RGemObjectData::GemObjDataGetVersion()
+GlmUnsignedLong RGemObjectData::GemObjDataGetVersion()
 {
 	return GlmCast<RGemObjectDataClass>( GetClass() )->mVersion;
 }
@@ -1325,7 +1325,7 @@ const CGemRefString& RGemObjectUnknown::GemObjGetTypeNameRef()
 -----------------------------------------------------------------------------*/
 
 // (Stock 0x10086db0, 0x10086de0.)
-void* RGemObject::operator new( unsigned int Size )
+void* RGemObject::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemObject) );
 	memset( Memory, 0, sizeof(RGemObject) );
@@ -1336,7 +1336,7 @@ void RGemObject::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x10086c60, 0x10086c80.)
-void* RGemObjectData::operator new( unsigned int Size )
+void* RGemObjectData::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemObjectData) );
 	memset( Memory, 0, sizeof(RGemObjectData) );
@@ -1347,7 +1347,7 @@ void RGemObjectData::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x10086990, 0x100869c0.)
-void* RGemObjectClass::operator new( unsigned int Size )
+void* RGemObjectClass::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemObjectClass) );
 	memset( Memory, 0, sizeof(RGemObjectClass) );
@@ -1358,7 +1358,7 @@ void RGemObjectClass::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x100868f0, 0x10086910.)
-void* RGemObjectDataClass::operator new( unsigned int Size )
+void* RGemObjectDataClass::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemObjectDataClass) );
 	memset( Memory, 0, sizeof(RGemObjectDataClass) );
@@ -1369,7 +1369,7 @@ void RGemObjectDataClass::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x10086930, 0x10086940.)
-unsigned long RGemObjectDataClass::StaticGetClassFlags()
+GlmUnsignedLong RGemObjectDataClass::StaticGetClassFlags()
 {
 	return 0;
 }
@@ -1377,7 +1377,7 @@ void RGemObjectDataClass::StaticClassInit()
 {
 }
 // (Stock 0x100869e0, 0x100869f0.)
-unsigned long RGemObjectClass::StaticGetClassFlags()
+GlmUnsignedLong RGemObjectClass::StaticGetClassFlags()
 {
 	return 0;
 }

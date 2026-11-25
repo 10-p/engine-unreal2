@@ -22,8 +22,8 @@ namespace GLM
 class WWindow;
 class RVssDatabase;
 
-GLM_API unsigned long WIN_AppAddDialog( void* Dialog );
-GLM_API bool WIN_AppRemoveDialog( unsigned long Number );
+GLM_API GlmUnsignedLong WIN_AppAddDialog( void* Dialog );
+GLM_API bool WIN_AppRemoveDialog( GlmUnsignedLong Number );
 GLM_API WWindow* WIN_GetMainWindow();
 GLM_API void WIN_OkBox( const char* Title, char* Fmt, ... );
 GLM_API bool WIN_YesNoBox( const char* Title, char* Fmt, ... );
@@ -33,10 +33,10 @@ GLM_VAR( void*[64],	GAppDialogs,	0x1029ace8 )
 GLM_VAR( WWindow*,	GMainWindow,	0x1029adec )
 
 // The first free place of 64 for a dialog; its number from 1, or 0. (Stock 0x1007f510, as it is.)
-unsigned long WIN_AppAddDialog( void* Dialog )
+GlmUnsignedLong WIN_AppAddDialog( void* Dialog )
 {
 	if( Dialog )
-		for( unsigned long i=0; i<64; i++ )
+		for( GlmUnsignedLong i=0; i<64; i++ )
 			if( !GAppDialogs()[i] )
 			{
 				GAppDialogs()[i] = Dialog;
@@ -46,7 +46,7 @@ unsigned long WIN_AppAddDialog( void* Dialog )
 }
 
 // (Stock 0x1007f540, as it is.)
-bool WIN_AppRemoveDialog( unsigned long Number )
+bool WIN_AppRemoveDialog( GlmUnsignedLong Number )
 {
 	if( Number-1 < 64 && GAppDialogs()[Number-1] )
 	{

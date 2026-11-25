@@ -26,6 +26,45 @@
 #ifndef _INC_GLMPLATFORM
 #define _INC_GLMPLATFORM
 
+#include <stddef.h>		// (size_t: what an operator new takes)
+#include <stdint.h>
+
+namespace GLM
+{
+
+// Golem's 32-bit integers. The stock code is Visual C++'s, where long is 32 bits wide: its unsigned long (counts,
+// flags, offsets, hashes, every word of a .gem file) and long are these two. Where long is 32 bits (Windows, and
+// every 32-bit system) they are long itself, so that the stock DLL's mangled names (K, J) and the 32-bit builds
+// stay as they were; where long is 64 bits (LP64: 64-bit Linux, Android arm64-v8a and x86_64) they are int, so
+// that layouts, file records and arithmetic stay the stock DLL's. Their constants have no l suffix (~0u: ~0ul is
+// 64 bits wide there, and a 0ul meant to pick an overload taking an index is written GlmUnsignedLong( 0 )).
+#if defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ > 4
+typedef unsigned int	GlmUnsignedLong;
+typedef int				GlmLong;
+#else
+typedef unsigned long	GlmUnsignedLong;
+typedef long			GlmLong;
+#endif
+
+// The low 32 bits of an address, where the stock code takes an address as a number: hashes, and places the result
+// of a call is written over (all of the address where addresses are 32 bits).
+inline GlmUnsignedLong GlmAddressBits( const void* Address ) { return (GlmUnsignedLong)(uintptr_t)Address; }
+
+// A value at an address that may not be aligned for its type (packed records). The stock code reads it through a
+// cast, which x86 allows; C++ and some processors do not.
+template<class T> inline T GlmReadUnaligned( const void* At )
+{
+#if U2_STOCK_ABI
+	return *(const T*)At;
+#else
+	T Value;
+	__builtin_memcpy( &Value, At, sizeof(T) );
+	return Value;
+#endif
+}
+
+} // namespace GLM
+
 #if !defined(_WIN32)
 
 	// MSVC's calling conventions (x86 only): one convention for everything here.
@@ -49,22 +88,22 @@
 
 	// Name as this system finds it ('/' for '\', each missing part of the path looked for whatever its case), in
 	// Result (Size bytes); Result. A name that is not there at all comes back with only its separators changed.
-	char* PLAT_FileName( const char* Name, char* Result, unsigned long Size );
+	char* PLAT_FileName( const char* Name, char* Result, GlmUnsignedLong Size );
 	FILE* PLAT_OpenFile( const char* Name, const char* Mode );
 	int PLAT_ChangeFolder( const char* Path );
-	char* PLAT_CurrentFolder( char* Buffer, unsigned long Size );		// with '\' as Golem's own names have them
-	char* PLAT_FullPath( char* Buffer, const char* Name, unsigned long Size );	// the same
+	char* PLAT_CurrentFolder( char* Buffer, GlmUnsignedLong Size );		// with '\' as Golem's own names have them
+	char* PLAT_FullPath( char* Buffer, const char* Name, GlmUnsignedLong Size );	// the same
 
 	// The files a pattern matches ("..\Meshes\*.gem"; "*.*" is every name, as Windows has it), sorted by name
 	// whatever the case (as Windows' file system gives them). A handle, or -1 when nothing matches; Name gets each
 	// name in turn (without its folder) and Folder whether it is a folder.
-	long PLAT_FindFirst( const char* Pattern, char* Name, unsigned long NameSize, bool& Folder );
-	bool PLAT_FindNext( long Handle, char* Name, unsigned long NameSize, bool& Folder );
-	void PLAT_FindClose( long Handle );
+	GlmLong PLAT_FindFirst( const char* Pattern, char* Name, GlmUnsignedLong NameSize, bool& Folder );
+	bool PLAT_FindNext( GlmLong Handle, char* Name, GlmUnsignedLong NameSize, bool& Folder );
+	void PLAT_FindClose( GlmLong Handle );
 
 	// A value of an .ini file as GetPrivateProfileStringA reads it: section and key whatever their case, spaces
 	// around the value taken away, one pair of quotes around it too; Default when there is none. Its length.
-	unsigned long PLAT_ReadIniString( const char* Section, const char* Key, const char* Default, char* Result, unsigned long Size, const char* File );
+	GlmUnsignedLong PLAT_ReadIniString( const char* Section, const char* Key, const char* Default, char* Result, GlmUnsignedLong Size, const char* File );
 
 	} // namespace GLM
 

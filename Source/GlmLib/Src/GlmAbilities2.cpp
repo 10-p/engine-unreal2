@@ -391,12 +391,12 @@ bool ANodeScale::ApplyScale( float Scale, float Blend )
 	AClass::IParam* Names = mParams->FindParam( "NodeNames" );
 	if( !Names || !Names->ParamGetValueCount() )
 		return false;
-	for( unsigned long i=0; i<Entity->EntityGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetNodeCount(); i++ )
 	{
 		REntNode* Node = Entity->EntityGetNode( i, false );
 		if( !Node )
 			continue;
-		for( unsigned long j=0; j<Names->ParamGetValueCount(); j++ )
+		for( GlmUnsignedLong j=0; j<Names->ParamGetValueCount(); j++ )
 		{
 			const char* Name = Names->ParamGetValue( j, true )->ValueGetString();
 			if( _stricmp( Node->NodeGetName(), Name ) )
@@ -682,7 +682,7 @@ bool ANodeReach::AbilityEval()
 	if( !End )
 		return false;
 	REntNode* Root = Entity->EntityGetNodeNamed( Abil2Param( mParams, "RootNode" )->ValueGetString(), false );
-	for( unsigned long Iteration=0; Iteration<(unsigned long)mIterations; Iteration++ )
+	for( GlmUnsignedLong Iteration=0; Iteration<(GlmUnsignedLong)mIterations; Iteration++ )
 	{
 		for( REntNode* Node=Abil2Tree( End )->mParent; Node; Node=Abil2Tree( Node )->mParent )
 		{

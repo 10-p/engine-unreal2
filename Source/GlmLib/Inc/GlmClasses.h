@@ -130,13 +130,13 @@ public:
 	RGemPointFramesBase(class RGemPointFramesBase const &);
 	RGemPointFramesBase();
 	virtual ~RGemPointFramesBase();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class RGemPointFramesBase & operator=(class RGemPointFramesBase const &);
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class RGemObjectClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class RGemPointFramesBase * StaticNew();
 private:
 	GLM_DATA static class RGemObjectClass *sClass;
@@ -153,15 +153,15 @@ public:
 	virtual bool VssItemSetName(char const *) = 0;	// 4: named from a derived class
 	virtual char const * VssItemGetName(bool) = 0;	// 5: named from a derived class
 	virtual class RVssItem * VssItemGetParent() = 0;	// 6: named from a derived class
-	virtual unsigned long VssItemGetVersionNumber() = 0;	// 7: named from a derived class
+	virtual GlmUnsignedLong VssItemGetVersionNumber() = 0;	// 7: named from a derived class
 	RVssItem(class RVssItem const &);
 	RVssItem();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class RVssItem & operator=(class RVssItem const &);
 	static void StaticClassInit();
 	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class RVssItem * StaticNew();
 private:
 	GLM_DATA static class RClass *sClass;
@@ -174,7 +174,7 @@ public:
 	struct SCheckout;
 	virtual char const * VssFileGetLocalPath() = 0;	// 8: named from a derived class
 	virtual bool VssFileIsCheckedOut(bool *) = 0;	// 9: named from a derived class
-	virtual unsigned long VssFileGetCheckoutInfo(class TDatArray<struct RVssFile::SCheckout> &) = 0;	// 10: named from a derived class
+	virtual GlmUnsignedLong VssFileGetCheckoutInfo(class TDatArray<struct RVssFile::SCheckout> &) = 0;	// 10: named from a derived class
 	virtual bool VssFileIsDifferent(char const *) = 0;	// 11: named from a derived class
 	virtual bool VssFileIsBinary() = 0;	// 12: named from a derived class
 	virtual char const * VssFileGet(char const *, bool, bool) = 0;	// 13: named from a derived class
@@ -184,13 +184,13 @@ public:
 	RVssFile(class RVssFile const &);
 	RVssFile();
 	virtual ~RVssFile();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class RVssFile & operator=(class RVssFile const &);
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class RVssFile * StaticNew();
 private:
 	GLM_DATA static class RClass *sClass;
@@ -203,29 +203,29 @@ public:
 	WClass(class WClass const &);
 	WClass();
 	virtual ~WClass();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class WClass & operator=(class WClass const &);
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class WClass * StaticNew();
-	unsigned long WindowClassGetBackgroundBrush();
+	GlmUnsignedLong WindowClassGetBackgroundBrush();
 	char * WindowClassGetClassName();
 	// (not declared: public: bool (__cdecl * __thiscall GLM::WClass::WindowClassGetCommandHandler(char const *))(class GLM::RObject *, unsigned long, char **))
-	unsigned long WindowClassGetIconID();
-	unsigned long WindowClassGetMenuID();
+	GlmUnsignedLong WindowClassGetIconID();
+	GlmUnsignedLong WindowClassGetMenuID();
 	void * WindowClassGetMenuInstance();
-	unsigned long WindowClassGetStyle();
+	GlmUnsignedLong WindowClassGetStyle();
 	bool WindowClassRegister();
 	bool WindowClassRegisterCommandHandler(char const *, void *);
 	bool WindowClassRegisterExisting(char const *);
-	void WindowClassSetBackgroundBrush(unsigned long);
-	void WindowClassSetIconID(unsigned long);
-	void WindowClassSetMenuID(unsigned long);
+	void WindowClassSetBackgroundBrush(GlmUnsignedLong);
+	void WindowClassSetIconID(GlmUnsignedLong);
+	void WindowClassSetMenuID(GlmUnsignedLong);
 	void WindowClassSetMenuInstance(void *);
-	void WindowClassSetStyle(unsigned long);
+	void WindowClassSetStyle(GlmUnsignedLong);
 private:
 	GLM_DATA static class RClass *sClass;
 };
@@ -238,22 +238,22 @@ public:
 	virtual ~WWindow();	// 1: (the table has the deleting destructor here)
 	virtual void RetailSlot2();	// 2: SUB_100708a0 (no exported name: signature unknown)
 	virtual class RClass * GetClass();	// 3
-	virtual bool WindowCreate(class WWindow *, unsigned long, unsigned long, unsigned long, unsigned long, char const *, unsigned long, unsigned long, unsigned long);	// 4
+	virtual bool WindowCreate(class WWindow *, GlmUnsignedLong, GlmUnsignedLong, GlmUnsignedLong, GlmUnsignedLong, char const *, GlmUnsignedLong, GlmUnsignedLong, GlmUnsignedLong);	// 4
 	virtual bool WindowDestroy();	// 5
-	virtual unsigned long WindowProc(void *, unsigned long, unsigned long, unsigned long, bool);	// 6
+	virtual GlmUnsignedLong WindowProc(void *, GlmUnsignedLong, GlmUnsignedLong, GlmUnsignedLong, bool);	// 6
 	virtual bool WindowCommandf(char *, ...);	// 7
 	virtual void WindowSetText(char *, ...);	// 8
 	virtual char * WindowGetText();	// 9
-	virtual bool OnWmCommand(unsigned long, class WWindow *, unsigned long);	// 10
-	virtual unsigned long OnWmNotify(unsigned long, class WWindow *, unsigned long, void *);	// 11
+	virtual bool OnWmCommand(GlmUnsignedLong, class WWindow *, GlmUnsignedLong);	// 10
+	virtual GlmUnsignedLong OnWmNotify(GlmUnsignedLong, class WWindow *, GlmUnsignedLong, void *);	// 11
 	WWindow(class WWindow const &);
 	WWindow();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class WWindow & operator=(class WWindow const &);
 	static void StaticClassInit();
 	static class WClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class WWindow * StaticNew();
 	static class WWindow * StaticWindowGetObject(void *);
 	void WindowGetAutoResize(bool &, bool &);
@@ -273,13 +273,13 @@ private:
 class GLM_API WControl : public WWindow
 {
 public:
-	virtual bool ControlCreate(class WWindow *, unsigned long);	// 12
-	virtual bool ControlOnWmCommand(unsigned long);	// 13
-	virtual unsigned long ControlOnWmNotify(unsigned long, void *);	// 14
+	virtual bool ControlCreate(class WWindow *, GlmUnsignedLong);	// 12
+	virtual bool ControlOnWmCommand(GlmUnsignedLong);	// 13
+	virtual GlmUnsignedLong ControlOnWmNotify(GlmUnsignedLong, void *);	// 14
 	WControl(class WControl const &);
 	WControl();
 	virtual ~WControl();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class WControl & operator=(class WControl const &);
 	char * ControlGetName();
@@ -289,7 +289,7 @@ public:
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class WClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class WControl * StaticNew();
 	virtual bool WindowDestroy();
 private:
@@ -305,16 +305,16 @@ public:
 	WDialog(class WDialog const &);
 	WDialog();
 	virtual ~WDialog();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class WDialog & operator=(class WDialog const &);
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class WDialogClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class WDialog * StaticNew();
 	virtual bool WindowDestroy();
-	virtual unsigned long WindowProc(void *, unsigned long, unsigned long, unsigned long, bool);
+	virtual GlmUnsignedLong WindowProc(void *, GlmUnsignedLong, GlmUnsignedLong, GlmUnsignedLong, bool);
 private:
 	GLM_DATA static class WDialogClass *sClass;
 };
@@ -326,17 +326,17 @@ public:
 	WDialogClass(class WDialogClass const &);
 	WDialogClass();
 	virtual ~WDialogClass();
-	static void * operator new(unsigned int);
+	static void * operator new(size_t);
 	static void operator delete(void *);
 	class WDialogClass & operator=(class WDialogClass const &);
-	unsigned long DialogClassGetDialogID();
+	GlmUnsignedLong DialogClassGetDialogID();
 	void * DialogClassGetInstanceHandle();
-	void DialogClassSetDialogID(unsigned long);
+	void DialogClassSetDialogID(GlmUnsignedLong);
 	void DialogClassSetInstanceHandle(void *);
 	virtual class RClass * GetClass();
 	static void StaticClassInit();
 	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static class WDialogClass * StaticNew();
 private:
 	GLM_DATA static class RClass *sClass;

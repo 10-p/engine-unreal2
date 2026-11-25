@@ -50,11 +50,11 @@ struct FAbilRef
 GLM_HOOK( 0x10164030, FAbilRef::Get )
 
 // Index wrapped into 0..Count-1, negative ones from the end (stock 0x10162940; AApplyBoneFrames' frames).
-static unsigned long AbilWrap( long Index, unsigned long Count )
+static GlmUnsignedLong AbilWrap( GlmLong Index, GlmUnsignedLong Count )
 {
 	if( Index>=0 )
-		return (unsigned long)Index % Count;
-	return Count - (Count - (unsigned long)Index - 1) % Count - 1;
+		return (GlmUnsignedLong)Index % Count;
+	return Count - (Count - (GlmUnsignedLong)Index - 1) % Count - 1;
 }
 GLM_HOOK( 0x10162940, AbilWrap )
 
@@ -86,10 +86,10 @@ GLM_HOOK( 0x101641d0, AbilExcludeTree )
 // code, so not hooked: our callers call this). The parts are whole numbers below 2048, so the sum of their squares is
 // exact; the stock code multiplies x by the inverse length as the x87 holds it, y and z by the inverse stored.
 //
-VVec3 AbilUnpackNormal( unsigned long Bits )
+VVec3 AbilUnpackNormal( GlmUnsignedLong Bits )
 {
-	long A = (Bits >> 11) & 0x3ff;
-	long B = Bits & 0x7ff;
+	GlmLong A = (Bits >> 11) & 0x3ff;
+	GlmLong B = Bits & 0x7ff;
 	if( A + B >= 0x7ff )
 	{
 		A = 0x7ff - A;
@@ -119,8 +119,8 @@ VVec3 AbilUnpackNormal( unsigned long Bits )
 //
 FAbilQuat AbilUnpackRotation( const unsigned char* Packed )
 {
-	VVec3 Axis = AbilUnpackNormal( *(const unsigned long*)Packed & 0xffffff );
-	long Angle = *(const unsigned short*)(Packed + 3);
+	VVec3 Axis = AbilUnpackNormal( GlmReadUnaligned<GlmUnsignedLong>( Packed ) & 0xffffff );
+	GlmLong Angle = GlmReadUnaligned<unsigned short>( Packed + 3 );
 	double Half = (double)Angle * (double)0x1.921fb4p-14f * (double)0.5f;		// (2 pi / 65536: stock 0x1022d218)
 	float HalfR = (float)Half;
 	float S = (float)AbilFsin( Half );
@@ -200,11 +200,11 @@ bool ANodeActivate::AbilityInit()
 	if( Entity->EntityGetNodeCount() )
 	{
 		mBlends.AddUninitialized( Entity->EntityGetNodeCount() );		// (stock 0x100bcda0)
-		for( unsigned long i=0; i<mBlends.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mBlends.mCount; i++ )
 			mBlends.mData[i] = 1.f;
 	}
 	AClass::IParam* Names = mParams->FindParam( "NodeNames" );
-	for( unsigned long i=0; i<Names->ParamGetValueCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Names->ParamGetValueCount(); i++ )
 	{
 		const char* Name = Names->ParamGetValue( i, true )->ValueGetString();
 		if( Name[0]=='-' )
@@ -252,7 +252,7 @@ GLM_HOOK_SYM( 0x10166d90, "?AbilityInit@ANodeActivate@GLM@@UAE_NXZ" )
 bool ANodeActivate::AbilityEval()
 {
 	REntEntity* Entity = AbilEntity( mThread );
-	for( unsigned long i=0; i<mBlends.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mBlends.mCount; i++ )
 		if( REntNode* Node = Entity->EntityGetNode( i, false ) )
 			Node->NodeSetBlend( mBlends.mData[i] );
 	return true;
@@ -704,7 +704,7 @@ bool ABoneNoiseTest::AbilityEval()
 	if( Blend <= 0.f )
 		return false;
 	float T = (float)((double)mThread->ThreadGetTime() * 0x1.111112p-5f);		// (1/30: stock 0x1022e6a8)
-	for( unsigned long i=0; i<Entity->EntityGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetNodeCount(); i++ )
 	{
 		REntNode* Node = Entity->EntityGetNode( i, false );
 		if( !Node || !static_cast<TDatTreeItem<REntNode>*>( Node )->mParent || !(Node->NodeGetBlend() > 0.f) )

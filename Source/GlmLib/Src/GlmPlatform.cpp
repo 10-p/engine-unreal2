@@ -49,7 +49,7 @@ static bool PlatExists( const char* Name )
 }
 
 // Copies Text to Result (Size bytes, always terminated).
-static void PlatCopy( char* Result, const char* Text, unsigned long Size )
+static void PlatCopy( char* Result, const char* Text, GlmUnsignedLong Size )
 {
 	if( !Size )
 		return;
@@ -57,7 +57,7 @@ static void PlatCopy( char* Result, const char* Text, unsigned long Size )
 	Result[Size-1] = 0;
 }
 
-char* PLAT_FileName( const char* Name, char* Result, unsigned long Size )
+char* PLAT_FileName( const char* Name, char* Result, GlmUnsignedLong Size )
 {
 	char Path[1024];
 	PlatCopy( Path, Name ? Name : "", sizeof(Path) );
@@ -142,7 +142,7 @@ static char* PlatBackslashes( char* Name )
 	return Name;
 }
 
-char* PLAT_CurrentFolder( char* Buffer, unsigned long Size )
+char* PLAT_CurrentFolder( char* Buffer, GlmUnsignedLong Size )
 {
 	if( !getcwd( Buffer, Size ) )
 		return 0;
@@ -150,7 +150,7 @@ char* PLAT_CurrentFolder( char* Buffer, unsigned long Size )
 }
 
 // As Visual C++'s _fullpath: the name from the root, "." and ".." taken out; nothing looked up on the disk.
-char* PLAT_FullPath( char* Buffer, const char* Name, unsigned long Size )
+char* PLAT_FullPath( char* Buffer, const char* Name, GlmUnsignedLong Size )
 {
 	char Path[2048];
 	if( !Name || !*Name )
@@ -219,8 +219,8 @@ struct SPlatFind
 {
 	char**			mNames;
 	bool*			mFolders;
-	unsigned long	mCount;
-	unsigned long	mNext;
+	GlmUnsignedLong	mCount;
+	GlmUnsignedLong	mNext;
 };
 enum { PLAT_MaxFinds = 32 };
 static SPlatFind GPlatFinds[PLAT_MaxFinds];
@@ -233,7 +233,7 @@ static int PlatCompareNames( const void* A, const void* B )
 
 static void PlatFindFree( SPlatFind& Find )
 {
-	for( unsigned long i=0; i<Find.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Find.mCount; i++ )
 		free( Find.mNames[i] );
 	free( Find.mNames );
 	free( Find.mFolders );
@@ -242,7 +242,7 @@ static void PlatFindFree( SPlatFind& Find )
 	Find.mCount = Find.mNext = 0;
 }
 
-static bool PlatFindGive( long Handle, char* Name, unsigned long NameSize, bool& Folder )
+static bool PlatFindGive( GlmLong Handle, char* Name, GlmUnsignedLong NameSize, bool& Folder )
 {
 	SPlatFind& Find = GPlatFinds[Handle];
 	if( Find.mNext >= Find.mCount )
@@ -253,11 +253,11 @@ static bool PlatFindGive( long Handle, char* Name, unsigned long NameSize, bool&
 	return true;
 }
 
-long PLAT_FindFirst( const char* Pattern, char* Name, unsigned long NameSize, bool& Folder )
+GlmLong PLAT_FindFirst( const char* Pattern, char* Name, GlmUnsignedLong NameSize, bool& Folder )
 {
 	if( !Pattern )
 		return -1;
-	long Handle = 0;
+	GlmLong Handle = 0;
 	while( Handle<PLAT_MaxFinds && GPlatFinds[Handle].mNames )
 		Handle++;
 	if( Handle==PLAT_MaxFinds )
@@ -286,7 +286,7 @@ long PLAT_FindFirst( const char* Pattern, char* Name, unsigned long NameSize, bo
 	if( !Folder2 )
 		return -1;
 	SPlatFind& Find = GPlatFinds[Handle];
-	unsigned long Alloc = 0;
+	GlmUnsignedLong Alloc = 0;
 	while( dirent* Entry = readdir( Folder2 ) )
 	{
 		if( !PlatWildMatch( Wild, Entry->d_name ) )
@@ -306,7 +306,7 @@ long PLAT_FindFirst( const char* Pattern, char* Name, unsigned long NameSize, bo
 	}
 	qsort( Find.mNames, Find.mCount, sizeof(char*), PlatCompareNames );
 	Find.mFolders = (bool*)malloc( Find.mCount*sizeof(bool) );
-	for( unsigned long i=0; i<Find.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Find.mCount; i++ )
 	{
 		char Full[2048];
 		struct stat Info;
@@ -317,14 +317,14 @@ long PLAT_FindFirst( const char* Pattern, char* Name, unsigned long NameSize, bo
 	return Handle;
 }
 
-bool PLAT_FindNext( long Handle, char* Name, unsigned long NameSize, bool& Folder )
+bool PLAT_FindNext( GlmLong Handle, char* Name, GlmUnsignedLong NameSize, bool& Folder )
 {
 	if( Handle<0 || Handle>=PLAT_MaxFinds || !GPlatFinds[Handle].mNames )
 		return false;
 	return PlatFindGive( Handle, Name, NameSize, Folder );
 }
 
-void PLAT_FindClose( long Handle )
+void PLAT_FindClose( GlmLong Handle )
 {
 	if( Handle>=0 && Handle<PLAT_MaxFinds )
 		PlatFindFree( GPlatFinds[Handle] );
@@ -345,7 +345,7 @@ static char* PlatTrim( char* Text )
 	return Text;
 }
 
-unsigned long PLAT_ReadIniString( const char* Section, const char* Key, const char* Default, char* Result, unsigned long Size, const char* File )
+GlmUnsignedLong PLAT_ReadIniString( const char* Section, const char* Key, const char* Default, char* Result, GlmUnsignedLong Size, const char* File )
 {
 	if( !Result || !Size )
 		return 0;
@@ -387,7 +387,7 @@ unsigned long PLAT_ReadIniString( const char* Section, const char* Key, const ch
 		fclose( In );
 	}
 	PlatCopy( Result, Value, Size );
-	return (unsigned long)strlen( Result );
+	return (GlmUnsignedLong)strlen( Result );
 }
 
 } // namespace GLM

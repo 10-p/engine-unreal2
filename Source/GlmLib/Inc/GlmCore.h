@@ -20,7 +20,7 @@ namespace GLM
 // Constructing an object in memory that is there already (the allocator's): GlmConstruct<T>( Memory ).
 enum EGlmPlacement { GlmPlacement };
 } // namespace GLM
-inline void* operator new( unsigned int, void* Memory, GLM::EGlmPlacement ) { return Memory; }
+inline void* operator new( size_t, void* Memory, GLM::EGlmPlacement ) { return Memory; }
 inline void operator delete( void*, void*, GLM::EGlmPlacement ) {}
 namespace GLM
 {
@@ -61,14 +61,14 @@ template<class T> class TDatArray;
 class IMemAlloc
 {
 public:
-	virtual void* MemMalloc( unsigned long Size ) = 0;					// 0 (stock default 0x100022f0)
-	virtual void* MemRealloc( void* Memory, unsigned long Size ) = 0;	// 1 (0x10002340)
+	virtual void* MemMalloc( GlmUnsignedLong Size ) = 0;					// 0 (stock default 0x100022f0)
+	virtual void* MemRealloc( void* Memory, GlmUnsignedLong Size ) = 0;	// 1 (0x10002340)
 	virtual void MemFree( void* Memory ) = 0;							// 2 (0x100023a0)
-	virtual unsigned long MemSize( void* Memory ) = 0;					// 3 (0x100023e0)
-	virtual unsigned long MemGetBytes() = 0;							// 4 (0x10002400): bytes allocated now
-	virtual unsigned long MemGetCount() = 0;							// 5 (0x10002410): blocks allocated now
-	virtual bool MemSetOption( unsigned long Option, unsigned long Value ) = 0;	// 6 (0x10002420: the default has none, false)
-	virtual unsigned long MemGetOption( unsigned long Option ) = 0;		// 7 (0x10002430: 0)
+	virtual GlmUnsignedLong MemSize( void* Memory ) = 0;					// 3 (0x100023e0)
+	virtual GlmUnsignedLong MemGetBytes() = 0;							// 4 (0x10002400): bytes allocated now
+	virtual GlmUnsignedLong MemGetCount() = 0;							// 5 (0x10002410): blocks allocated now
+	virtual bool MemSetOption( GlmUnsignedLong Option, GlmUnsignedLong Value ) = 0;	// 6 (0x10002420: the default has none, false)
+	virtual GlmUnsignedLong MemGetOption( GlmUnsignedLong Option ) = 0;		// 7 (0x10002430: 0)
 };
 
 // The application Golem runs in (LIB_SetApp). The engine gives its own; the stock default (table 0x1021a4b0)
@@ -80,15 +80,15 @@ public:
 	virtual float AppGetVersion() = 0;					// 1: LIB_GetAppVersion
 	virtual void AppQuit() = 0;							// 2: LIB_Quit
 	virtual void AppError( char* Text ) = 0;			// 3: LIB_Errorf
-	virtual unsigned long AppArgc() = 0;				// 4: LIB_Argc
-	virtual char* AppArgv( unsigned long Index ) = 0;	// 5: LIB_Argv
+	virtual GlmUnsignedLong AppArgc() = 0;				// 4: LIB_Argc
+	virtual char* AppArgv( GlmUnsignedLong Index ) = 0;	// 5: LIB_Argv
 };
 
 // Told about progress (LIB_SetProgress; LIB_AddProgressSpy registers up to 16).
 class ILibProgressSpy
 {
 public:
-	virtual void ProgressSet( unsigned long Percent, const char* Title, const char* Text ) = 0;	// 0
+	virtual void ProgressSet( GlmUnsignedLong Percent, const char* Title, const char* Text ) = 0;	// 0
 };
 
 // The owner of a reference pointer: told when the pointer is redirected (RObject::SetReferences).
@@ -110,22 +110,22 @@ class IFile
 public:
 	virtual bool FileClose()								{ return false; }	// 0: closes, and deletes the file object
 	virtual bool FileFlush()								{ return false; }	// 1 (the memory file's: nothing, true)
-	virtual bool FileSeek( unsigned long Position )			{ return false; }	// 2
-	virtual bool FileSeekRelative( long Offset )			{ return false; }	// 3 (stock 0x10003b50: Seek( Tell()+Offset ))
-	virtual bool FileSeekFromEnd( unsigned long Offset )	{ return false; }	// 4 (stock 0x10003c20: Seek( Size()-Offset ))
-	virtual unsigned long FileTell()						{ return 0; }		// 5
-	virtual unsigned long FileGetSize()						{ return 0; }		// 6
+	virtual bool FileSeek( GlmUnsignedLong Position )			{ return false; }	// 2
+	virtual bool FileSeekRelative( GlmLong Offset )			{ return false; }	// 3 (stock 0x10003b50: Seek( Tell()+Offset ))
+	virtual bool FileSeekFromEnd( GlmUnsignedLong Offset )	{ return false; }	// 4 (stock 0x10003c20: Seek( Size()-Offset ))
+	virtual GlmUnsignedLong FileTell()						{ return 0; }		// 5
+	virtual GlmUnsignedLong FileGetSize()						{ return 0; }		// 6
 	virtual void* FileGetData()								{ return 0; }		// 7: a memory file's bytes (0 when it is empty)
 };
 class IFileRead : public virtual IFile
 {
 public:
-	virtual bool FileRead( void* Buffer, unsigned long Size ) = 0;	// 0
+	virtual bool FileRead( void* Buffer, GlmUnsignedLong Size ) = 0;	// 0
 };
 class IFileWrite : public virtual IFile
 {
 public:
-	virtual bool FileWrite( const void* Buffer, unsigned long Size ) = 0;	// 0
+	virtual bool FileWrite( const void* Buffer, GlmUnsignedLong Size ) = 0;	// 0
 };
 class IFileReadWrite : public IFileRead, public IFileWrite
 {
@@ -140,10 +140,10 @@ GLM_API void* LIB_GetLibraryHandle();
 GLM_API void LIB_SetApp( ILibApp* App );
 GLM_API char* LIB_GetAppName( bool Long );
 GLM_API void LIB_Errorf( char* Fmt, ... );
-GLM_API unsigned long LIB_Argc();
-GLM_API char* LIB_Argv( unsigned long Index );
-GLM_API unsigned long LIB_ArgOption( const char* Name, unsigned long Reserve );
-GLM_API void LIB_SetProgress( unsigned long Percent, const char* Title, const char* Text );
+GLM_API GlmUnsignedLong LIB_Argc();
+GLM_API char* LIB_Argv( GlmUnsignedLong Index );
+GLM_API GlmUnsignedLong LIB_ArgOption( const char* Name, GlmUnsignedLong Reserve );
+GLM_API void LIB_SetProgress( GlmUnsignedLong Percent, const char* Title, const char* Text );
 #if !U2_STOCK_ABI
 // The library's random numbers. The stock DLL and the stock engine drew from one generator, the C runtime's rand
 // (MSVCR70.dll's, one state for both). Natively the engine hands Golem its generator (appRand) at start-up; until
@@ -154,7 +154,7 @@ GLM_API int LIB_Random();
 
 GLM_API void MEM_SetAlloc( IMemAlloc* Alloc );
 GLM_API IMemAlloc* MEM_GetAlloc();
-GLM_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, unsigned long Size );
+GLM_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, GlmUnsignedLong Size );
 // (MEM_OneWayHash and its enum EMemOneWayHash: GlmFile.cpp; part 2 declares them in GlmGemPrivate.h.)
 
 GLM_API IFileRead* DISK_OpenFileRead( const char* Name );
@@ -166,7 +166,7 @@ GLM_API bool DISK_FindFiles( const char* Pattern, TDatArray<CDatString>& Files, 
 
 GLM_API char* STR_Va( char*& Fmt, char* Buffer );
 GLM_API char* STR_TrimWhitespace( const char* Text );
-GLM_API unsigned long STR_Hashi( const char* Text );
+GLM_API GlmUnsignedLong STR_Hashi( const char* Text );
 GLM_API char* STR_FilePath( const char* Name, bool );
 GLM_API char* STR_FileRoot( const char* Name, bool );
 GLM_API char* STR_FileExt( const char* Name );
@@ -190,9 +190,9 @@ enum
 	LOGFLAG_NoPrefix	= 2,	// no "[Log]" in front (errors and warnings keep theirs)
 	LOGFLAG_Dev			= 4,	// a developer's line: only when the log's own flags have it
 };
-GLM_API void LOG_Init( ELogLevel Level, unsigned long Flags );
-GLM_API void LOG_SetLevel( ELogLevel Level, unsigned long Flags );
-GLM_API void LOG_Write( ELogLevel Level, unsigned long Flags, const char* Text );
+GLM_API void LOG_Init( ELogLevel Level, GlmUnsignedLong Flags );
+GLM_API void LOG_SetLevel( ELogLevel Level, GlmUnsignedLong Flags );
+GLM_API void LOG_Write( ELogLevel Level, GlmUnsignedLong Flags, const char* Text );
 GLM_API void LOG_Shutdown();
 
 // Where log lines go (LOG_AddTarget: up to 32; GlmLog.cpp). Names of the functions are mine.
@@ -203,7 +203,7 @@ public:
 	virtual void LogClose() = 0;					// 1: at LOG_Shutdown
 	virtual void LogWrite( const char* Line ) = 0;	// 2: a line, with its line end
 };
-GLM_API unsigned long LOG_AddTarget( ILogTarget* Target );
+GLM_API GlmUnsignedLong LOG_AddTarget( ILogTarget* Target );
 
 // The clock (GlmLog.cpp): seconds since TIME_Init.
 GLM_API void TIME_Init();
@@ -226,21 +226,21 @@ template<class T> class TDatArray
 {
 public:
 	T*				mData;
-	unsigned long	mCount;
-	unsigned long	mAlloc;
-	unsigned long	mElemSize;
+	GlmUnsignedLong	mCount;
+	GlmUnsignedLong	mAlloc;
+	GlmUnsignedLong	mElemSize;
 
 	TDatArray()
 	:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( sizeof(T) )
 	{}
 	// Num elements, constructed (stock 0x10072110 for RClass's commands, 0x10001530 for bytes).
-	explicit TDatArray( unsigned long Num )
+	explicit TDatArray( GlmUnsignedLong Num )
 	:	mData( 0 ), mCount( Num ), mAlloc( Num ), mElemSize( sizeof(T) )
 	{
 		if( Num )
 		{
 			mData = (T*)MEM_GetAlloc()->MemMalloc( mAlloc * mElemSize );
-			for( unsigned long i=0; i<Num; i++ )
+			for( GlmUnsignedLong i=0; i<Num; i++ )
 				GlmConstruct<T>( &mData[i] );
 		}
 	}
@@ -253,9 +253,9 @@ public:
 			MEM_GetAlloc()->MemFree( mData );
 	}
 	// Num elements from Index on destroyed and taken out (stock 0x10072370).
-	void Remove( unsigned long Index, unsigned long Num )
+	void Remove( GlmUnsignedLong Index, GlmUnsignedLong Num )
 	{
-		for( unsigned long i=Index; i<Index+Num; i++ )
+		for( GlmUnsignedLong i=Index; i<Index+Num; i++ )
 			mData[i].~T();
 		if( Num )
 		{
@@ -280,10 +280,10 @@ public:
 		Shrink();
 	}
 	// Num elements more, constructed; the index of the first (stock 0x100757a0, 0x10074c30).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
-		unsigned long Index = AddUninitialized( Num );
-		for( unsigned long i=Index; i<Index+Num; i++ )
+		GlmUnsignedLong Index = AddUninitialized( Num );
+		for( GlmUnsignedLong i=Index; i<Index+Num; i++ )
 			GlmConstruct<T>( &mData[i] );
 		return Index;
 	}
@@ -294,19 +294,19 @@ public:
 		// string, a reference pointer) the assignment first releases what the slot holds, which must be nothing.
 		// (The stock's add for TDatArray<CGemRefString>, 0x100a6c00 with 0x100a5260, clears the slot; an
 		// uncleared one released a garbage name and crashed RGemBlueprint::EntityFactoryNew in the game.)
-		unsigned long Index = AddUninitialized( 1 );	// (first: the array may move; see GlmScripts.cpp)
+		GlmUnsignedLong Index = AddUninitialized( 1 );	// (first: the array may move; see GlmScripts.cpp)
 		__builtin_memset( (void*)&mData[Index], 0, sizeof(T) );
 		mData[Index] = Item;
 	}
 	// Num elements more, cleared to zero bytes; the index of the first (stock 0x1007c2e0).
-	unsigned long AddZeroed( unsigned long Num )
+	GlmUnsignedLong AddZeroed( GlmUnsignedLong Num )
 	{
-		unsigned long Index = AddUninitialized( Num );
+		GlmUnsignedLong Index = AddUninitialized( Num );
 		__builtin_memset( (char*)mData + Index*sizeof(T), 0, Num*sizeof(T) );
 		return Index;
 	}
 	// The memory for mAlloc elements of ElemSize bytes (stock 0x100010d0: none when either is 0).
-	void ReallocateAs( unsigned long ElemSize )
+	void ReallocateAs( GlmUnsignedLong ElemSize )
 	{
 		mElemSize = ElemSize;
 		if( !ElemSize || !mAlloc )
@@ -330,17 +330,17 @@ public:
 			mAlloc = Other.mCount;
 			mElemSize = sizeof(T);
 			Reallocate();
-			for( unsigned long i=0; i<Other.mCount; i++ )
+			for( GlmUnsignedLong i=0; i<Other.mCount; i++ )
 			{
-				unsigned long Index = AddUninitialized( 1 );
+				GlmUnsignedLong Index = AddUninitialized( 1 );
 				::new( &mData[Index], GlmPlacement ) T( Other.mData[i] );
 			}
 		}
 		return *this;
 	}
-	unsigned long Count() const { return mCount; }
-	T& operator[]( unsigned long i ) { return mData[i]; }
-	const T& operator[]( unsigned long i ) const { return mData[i]; }
+	GlmUnsignedLong Count() const { return mCount; }
+	T& operator[]( GlmUnsignedLong i ) { return mData[i]; }
+	const T& operator[]( GlmUnsignedLong i ) const { return mData[i]; }
 
 	// The memory for mAlloc elements (the stock helpers' tail: allocate, reallocate or free).
 	void Reallocate()
@@ -360,9 +360,9 @@ public:
 	}
 	// Room for Num more elements, not constructed; the index of the first. Grows by a quarter and 32
 	// (stock 0x1006fc70, 0x10074980).
-	unsigned long AddUninitialized( unsigned long Num )
+	GlmUnsignedLong AddUninitialized( GlmUnsignedLong Num )
 	{
-		unsigned long Index = mCount;
+		GlmUnsignedLong Index = mCount;
 		mCount += Num;
 		if( mCount > mAlloc )
 		{
@@ -373,7 +373,7 @@ public:
 		return Index;
 	}
 	// Exactly Num elements allocated and counted, not constructed (stock 0x10001580).
-	void SetCountExact( unsigned long Num )
+	void SetCountExact( GlmUnsignedLong Num )
 	{
 		if( mCount!=Num || mAlloc!=Num )
 		{
@@ -396,9 +396,9 @@ class CDatString
 {
 public:
 	char*			mData;
-	unsigned long	mCount;		// characters and the terminator; 0 when empty
-	unsigned long	mAlloc;
-	unsigned long	mElemSize;	// 1
+	GlmUnsignedLong	mCount;		// characters and the terminator; 0 when empty
+	GlmUnsignedLong	mAlloc;
+	GlmUnsignedLong	mElemSize;	// 1
 
 	CDatString();										// 0x10001a00
 	CDatString( const char* Text );						// 0x10071be0
@@ -409,7 +409,7 @@ public:
 	CDatString& operator+=( const char* Text );			// 0x1006e240: appends
 	CDatString& Printf( char* Fmt, ... );				// 0x1006e2a0: the formatted text (in STR_Va's buffer first)
 	CDatString& Appendf( char* Fmt, ... );				// 0x1006e2c0: appends the formatted text
-	void SetCountExact( unsigned long Num );			// 0x10001580: exactly Num characters' memory
+	void SetCountExact( GlmUnsignedLong Num );			// 0x10001580: exactly Num characters' memory
 	// The text, never null.
 	const char* operator*() const { return mData ? mData : ""; }
 };
@@ -523,12 +523,12 @@ public:
 	bool ExecuteCommandf( CDatString& Result, char* Fmt, ... );
 	bool ExecuteCommandf( char* Fmt, ... );
 	CRefPtrLink* GetRefPtrLink();
-	unsigned long GetReferenceCount();
-	CDatString GetReferenceName( unsigned long Index );
+	GlmUnsignedLong GetReferenceCount();
+	CDatString GetReferenceName( GlmUnsignedLong Index );
 	bool IsA( RClass* Class );
 	bool SetReferences( RObject* Object, bool Notify );
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RObject* StaticNew();
 protected:
 	RObject();
@@ -551,14 +551,14 @@ public:
 	// the two words StaticParseCommandVarTypes 0x10075060 writes) and the parameters' types (+0x20).
 	struct SRefCmdVarType
 	{
-		unsigned long	mType;		// 0 void, 1 integer (int, long), 2 float, 3 text (char*), 4 another pointer
-		unsigned long	mSize;		// 0 (void) or 4 bytes; RegisterCommand takes no other
+		GlmUnsignedLong	mType;		// 0 void, 1 integer (int, long), 2 float, 3 text (char*), 4 another pointer
+		GlmUnsignedLong	mSize;		// 0 (void) or 4 bytes; RegisterCommand takes no other
 		SRefCmdVarType() : mType( 0 ), mSize( 0 ) {}	// (both zeroed wherever the stock makes one: 0x10074c30)
 	};
 	struct SRefCmd
 	{
 		CDatString					mName;				// 0x00
-		unsigned long				mNameHash;			// 0x10
+		GlmUnsignedLong				mNameHash;			// 0x10
 		void*						mFunction;			// 0x14
 		SRefCmdVarType				mReturn;			// 0x18
 		TDatArray<SRefCmdVarType>	mParms;				// 0x20
@@ -567,13 +567,13 @@ public:
 	struct SInterface
 	{
 		RClass*			mClass;
-		unsigned long	mOffset;
+		GlmUnsignedLong	mOffset;
 	};
 
 	CDatString				mName;			// 0x14
-	unsigned long			mNameHash;		// 0x24: STR_Hashi of the name
+	GlmUnsignedLong			mNameHash;		// 0x24: STR_Hashi of the name
 	RClass*					mSuper;			// 0x28
-	unsigned long			mFlags;			// 0x2c
+	GlmUnsignedLong			mFlags;			// 0x2c
 	RObject*				(*mStaticNew)();	// 0x30
 	TDatArray<SRefCmd>		mCommands;		// 0x34
 	TDatArray<SInterface>	mInterfaces;	// 0x44
@@ -582,29 +582,29 @@ public:
 	RClass();
 	virtual ~RClass();						// 2
 	virtual RClass* GetClass();				// 3
-	virtual void ClassInit( const char* Name, RClass* Super, unsigned long Flags, RObject* (*InStaticNew)() );	// 4
-	static void* operator new( unsigned int Size );
+	virtual void ClassInit( const char* Name, RClass* Super, GlmUnsignedLong Flags, RObject* (*InStaticNew)() );	// 4
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RClass& operator=( const RClass& );
-	void AddInterface( RClass* Class, unsigned long Offset );
-	unsigned long GetCommandCount();
-	SRefCmd* GetCommandIndexed( unsigned long Index );
+	void AddInterface( RClass* Class, GlmUnsignedLong Offset );
+	GlmUnsignedLong GetCommandCount();
+	SRefCmd* GetCommandIndexed( GlmUnsignedLong Index );
 	SRefCmd* GetCommandNamed( const char* Name );
-	unsigned long GetFlags();
-	RClass* GetInterfaceClass( unsigned long Index );
-	unsigned long GetInterfaceCount();
-	unsigned long GetInterfaceOffset( unsigned long Index );
+	GlmUnsignedLong GetFlags();
+	RClass* GetInterfaceClass( GlmUnsignedLong Index );
+	GlmUnsignedLong GetInterfaceCount();
+	GlmUnsignedLong GetInterfaceOffset( GlmUnsignedLong Index );
 	char* GetName();
-	unsigned long GetNameHash();
+	GlmUnsignedLong GetNameHash();
 	RClass* GetSuper();
-	bool IsDerivedFrom( RClass* Class, unsigned long* Offset );
+	bool IsDerivedFrom( RClass* Class, GlmUnsignedLong* Offset );
 	RObject* New();
 	bool RegisterCommand( void* Function, const char* ReturnType, const char* Name, const char* Parms );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassCount();
-	static unsigned long StaticGetClassFlags();
-	static RClass* StaticGetClassIndexed( unsigned long Index );
+	static GlmUnsignedLong StaticGetClassCount();
+	static GlmUnsignedLong StaticGetClassFlags();
+	static RClass* StaticGetClassIndexed( GlmUnsignedLong Index );
 protected:
 	static TDatArray<RClass*>* StaticGetClassList();
 public:
@@ -629,9 +629,9 @@ public:
 	class CStringEntry : public TDatListItem<CStringEntry>
 	{
 	public:
-		unsigned long	mIndex;
+		GlmUnsignedLong	mIndex;
 		CDatString		mText;
-		unsigned long	mReferences;
+		GlmUnsignedLong	mReferences;
 		CStringEntry();		// (stock 0x10088ba0; GlmRefString.cpp)
 		~CStringEntry();	// (stock 0x10088be0)
 	};
@@ -642,12 +642,12 @@ public:
 
 	CGemRefStringTable();
 	~CGemRefStringTable();
-	unsigned long TableAddReference( unsigned long Index );
-	unsigned long TableGetCount();
-	unsigned long TableIndexForString( const char* Text );
-	unsigned long TableRemoveReference( unsigned long Index );
-	const char* TableStringForIndex( unsigned long Index );
-	CStringEntry* HashHead( unsigned long Hash ) { return &mHash[Hash & 0x3ff]; }
+	GlmUnsignedLong TableAddReference( GlmUnsignedLong Index );
+	GlmUnsignedLong TableGetCount();
+	GlmUnsignedLong TableIndexForString( const char* Text );
+	GlmUnsignedLong TableRemoveReference( GlmUnsignedLong Index );
+	const char* TableStringForIndex( GlmUnsignedLong Index );
+	CStringEntry* HashHead( GlmUnsignedLong Hash ) { return &mHash[Hash & 0x3ff]; }
 private:
 	friend class CGemRefString;
 	CStringEntry* AddEntry( const char* Text );
@@ -658,22 +658,22 @@ private:
 class GLM_API CGemRefString
 {
 public:
-	unsigned long	mIndex;		// the entry's index plus one; 0: no name
+	GlmUnsignedLong	mIndex;		// the entry's index plus one; 0: no name
 
 	CGemRefString();
-	CGemRefString( unsigned long Index );
+	CGemRefString( GlmUnsignedLong Index );
 	CGemRefString( const CGemRefString& Other );
 	CGemRefString( const char* Text );
 	~CGemRefString();
 	const char* operator*() const;
-	CGemRefString& operator=( unsigned long Index );
+	CGemRefString& operator=( GlmUnsignedLong Index );
 	CGemRefString& operator=( const CGemRefString& Other );
 	CGemRefString& operator=( const char* Text );
 	static CGemRefStringTable* StaticGetGlobalTable();
-	static unsigned long StaticIndexForString( const char* Text );
+	static GlmUnsignedLong StaticIndexForString( const char* Text );
 private:
-	unsigned long AddReference() const;
-	unsigned long RemoveReference() const;
+	GlmUnsignedLong AddReference() const;
+	GlmUnsignedLong RemoveReference() const;
 	const char* StringForIndex() const;
 };
 
@@ -696,7 +696,7 @@ public:
 	// The head of the list of children (their mNext/mPrev).
 	TDatTreeItem*	mChildNext;			// 0x10
 	TDatTreeItem*	mChildPrev;			// 0x14
-	unsigned long	mRetailUnknown18;	// 0x18: 0
+	GlmUnsignedLong	mRetailUnknown18;	// 0x18: 0
 	T*				mObject2;			// 0x1c: the object again (what a child reads its parent from)
 
 	TDatTreeItem* ChildHead() { return (TDatTreeItem*)&mChildNext; }
@@ -753,14 +753,14 @@ public:
 	{
 		return mChildPrev!=ChildHead();
 	}
-	unsigned long TreeGetChildCount()
+	GlmUnsignedLong TreeGetChildCount()
 	{
-		unsigned long Count = 0;
+		GlmUnsignedLong Count = 0;
 		for( TDatTreeItem* Link = mChildPrev; Link!=ChildHead(); Link = Link->mPrev )
 			Count++;
 		return Count;
 	}
-	T* TreeGetChild( unsigned long Index )
+	T* TreeGetChild( GlmUnsignedLong Index )
 	{
 		TDatTreeItem* Link = mChildPrev;
 		for( ; Link!=ChildHead() && Index; Index-- )

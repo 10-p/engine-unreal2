@@ -23,50 +23,50 @@ public:
 // The records of a file, as GemFileLoad reads them (GEM-FORMAT.md).
 struct SGemFileHeader
 {
-	unsigned long	mMagic;				// 0x00: 'LGEM'
+	GlmUnsignedLong	mMagic;				// 0x00: 'LGEM'
 	unsigned char	mVersionMajor;		// 0x04: 1
 	unsigned char	mVersionMinor;		// 0x05: 0
 	unsigned short	mRetailUnknown06;
-	unsigned long	mFileSize;			// 0x08 (not read)
-	unsigned long	mNameBytes;			// 0x0c
-	unsigned long	mNameCount;			// 0x10
-	unsigned long	mNameOffset;		// 0x14
-	unsigned long	mObjectCount;		// 0x18
-	unsigned long	mObjectOffset;		// 0x1c
-	unsigned long	mLinkCount;			// 0x20
-	unsigned long	mLinkOffset;		// 0x24
-	unsigned long	mFixupCount;		// 0x28
-	unsigned long	mFixupOffset;		// 0x2c
-	unsigned long	mAttrCount;			// 0x30
-	unsigned long	mAttrOffset;		// 0x34
-	unsigned long	mRetailUnknown38[17];
-	unsigned long	mBuildKey;			// 0x7c
+	GlmUnsignedLong	mFileSize;			// 0x08 (not read)
+	GlmUnsignedLong	mNameBytes;			// 0x0c
+	GlmUnsignedLong	mNameCount;			// 0x10
+	GlmUnsignedLong	mNameOffset;		// 0x14
+	GlmUnsignedLong	mObjectCount;		// 0x18
+	GlmUnsignedLong	mObjectOffset;		// 0x1c
+	GlmUnsignedLong	mLinkCount;			// 0x20
+	GlmUnsignedLong	mLinkOffset;		// 0x24
+	GlmUnsignedLong	mFixupCount;		// 0x28
+	GlmUnsignedLong	mFixupOffset;		// 0x2c
+	GlmUnsignedLong	mAttrCount;			// 0x30
+	GlmUnsignedLong	mAttrOffset;		// 0x34
+	GlmUnsignedLong	mRetailUnknown38[17];
+	GlmUnsignedLong	mBuildKey;			// 0x7c
 };
 struct SGemFileObject
 {
-	unsigned long	mName;				// 0x00
-	unsigned long	mTypeName;			// 0x04
+	GlmUnsignedLong	mName;				// 0x00
+	GlmUnsignedLong	mTypeName;			// 0x04
 	unsigned short	mDataVersion;		// 0x08
 	unsigned short	mRetailUnknown0a;
-	unsigned long	mRetailUnknown0c;
-	unsigned long	mDataSize;			// 0x10
-	unsigned long	mDataOffset;		// 0x14
-	unsigned long	mFixupCount;		// 0x18
-	unsigned long	mFirstFixup;		// 0x1c
-	unsigned long	mAttrCount;			// 0x20
-	unsigned long	mFirstAttr;			// 0x24
-	unsigned long	mRetailUnknown28[2];
+	GlmUnsignedLong	mRetailUnknown0c;
+	GlmUnsignedLong	mDataSize;			// 0x10
+	GlmUnsignedLong	mDataOffset;		// 0x14
+	GlmUnsignedLong	mFixupCount;		// 0x18
+	GlmUnsignedLong	mFirstFixup;		// 0x1c
+	GlmUnsignedLong	mAttrCount;			// 0x20
+	GlmUnsignedLong	mFirstAttr;			// 0x24
+	GlmUnsignedLong	mRetailUnknown28[2];
 	unsigned char	mDataHash[16];		// 0x30
 };
 struct SGemFileLink
 {
-	unsigned long	mName;				// 0x00
-	unsigned long	mTypeName;			// 0x04
-	unsigned long	mRetailUnknown08[2];
+	GlmUnsignedLong	mName;				// 0x00
+	GlmUnsignedLong	mTypeName;			// 0x04
+	GlmUnsignedLong	mRetailUnknown08[2];
 };
 struct SGemFileAttr
 {
-	unsigned long	mData[4];			// the first 16 bytes of CGemAttrTable::SAttr
+	GlmUnsignedLong	mData[4];			// the first 16 bytes of CGemAttrTable::SAttr
 };
 GLM_LAYOUT( sizeof(SGemFileHeader)==0x80 && sizeof(SGemFileObject)==0x40 && sizeof(SGemFileLink)==0x10 );
 
@@ -97,7 +97,7 @@ GLM_HOOK_SYM( 0x100ab7d0, "??1RGemFile@GLM@@UAE@XZ" )
 GLM_HOOK_SYM( 0x10087080, "??_GRGemFile@GLM@@UAEPAXI@Z" )
 
 // (Stock 0x10086fb0: always the size of a file, zeroed.)
-void* RGemFile::operator new( unsigned int Size )
+void* RGemFile::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemFile) );
 	memset( Memory, 0, sizeof(RGemFile) );
@@ -120,7 +120,7 @@ RGemFile* RGemFile::StaticNew()
 GLM_HOOK( 0x10087f10, RGemFile::StaticNew )
 
 // (Stock 0x10086ff0.)
-unsigned long RGemFile::StaticGetClassFlags()
+GlmUnsignedLong RGemFile::StaticGetClassFlags()
 {
 	return 0;
 }
@@ -199,7 +199,7 @@ CDatString RGemFile::RefPtrOwnerGetName()
 GLM_HOOK_SYM( 0x100a6480, "?RefPtrOwnerGetName@RGemFile@GLM@@UAE?AVCDatString@2@XZ" )
 
 // (Stock 0x100aa100.)
-unsigned long RGemFile::GemItemGetImageListIndex( bool )
+GlmUnsignedLong RGemFile::GemItemGetImageListIndex( bool )
 {
 	if( mFlags & GEMFILE_BrokenLinks )
 	{
@@ -278,21 +278,21 @@ GLM_HOOK( 0x100aae10, RGemFile::GemFileRequestModify )
 // A name of the file: loading (Save false), the file's name number becomes the name; saving, the name becomes a
 // name number of the file (added when the file has none of it yet). (Stock 0x100a6e50.)
 //
-bool RGemFile::GemFileApplyStringFixup( unsigned long* Place, bool Save )
+bool RGemFile::GemFileApplyStringFixup( GlmUnsignedLong* Place, bool Save )
 {
 	if( !Save )
 	{
 		*Place = mNames.mData[*Place].mIndex;
 		return true;
 	}
-	for( unsigned long i=0; i<mNames.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNames.mCount; i++ )
 		if( *Place==mNames.mData[i].mIndex )
 		{
 			*Place = i;
 			return true;
 		}
 	CGemRefString Name( *Place );
-	unsigned long Index = mNames.AddUninitialized( 1 );
+	GlmUnsignedLong Index = mNames.AddUninitialized( 1 );
 	GlmConstruct<CGemRefString>( &mNames.mData[Index] );
 	mNames.mData[Index] = Name;
 	*Place = Index;
@@ -306,48 +306,48 @@ GLM_HOOK_SYM( 0x100a6e50, "?GemFileApplyStringFixup@RGemFile@GLM@@AAE_NPAK_N@Z" 
 // kept for it. Saving, the object becomes a number (a link is added for an object of another file). (Stock
 // 0x100a7130.)
 //
-bool RGemFile::GemFileApplyObjectFixup( unsigned long* Place, bool Defer, bool Save )
+bool RGemFile::GemFileApplyObjectFixup( GlmUnsignedLong* Place, bool Defer, bool Save )
 {
-	unsigned long Value = *Place;
+	GlmUnsignedLong Value = *Place;
 	if( !Value )
 		return true;
 	if( !Save )
 	{
-		if( (long)Value > 0 )
+		if( (GlmLong)Value > 0 )
 		{
-			*Place = (unsigned long)mObjects.mData[Value-1].mLink->mObject;
+			*Place = GemFixupValue( mObjects.mData[Value-1].mLink->mObject );
 			return true;
 		}
-		SLink& Link = mLinks.mData[-(long)Value-1];
+		SLink& Link = mLinks.mData[-(GlmLong)Value-1];
 		if( !Defer )
 		{
-			*Place = (unsigned long)Link.mObject.mLink->mObject;
+			*Place = GemFixupValue( Link.mObject.mLink->mObject );
 			return true;
 		}
-		unsigned long Index = Link.mPlaces.AddUninitialized( 1 );
+		GlmUnsignedLong Index = Link.mPlaces.AddUninitialized( 1 );
 		Link.mPlaces.mData[Index] = Place;
 		return true;
 	}
-	for( unsigned long i=0; i<mObjects.mCount; i++ )
-		if( Value==(unsigned long)mObjects.mData[i].mLink->mObject )
+	for( GlmUnsignedLong i=0; i<mObjects.mCount; i++ )
+		if( Value==GemFixupValue( mObjects.mData[i].mLink->mObject ) )
 		{
 			*Place = i+1;
 			return true;
 		}
-	for( unsigned long i=0; i<mLinks.mCount; i++ )
-		if( Value==(unsigned long)mLinks.mData[i].mObject.mLink->mObject )
+	for( GlmUnsignedLong i=0; i<mLinks.mCount; i++ )
+		if( Value==GemFixupValue( mLinks.mData[i].mObject.mLink->mObject ) )
 		{
-			*Place = -(long)i-1;
+			*Place = -(GlmLong)i-1;
 			return true;
 		}
-	unsigned long Index = mLinks.Add( 1 );
+	GlmUnsignedLong Index = mLinks.Add( 1 );
 	SLink& Link = mLinks.mData[Index];
-	RGemObject* Object = (RGemObject*)*Place;
+	RGemObject* Object = (RGemObject*)GemFixupObject( *Place );
 	Link.mObject.Set( Object );
 	Link.mObject.mLink->mOwner = this;
 	Link.mTypeName = Object->GemObjGetTypeName();
 	Link.mName = Object->GemItemGetName();
-	*Place = -(long)Index-1;
+	*Place = -(GlmLong)Index-1;
 	return true;
 }
 GLM_HOOK_SYM( 0x100a7130, "?GemFileApplyObjectFixup@RGemFile@GLM@@AAE_NPAK_N1@Z" )
@@ -357,21 +357,21 @@ bool RGemFile::GemFileApplyFixupTable( IGemFixupTable* Table, void* Data, bool D
 {
 	if( !Table || !Data )
 		return false;
-	unsigned long Count = Table->FixupGetCount();
-	unsigned long* Commands = Table->FixupGetData();
-	unsigned long High = 0;
-	for( unsigned long i=0; i<Count; i++ )
+	GlmUnsignedLong Count = Table->FixupGetCount();
+	GlmUnsignedLong* Commands = Table->FixupGetData();
+	GlmUnsignedLong High = 0;
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
-		unsigned long Command = Commands[i];
-		unsigned long Kind = Command & 0xf0000000;
+		GlmUnsignedLong Command = Commands[i];
+		GlmUnsignedLong Kind = Command & 0xf0000000;
 		if( Kind<=0x80000000 )
 		{
 			if( Kind==0x80000000 )
 				High = Command << 16;
 			else if( Kind==0x40000000 || Kind==0x50000000 )
 			{
-				unsigned long* Place = (unsigned long*)((char*)Data + ((Command & 0xffff) | High));
-				unsigned long Num = ((Command >> 16) & 0xfff) + 1;
+				GlmUnsignedLong* Place = (GlmUnsignedLong*)((char*)Data + ((Command & 0xffff) | High));
+				GlmUnsignedLong Num = ((Command >> 16) & 0xfff) + 1;
 				if( Kind==0x40000000 )
 					for( ; Num; Num--, Place++ )
 						GemFileApplyStringFixup( Place, Save );
@@ -418,7 +418,7 @@ bool RGemFile::GemFileLoad()
 	RGemWorkspaceFolder* Workspace = GemItemGetWorkspace();
 	if( !Workspace )
 		return false;
-	unsigned long Children = 0;
+	GlmUnsignedLong Children = 0;
 	for( TDatTreeItem<RGemTreeItem>* Link = mChildPrev; Link!=ChildHead(); Link = Link->mPrev )
 		Children++;
 	if( Children )
@@ -458,11 +458,11 @@ bool RGemFile::GemFileLoad()
 		TDatArray<unsigned char> Names( Header.mNameBytes );
 		if( !File->FileRead( Names.mData, Header.mNameBytes ) )
 			goto Fail;
-		unsigned long First = mNames.AddUninitialized( Header.mNameCount );
-		for( unsigned long i=First; i<First+Header.mNameCount; i++ )
+		GlmUnsignedLong First = mNames.AddUninitialized( Header.mNameCount );
+		for( GlmUnsignedLong i=First; i<First+Header.mNameCount; i++ )
 			GlmConstruct<CGemRefString>( &mNames.mData[i] );
 		const char* Text = (const char*)Names.mData;
-		for( unsigned long i=0; i<Header.mNameCount; i++ )
+		for( GlmUnsignedLong i=0; i<Header.mNameCount; i++ )
 		{
 			mNames.mData[i] = Text;
 			Text += strlen( Text )+1;
@@ -477,15 +477,15 @@ bool RGemFile::GemFileLoad()
 			File->FileSeek( Header.mObjectOffset );
 			if( !File->FileRead( Objects.mData, Header.mObjectCount << 6 ) )
 				goto Fail;
-			for( unsigned long i=0; i<Header.mObjectCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mObjectCount; i++ )
 			{
 				GemFileApplyStringFixup( &Objects.mData[i].mName, false );
 				GemFileApplyStringFixup( &Objects.mData[i].mTypeName, false );
 			}
-			unsigned long First = mObjects.AddUninitialized( Header.mObjectCount );
-			for( unsigned long i=First; i<First+Header.mObjectCount; i++ )
+			GlmUnsignedLong First = mObjects.AddUninitialized( Header.mObjectCount );
+			for( GlmUnsignedLong i=First; i<First+Header.mObjectCount; i++ )
 				::new( &mObjects.mData[i], GlmPlacement ) CRefPtr( (RObject*)0 );
-			for( unsigned long i=0; i<Header.mObjectCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mObjectCount; i++ )
 			{
 				SGemFileObject& Record = Objects.mData[i];
 				if( !Record.mTypeName )
@@ -521,13 +521,13 @@ bool RGemFile::GemFileLoad()
 			File->FileSeek( Header.mLinkOffset );
 			if( !File->FileRead( Links.mData, Header.mLinkCount << 4 ) )
 				goto Fail;
-			for( unsigned long i=0; i<Header.mLinkCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mLinkCount; i++ )
 			{
 				GemFileApplyStringFixup( &Links.mData[i].mName, false );
 				GemFileApplyStringFixup( &Links.mData[i].mTypeName, false );
 			}
 			mLinks.Add( Header.mLinkCount );
-			for( unsigned long i=0; i<Header.mLinkCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mLinkCount; i++ )
 			{
 				mLinks.mData[i].mObject.mLink->mOwner = this;
 				mLinks.mData[i].mTypeName = Links.mData[i].mTypeName;
@@ -537,7 +537,7 @@ bool RGemFile::GemFileLoad()
 
 		// Each object's fixups (applied to its data when the data is read).
 		if( Header.mFixupCount )
-			for( unsigned long i=0; i<Header.mObjectCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mObjectCount; i++ )
 			{
 				RGemObject* Object = GlmCast<RGemObject>( mObjects.mData[i].mLink->mObject );
 				if( !Object || !Objects.mData[i].mFixupCount )
@@ -546,12 +546,12 @@ bool RGemFile::GemFileLoad()
 				Fixups->mCommands.SetCountExact( Objects.mData[i].mFixupCount );
 				File->FileSeek( Header.mFixupOffset + Objects.mData[i].mFirstFixup*4 );
 				File->FileRead( Fixups->mCommands.mData, Fixups->mCommands.mCount*4 );
-				Fixups->mLast = ~0ul;
+				Fixups->mLast = ~0u;
 			}
 
 		// Each object's attributes, as the file has them (made live in GemFilePostLoad).
 		if( Header.mAttrCount )
-			for( unsigned long i=0; i<Header.mObjectCount; i++ )
+			for( GlmUnsignedLong i=0; i<Header.mObjectCount; i++ )
 			{
 				RGemObject* Object = GlmCast<RGemObject>( mObjects.mData[i].mLink->mObject );
 				if( !Object || !Objects.mData[i].mAttrCount )
@@ -564,13 +564,13 @@ bool RGemFile::GemFileLoad()
 				Attrs.Shrink();
 				Attrs.Add( Records.mCount );
 				Attrs.Shrink();
-				for( unsigned long j=0; j<Attrs.mCount; j++ )
+				for( GlmUnsignedLong j=0; j<Attrs.mCount; j++ )
 				{
 					memcpy( &Attrs.mData[j], &Records.mData[j], sizeof(SGemFileAttr) );
 					Attrs.mData[j].mObject.mLink->mOwner = Object;
 					Attrs.mData[j].mUser = 0;
 				}
-				for( unsigned long j=0; j<Attrs.mCount; j++ )
+				for( GlmUnsignedLong j=0; j<Attrs.mCount; j++ )
 				{
 					CGemAttrTable::SAttr& Attr = Attrs.mData[j];
 					GemFileApplyStringFixup( &Attr.mFileName, false );
@@ -583,7 +583,7 @@ bool RGemFile::GemFileLoad()
 
 		File->FileClose();
 		mFlags &= ~GEMFILE_InMemoryOnly;
-		unsigned long Index = Workspace->mLoadedFiles.AddUninitialized( 1 );
+		GlmUnsignedLong Index = Workspace->mLoadedFiles.AddUninitialized( 1 );
 		Workspace->mLoadedFiles.mData[Index] = this;
 		return true;
 	}
@@ -602,7 +602,7 @@ GLM_HOOK( 0x100ac320, RGemFile::GemFileLoad )
 bool RGemFile::GemFilePostLoad()
 {
 	bool Broken = false;
-	for( unsigned long i=0; i<mLinks.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mLinks.mCount; i++ )
 	{
 		SLink& Link = mLinks.mData[i];
 		Link.mObject.Set( RGemObject::StaticFindObject( Link.mTypeName, Link.mName ) );
@@ -611,19 +611,19 @@ bool RGemFile::GemFilePostLoad()
 			LOG_Logf( (char*)"%s: Unable to locate %s'%s'", GemItemGetName(), *Link.mTypeName, *Link.mName );
 			Broken = true;
 		}
-		for( unsigned long j=0; j<Link.mPlaces.mCount; j++ )
-			*Link.mPlaces.mData[j] = (unsigned long)GlmCast<RGemObject>( Link.mObject.mLink->mObject );
+		for( GlmUnsignedLong j=0; j<Link.mPlaces.mCount; j++ )
+			*Link.mPlaces.mData[j] = GemFixupValue( GlmCast<RGemObject>( Link.mObject.mLink->mObject ) );
 		if( Link.mPlaces.mCount || Link.mPlaces.mAlloc )
 		{
 			Link.mPlaces.mAlloc = 0;
 			Link.mPlaces.mCount = 0;
-			Link.mPlaces.mElemSize = 4;
+			Link.mPlaces.mElemSize = sizeof(GlmUnsignedLong*);
 			if( Link.mPlaces.mData )
 				MEM_GetAlloc()->MemFree( Link.mPlaces.mData );
 			Link.mPlaces.mData = 0;
 		}
 	}
-	for( unsigned long i=0; i<mObjects.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mObjects.mCount; i++ )
 	{
 		RGemObject* Object = GlmCast<RGemObject>( mObjects.mData[i].mLink->mObject );
 		if( Object && Object->mAttributes )
@@ -634,6 +634,84 @@ bool RGemFile::GemFilePostLoad()
 	return true;
 }
 GLM_HOOK( 0x100aa130, RGemFile::GemFilePostLoad )
+
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ > 4
+/*-----------------------------------------------------------------------------
+	Objects in the words of .gem data where addresses are wider than 32 bits
+	(GemFixupValue, GlmGem.h; no stock code: the stock word holds the address).
+-----------------------------------------------------------------------------*/
+
+// Number n is GFixupObjects[n-1]; a hash table of the objects (open addressing, by address; 0: a free entry) finds
+// an object's number. A number is never given back: a word that holds it may outlive the object, as a stock word
+// holding a freed address does, and an object made later at the same address gets the same number, as it would
+// get the same address there.
+static RObject** GFixupObjects = 0;
+static GlmUnsignedLong GFixupCount = 0, GFixupAlloc = 0;
+static GlmUnsignedLong* GFixupHash = 0;
+static GlmUnsignedLong GFixupHashSize = 0;		// a power of two, more than twice the count
+
+static GlmUnsignedLong FixupHashSlot( RObject* Object )
+{
+	uint64_t Bits = (uint64_t)(uintptr_t)Object;
+	Bits ^= Bits >> 33;
+	Bits *= 0xff51afd7ed558ccdull;
+	Bits ^= Bits >> 33;
+	return (GlmUnsignedLong)Bits & (GFixupHashSize-1);
+}
+
+GlmUnsignedLong GemFixupValue( RObject* Object )
+{
+	if( !Object )
+		return 0;
+	if( GFixupHashSize )
+		for( GlmUnsignedLong Slot = FixupHashSlot( Object ); GFixupHash[Slot]; Slot = (Slot+1) & (GFixupHashSize-1) )
+			if( GFixupObjects[GFixupHash[Slot]-1]==Object )
+				return GFixupHash[Slot];
+	if( GFixupCount==GFixupAlloc )
+	{
+		GFixupAlloc = GFixupAlloc ? GFixupAlloc*2 : 4096;
+		if( GFixupObjects )
+			GFixupObjects = (RObject**)MEM_GetAlloc()->MemRealloc( GFixupObjects, GFixupAlloc*sizeof(RObject*) );
+		else
+			GFixupObjects = (RObject**)MEM_GetAlloc()->MemMalloc( GFixupAlloc*sizeof(RObject*) );
+	}
+	GFixupObjects[GFixupCount++] = Object;
+	if( GFixupCount*2 >= GFixupHashSize )
+	{
+		// A table twice as big, every number in it again.
+		if( GFixupHash )
+			MEM_GetAlloc()->MemFree( GFixupHash );
+		GFixupHashSize = GFixupHashSize ? GFixupHashSize*2 : 8192;
+		GFixupHash = (GlmUnsignedLong*)MEM_GetAlloc()->MemMalloc( GFixupHashSize*sizeof(GlmUnsignedLong) );
+		memset( GFixupHash, 0, GFixupHashSize*sizeof(GlmUnsignedLong) );
+		for( GlmUnsignedLong n=1; n<GFixupCount; n++ )
+		{
+			GlmUnsignedLong Slot = FixupHashSlot( GFixupObjects[n-1] );
+			while( GFixupHash[Slot] )
+				Slot = (Slot+1) & (GFixupHashSize-1);
+			GFixupHash[Slot] = n;
+		}
+	}
+	GlmUnsignedLong Slot = FixupHashSlot( Object );
+	while( GFixupHash[Slot] )
+		Slot = (Slot+1) & (GFixupHashSize-1);
+	GFixupHash[Slot] = GFixupCount;
+	return GFixupCount;
+}
+
+RObject* GemFixupObject( GlmUnsignedLong Value )
+{
+	if( !Value )
+		return 0;
+	if( Value>GFixupCount )
+	{
+		// (Not a number given out: a word the fixups did not reach. The stock code would take it for an address.)
+		LOG_Logf( (char*)"!!GemFixupObject: %u is not an object's number", Value );
+		return 0;
+	}
+	return GFixupObjects[Value-1];
+}
+#endif
 
 } // namespace GLM
 

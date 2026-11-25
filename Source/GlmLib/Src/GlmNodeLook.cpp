@@ -36,7 +36,7 @@ template<class F> static void Abil2ForChildren( REntNode* Node, F Do )
 {
 	TDatTreeItem<REntNode>* Item = Abil2Tree( Node )->mChildPrev;
 	TDatTreeItem<REntNode>* Next = Item ? Item->mPrev : 0;
-	for( unsigned long i=0; Item && Item->mObject; i++ )
+	for( GlmUnsignedLong i=0; Item && Item->mObject; i++ )
 	{
 		Do( Item->mObject, i );
 		Item = Next;
@@ -142,7 +142,7 @@ bool ANodeLook2::AbilityEval()
 
 	// The children's axes kept.
 	if( !mAffectChildren )
-		Abil2ForChildren( Look, []( REntNode* Child, unsigned long i )
+		Abil2ForChildren( Look, []( REntNode* Child, GlmUnsignedLong i )
 		{
 			VCoords3 C = Child->NodeGetCoords( true );
 			const float* R = &C.r.vX.x;
@@ -546,7 +546,7 @@ bool ANodeLook2::AbilityEval()
 
 	// The children's axes put back.
 	if( !mAffectChildren )
-		Abil2ForChildren( Look, []( REntNode* Child, unsigned long i )
+		Abil2ForChildren( Look, []( REntNode* Child, GlmUnsignedLong i )
 		{
 			VCoords3 C = Child->NodeGetCoords( true );
 			float* R = &C.r.vX.x;
@@ -1593,7 +1593,7 @@ bool ANodeLook::AbilityEval()
 
 	// The children's axes kept.
 	if( !mAffectChildren )
-		Abil2ForChildren( Look, []( REntNode* Child, unsigned long i )
+		Abil2ForChildren( Look, []( REntNode* Child, GlmUnsignedLong i )
 		{
 			VCoords3 C = Child->NodeGetCoords( true );
 			const float* R = &C.r.vX.x;
@@ -2187,7 +2187,7 @@ bool ANodeLook::AbilityEval()
 
 	// The children's axes put back.
 	if( !mAffectChildren )
-		Abil2ForChildren( Look, []( REntNode* Child, unsigned long i )
+		Abil2ForChildren( Look, []( REntNode* Child, GlmUnsignedLong i )
 		{
 			VCoords3 C = Child->NodeGetCoords( true );
 			float* R = &C.r.vX.x;

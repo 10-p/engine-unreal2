@@ -30,14 +30,14 @@ namespace GLM
 
 // The value Index of the item's parameter Name (made when missing), as every AbilityInit reads it: FindParam (stock
 // 0x100f1130), then the parameter's slot 5 with Grow true.
-inline AClass::IParamValue* Abil2Param( AClass::CParamList* Params, const char* Name, unsigned long Index = 0 )
+inline AClass::IParamValue* Abil2Param( AClass::CParamList* Params, const char* Name, GlmUnsignedLong Index = 0 )
 {
 	return Params->FindParam( Name )->ParamGetValue( Index, true );
 }
 
 // A parameter's first value set as a StaticClassInit sets defaults.
 inline void Abil2SetFloat( AClass::IParam* Param, float Value )		{ Param->ParamGetValue( 0, true )->ValueSetFloat( Value ); }
-inline void Abil2SetInt( AClass::IParam* Param, long Value )			{ Param->ParamGetValue( 0, true )->ValueSetInt( Value ); }
+inline void Abil2SetInt( AClass::IParam* Param, GlmLong Value )			{ Param->ParamGetValue( 0, true )->ValueSetInt( Value ); }
 inline void Abil2SetString( AClass::IParam* Param, const char* Value )	{ Param->ParamGetValue( 0, true )->ValueSetString( Value ); }
 // Three float values (the stock sets them one by one, in this order).
 inline void Abil2SetFloats( AClass::IParam* Param, float X, float Y, float Z )
@@ -88,7 +88,7 @@ inline double Abil2SqrtD( double X ) { return __builtin_sqrt( X ); }
 inline double Abil2Fpatan( double Y, double X ) { return __builtin_atan2( Y, X ); }
 #endif
 // fabs as the stock does it: the float's sign bit cleared.
-inline float Abil2Abs( float X ) { union { float F; unsigned long U; } V; V.F = X; V.U &= 0x7fffffff; return V.F; }
+inline float Abil2Abs( float X ) { union { float F; GlmUnsignedLong U; } V; V.F = X; V.U &= 0x7fffffff; return V.F; }
 
 //
 // The C runtime's x87 arc cosine (_CIacos: argument and result on the x87 stack), as the stock code calls it: the
@@ -379,10 +379,10 @@ inline FAbil2Quat Abil2Slerp( const FAbil2Quat& A, const FAbil2Quat& B, float WA
 // A frame's record (16 bytes): where its translations, rotations and scales begin in the data's arrays.
 struct FAbil2FrameRecord
 {
-	unsigned long	mRetailUnknown0;	// 0x00
-	unsigned long	mTranslation;		// 0x04: in mTranslations
-	unsigned long	mRotation;			// 0x08: in mRotations (5 bytes each)
-	unsigned long	mScale;				// 0x0c: in mScales
+	GlmUnsignedLong	mRetailUnknown0;	// 0x00
+	GlmUnsignedLong	mTranslation;		// 0x04: in mTranslations
+	GlmUnsignedLong	mRotation;			// 0x08: in mRotations (5 bytes each)
+	GlmUnsignedLong	mScale;				// 0x0c: in mScales
 };
 GLM_LAYOUT( sizeof(FAbil2FrameRecord)==0x10 );
 

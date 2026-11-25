@@ -19,6 +19,13 @@
 	The particle systems (ParticleSystems.dll) and the game DLL (U2.dll) use
 	the same declarations: vertex evaluation, models, nodes and attachments
 	were read from their stock code.
+
+	Natively (not U2_STOCK_ABI) the slots are the Itanium C++ ABI's: a
+	virtual destructor fills two slots (complete, then deleting), where
+	Visual C++ has one (the deleting destructor). The library's RObject has
+	its destructor at slot 2, so every interface below that is an RObject
+	in the library (REntNode, REntAttachment, REntMaterial, REntEntity,
+	RClass) has one slot more after slot 2 natively.
 =============================================================================*/
 
 #ifndef _INC_RETAIL_GLMLIB
@@ -35,6 +42,14 @@ namespace GLM
 	class ILogTarget;
 	class RGemWorkspaceFolder;
 
+	// The library's unsigned long (Visual C++'s, 32 bits), as Golem's own GlmPlatform.h has it: unsigned int where
+	// long is 64 bits.
+#if defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ > 4
+	typedef unsigned int GlmUnsignedLong;
+#else
+	typedef unsigned long GlmUnsignedLong;
+#endif
+
 	/*-------------------------------------------------------------------------
 		Functions Engine.dll imports by name.
 	-------------------------------------------------------------------------*/
@@ -42,8 +57,8 @@ namespace GLM
 	enum ELogLevel { LOGLEVEL_0, LOGLEVEL_1, LOGLEVEL_2 };	// (ULegendMesh::StaticInit passes 2)
 
 	GLMLIB_API void LIB_SetApp( ILibApp* App );
-	GLMLIB_API void LOG_Init( ELogLevel Level, unsigned long Flags );
-	GLMLIB_API unsigned long LOG_AddTarget( ILogTarget* Target );
+	GLMLIB_API void LOG_Init( ELogLevel Level, GlmUnsignedLong Flags );
+	GLMLIB_API GlmUnsignedLong LOG_AddTarget( ILogTarget* Target );
 	GLMLIB_API void LOG_Logf( char* Format, ... );
 	GLMLIB_API void LOG_Shutdown();
 	GLMLIB_API void TIME_Init();
@@ -254,11 +269,14 @@ namespace GLM
 		virtual void REntNode_Slot0()=0;
 		virtual void REntNode_Slot1()=0;
 		virtual void REntNode_Slot2()=0;
+#if !U2_STOCK_ABI
+		virtual void REntNode_Slot2b()=0;	// (Itanium ABI: the destructor's second slot)
+#endif
 		virtual void REntNode_Slot3()=0;
 		// (Slots 4 to 16 are named by RGemBoneHierarchyNode's exported functions, stock table 0x1021f4d8.)
 		virtual bool NodeSetEntity( class REntEntity* Entity )=0;	// slot 4 (+0x10)
 		virtual class REntEntity* NodeGetEntity()=0;	// slot 5 (+0x14)
-		virtual bool NodeSetIndex( unsigned long Index )=0;	// slot 6 (+0x18)
+		virtual bool NodeSetIndex( GlmUnsignedLong Index )=0;	// slot 6 (+0x18)
 		virtual DWORD NodeGetIndex()=0;	// slot 7 (+0x1c)
 		virtual bool NodeSetName( const char* Name )=0;	// slot 8 (+0x20)
 		virtual const char* NodeGetName()=0;	// slot 9 (+0x24) (U2.dll's weapon asks its hand node's name)
@@ -314,6 +332,9 @@ namespace GLM
 		virtual void REntAttachment_Slot0()=0;
 		virtual void REntAttachment_Slot1()=0;
 		virtual void REntAttachment_Slot2()=0;
+#if !U2_STOCK_ABI
+		virtual void REntAttachment_Slot2b()=0;	// (Itanium ABI: the destructor's second slot)
+#endif
 		virtual void REntAttachment_Slot3()=0;
 		virtual void REntAttachment_Slot4()=0;
 		virtual void REntAttachment_Slot5()=0;
@@ -517,7 +538,11 @@ namespace GLM
 	class REntMaterial
 	{
 	public:
-		virtual void RetailSlot00()=0;	virtual void RetailSlot04()=0;	virtual void RetailSlot08()=0;	virtual void RetailSlot0c()=0;
+		virtual void RetailSlot00()=0;	virtual void RetailSlot04()=0;	virtual void RetailSlot08()=0;
+#if !U2_STOCK_ABI
+		virtual void RetailSlot08b()=0;	// (Itanium ABI: the destructor's second slot)
+#endif
+		virtual void RetailSlot0c()=0;
 		virtual void RetailSlot10()=0;	virtual void RetailSlot14()=0;	virtual void RetailSlot18()=0;	virtual void RetailSlot1c()=0;
 		virtual void RetailSlot20()=0;	virtual void RetailSlot24()=0;	virtual void RetailSlot28()=0;
 		virtual DWORD MaterialGetBlendMode()=0;	// +0x2c (name?) 4: AActor::RequiresSorting (stock 0x10369250) sorts the actor (GlmGemNode.h: MaterialGetFlags)
@@ -544,6 +569,11 @@ namespace GLM
 	public:
 		virtual void RetailSlot00()=0;
 		virtual void RetailSlot04()=0;
+#if !U2_STOCK_ABI
+		// (Itanium ABI: the destructor's two slots. The deleting one, the second, takes no flags: the argument
+		// SetEntity passes is ignored.)
+		virtual void CompleteDestructor()=0;
+#endif
 		virtual void* DeletingDestructor( DWORD Flags )=0;	// +0x08: ULegendMeshInstance::SetEntity deletes the old entity with (1)
 		virtual RClass* GetClass()=0;						// +0x0c (exported name)
 		virtual void EntitySetOwner( void* Owner )=0;		// +0x10 (name?) ULegendMeshInstance::GetEntity gives the instance
@@ -641,7 +671,7 @@ namespace GLM
 	{
 	};
 	// (With no memory given: an empty file that grows as it is written.)
-	GLMLIB_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, unsigned long Size );
+	GLMLIB_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, GlmUnsignedLong Size );
 
 	// The application the library runs in (LIB_SetApp). The slots are what the library's LIB_GetAppName,
 	// LIB_GetAppVersion, LIB_Quit, LIB_Errorf, LIB_Argc and LIB_Argv call.
@@ -705,12 +735,15 @@ namespace GLM
 		virtual void RetailSlot00()=0;
 		virtual void RetailSlot04()=0;
 		virtual void RetailSlot08()=0;
+#if !U2_STOCK_ABI
+		virtual void RetailSlot08b()=0;	// (Itanium ABI: the destructor's second slot)
+#endif
 		virtual void RetailSlot0c()=0;
 		// +0x10: gives a new class its name, parent and maker (name?). Engine registers "RMaterialInfoProp" and
 		// "RVertexCacheProp" with it.
 		virtual void ClassInit( const char* Name, RClass* Parent, DWORD Flags, class RObject* (*StaticNew)() )=0;
 		GLMLIB_API static RClass* StaticNew();
-		GLMLIB_API void AddInterface( RClass* Interface, unsigned long Offset );
+		GLMLIB_API void AddInterface( RClass* Interface, GlmUnsignedLong Offset );
 	};
 	class RGemObjectClass : public RClass {};
 
@@ -738,7 +771,7 @@ namespace GLM
 		GLMLIB_API virtual void GemItemSetName( const CGemRefString& Name );	// +0x18
 		virtual CDatString GemItemGetFullName( bool bUnknown )=0;				// +0x1c
 		virtual bool GemItemGetModified()=0;									// +0x20
-		virtual unsigned long GemItemGetImageListIndex( bool bUnknown )=0;		// +0x24
+		virtual GlmUnsignedLong GemItemGetImageListIndex( bool bUnknown )=0;		// +0x24
 		// TDatTreeItem<RGemTreeItem>, as REntNode has it: this item among its parent's children, the parent,
 		// and the ring of its own children (which ends at a link without an owner).
 		struct FTreeLink
@@ -792,12 +825,12 @@ namespace GLM
 		GLMLIB_API virtual CDatString RefPtrOwnerGetName();
 		GLMLIB_API virtual RClass* GetClass();
 		GLMLIB_API virtual CDatString GemItemGetFullName( bool bUnknown );
-		GLMLIB_API virtual unsigned long GemItemGetImageListIndex( bool bUnknown );
-		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API virtual GlmUnsignedLong GemItemGetImageListIndex( bool bUnknown );
+		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
 		GLMLIB_API bool GemWorkspaceLoad( const char* FileName );
 		GLMLIB_API const char* GemWorkspaceGetRoot();
-		GLMLIB_API unsigned long GemWorkspaceFlush( float Seconds );
+		GLMLIB_API GlmUnsignedLong GemWorkspaceFlush( float Seconds );
 		BYTE	mUnknown38[0xd0-0x38];
 		FLOAT	mTime;					// 0xd0: the workspace's clock, in seconds: the stock UGameEngine::Tick (0x103938f0) adds each frame's time, and GemWorkspaceFlush lets go of what was not used for the seconds it is given
 	};
@@ -823,8 +856,8 @@ namespace GLM
 		GLMLIB_API virtual RClass* GetClass();
 		GLMLIB_API virtual bool NodeSetEntity( REntEntity* Entity );
 		GLMLIB_API virtual REntEntity* NodeGetEntity();
-		GLMLIB_API virtual bool NodeSetIndex( unsigned long Index );
-		GLMLIB_API virtual unsigned long NodeGetIndex();
+		GLMLIB_API virtual bool NodeSetIndex( GlmUnsignedLong Index );
+		GLMLIB_API virtual GlmUnsignedLong NodeGetIndex();
 		GLMLIB_API virtual bool NodeSetName( const char* Name );
 		GLMLIB_API virtual const char* NodeGetName();
 		GLMLIB_API virtual bool NodeSetCoords( const VCoords3& Coords, bool bUnknown );
@@ -834,7 +867,7 @@ namespace GLM
 		GLMLIB_API virtual bool NodeSetBlend( float Blend );
 		GLMLIB_API virtual float NodeGetBlend();
 		GLMLIB_API virtual REntNode* NodeClone();
-		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
 		REntNode* Node() { return (REntNode*)this; }
 		BYTE	mUnknown14[0xbc-0x14];
@@ -850,7 +883,7 @@ namespace GLM
 		GLMLIB_API virtual ~RKarmaSetupProp();
 		GLMLIB_API virtual RClass* GetClass();
 		GLMLIB_API static RClass* StaticGetClass();
-		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
 		// 0x14 (name?): where the ragdoll puts the Karma world in the entity. The library's constructor (stock GlmLib.dll
 		// 0x1014ec50) makes it the identity; Engine's callback sets it from the actor on events 0 and 2 (rows: the
@@ -890,7 +923,7 @@ namespace GLM
 		GLMLIB_API virtual ~RKarmaImpulseProp();
 		GLMLIB_API virtual RClass* GetClass();
 		GLMLIB_API static RClass* StaticGetClass();
-		GLMLIB_API static void* operator new( unsigned int Size );
+		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
 		BYTE	mUnknown14[0x24-0x14];
 	};

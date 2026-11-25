@@ -80,12 +80,12 @@ public:
 	REntPropertyObject( const REntPropertyObject& );
 	virtual ~REntPropertyObject();								// 2
 	virtual RClass* GetClass();									// 3
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	REntPropertyObject& operator=( const REntPropertyObject& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static REntPropertyObject* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -110,20 +110,20 @@ public:
 	virtual RClass* GetClass();																// 3
 	virtual bool AttachmentSetEntity( REntEntity* Entity ) = 0;								// 4: the entity it is attached to
 	virtual REntEntity* AttachmentGetOwner() = 0;											// 5 (name?)
-	virtual bool AttachmentSetIndex( unsigned long Index ) = 0;								// 6
-	virtual unsigned long AttachmentGetIndex() = 0;											// 7
+	virtual bool AttachmentSetIndex( GlmUnsignedLong Index ) = 0;								// 6
+	virtual GlmUnsignedLong AttachmentGetIndex() = 0;											// 7
 	virtual bool AttachmentSetName( const char* Name ) = 0;									// 8
 	virtual const char* AttachmentGetName() = 0;											// 9
 	virtual bool AttachmentSetNode( REntNode* Node ) = 0;									// 10
 	virtual REntNode* AttachmentGetNode() = 0;												// 11
 	virtual bool AttachmentSetAttached( REntEntity* Entity ) = 0;							// 12 (name?) the attached entity
 	virtual REntEntity* AttachmentGetEntity() = 0;											// 13: the attached entity
-	virtual unsigned long AttachmentGetCoordsCount() = 0;									// 14
-	virtual bool AttachmentSetCoords( unsigned long Index, const VCoords3& Coords ) = 0;	// 15
-	virtual VCoords3 AttachmentGetCoords( unsigned long Index ) = 0;						// 16
-	virtual bool AttachmentSetFlags( unsigned long Flags ) = 0;								// 17
-	virtual unsigned long AttachmentGetFlags() = 0;											// 18
-	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, unsigned long Index ) = 0;	// 19 (name?) from a blueprint's Attach* attributes
+	virtual GlmUnsignedLong AttachmentGetCoordsCount() = 0;									// 14
+	virtual bool AttachmentSetCoords( GlmUnsignedLong Index, const VCoords3& Coords ) = 0;	// 15
+	virtual VCoords3 AttachmentGetCoords( GlmUnsignedLong Index ) = 0;						// 16
+	virtual bool AttachmentSetFlags( GlmUnsignedLong Flags ) = 0;								// 17
+	virtual GlmUnsignedLong AttachmentGetFlags() = 0;											// 18
+	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, GlmUnsignedLong Index ) = 0;	// 19 (name?) from a blueprint's Attach* attributes
 	virtual void AttachmentVertexUpdate( CEntVertexEval* Eval );							// 20
 	virtual bool AttachmentAddModifier( IEntAttachmentModifier* Modifier );					// 21
 	virtual bool AttachmentRemoveModifier( IEntAttachmentModifier* Modifier );				// 22
@@ -131,12 +131,12 @@ public:
 
 	REntAttachment();
 	REntAttachment( const REntAttachment& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	REntAttachment& operator=( const REntAttachment& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static REntAttachment* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -157,47 +157,47 @@ public:
 	virtual IEntAgent* EntityGetAgent() = 0;												// 7 (name?)
 	virtual VCoords3 EntityGetOriginCoords() = 0;											// 8
 	virtual bool EntitySetOriginCoords( const VCoords3& Coords ) = 0;						// 9 (name?)
-	virtual unsigned long EntityGetAnimCount() = 0;											// 10 (name?) the scripts of all groups
-	virtual IEntScript* EntityGetAnimIndexed( unsigned long Index ) = 0;					// 11 (name?)
+	virtual GlmUnsignedLong EntityGetAnimCount() = 0;											// 10 (name?) the scripts of all groups
+	virtual IEntScript* EntityGetAnimIndexed( GlmUnsignedLong Index ) = 0;					// 11 (name?)
 	virtual IEntScript* EntityGetAnimNamed( const char* Name ) = 0;							// 12 (name?) "Group:Script" or "Script"
-	virtual unsigned long EntityGetChannelCount() = 0;										// 13 (name?)
-	virtual bool EntitySetChannelProcess( unsigned long Channel, IEntScriptProcess* Process, bool Old ) = 0;	// 14 (name?)
-	virtual IEntScriptProcess* EntityGetChannelProcess( unsigned long Channel, bool Old ) = 0;	// 15 (name?)
-	virtual unsigned long EntityGetScriptGroupCount() = 0;									// 16 (name?)
-	virtual IEntScriptGroup* EntityGetScriptGroup( unsigned long Index ) = 0;				// 17 (name?)
+	virtual GlmUnsignedLong EntityGetChannelCount() = 0;										// 13 (name?)
+	virtual bool EntitySetChannelProcess( GlmUnsignedLong Channel, IEntScriptProcess* Process, bool Old ) = 0;	// 14 (name?)
+	virtual IEntScriptProcess* EntityGetChannelProcess( GlmUnsignedLong Channel, bool Old ) = 0;	// 15 (name?)
+	virtual GlmUnsignedLong EntityGetScriptGroupCount() = 0;									// 16 (name?)
+	virtual IEntScriptGroup* EntityGetScriptGroup( GlmUnsignedLong Index ) = 0;				// 17 (name?)
 	virtual REntEntity* EntityGetScriptGroupEntity( IEntScriptGroup* Group ) = 0;			// 18 (name?) the entity the group came with
-	virtual unsigned long EntityGetNodeCount() = 0;											// 19
-	virtual bool EntitySetNode( unsigned long Index, REntNode* Node ) = 0;					// 20 (name?)
-	virtual REntNode* EntityGetNode( unsigned long Index, bool Model ) = 0;					// 21: Model: the model's node
+	virtual GlmUnsignedLong EntityGetNodeCount() = 0;											// 19
+	virtual bool EntitySetNode( GlmUnsignedLong Index, REntNode* Node ) = 0;					// 20 (name?)
+	virtual REntNode* EntityGetNode( GlmUnsignedLong Index, bool Model ) = 0;					// 21: Model: the model's node
 	virtual REntNode* EntityGetNodeNamed( const char* Name, bool Model ) = 0;				// 22 (name?)
-	virtual unsigned long EntityGetMaterialCount() = 0;										// 23 (name?)
-	virtual REntMaterial* EntityGetMaterial( unsigned long Index, bool Model ) = 0;			// 24 (name?)
-	virtual unsigned long EntityGetAttachmentCount() = 0;									// 25 (name?)
-	virtual bool EntitySetAttachment( unsigned long Index, REntAttachment* Attachment ) = 0;	// 26 (name?)
-	virtual REntAttachment* EntityGetAttachmentIndexed( unsigned long Index ) = 0;			// 27 (name?)
+	virtual GlmUnsignedLong EntityGetMaterialCount() = 0;										// 23 (name?)
+	virtual REntMaterial* EntityGetMaterial( GlmUnsignedLong Index, bool Model ) = 0;			// 24 (name?)
+	virtual GlmUnsignedLong EntityGetAttachmentCount() = 0;									// 25 (name?)
+	virtual bool EntitySetAttachment( GlmUnsignedLong Index, REntAttachment* Attachment ) = 0;	// 26 (name?)
+	virtual REntAttachment* EntityGetAttachmentIndexed( GlmUnsignedLong Index ) = 0;			// 27 (name?)
 	virtual REntAttachment* EntityGetAttachment( const char* Name ) = 0;					// 28 (name?)
-	virtual unsigned long EntityGetPointCount() = 0;										// 29
-	virtual unsigned long EntityGetNormalCount() = 0;										// 30 (name?)
-	virtual unsigned long EntityGetColorCount() = 0;										// 31 (name?)
-	virtual unsigned long EntityGetTextureStageCount() = 0;									// 32 (name?)
-	virtual unsigned long EntityGetTexUVCount( unsigned long Stage ) = 0;					// 33 (name?)
+	virtual GlmUnsignedLong EntityGetPointCount() = 0;										// 29
+	virtual GlmUnsignedLong EntityGetNormalCount() = 0;										// 30 (name?)
+	virtual GlmUnsignedLong EntityGetColorCount() = 0;										// 31 (name?)
+	virtual GlmUnsignedLong EntityGetTextureStageCount() = 0;									// 32 (name?)
+	virtual GlmUnsignedLong EntityGetTexUVCount( GlmUnsignedLong Stage ) = 0;					// 33 (name?)
 	virtual bool EntityVertexEval( CEntVertexEval& Eval ) = 0;								// 34
 	virtual IGemAttrTable* EntityGetProps() = 0;											// 35 (name?) the blueprint's attributes
 	virtual IEntProperty* EntitySetProperty( const char* Name, REntPropertyObject* Object, bool Kept ) = 0;	// 36 (name?)
 	virtual IEntProperty* EntityGetProperty( const char* Name ) = 0;						// 37 (name?)
-	virtual bool EntitySetFlags( unsigned long Flags ) = 0;									// 38 (name?)
-	virtual unsigned long EntityGetFlags() = 0;												// 39 (name?) bit 0: not drawn
+	virtual bool EntitySetFlags( GlmUnsignedLong Flags ) = 0;									// 38 (name?)
+	virtual GlmUnsignedLong EntityGetFlags() = 0;												// 39 (name?) bit 0: not drawn
 	virtual bool EntityLoadState( IFileRead* File ) = 0;									// 40 (name?)
 	virtual bool EntitySaveState( IFileWrite* File ) = 0;									// 41 (name?)
 
 	REntEntity();
 	REntEntity( const REntEntity& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	REntEntity& operator=( const REntEntity& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static REntEntity* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -239,7 +239,7 @@ class CEntProperty : public IEntProperty
 public:
 	FEntPropertyLink		mLink;		// 0x04
 	CDatString				mName;		// 0x0c
-	unsigned long			mHash;		// 0x1c: STR_Hashi of the name
+	GlmUnsignedLong			mHash;		// 0x1c: STR_Hashi of the name
 	REntPropertyObject*		mObject;	// 0x20
 	bool					mKept;		// 0x24: the entity does not delete the object
 
@@ -248,7 +248,10 @@ public:
 	bool PropertyDestroy();														// (stock 0x100bea60)
 	const char* PropertyGetName();												// (stock 0x100be2f0)
 	REntPropertyObject* PropertyGetObject();									// (stock 0x100be2e0)
-	static CEntProperty* FromLink( FEntPropertyLink* Link ) { return Link ? (CEntProperty*)((char*)Link-4) : 0; }
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Winvalid-offsetof"
+	static CEntProperty* FromLink( FEntPropertyLink* Link ) { return Link ? (CEntProperty*)((char*)Link-__builtin_offsetof(CEntProperty,mLink)) : 0; }
+#pragma GCC diagnostic pop
 };
 
 //
@@ -271,7 +274,7 @@ public:
 
 	void*					mOwner;				// 0x14: the engine's mesh instance
 	VCoords3				mOrigin;			// 0x18
-	unsigned long			mFlags;				// 0x54
+	GlmUnsignedLong			mFlags;				// 0x54
 	CRefPtr					mBlueprint;			// 0x58
 	CRefPtr					mModel;				// 0x5c
 	IEntAgent*				mAgent;				// 0x60
@@ -293,40 +296,40 @@ public:
 	virtual IEntAgent* EntityGetAgent();
 	virtual VCoords3 EntityGetOriginCoords();
 	virtual bool EntitySetOriginCoords( const VCoords3& Coords );
-	virtual unsigned long EntityGetAnimCount();
-	virtual IEntScript* EntityGetAnimIndexed( unsigned long Index );
+	virtual GlmUnsignedLong EntityGetAnimCount();
+	virtual IEntScript* EntityGetAnimIndexed( GlmUnsignedLong Index );
 	virtual IEntScript* EntityGetAnimNamed( const char* Name );
-	virtual unsigned long EntityGetChannelCount();
-	virtual bool EntitySetChannelProcess( unsigned long Channel, IEntScriptProcess* Process, bool Old );
-	virtual IEntScriptProcess* EntityGetChannelProcess( unsigned long Channel, bool Old );
-	virtual unsigned long EntityGetScriptGroupCount();
-	virtual IEntScriptGroup* EntityGetScriptGroup( unsigned long Index );
+	virtual GlmUnsignedLong EntityGetChannelCount();
+	virtual bool EntitySetChannelProcess( GlmUnsignedLong Channel, IEntScriptProcess* Process, bool Old );
+	virtual IEntScriptProcess* EntityGetChannelProcess( GlmUnsignedLong Channel, bool Old );
+	virtual GlmUnsignedLong EntityGetScriptGroupCount();
+	virtual IEntScriptGroup* EntityGetScriptGroup( GlmUnsignedLong Index );
 	virtual REntEntity* EntityGetScriptGroupEntity( IEntScriptGroup* Group );
-	virtual unsigned long EntityGetNodeCount();
-	virtual bool EntitySetNode( unsigned long Index, REntNode* Node );
-	virtual REntNode* EntityGetNode( unsigned long Index, bool Model );
+	virtual GlmUnsignedLong EntityGetNodeCount();
+	virtual bool EntitySetNode( GlmUnsignedLong Index, REntNode* Node );
+	virtual REntNode* EntityGetNode( GlmUnsignedLong Index, bool Model );
 	virtual REntNode* EntityGetNodeNamed( const char* Name, bool Model );
-	virtual unsigned long EntityGetMaterialCount();
-	virtual REntMaterial* EntityGetMaterial( unsigned long Index, bool Model );
-	virtual unsigned long EntityGetAttachmentCount();
-	virtual bool EntitySetAttachment( unsigned long Index, REntAttachment* Attachment );
-	virtual REntAttachment* EntityGetAttachmentIndexed( unsigned long Index );
+	virtual GlmUnsignedLong EntityGetMaterialCount();
+	virtual REntMaterial* EntityGetMaterial( GlmUnsignedLong Index, bool Model );
+	virtual GlmUnsignedLong EntityGetAttachmentCount();
+	virtual bool EntitySetAttachment( GlmUnsignedLong Index, REntAttachment* Attachment );
+	virtual REntAttachment* EntityGetAttachmentIndexed( GlmUnsignedLong Index );
 	virtual REntAttachment* EntityGetAttachment( const char* Name );
-	virtual unsigned long EntityGetPointCount();
-	virtual unsigned long EntityGetNormalCount();
-	virtual unsigned long EntityGetColorCount();
-	virtual unsigned long EntityGetTextureStageCount();
-	virtual unsigned long EntityGetTexUVCount( unsigned long Stage );
+	virtual GlmUnsignedLong EntityGetPointCount();
+	virtual GlmUnsignedLong EntityGetNormalCount();
+	virtual GlmUnsignedLong EntityGetColorCount();
+	virtual GlmUnsignedLong EntityGetTextureStageCount();
+	virtual GlmUnsignedLong EntityGetTexUVCount( GlmUnsignedLong Stage );
 	virtual bool EntityVertexEval( CEntVertexEval& Eval );
 	virtual IGemAttrTable* EntityGetProps();
 	virtual IEntProperty* EntitySetProperty( const char* Name, REntPropertyObject* Object, bool Kept );
 	virtual IEntProperty* EntityGetProperty( const char* Name );
-	virtual bool EntitySetFlags( unsigned long Flags );
-	virtual unsigned long EntityGetFlags();
+	virtual bool EntitySetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong EntityGetFlags();
 	virtual bool EntityLoadState( IFileRead* File );
 	virtual bool EntitySaveState( IFileWrite* File );
 
-	void PrepareBuffer( CEntVertexEval& Eval, unsigned long Kind );	// (stock 0x100c3820)
+	void PrepareBuffer( CEntVertexEval& Eval, GlmUnsignedLong Kind );	// (stock 0x100c3820)
 	static RClass* StaticGetClass();								// (stock 0x100c1d20)
 	static RObject* StaticNew();									// (stock 0x100c0250)
 	static void operator delete( void* Memory ) { MEM_GetAlloc()->MemFree( Memory ); }
@@ -342,12 +345,12 @@ class RGemEntityAttachment : public REntAttachment
 {
 public:
 	CRefPtr					mOwner;			// 0x14: the entity it is attached to
-	unsigned long			mIndex;			// 0x18
+	GlmUnsignedLong			mIndex;			// 0x18
 	CGemRefString			mName;			// 0x1c
 	CRefPtr					mNode;			// 0x20
 	CRefPtr					mEntity;		// 0x24: the attached entity (deleted with the attachment)
 	VCoords3				mCoords;		// 0x28
-	unsigned long			mFlags;			// 0x64
+	GlmUnsignedLong			mFlags;			// 0x64
 	TDatArray<IEntAttachmentModifier*>	mModifiers;	// 0x68
 
 	RGemEntityAttachment();
@@ -355,20 +358,20 @@ public:
 	virtual RClass* GetClass();
 	virtual bool AttachmentSetEntity( REntEntity* Entity );
 	virtual REntEntity* AttachmentGetOwner();
-	virtual bool AttachmentSetIndex( unsigned long Index );
-	virtual unsigned long AttachmentGetIndex();
+	virtual bool AttachmentSetIndex( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong AttachmentGetIndex();
 	virtual bool AttachmentSetName( const char* Name );
 	virtual const char* AttachmentGetName();
 	virtual bool AttachmentSetNode( REntNode* Node );
 	virtual REntNode* AttachmentGetNode();
 	virtual bool AttachmentSetAttached( REntEntity* Entity );
 	virtual REntEntity* AttachmentGetEntity();
-	virtual unsigned long AttachmentGetCoordsCount();
-	virtual bool AttachmentSetCoords( unsigned long Index, const VCoords3& Coords );
-	virtual VCoords3 AttachmentGetCoords( unsigned long Index );
-	virtual bool AttachmentSetFlags( unsigned long Flags );
-	virtual unsigned long AttachmentGetFlags();
-	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, unsigned long Index );
+	virtual GlmUnsignedLong AttachmentGetCoordsCount();
+	virtual bool AttachmentSetCoords( GlmUnsignedLong Index, const VCoords3& Coords );
+	virtual VCoords3 AttachmentGetCoords( GlmUnsignedLong Index );
+	virtual bool AttachmentSetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong AttachmentGetFlags();
+	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, GlmUnsignedLong Index );
 	virtual bool AttachmentAddModifier( IEntAttachmentModifier* Modifier );
 	virtual bool AttachmentRemoveModifier( IEntAttachmentModifier* Modifier );
 	virtual VCoords3 AttachmentModifiersUpdateCoords( const VCoords3& Coords );

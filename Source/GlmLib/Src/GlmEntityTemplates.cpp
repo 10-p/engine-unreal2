@@ -12,17 +12,17 @@ namespace GLM
 {
 
 // N bytes of a plain element.
-template<unsigned long N> struct FEntBytes
+template<GlmUnsignedLong N> struct FEntBytes
 {
 	unsigned char	mBytes[N];
 };
 
 // An array of N-byte plain elements, with its out-of-line pieces as members (thiscall, as the stock ones).
-template<unsigned long N> class FEntArray : public TDatArray< FEntBytes<N> >
+template<GlmUnsignedLong N> class FEntArray : public TDatArray< FEntBytes<N> >
 {
 public:
 	// Num elements more, not constructed; the index of the first (the stock helpers of 143 bytes).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
 		return this->AddUninitialized( Num );
 	}
@@ -63,27 +63,27 @@ class FEntRefArray : public TDatArray<CRefPtr>
 {
 public:
 	// The constructor with a count (stock: the helpers of 231 bytes).
-	FEntRefArray* Construct( unsigned long Num )
+	FEntRefArray* Construct( GlmUnsignedLong Num )
 	{
 		mData = 0;
 		mCount = Num;
 		mAlloc = Num;
-		mElemSize = 4;
+		mElemSize = sizeof(CRefPtr);
 		mData = Num ? (CRefPtr*)MEM_GetAlloc()->MemMalloc( mAlloc * mElemSize ) : 0;
-		for( unsigned long i=0; i<Num; i++ )
+		for( GlmUnsignedLong i=0; i<Num; i++ )
 			::new( &mData[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 		return this;
 	}
 	// Num elements more; the index of the first (the helpers of 200 bytes).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
-		unsigned long First = AddUninitialized( Num );
-		for( unsigned long i=First; i<First+Num; i++ )
+		GlmUnsignedLong First = AddUninitialized( Num );
+		for( GlmUnsignedLong i=First; i<First+Num; i++ )
 			::new( &mData[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 		return First;
 	}
 	// Num elements from Index destroyed and taken out (the helpers of 97 bytes).
-	void Take( unsigned long Index, unsigned long Num )
+	void Take( GlmUnsignedLong Index, GlmUnsignedLong Num )
 	{
 		Remove( Index, Num );
 	}
@@ -142,27 +142,27 @@ class FEntChannelOwnerArray : public TDatArray<RGemEntity::SChannelOwner>
 {
 public:
 	// (Stock 0x100bdb70.)
-	FEntChannelOwnerArray* Construct( unsigned long Num )
+	FEntChannelOwnerArray* Construct( GlmUnsignedLong Num )
 	{
 		mData = 0;
 		mCount = Num;
 		mAlloc = Num;
-		mElemSize = 8;
+		mElemSize = sizeof(RGemEntity::SChannelOwner);
 		mData = Num ? (RGemEntity::SChannelOwner*)MEM_GetAlloc()->MemMalloc( mAlloc * mElemSize ) : 0;
-		for( unsigned long i=0; i<Num; i++ )
+		for( GlmUnsignedLong i=0; i<Num; i++ )
 			((FEntChannelOwner*)&mData[i])->Construct();
 		return this;
 	}
 	// (Stock 0x100c2870.)
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
-		unsigned long First = AddUninitialized( Num );
-		for( unsigned long i=First; i<First+Num; i++ )
+		GlmUnsignedLong First = AddUninitialized( Num );
+		for( GlmUnsignedLong i=First; i<First+Num; i++ )
 			((FEntChannelOwner*)&mData[i])->Construct();
 		return First;
 	}
 	// (Stock 0x100be170.)
-	void Take( unsigned long Index, unsigned long Num )
+	void Take( GlmUnsignedLong Index, GlmUnsignedLong Num )
 	{
 		Remove( Index, Num );
 	}

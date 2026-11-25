@@ -32,10 +32,10 @@ public:
 	virtual REntEntity* EventGetEntity() = 0;						// 0 (stock 0x10151480)
 	virtual void* EventGetOwner() = 0;								// 1 (0x10151490) the setup's mCallbackOwner
 	virtual bool EventHasRootMotion() = 0;							// 2 (0x101514a0)
-	virtual unsigned long EventGetConstraintCount() = 0;			// 3 (0x101514b0)
-	virtual void* EventGetConstraint( unsigned long Index ) = 0;	// 4 (0x101514c0) an MdtConstraintID
-	virtual unsigned long EventGetBodyCount() = 0;					// 5 (0x101514d0) the ragdoll's parts
-	virtual void* EventGetBody( unsigned long Index ) = 0;			// 6 (0x101514e0) the part's MdtBodyID, 0 without one
+	virtual GlmUnsignedLong EventGetConstraintCount() = 0;			// 3 (0x101514b0)
+	virtual void* EventGetConstraint( GlmUnsignedLong Index ) = 0;	// 4 (0x101514c0) an MdtConstraintID
+	virtual GlmUnsignedLong EventGetBodyCount() = 0;					// 5 (0x101514d0) the ragdoll's parts
+	virtual void* EventGetBody( GlmUnsignedLong Index ) = 0;			// 6 (0x101514e0) the part's MdtBodyID, 0 without one
 };
 
 //
@@ -60,12 +60,12 @@ public:
 	RKarmaSetupProp();
 	virtual ~RKarmaSetupProp();
 	virtual RClass* GetClass();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RKarmaSetupProp& operator=( const RKarmaSetupProp& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RKarmaSetupProp* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -90,12 +90,12 @@ public:
 	RKarmaImpulseProp();
 	virtual ~RKarmaImpulseProp();
 	virtual RClass* GetClass();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RKarmaImpulseProp& operator=( const RKarmaImpulseProp& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RKarmaImpulseProp* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -150,7 +150,7 @@ public:
 	void*					mCallbackOwner;		// 0x154: the setup's
 	bool					mHasRootMotion;		// 0x158: the driver's "HasRootMotion"
 	unsigned char			mRetailUnknown159[3];	// 0x159
-	unsigned long			mBlendModes[3];		// 0x15c: the driver's RotationBlendMode, TranslationBlendMode, ScaleBlendMode
+	GlmUnsignedLong			mBlendModes[3];		// 0x15c: the driver's RotationBlendMode, TranslationBlendMode, ScaleBlendMode
 
 	RKarmaEntityState();						// (stock 0x101512f0)
 	virtual ~RKarmaEntityState();				// (stock 0x10151590)
@@ -158,12 +158,12 @@ public:
 	REntEntity* EventGetEntity();
 	void* EventGetOwner();
 	bool EventHasRootMotion();
-	unsigned long EventGetConstraintCount();
-	void* EventGetConstraint( unsigned long Index );
-	unsigned long EventGetBodyCount();
-	void* EventGetBody( unsigned long Index );
+	GlmUnsignedLong EventGetConstraintCount();
+	void* EventGetConstraint( GlmUnsignedLong Index );
+	GlmUnsignedLong EventGetBodyCount();
+	void* EventGetBody( GlmUnsignedLong Index );
 	bool StateSetup( REntEntity* Entity, const VCoords3& Ground, const char* RagdollAttribute, bool HasRootMotion,
-		unsigned long RotationMode, unsigned long TranslationMode, unsigned long ScaleMode );	// (stock 0x101522b0)
+		GlmUnsignedLong RotationMode, GlmUnsignedLong TranslationMode, GlmUnsignedLong ScaleMode );	// (stock 0x101522b0)
 	bool StateTeardown();						// (stock 0x1014e3a0)
 	bool StateStep( float Delta, float Blend );	// (stock 0x10154f00)
 	static RClass* StaticGetClass();			// (stock 0x10152150)
@@ -186,7 +186,7 @@ public:
 	AKarmaDriver( const AKarmaDriver& );
 	AKarmaDriver();
 	virtual ~AKarmaDriver();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AKarmaDriver& operator=( const AKarmaDriver& );
 	virtual bool AbilityEval();
@@ -195,7 +195,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AKarmaDriver* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -208,7 +208,7 @@ public:
 	AKarmaImpulse( const AKarmaImpulse& );
 	AKarmaImpulse();
 	virtual ~AKarmaImpulse();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AKarmaImpulse& operator=( const AKarmaImpulse& );
 	virtual bool AbilityEval();
@@ -217,7 +217,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AKarmaImpulse* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;

@@ -75,31 +75,31 @@ CTriLevel::~CTriLevel()
 GLM_HOOK_SYM( 0x1009b760, "??1CTriLevel@RGemTrianglesData@GLM@@QAE@XZ" )
 
 // (Stocks 0x10094840-0x100949e0, in the order of the interfaces' slots.)
-unsigned long CTriLevel::LevelGetIndex()			{ return mIndex; }
+GlmUnsignedLong CTriLevel::LevelGetIndex()			{ return mIndex; }
 float CTriLevel::LevelGetDetail()					{ return mDetail; }
-unsigned long CTriLevel::LevelGetVertexCount()		{ return mVertexCount; }
-unsigned long CTriLevel::LevelGetPointCount()		{ return mPointCount; }
-unsigned long CTriLevel::LevelGetNormalCount()		{ return mNormalCount; }
-unsigned long CTriLevel::LevelGetPointEvalStyle()	{ return mPointEvalStyle; }
-unsigned long CTriLevel::LevelGetNormalEvalStyle()	{ return mNormalEvalStyle; }
+GlmUnsignedLong CTriLevel::LevelGetVertexCount()		{ return mVertexCount; }
+GlmUnsignedLong CTriLevel::LevelGetPointCount()		{ return mPointCount; }
+GlmUnsignedLong CTriLevel::LevelGetNormalCount()		{ return mNormalCount; }
+GlmUnsignedLong CTriLevel::LevelGetPointEvalStyle()	{ return mPointEvalStyle; }
+GlmUnsignedLong CTriLevel::LevelGetNormalEvalStyle()	{ return mNormalEvalStyle; }
 IEntModelTris* CTriLevel::LevelGetTris()			{ return mTris.mCount ? (IEntModelTris*)this : 0; }
 IEntModelPrims* CTriLevel::LevelGetPrims()			{ return mBatches.mCount ? (IEntModelPrims*)this : 0; }
 IEntModelLinks* CTriLevel::LevelGetLinks()			{ return mLinkPoints.mCount ? (IEntModelLinks*)this : 0; }
-unsigned long CTriLevel::TrisGetTriangleCount()		{ return mTris.mCount; }
+GlmUnsignedLong CTriLevel::TrisGetTriangleCount()		{ return mTris.mCount; }
 SEntModelTrisTri* CTriLevel::TrisGetTriangles()		{ return mTris.mCount ? mTris.mData : 0; }
-unsigned long CTriLevel::PrimsGetBatchCount()		{ return mBatches.mCount; }
+GlmUnsignedLong CTriLevel::PrimsGetBatchCount()		{ return mBatches.mCount; }
 SEntModelPrimsBatch* CTriLevel::PrimsGetBatches()	{ return mBatches.mCount ? mBatches.mData : 0; }
-unsigned long CTriLevel::PrimsGetCommandCount()		{ return mCommands.mCount; }
+GlmUnsignedLong CTriLevel::PrimsGetCommandCount()		{ return mCommands.mCount; }
 SEntModelPrimsCommand* CTriLevel::PrimsGetCommands()	{ return mCommands.mCount ? mCommands.mData : 0; }
-unsigned long CTriLevel::PrimsGetIndexCount()		{ return mIndices.mCount; }
+GlmUnsignedLong CTriLevel::PrimsGetIndexCount()		{ return mIndices.mCount; }
 unsigned short* CTriLevel::PrimsGetIndices()		{ return mIndices.mCount ? mIndices.mData : 0; }
-unsigned long CTriLevel::LinksGetPointCount()		{ return mLinkPoints.mCount; }
+GlmUnsignedLong CTriLevel::LinksGetPointCount()		{ return mLinkPoints.mCount; }
 SEntModelLinksPoint* CTriLevel::LinksGetPoints()	{ return mLinkPoints.mCount ? mLinkPoints.mData : 0; }
-unsigned long CTriLevel::LinksGetEdgeCount()		{ return mLinkEdges.mCount; }
+GlmUnsignedLong CTriLevel::LinksGetEdgeCount()		{ return mLinkEdges.mCount; }
 SEntModelLinksEdge* CTriLevel::LinksGetEdges()		{ return mLinkEdges.mCount ? mLinkEdges.mData : 0; }
-unsigned long CTriLevel::LinksGetTriCount()			{ return mLinkTris.mCount; }
+GlmUnsignedLong CTriLevel::LinksGetTriCount()			{ return mLinkTris.mCount; }
 SEntModelLinksTri* CTriLevel::LinksGetTris()		{ return mLinkTris.mCount ? mLinkTris.mData : 0; }
-unsigned long CTriLevel::LinksGetConnectCount()		{ return mLinkConnects.mCount; }
+GlmUnsignedLong CTriLevel::LinksGetConnectCount()		{ return mLinkConnects.mCount; }
 unsigned short* CTriLevel::LinksGetConnects()		{ return mLinkConnects.mCount ? mLinkConnects.mData : 0; }
 GLM_HOOK_SYM( 0x10094840, "?LevelGetIndex@CTriLevel@RGemTrianglesData@GLM@@UAEKXZ" )
 GLM_HOOK_SYM( 0x10094850, "?LevelGetDetail@CTriLevel@RGemTrianglesData@GLM@@UAEMXZ" )
@@ -156,16 +156,16 @@ GLM_HOOK( 0x100fcf10, RGemTrianglesData::StaticClassInit )
 // the data (version 1: after MaterialCount dwords not used) and the object's TriPrims and TriLinks objects, which
 // are then renamed DELETE_ME_<name>; the attributes of the old form are taken off the object. (Stock 0x101057a0.)
 //
-bool RGemTrianglesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemTrianglesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version>GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
 	if( Version<3 )
 	{
-		unsigned long TriCount = GemModelAttrInt( Attrs, "TriCount" );
+		GlmUnsignedLong TriCount = GemModelAttrInt( Attrs, "TriCount" );
 		if( Version<2 )
-			for( unsigned long n=GemModelAttrInt( Attrs, "MaterialCount" ); n; n-- )
+			for( GlmUnsignedLong n=GemModelAttrInt( Attrs, "MaterialCount" ); n; n-- )
 				File->FileRead( &GGemModelReadDword(), 4 );
 		mLevels.Add( 1 );
 		mLevels.mData->mIndex = 0;
@@ -204,36 +204,36 @@ bool RGemTrianglesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 			Links->GemItemSetName( CGemRefString( *Name ) );
 		}
 		static const char* const Old[] = { "TriPrims", "TriLinks", "TriCount", "VertexCount", "PointCount", "NormalCount" };
-		for( unsigned long i=0; i<6; i++ )
-			if( unsigned long Attr = Attrs->AttrFind( Old[i], 0 ) )
+		for( GlmUnsignedLong i=0; i<6; i++ )
+			if( GlmUnsignedLong Attr = Attrs->AttrFind( Old[i], 0 ) )
 				Attrs->AttrRemove( Attr );
 		GemModelDataObject( this )->GemObjSetModified();
 		return true;
 	}
-	unsigned long LevelCount = GemModelAttrInt( Attrs, "LevelCount" );
+	GlmUnsignedLong LevelCount = GemModelAttrInt( Attrs, "LevelCount" );
 	if( LevelCount )
 	{
 		mLevels.Add( LevelCount );
-		for( unsigned long i=0; i<LevelCount; i++ )
+		for( GlmUnsignedLong i=0; i<LevelCount; i++ )
 		{
 			CTriLevel& Level = mLevels.mData[i];
 			Level.mIndex = i;
 			File->FileRead( &GGemModelReadDword(), 4 );
-			unsigned long TriCount = GemModelReadDword( File );
+			GlmUnsignedLong TriCount = GemModelReadDword( File );
 			Level.mVertexCount = GemModelReadDword( File );
 			Level.mPointCount = GemModelReadDword( File );
 			Level.mNormalCount = GemModelReadDword( File );
 			Level.mDetail = GemModelReadFloat( File, 0.f );
-			unsigned long BatchCount = GemModelReadDword( File );
-			unsigned long CommandCount = GemModelReadDword( File );
-			unsigned long IndexCount = GemModelReadDword( File );
-			unsigned long PointCount = GemModelReadDword( File );
-			unsigned long EdgeCount = GemModelReadDword( File );
-			unsigned long LinkTriCount = GemModelReadDword( File );
-			unsigned long ConnectCount = GemModelReadDword( File );
+			GlmUnsignedLong BatchCount = GemModelReadDword( File );
+			GlmUnsignedLong CommandCount = GemModelReadDword( File );
+			GlmUnsignedLong IndexCount = GemModelReadDword( File );
+			GlmUnsignedLong PointCount = GemModelReadDword( File );
+			GlmUnsignedLong EdgeCount = GemModelReadDword( File );
+			GlmUnsignedLong LinkTriCount = GemModelReadDword( File );
+			GlmUnsignedLong ConnectCount = GemModelReadDword( File );
 			Level.mPointEvalStyle = GemModelReadByte( File );
 			Level.mNormalEvalStyle = GemModelReadByte( File );
-			for( unsigned long n=26; n; n-- )
+			for( GlmUnsignedLong n=26; n; n-- )
 				File->FileRead( &GGemModelReadByte(), 1 );
 			if( TriCount )
 			{
@@ -290,23 +290,23 @@ bool RGemTrianglesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
-	unsigned long LevelCount = GemModelAttrInt( Attrs, "LevelCount" );
-	for( unsigned long i=0; i<LevelCount; i++ )
+	GlmUnsignedLong LevelCount = GemModelAttrInt( Attrs, "LevelCount" );
+	for( GlmUnsignedLong i=0; i<LevelCount; i++ )
 	{
 		CTriLevel& Level = mLevels.mData[i];
-		unsigned long Counts[] =
+		GlmUnsignedLong Counts[] =
 		{
 			Level.mTris.mCount, Level.mTris.mCount, Level.mVertexCount, Level.mPointCount, Level.mNormalCount, 0,
 			Level.mBatches.mCount, Level.mCommands.mCount, Level.mIndices.mCount, Level.mLinkPoints.mCount,
 			Level.mLinkEdges.mCount, Level.mLinkTris.mCount, Level.mLinkConnects.mCount
 		};
-		for( unsigned long k=0; k<13; k++ )
+		for( GlmUnsignedLong k=0; k<13; k++ )
 			File->FileWrite( k==5 ? (const void*)&Level.mDetail : (const void*)&Counts[k], 4 );
 		unsigned char Byte = (unsigned char)Level.mPointEvalStyle;
 		File->FileWrite( &Byte, 1 );
 		Byte = (unsigned char)Level.mNormalEvalStyle;
 		File->FileWrite( &Byte, 1 );
-		for( unsigned long n=26; n; n-- )
+		for( GlmUnsignedLong n=26; n; n-- )
 		{
 			Byte = 0;
 			File->FileWrite( &Byte, 1 );
@@ -379,7 +379,7 @@ void RGemTriangles::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100fce60, "?GemObjInitAttributes@RGemTriangles@GLM@@UAEXXZ" )
 
 // LevelCount is the data's. (Stock 0x101026a0.)
-bool RGemTriangles::GemObjAttributeGet( unsigned long Attr )
+bool RGemTriangles::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemTrianglesData* Data = GlmCast<RGemTrianglesData>( GemObjGetData( true ) ) )
 	{
@@ -392,20 +392,20 @@ bool RGemTriangles::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x101026a0, "?GemObjAttributeGet@RGemTriangles@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100fae50; the editor's, not reached.)
-unsigned long RGemTriangles::GemObjGetEditDialogClassCount()
+GlmUnsignedLong RGemTriangles::GemObjGetEditDialogClassCount()
 {
 	return 1;
 }
 
 // (Stock 0x100fae60.)
-const char* RGemTriangles::GemObjGetEditDialogName( unsigned long Index )
+const char* RGemTriangles::GemObjGetEditDialogName( GlmUnsignedLong Index )
 {
 	return Index ? 0 : "Triangles";
 }
 GLM_HOOK_SYM( 0x100fae60, "?GemObjGetEditDialogName@RGemTriangles@GLM@@UAEPBDK@Z" )
 
 // (Stock 0x10102710.)
-unsigned long RGemTriangles::TrisGetLevelCount()
+GlmUnsignedLong RGemTriangles::TrisGetLevelCount()
 {
 	RGemTrianglesData* Data = GlmCast<RGemTrianglesData>( GemObjGetData( false ) );
 	return Data ? Data->mLevels.mCount : 0;
@@ -413,7 +413,7 @@ unsigned long RGemTriangles::TrisGetLevelCount()
 GLM_HOOK_SYM( 0x10102710, "?TrisGetLevelCount@RGemTriangles@GLM@@UAEKXZ" )
 
 // (Stock 0x10102730.)
-IEntModelLevel* RGemTriangles::TrisGetLevel( unsigned long Index )
+IEntModelLevel* RGemTriangles::TrisGetLevel( GlmUnsignedLong Index )
 {
 	RGemTrianglesData* Data = GlmCast<RGemTrianglesData>( GemObjGetData( false ) );
 	if( Data && Index<Data->mLevels.mCount )
@@ -429,7 +429,7 @@ IEntModelLevel* RGemTriangles::TrisGetLevelForDetail( float Detail )
 	if( !Data || !Data->mLevels.mCount )
 		return 0;
 	CTriLevel* Found = 0;
-	for( unsigned long i=0; i<Data->mLevels.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mLevels.mCount; i++ )
 		if( Detail<=Data->mLevels.mData[i].mDetail )	// (as the stock x87 compare: not taken when either is NaN)
 			Found = &Data->mLevels.mData[i];
 	return Found ? Found : Data->mLevels.mData;
@@ -506,7 +506,7 @@ void RGemTriPrims::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100fbe10, "?GemObjInitAttributes@RGemTriPrims@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x10102a80.)
-bool RGemTriPrims::GemObjAttributeGet( unsigned long Attr )
+bool RGemTriPrims::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemTriPrimsData* Data = GlmCast<RGemTriPrimsData>( GemObjGetData( true ) ) )
 	{
@@ -572,14 +572,14 @@ RGemTriPrimsData* RGemTriPrimsData::StaticNew()
 GLM_HOOK( 0x100ffe00, RGemTriPrimsData::StaticNew )
 
 // BatchCount batches, CommandCount commands, IndexCount indices. (Stock 0x101028c0.)
-bool RGemTriPrimsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemTriPrimsData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BatchCount = GemModelAttrInt( Attrs, "BatchCount" );
-	unsigned long CommandCount = GemModelAttrInt( Attrs, "CommandCount" );
-	unsigned long IndexCount = GemModelAttrInt( Attrs, "IndexCount" );
+	GlmUnsignedLong BatchCount = GemModelAttrInt( Attrs, "BatchCount" );
+	GlmUnsignedLong CommandCount = GemModelAttrInt( Attrs, "CommandCount" );
+	GlmUnsignedLong IndexCount = GemModelAttrInt( Attrs, "IndexCount" );
 	if( BatchCount )
 	{
 		mBatches.AddUninitialized( BatchCount );
@@ -605,9 +605,9 @@ bool RGemTriPrimsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups 
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long BatchCount = GemModelAttrInt( Attrs, "BatchCount" );
-	unsigned long CommandCount = GemModelAttrInt( Attrs, "CommandCount" );
-	unsigned long IndexCount = GemModelAttrInt( Attrs, "IndexCount" );
+	GlmUnsignedLong BatchCount = GemModelAttrInt( Attrs, "BatchCount" );
+	GlmUnsignedLong CommandCount = GemModelAttrInt( Attrs, "CommandCount" );
+	GlmUnsignedLong IndexCount = GemModelAttrInt( Attrs, "IndexCount" );
 	if( BatchCount )
 		File->FileWrite( mBatches.mData, BatchCount*sizeof(SEntModelPrimsBatch) );
 	if( CommandCount )
@@ -689,7 +689,7 @@ void RGemTriLinks::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100fbf80, "?GemObjInitAttributes@RGemTriLinks@GLM@@UAEXXZ" )
 
 // The counts are the data's. (Stock 0x10102dc0.)
-bool RGemTriLinks::GemObjAttributeGet( unsigned long Attr )
+bool RGemTriLinks::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	if( RGemTriLinksData* Data = GlmCast<RGemTriLinksData>( GemObjGetData( true ) ) )
 	{
@@ -757,15 +757,15 @@ RGemTriLinksData* RGemTriLinksData::StaticNew()
 GLM_HOOK( 0x100ffe60, RGemTriLinksData::StaticNew )
 
 // PointCount points, EdgeCount edges, TriCount triangles, ConnectCount connects. (Stock 0x10102b80.)
-bool RGemTriLinksData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemTriLinksData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long PointCount = GemModelAttrInt( Attrs, "PointCount" );
-	unsigned long EdgeCount = GemModelAttrInt( Attrs, "EdgeCount" );
-	unsigned long TriCount = GemModelAttrInt( Attrs, "TriCount" );
-	unsigned long ConnectCount = GemModelAttrInt( Attrs, "ConnectCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "PointCount" );
+	GlmUnsignedLong EdgeCount = GemModelAttrInt( Attrs, "EdgeCount" );
+	GlmUnsignedLong TriCount = GemModelAttrInt( Attrs, "TriCount" );
+	GlmUnsignedLong ConnectCount = GemModelAttrInt( Attrs, "ConnectCount" );
 	if( PointCount )
 	{
 		mPoints.AddUninitialized( PointCount );
@@ -796,10 +796,10 @@ bool RGemTriLinksData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups 
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long PointCount = GemModelAttrInt( Attrs, "PointCount" );
-	unsigned long EdgeCount = GemModelAttrInt( Attrs, "EdgeCount" );
-	unsigned long TriCount = GemModelAttrInt( Attrs, "TriCount" );
-	unsigned long ConnectCount = GemModelAttrInt( Attrs, "ConnectCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "PointCount" );
+	GlmUnsignedLong EdgeCount = GemModelAttrInt( Attrs, "EdgeCount" );
+	GlmUnsignedLong TriCount = GemModelAttrInt( Attrs, "TriCount" );
+	GlmUnsignedLong ConnectCount = GemModelAttrInt( Attrs, "ConnectCount" );
 	if( PointCount )
 		File->FileWrite( mPoints.mData, PointCount*sizeof(SEntModelLinksPoint) );
 	if( EdgeCount )
@@ -938,16 +938,16 @@ GLM_HOOK( 0x101017f0, RGemLodInfoData::StaticNew )
 // LodTriCount 8-byte records; LodCollapseCount collapses, each two arrays of dwords with their counts (the second
 // first); LodVertexCount, LodPointCount, LodNormalCount dwords (the new order). (Stock 0x10103a60.)
 //
-bool RGemLodInfoData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemLodInfoData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long TriCount = GemModelAttrInt( Attrs, "LodTriCount" );
-	unsigned long CollapseCount = GemModelAttrInt( Attrs, "LodCollapseCount" );
-	unsigned long VertexCount = GemModelAttrInt( Attrs, "LodVertexCount" );
-	unsigned long PointCount = GemModelAttrInt( Attrs, "LodPointCount" );
-	unsigned long NormalCount = GemModelAttrInt( Attrs, "LodNormalCount" );
+	GlmUnsignedLong TriCount = GemModelAttrInt( Attrs, "LodTriCount" );
+	GlmUnsignedLong CollapseCount = GemModelAttrInt( Attrs, "LodCollapseCount" );
+	GlmUnsignedLong VertexCount = GemModelAttrInt( Attrs, "LodVertexCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "LodPointCount" );
+	GlmUnsignedLong NormalCount = GemModelAttrInt( Attrs, "LodNormalCount" );
 	if( TriCount )
 	{
 		mTris.AddUninitialized( TriCount );
@@ -956,17 +956,17 @@ bool RGemLodInfoData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 	if( CollapseCount )
 	{
 		mCollapses.Add( CollapseCount );
-		for( unsigned long i=0; i<CollapseCount; i++ )
+		for( GlmUnsignedLong i=0; i<CollapseCount; i++ )
 		{
 			SCollapse& Collapse = mCollapses.mData[i];
 			if( File->FileRead( &GGemModelReadDword(), 4 ) )
-				if( unsigned long Count = GGemModelReadDword() )
+				if( GlmUnsignedLong Count = GGemModelReadDword() )
 				{
 					Collapse.mRetailUnknown10.AddUninitialized( Count );
 					File->FileRead( Collapse.mRetailUnknown10.mData, Count*4 );
 				}
 			if( File->FileRead( &GGemModelReadDword(), 4 ) )
-				if( unsigned long Count = GGemModelReadDword() )
+				if( GlmUnsignedLong Count = GGemModelReadDword() )
 				{
 					Collapse.mRetailUnknown00.AddUninitialized( Count );
 					File->FileRead( Collapse.mRetailUnknown00.mData, Count*4 );
@@ -998,17 +998,17 @@ bool RGemLodInfoData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GemModelDataObject( this )->mAttributes;
-	unsigned long TriCount = GemModelAttrInt( Attrs, "LodTriCount" );
-	unsigned long CollapseCount = GemModelAttrInt( Attrs, "LodCollapseCount" );
-	unsigned long VertexCount = GemModelAttrInt( Attrs, "LodVertexCount" );
-	unsigned long PointCount = GemModelAttrInt( Attrs, "LodPointCount" );
-	unsigned long NormalCount = GemModelAttrInt( Attrs, "LodNormalCount" );
+	GlmUnsignedLong TriCount = GemModelAttrInt( Attrs, "LodTriCount" );
+	GlmUnsignedLong CollapseCount = GemModelAttrInt( Attrs, "LodCollapseCount" );
+	GlmUnsignedLong VertexCount = GemModelAttrInt( Attrs, "LodVertexCount" );
+	GlmUnsignedLong PointCount = GemModelAttrInt( Attrs, "LodPointCount" );
+	GlmUnsignedLong NormalCount = GemModelAttrInt( Attrs, "LodNormalCount" );
 	if( TriCount )
 		File->FileWrite( mTris.mData, TriCount*8 );
-	for( unsigned long i=0; i<CollapseCount; i++ )
+	for( GlmUnsignedLong i=0; i<CollapseCount; i++ )
 	{
 		SCollapse& Collapse = mCollapses.mData[i];
-		unsigned long Count = Collapse.mRetailUnknown10.mCount;
+		GlmUnsignedLong Count = Collapse.mRetailUnknown10.mCount;
 		File->FileWrite( &Count, 4 );
 		if( Count )
 			File->FileWrite( Collapse.mRetailUnknown10.mData, Count*4 );

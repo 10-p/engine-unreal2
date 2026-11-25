@@ -45,9 +45,9 @@ template<class T> static void LipsyncCopyArray( TDatArray<T>& Array, const TDatA
 	Array.mElemSize = sizeof(T);
 	Array.mData = Other.mCount ? (T*)MEM_GetAlloc()->MemMalloc( Array.mAlloc*Array.mElemSize ) : 0;
 	Array.mCount = 0;
-	for( unsigned long i=0; i<Other.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Other.mCount; i++ )
 	{
-		unsigned long Index = Array.AddUninitialized( 1 );	// (first: the array may move)
+		GlmUnsignedLong Index = Array.AddUninitialized( 1 );	// (first: the array may move)
 		Array.mData[Index] = Other.mData[i];
 	}
 }
@@ -108,8 +108,8 @@ void RGemLipsyncCurveData::SSpline::PieceBuild( const VVec3* Keys, SPiece* Piece
 	F.mData[3][0] = Keys[1].y;
 	F.mData[3][1] = Keys[1].z;
 	F.mData[2][1] = AbilRound( (F.mData[2][0] - F.mData[1][0]) / (Z.mData[2] - Z.mData[1]) );
-	for( unsigned long i=2; i<4; i++ )
-		for( unsigned long j=2; j<=i; j++ )
+	for( GlmUnsignedLong i=2; i<4; i++ )
+		for( GlmUnsignedLong j=2; j<=i; j++ )
 			F.mData[i][j] = AbilRound( (F.mData[i][j-1] - F.mData[i-1][j-1]) / (Z.mData[i] - Z.mData[i-j]) );
 	Piece->mCoefs[0] = F.mData[0][0];
 	Piece->mCoefs[1] = F.mData[1][1];
@@ -123,9 +123,9 @@ bool RGemLipsyncCurveData::SSpline::SplineBuild()
 {
 	if( mKeys.mCount<2 )
 		return false;
-	unsigned long Num = mKeys.mCount - 1;
+	GlmUnsignedLong Num = mKeys.mCount - 1;
 	mPieces.SetCountExact( Num );		// (stock 0x10156980)
-	for( unsigned long i=0; i<Num; i++ )
+	for( GlmUnsignedLong i=0; i<Num; i++ )
 		PieceBuild( &mKeys.mData[i], &mPieces.mData[i] );
 	return true;
 }
@@ -140,8 +140,8 @@ float RGemLipsyncCurveData::SSpline::SplineEval( float X )
 			return 0.f;
 		mBuilt = true;
 	}
-	unsigned long Last = mPieces.mCount - 1;
-	for( unsigned long i=0; i<mPieces.mCount; i++ )
+	GlmUnsignedLong Last = mPieces.mCount - 1;
+	for( GlmUnsignedLong i=0; i<mPieces.mCount; i++ )
 		if( X < mKeys.mData[i+1].x || i==Last )
 			return PieceEval( X, &mKeys.mData[i], &mPieces.mData[i] );
 	return 0.f;
@@ -153,7 +153,7 @@ GLM_HOOK( 0x101594a0, RGemLipsyncCurveData::SSpline::SplineEval )
 template<class T> class FLipsyncArray : public TDatArray<T>
 {
 public:
-	void AddNew( unsigned long Num )	{ TDatArray<T>::Add( Num ); }
+	void AddNew( GlmUnsignedLong Num )	{ TDatArray<T>::Add( Num ); }
 };
 GLM_HOOK( 0x10159060, FScriptArray<RGemLipsyncCurveData::SCurve>::Construct )
 GLM_HOOK( 0x10159320, FLipsyncArray<RGemLipsyncCurveData::SCurve>::AddNew )
@@ -177,7 +177,7 @@ VCoords3* RGemLipsyncCurveData::CCurves::CurvesBlend( VCoords3* Result, float Fr
 	// The weights.
 	TDatArray<float> Weights( 16 );
 	float Sum = 0.f;
-	for( unsigned long Viseme=1; Viseme<16; Viseme++ )
+	for( GlmUnsignedLong Viseme=1; Viseme<16; Viseme++ )
 	{
 		SCurve& Curve = mData[Viseme];
 		if( Frame < Curve.mMin || Frame > Curve.mMax )
@@ -194,7 +194,7 @@ VCoords3* RGemLipsyncCurveData::CCurves::CurvesBlend( VCoords3* Result, float Fr
 	{
 		double Inv = 1.0 / Sum;
 		Weights.mData[0] = 0.f;
-		for( unsigned long Viseme=1; Viseme<16; Viseme++ )
+		for( GlmUnsignedLong Viseme=1; Viseme<16; Viseme++ )
 			Weights.mData[Viseme] = (float)(Inv * Weights.mData[Viseme]);
 	}
 
@@ -210,7 +210,7 @@ VCoords3* RGemLipsyncCurveData::CCurves::CurvesBlend( VCoords3* Result, float Fr
 	// The sums: translation (x, y in registers, z stored), pitch and roll (in registers), yaw (stored).
 	double Tx = 0.f, Ty = 0.f, Roll = 0.f, Pitch = 0.f;
 	float TzSum = 0.f, YawSum = 0.f;
-	for( unsigned long Viseme=0; Viseme<16; Viseme++ )
+	for( GlmUnsignedLong Viseme=0; Viseme<16; Viseme++ )
 	{
 		const VCoords3& F = Frames[Viseme];
 		float W = Weights.mData[Viseme];
@@ -535,14 +535,14 @@ GLM_HOOK( 0x1015ac00, GlmCast<RGemLipsyncCurveData> )
 
 // The text (TextLength bytes) and its curves: a ".sync" source is read as such, anything else as an exported
 // "Function Curve". (Stock 0x1015ac30.)
-bool RGemLipsyncCurveData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemLipsyncCurveData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File )
 		return false;
 	if( Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( (RObject*)mParent )->mAttributes;
-	long Length = Attrs->AttrGetInt( Attrs->AttrFind( "TextLength", 0 ), 0 );
+	GlmLong Length = Attrs->AttrGetInt( Attrs->AttrFind( "TextLength", 0 ), 0 );
 	if( !Length )
 		return true;
 	mText.SetCountExact( Length + 1 );		// (stock 0x1006df00)
@@ -562,7 +562,7 @@ bool RGemLipsyncCurveData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fix
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( (RObject*)mParent )->mAttributes;
-	long Length = Attrs->AttrGetInt( Attrs->AttrFind( "TextLength", 0 ), 0 );
+	GlmLong Length = Attrs->AttrGetInt( Attrs->AttrFind( "TextLength", 0 ), 0 );
 	if( Length )
 		File->FileWrite( mText.mData, Length );
 	return true;
@@ -578,9 +578,9 @@ static void LipsyncTokenName( FEAST::ILexLexer* Lexer )
 }
 
 // The viseme of the name buffer; 0 (silence, which has no curve) when it is none.
-static unsigned long LipsyncViseme()
+static GlmUnsignedLong LipsyncViseme()
 {
-	unsigned long Viseme;
+	GlmUnsignedLong Viseme;
 	for( Viseme=0; Viseme<16; Viseme++ )
 		if( !_stricmp( GLipsyncNameBuffer(), GVisemeNames[Viseme] ) )
 			return Viseme;
@@ -602,7 +602,7 @@ bool RGemLipsyncCurveData::LoadText( const char* Text, bool Sync )
 	}
 	mFrameRate = 0.f;
 	mFrameCount = 0.f;
-	for( unsigned long i=0; i<16; i++ )
+	for( GlmUnsignedLong i=0; i<16; i++ )
 	{
 		mCurves.mData[i].mMin = 3.40282347e+38f;
 		mCurves.mData[i].mMax = -3.40282347e+38f;
@@ -619,16 +619,16 @@ bool RGemLipsyncCurveData::LoadText( const char* Text, bool Sync )
 		while( Lexer->LexGetToken( &Next, false ) )
 		{
 			LipsyncTokenName( Lexer );
-			unsigned long Viseme = LipsyncViseme();
+			GlmUnsignedLong Viseme = LipsyncViseme();
 			if( !Viseme )
 			{
 				LOG_Warnf( (char*)"Unrecognized viseme name \"%s\"", GLipsyncNameBuffer() );
 				return false;
 			}
 			SCurve& Curve = mCurves.mData[Viseme];
-			unsigned long Num = GEM_LipsyncReadInt( Lexer );
+			GlmUnsignedLong Num = GEM_LipsyncReadInt( Lexer );
 			Curve.mSpline.mKeys.SetCountExact( Num );		// (stock 0x10156430)
-			for( unsigned long k=0; k<Num; k++ )
+			for( GlmUnsignedLong k=0; k<Num; k++ )
 			{
 				VVec3& Key = Curve.mSpline.mKeys.mData[k];
 				Key.x = GEM_LipsyncReadFloat( Lexer );
@@ -643,7 +643,7 @@ bool RGemLipsyncCurveData::LoadText( const char* Text, bool Sync )
 		return true;
 	}
 	while( Lexer->LexGetChar( true )!='\n' );
-	unsigned long Frames = GEM_LipsyncReadInt( Lexer );
+	GlmUnsignedLong Frames = GEM_LipsyncReadInt( Lexer );
 	LipsyncTokenName( Lexer );
 	const char* Word;
 	if( _stricmp( GLipsyncNameBuffer(), "Function" ) || (Word = GEM_LipsyncReadText( Lexer ))==0 || _stricmp( Word, "Curve" ) )
@@ -651,28 +651,28 @@ bool RGemLipsyncCurveData::LoadText( const char* Text, bool Sync )
 		LOG_Warnf( (char*)"LoadVisemeText: Text must be in \"Function Curve\" format" );
 		return false;
 	}
-	unsigned long Curves = GEM_LipsyncReadInt( Lexer );
-	for( unsigned long n=Curves; n; n-- )
+	GlmUnsignedLong Curves = GEM_LipsyncReadInt( Lexer );
+	for( GlmUnsignedLong n=Curves; n; n-- )
 		LipsyncTokenName( Lexer );
-	for( unsigned long n=GEM_LipsyncReadInt( Lexer ); n; n-- )
+	for( GlmUnsignedLong n=GEM_LipsyncReadInt( Lexer ); n; n-- )
 		LipsyncTokenName( Lexer );
 	mFrameRate = 30.f;
 	mFrameCount = (float)Frames * 0.0299999993f;
-	for( unsigned long Done=0; Lexer->LexGetToken( &Next, false ); Done++ )
+	for( GlmUnsignedLong Done=0; Lexer->LexGetToken( &Next, false ); Done++ )
 	{
 		if( Done>=Curves )
 			break;
 		LipsyncTokenName( Lexer );
-		unsigned long Viseme = LipsyncViseme();
+		GlmUnsignedLong Viseme = LipsyncViseme();
 		if( !Viseme )
 		{
 			LOG_Warnf( (char*)"LoadVisemeText: Unrecognized viseme name \"%s\"", GLipsyncNameBuffer() );
 			return false;
 		}
 		SCurve& Curve = mCurves.mData[Viseme];
-		unsigned long Num = GEM_LipsyncReadInt( Lexer );
+		GlmUnsignedLong Num = GEM_LipsyncReadInt( Lexer );
 		Curve.mSpline.mKeys.SetCountExact( Num );		// (stock 0x10156430)
-		for( unsigned long k=0; k<Num; k++ )
+		for( GlmUnsignedLong k=0; k<Num; k++ )
 		{
 			VVec3& Key = Curve.mSpline.mKeys.mData[k];
 			FEAST::SLexToken Token;
@@ -685,7 +685,7 @@ bool RGemLipsyncCurveData::LoadText( const char* Text, bool Sync )
 			}
 			Lexer->LexGetToken( &Token, true );
 			sprintf( GLipsyncIntBuffer(), "%0.*s", (int)Token.mLexemeLen, Token.mLexeme );
-			long Milliseconds = atoi( GLipsyncIntBuffer() );
+			GlmLong Milliseconds = atoi( GLipsyncIntBuffer() );
 			if( Minus )
 				Milliseconds = -Milliseconds;
 			Key.x = (float)Milliseconds * mFrameRate * 0.00100000005f;
@@ -806,9 +806,9 @@ bool AApplyLipsyncCurve::AbilityInit()
 	if( !Data )
 		return false;
 	((FLipsyncArray<SBoneFrames>&)mNodes).AddNew( Data->mBones.mCount );		// (stock 0x10157d30)
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 	{
-		mNodes.mData[i].mNode = (unsigned long)-1;
+		mNodes.mData[i].mNode = (GlmUnsignedLong)-1;
 		REntEntity* Entity = AbilEntity( mThread );
 		REntNode* Node = Entity->EntityGetNodeNamed( ScriptRefText( Data->mBones.mData[i].mIndex ), false );
 		if( Node )
@@ -818,12 +818,12 @@ bool AApplyLipsyncCurve::AbilityInit()
 		}
 	}
 	TDatArray<VCoords3> Coords( 0 );		// (stock 0x100cdda0)
-	for( unsigned long Pose=0; Pose<16; Pose++ )
+	for( GlmUnsignedLong Pose=0; Pose<16; Pose++ )
 	{
 		if( !BoneFramesEval( (float)Pose, Coords ) )
 			continue;
-		for( unsigned long i=0; i<mNodes.mCount; i++ )
-			if( mNodes.mData[i].mNode!=(unsigned long)-1 )
+		for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
+			if( mNodes.mData[i].mNode!=(GlmUnsignedLong)-1 )
 				mNodes.mData[i].mCoords[Pose] = Coords.mData[mNodes.mData[i].mNode];
 	}
 	return true;
@@ -850,12 +850,12 @@ bool AApplyLipsyncCurve::AbilityEval()
 	float Time = AbilRound( mThread->ThreadGetTime() * mRate + mStartFrame );
 	IGemAttrTable* Attrs = GlmCast<RGemLipsyncCurve>( mCurve.mLink->mObject )->mAttributes;
 	double Frames = Time;
-	long FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 1 );
+	GlmLong FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 1 );
 	float Frame = (float)fmod( Frames, (double)FrameCount );
-	for( unsigned long i=0; i<mNodes.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNodes.mCount; i++ )
 	{
 		SBoneFrames& Bone = mNodes.mData[i];
-		if( Bone.mNode==(unsigned long)-1 )
+		if( Bone.mNode==(GlmUnsignedLong)-1 )
 			continue;
 		REntNode* Node = Entity->EntityGetNode( Bone.mNode, false );
 		if( !Node || !Entity->EntityGetNode( mNodes.mData[i].mNode, true ) )
@@ -911,18 +911,18 @@ struct FLipFrameCursor
 	const unsigned char*	mRotations;
 	const VVec3*			mScales;
 
-	void Start( RGemBoneFramesData* Data, unsigned long Frame, unsigned long BytesPerFrame )
+	void Start( RGemBoneFramesData* Data, GlmUnsignedLong Frame, GlmUnsignedLong BytesPerFrame )
 	{
-		unsigned long Offset = BytesPerFrame * Frame;
+		GlmUnsignedLong Offset = BytesPerFrame * Frame;
 		mTranslateBits = Data->mTranslateBits.mData + Offset;
 		mRotateBits = Data->mRotateBits.mData + Offset;
 		mScaleBits = Data->mScaleBits.mData + Offset;
-		const unsigned long* Record = (const unsigned long*)&Data->mFrames.mData[Frame];	// (16 bytes: 0, then the starts)
+		const GlmUnsignedLong* Record = (const GlmUnsignedLong*)&Data->mFrames.mData[Frame];	// (16 bytes: 0, then the starts)
 		mTranslations = Data->mTranslations.mData + Record[1];
 		mRotations = Data->mRotations.mData + Record[2]*5;
 		mScales = Data->mScales.mData + Record[3];
 	}
-	void Apply( VCoords3& C, unsigned long Byte, unsigned char Mask )
+	void Apply( VCoords3& C, GlmUnsignedLong Byte, unsigned char Mask )
 	{
 		if( mTranslateBits[Byte] & Mask )
 			C.t = *mTranslations++;
@@ -955,7 +955,7 @@ bool AApplyLipsyncCurve::BoneFramesEval( float Frame, TDatArray<VCoords3>& Coord
 		return false;
 	Coords.Empty();		// (stock 0x100ce750)
 	((FScriptArray<VCoords3>&)Coords).AddNew( Entity->EntityGetNodeCount() );		// (stock 0x1014eb60)
-	for( unsigned long i=0; i<Entity->EntityGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetNodeCount(); i++ )
 	{
 		REntNode* Node = Entity->EntityGetNode( i, true );
 		if( Node )
@@ -965,26 +965,26 @@ bool AApplyLipsyncCurve::BoneFramesEval( float Frame, TDatArray<VCoords3>& Coord
 	}
 
 	// The frames around Frame (unsigned, as the stock), and their weights.
-	unsigned long FrameCount = Data->mFrames.mCount;
-	unsigned long Whole = (unsigned long)(long long)Frame;		// (stock __ftol 0x1017df80)
+	GlmUnsignedLong FrameCount = Data->mFrames.mCount;
+	GlmUnsignedLong Whole = (GlmUnsignedLong)(long long)Frame;		// (stock __ftol 0x1017df80)
 	if( !FrameCount )
 		return true;
-	unsigned long FrameA = Whole % FrameCount;
-	unsigned long FrameB = (Whole + 1) % FrameCount;
+	GlmUnsignedLong FrameA = Whole % FrameCount;
+	GlmUnsignedLong FrameB = (Whole + 1) % FrameCount;
 	float WeightB = (float)((double)Frame - (double)Whole);
 	float WeightA = (float)(1.0 - WeightB);
-	unsigned long BoneCount = mNodes.mCount;
+	GlmUnsignedLong BoneCount = mNodes.mCount;
 	if( !BoneCount )
 		return true;
-	unsigned long BytesPerFrame = ((BoneCount - 1) >> 3) + 1;
+	GlmUnsignedLong BytesPerFrame = ((BoneCount - 1) >> 3) + 1;
 	FLipFrameCursor CursorA, CursorB, Cursor0;
 	CursorA.Start( Data, FrameA, BytesPerFrame );
 	CursorB.Start( Data, FrameB, BytesPerFrame );
 	Cursor0.Start( Data, 0, BytesPerFrame );
 
-	for( unsigned long Bone=0; Bone<BoneCount; Bone++ )
+	for( GlmUnsignedLong Bone=0; Bone<BoneCount; Bone++ )
 	{
-		unsigned long Byte = Bone >> 3;
+		GlmUnsignedLong Byte = Bone >> 3;
 		unsigned char Mask = (unsigned char)(1 << (Bone & 7));
 		VCoords3 Z;
 		Cursor0.Apply( Z, Byte, Mask );
@@ -993,8 +993,8 @@ bool AApplyLipsyncCurve::BoneFramesEval( float Frame, TDatArray<VCoords3>& Coord
 		VCoords3 B = Z;
 		CursorB.Apply( B, Byte, Mask );
 
-		unsigned long NodeIndex = mNodes.mData[Bone].mNode;
-		if( NodeIndex==(unsigned long)-1 || !Entity->EntityGetNode( NodeIndex, false ) )
+		GlmUnsignedLong NodeIndex = mNodes.mData[Bone].mNode;
+		if( NodeIndex==(GlmUnsignedLong)-1 || !Entity->EntityGetNode( NodeIndex, false ) )
 			continue;
 		REntNode* ModelNode = Entity->EntityGetNode( NodeIndex, true );
 		if( !ModelNode )

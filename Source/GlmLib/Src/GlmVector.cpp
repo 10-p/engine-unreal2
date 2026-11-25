@@ -54,7 +54,7 @@ GLM_HOOK( 0x10063bf0, MathAbs )
 
 template TDatArray<VPlane3>::~TDatArray();
 template TDatArray<VVec3>::~TDatArray();
-template TDatArray<unsigned long>::~TDatArray();
+template TDatArray<GlmUnsignedLong>::~TDatArray();
 GLM_HOOK( 0x10063960, TDatArray<VPlane3>::AddUninitialized )
 GLM_HOOK( 0x100639f0, TDatArray<VPlane3>::Shrink )
 GLM_HOOK_SYM( 0x1006bd60, "??1?$TDatArray@VVPlane3@GLM@@@GLM@@QAE@XZ" )

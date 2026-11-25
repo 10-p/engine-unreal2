@@ -23,16 +23,16 @@ public:
 	RGemLipsyncCurve( const RGemLipsyncCurve& );
 	RGemLipsyncCurve();
 	virtual ~RGemLipsyncCurve();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemLipsyncCurve& operator=( const RGemLipsyncCurve& );
-	virtual bool GemObjAttributeGet( unsigned long Attr );
-	virtual bool GemObjAttributeSet( unsigned long Attr );
+	virtual bool GemObjAttributeGet( GlmUnsignedLong Attr );
+	virtual bool GemObjAttributeSet( GlmUnsignedLong Attr );
 	virtual void GemObjInitAttributes();
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemLipsyncCurve* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -41,7 +41,7 @@ private:
 // The FEAST lexer of the curves' source text (made at the first call) and its readers (stdcall, as the stock;
 // the curve reader is part 6's). (Stock 0x10155f90, 0x101560d0, 0x10156150, 0x101561d0.)
 FEAST::ILexLexer* GEM_LipsyncLexer();
-long __stdcall GEM_LipsyncReadInt( FEAST::ILexLexer* Lexer );
+GlmLong __stdcall GEM_LipsyncReadInt( FEAST::ILexLexer* Lexer );
 float __stdcall GEM_LipsyncReadFloat( FEAST::ILexLexer* Lexer );
 const char* __stdcall GEM_LipsyncReadText( FEAST::ILexLexer* Lexer );
 

@@ -26,8 +26,8 @@
 struct SFindData
 {
 	unsigned		Attrib;
-	long			TimeCreate, TimeAccess, TimeWrite;
-	unsigned long	Size;
+	GLM::GlmLong	TimeCreate, TimeAccess, TimeWrite;
+	GLM::GlmUnsignedLong Size;
 	char			Name[260];
 };
 #if defined(_WIN32)
@@ -96,14 +96,14 @@ public:
 	static void operator delete( void* Memory );
 
 	// IFileRead. (Stock 0x10073170.)
-	bool FileRead( void* Buffer, unsigned long Size )
+	bool FileRead( void* Buffer, GlmUnsignedLong Size )
 	{
 		if( !Size )
 			return true;
 		return fread( Buffer, 1, Size, mFile )==Size;
 	}
 	// IFileWrite. (Stock 0x100731a0.)
-	bool FileWrite( const void* Buffer, unsigned long Size )
+	bool FileWrite( const void* Buffer, GlmUnsignedLong Size )
 	{
 		if( !Size )
 			return true;
@@ -119,27 +119,27 @@ public:
 	{
 		return true;
 	}
-	bool FileSeek( unsigned long Position )				// (stock 0x100731f0)
+	bool FileSeek( GlmUnsignedLong Position )				// (stock 0x100731f0)
 	{
-		return fseek( mFile, (long)Position, SEEK_SET )==0;
+		return fseek( mFile, (GlmLong)Position, SEEK_SET )==0;
 	}
-	bool FileSeekRelative( long Offset )				// (stock 0x10073220)
+	bool FileSeekRelative( GlmLong Offset )				// (stock 0x10073220)
 	{
 		return fseek( mFile, Offset, SEEK_CUR )==0;
 	}
-	bool FileSeekFromEnd( unsigned long Offset )		// (stock 0x10073250: the offset as it is, to the C runtime)
+	bool FileSeekFromEnd( GlmUnsignedLong Offset )		// (stock 0x10073250: the offset as it is, to the C runtime)
 	{
-		return fseek( mFile, (long)Offset, SEEK_END )==0;
+		return fseek( mFile, (GlmLong)Offset, SEEK_END )==0;
 	}
-	unsigned long FileTell()							// (stock 0x10073280)
+	GlmUnsignedLong FileTell()							// (stock 0x10073280)
 	{
-		return (unsigned long)ftell( mFile );
+		return (GlmUnsignedLong)ftell( mFile );
 	}
-	unsigned long FileGetSize()							// (stock 0x100732a0, its body 0x100732b0)
+	GlmUnsignedLong FileGetSize()							// (stock 0x100732a0, its body 0x100732b0)
 	{
-		unsigned long Position = FileTell();
+		GlmUnsignedLong Position = FileTell();
 		FileSeekFromEnd( 0 );
-		unsigned long Size = FileTell();
+		GlmUnsignedLong Size = FileTell();
 		FileSeek( Position );
 		return Size;
 	}
@@ -183,27 +183,27 @@ class CMemFile : public IFileReadWrite
 public:
 	unsigned char*	mData;		// 0x10
 	unsigned char*	mPos;		// 0x14
-	unsigned long	mSize;		// 0x18
+	GlmUnsignedLong	mSize;		// 0x18
 
-	CMemFile( void* Data, unsigned long Size );
+	CMemFile( void* Data, GlmUnsignedLong Size );
 	~CMemFile();
 	static void operator delete( void* Memory );
 
-	bool FileRead( void* Buffer, unsigned long Size )			// (stock 0x100025c0)
+	bool FileRead( void* Buffer, GlmUnsignedLong Size )			// (stock 0x100025c0)
 	{
 		if( !Size )
 			return true;
-		if( (unsigned long)(mPos - mData) + Size > mSize )
+		if( (GlmUnsignedLong)(mPos - mData) + Size > mSize )
 			return false;
 		memcpy( Buffer, mPos, Size );
 		mPos += Size;
 		return true;
 	}
-	bool FileWrite( const void* Buffer, unsigned long Size )	// (stock 0x10002610)
+	bool FileWrite( const void* Buffer, GlmUnsignedLong Size )	// (stock 0x10002610)
 	{
 		if( !Size )
 			return true;
-		if( (unsigned long)(mPos - mData) + Size > mSize )
+		if( (GlmUnsignedLong)(mPos - mData) + Size > mSize )
 			return false;
 		memcpy( mPos, Buffer, Size );
 		mPos += Size;
@@ -218,26 +218,26 @@ public:
 	{
 		return true;
 	}
-	bool FileSeek( unsigned long Position )				// (stock 0x10002680)
+	bool FileSeek( GlmUnsignedLong Position )				// (stock 0x10002680)
 	{
 		if( Position > mSize )
 			return false;
 		mPos = mData + Position;
 		return true;
 	}
-	bool FileSeekRelative( long Offset )				// (stock 0x100026b0)
+	bool FileSeekRelative( GlmLong Offset )				// (stock 0x100026b0)
 	{
-		return FileSeek( (unsigned long)(mPos - mData) + Offset );
+		return FileSeek( (GlmUnsignedLong)(mPos - mData) + Offset );
 	}
-	bool FileSeekFromEnd( unsigned long Offset )		// (stock 0x100026f0)
+	bool FileSeekFromEnd( GlmUnsignedLong Offset )		// (stock 0x100026f0)
 	{
 		return FileSeek( mSize - Offset );
 	}
-	unsigned long FileTell()							// (stock 0x10002720)
+	GlmUnsignedLong FileTell()							// (stock 0x10002720)
 	{
-		return (unsigned long)(mPos - mData);
+		return (GlmUnsignedLong)(mPos - mData);
 	}
-	unsigned long FileGetSize()							// (stock 0x10002740)
+	GlmUnsignedLong FileGetSize()							// (stock 0x10002740)
 	{
 		return mSize;
 	}
@@ -248,7 +248,7 @@ public:
 };
 
 // (Stock 0x10002520.)
-CMemFile::CMemFile( void* Data, unsigned long Size )
+CMemFile::CMemFile( void* Data, GlmUnsignedLong Size )
 :	mData( (unsigned char*)Data ), mPos( (unsigned char*)Data ), mSize( Size )
 {
 }
@@ -284,13 +284,13 @@ class CMemGrowingFile : public IFileReadWrite
 {
 public:
 	TDatArray<unsigned char>	mData;	// 0x10
-	unsigned long				mPos;	// 0x20
+	GlmUnsignedLong				mPos;	// 0x20
 
 	CMemGrowingFile();
 	~CMemGrowingFile();
 	static void operator delete( void* Memory );
 
-	bool FileRead( void* Buffer, unsigned long Size )			// (stock 0x10003ba0)
+	bool FileRead( void* Buffer, GlmUnsignedLong Size )			// (stock 0x10003ba0)
 	{
 		if( !Size )
 			return true;
@@ -300,7 +300,7 @@ public:
 		mPos += Size;
 		return true;
 	}
-	bool FileWrite( const void* Buffer, unsigned long Size )	// (stock 0x10003c90)
+	bool FileWrite( const void* Buffer, GlmUnsignedLong Size )	// (stock 0x10003c90)
 	{
 		if( Size )
 		{
@@ -320,26 +320,26 @@ public:
 	{
 		return true;
 	}
-	bool FileSeek( unsigned long Position )				// (stock 0x10003bf0)
+	bool FileSeek( GlmUnsignedLong Position )				// (stock 0x10003bf0)
 	{
 		if( Position > mData.mCount )
 			return false;
 		mPos = Position;
 		return true;
 	}
-	bool FileSeekRelative( long Offset )				// (stock 0x10003b50)
+	bool FileSeekRelative( GlmLong Offset )				// (stock 0x10003b50)
 	{
 		return FileSeek( mPos + Offset );
 	}
-	bool FileSeekFromEnd( unsigned long Offset )		// (stock 0x10003c20)
+	bool FileSeekFromEnd( GlmUnsignedLong Offset )		// (stock 0x10003c20)
 	{
 		return FileSeek( mData.mCount - Offset );
 	}
-	unsigned long FileTell()							// (stock 0x10003b80)
+	GlmUnsignedLong FileTell()							// (stock 0x10003b80)
 	{
 		return mPos;
 	}
-	unsigned long FileGetSize()							// (stock 0x10003c50)
+	GlmUnsignedLong FileGetSize()							// (stock 0x10003c50)
 	{
 		return mData.mCount;
 	}
@@ -424,7 +424,7 @@ GLM_HOOK( 0x100733e0, DISK_CreateFileWrite )
 // A file over Size bytes at Memory; with no memory given, an empty file that grows as it is written.
 // (Stock 0x10003d80.)
 //
-IFileReadWrite* MEM_CreateMemoryFile( void* Memory, unsigned long Size )
+IFileReadWrite* MEM_CreateMemoryFile( void* Memory, GlmUnsignedLong Size )
 {
 	if( !Memory )
 	{
@@ -449,13 +449,13 @@ GLM_HOOK( 0x10003d80, MEM_CreateMemoryFile )
 
 // (Declared here: part 2 has the same in GlmGemPrivate.h, without the second kind.)
 enum EMemOneWayHash { MEMHASH_MD5 = 1, MEMHASH_Sum = 2 };
-GLM_API bool MEM_OneWayHash( EMemOneWayHash Kind, void* Data, unsigned long Size, TDatArray<unsigned char>& Result );
+GLM_API bool MEM_OneWayHash( EMemOneWayHash Kind, void* Data, GlmUnsignedLong Size, TDatArray<unsigned char>& Result );
 
 // MD5 (RFC 1321). The stock pads in buffers of its own (0x10276300, 0x10276380); the result is the same.
-static inline unsigned long Md5Rotate( unsigned long X, int N ) { return (X << N) | (X >> (32-N)); }
-static void Md5Block( unsigned long State[4], const unsigned char* Block )
+static inline GlmUnsignedLong Md5Rotate( GlmUnsignedLong X, int N ) { return (X << N) | (X >> (32-N)); }
+static void Md5Block( GlmUnsignedLong State[4], const unsigned char* Block )
 {
-	static const unsigned long K[64] =
+	static const GlmUnsignedLong K[64] =
 	{
 		0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
 		0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
@@ -473,19 +473,19 @@ static void Md5Block( unsigned long State[4], const unsigned char* Block )
 		4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
 		6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
 	};
-	unsigned long X[16];
+	GlmUnsignedLong X[16];
 	for( int i=0; i<16; i++ )
-		X[i] = Block[i*4] | (Block[i*4+1] << 8) | (Block[i*4+2] << 16) | ((unsigned long)Block[i*4+3] << 24);
-	unsigned long A = State[0], B = State[1], C = State[2], D = State[3];
+		X[i] = Block[i*4] | (Block[i*4+1] << 8) | (Block[i*4+2] << 16) | ((GlmUnsignedLong)Block[i*4+3] << 24);
+	GlmUnsignedLong A = State[0], B = State[1], C = State[2], D = State[3];
 	for( int i=0; i<64; i++ )
 	{
-		unsigned long F;
+		GlmUnsignedLong F;
 		int G;
 		if( i<16 )		{ F = (B & C) | (~B & D);	G = i; }
 		else if( i<32 )	{ F = (D & B) | (~D & C);	G = (5*i + 1) & 15; }
 		else if( i<48 )	{ F = B ^ C ^ D;			G = (3*i + 5) & 15; }
 		else			{ F = C ^ (B | ~D);			G = (7*i) & 15; }
-		unsigned long T = D;
+		GlmUnsignedLong T = D;
 		D = C;
 		C = B;
 		B = B + Md5Rotate( A + F + K[i] + X[G], R[i] );
@@ -498,39 +498,39 @@ static void Md5Block( unsigned long State[4], const unsigned char* Block )
 }
 
 // The 16-byte MD5 of Size bytes at Data. (Stock 0x10002990.)
-static bool Md5( void* Data, unsigned long Size, TDatArray<unsigned char>& Result )
+static bool Md5( void* Data, GlmUnsignedLong Size, TDatArray<unsigned char>& Result )
 {
 	if( !Data )
 		return false;
-	unsigned long State[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
+	GlmUnsignedLong State[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
 	const unsigned char* At = (const unsigned char*)Data;
-	unsigned long Blocks = Size >> 6;
-	for( unsigned long i=0; i<Blocks; i++ )
+	GlmUnsignedLong Blocks = Size >> 6;
+	for( GlmUnsignedLong i=0; i<Blocks; i++ )
 		Md5Block( State, At + i*64 );
 	// The rest, the bit 0x80, zeros, and the length in bits: one block or two.
 	unsigned char Tail[128];
-	unsigned long Rest = Size & 0x3f;
+	GlmUnsignedLong Rest = Size & 0x3f;
 	memset( Tail, 0, sizeof(Tail) );
 	memcpy( Tail, At + Blocks*64, Rest );
 	Tail[Rest] = 0x80;
-	unsigned long TailSize = Rest < 56 ? 64 : 128;
-	unsigned long Low = Size << 3, High = Size >> 29;
+	GlmUnsignedLong TailSize = Rest < 56 ? 64 : 128;
+	GlmUnsignedLong Low = Size << 3, High = Size >> 29;
 	for( int i=0; i<4; i++ )
 	{
 		Tail[TailSize-8+i] = (unsigned char)(Low >> (8*i));
 		Tail[TailSize-4+i] = (unsigned char)(High >> (8*i));
 	}
-	for( unsigned long i=0; i<TailSize; i+=64 )
+	for( GlmUnsignedLong i=0; i<TailSize; i+=64 )
 		Md5Block( State, Tail + i );
 	Result.SetCountExact( 16 );
 	for( int i=0; i<4; i++ )
-		*(unsigned long*)&Result[i*4] = State[i];
+		*(GlmUnsignedLong*)&Result[i*4] = State[i];
 	return true;
 }
 GLM_HOOK( 0x10002990, Md5 )
 
 // (Stock 0x10003920. Type 2, inline there (0x100038a0, registers for arguments): the sum of the bytes, 4 bytes.)
-bool MEM_OneWayHash( EMemOneWayHash Type, void* Data, unsigned long Size, TDatArray<unsigned char>& Result )
+bool MEM_OneWayHash( EMemOneWayHash Type, void* Data, GlmUnsignedLong Size, TDatArray<unsigned char>& Result )
 {
 	if( Type==MEMHASH_MD5 )
 		return Md5( Data, Size, Result );
@@ -538,11 +538,11 @@ bool MEM_OneWayHash( EMemOneWayHash Type, void* Data, unsigned long Size, TDatAr
 		return false;
 	if( !Data )
 		return false;
-	unsigned long Sum = 0;
-	for( unsigned long i=0; i<Size; i++ )
+	GlmUnsignedLong Sum = 0;
+	for( GlmUnsignedLong i=0; i<Size; i++ )
 		Sum += ((unsigned char*)Data)[i];
 	Result.SetCountExact( 4 );
-	*(unsigned long*)Result.mData = Sum;
+	*(GlmUnsignedLong*)Result.mData = Sum;
 	return true;
 }
 GLM_HOOK( 0x10003920, MEM_OneWayHash )
@@ -614,7 +614,7 @@ static bool FindInFolder( const char* Pattern, TDatArray<CDatString>& Files, boo
 {
 	bool Found = false;
 	SFindData Data;
-	long Handle = _findfirst( Pattern, &Data );
+	GlmLong Handle = _findfirst( Pattern, &Data );
 	if( Handle!=-1 )
 	{
 		do
@@ -644,7 +644,7 @@ static void FindInFolders( const char* Pattern, TDatArray<CDatString>& Files, bo
 	sprintf( All, "%s*.*", STR_FilePath( Pattern, true ) );
 	TDatArray<CDatString> Below;
 	FindInFolder( All, Below, true );
-	for( unsigned long i=0; i<Below.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Below.mCount; i++ )
 	{
 		Below[i].Appendf( (char*)"\\%s", STR_FileRoot( Pattern, false ) );
 		FindInFolders( *Below[i], Files, Folders );
@@ -673,10 +673,10 @@ GLM_HOOK( 0x100745f0, DISK_FindFiles )
 	The out-of-line array functions of the stock code for the arrays above.
 -----------------------------------------------------------------------------*/
 
-template TDatArray<unsigned char>::TDatArray( unsigned long );
+template TDatArray<unsigned char>::TDatArray( GlmUnsignedLong );
 template TDatArray<unsigned char>::~TDatArray();
-template unsigned char& TDatArray<unsigned char>::operator[]( unsigned long );
-template TDatArray<CDatString>::TDatArray( unsigned long );
+template unsigned char& TDatArray<unsigned char>::operator[]( GlmUnsignedLong );
+template TDatArray<CDatString>::TDatArray( GlmUnsignedLong );
 template TDatArray<CDatString>::~TDatArray();
 GLM_HOOK_SYM( 0x10002850, "??0?$TDatArray@E@GLM@@QAE@K@Z" )
 GLM_HOOK_SYM( 0x10003a00, "??1?$TDatArray@E@GLM@@QAE@XZ" )

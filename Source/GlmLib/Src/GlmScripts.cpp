@@ -69,7 +69,7 @@ static RGemObject* ScriptFindObject( const char* Text )
 	strcpy( Find, STR_TrimWhitespace( Text ) );
 	if( Find[0] )
 	{
-		unsigned long Len = strlen( Find );
+		GlmUnsignedLong Len = strlen( Find );
 		if( Find[Len-1]=='\'' )
 		{
 			Find[strlen( Find )-1] = 0;
@@ -92,11 +92,11 @@ GLM_HOOK( 0x100f1000, ScriptFindObject )
 -----------------------------------------------------------------------------*/
 
 // (Stock 0x100ef6c0.)
-void AClass::CValueInteger::ValueSetInt( long Value )		{ mValue = Value; }
+void AClass::CValueInteger::ValueSetInt( GlmLong Value )		{ mValue = Value; }
 // (Stock 0x100ef6d0.)
-long AClass::CValueInteger::ValueGetInt()					{ return mValue; }
+GlmLong AClass::CValueInteger::ValueGetInt()					{ return mValue; }
 // (Stock 0x100ef6e0.)
-void AClass::CValueInteger::ValueSetFloat( float Value )	{ mValue = (long)Value; }
+void AClass::CValueInteger::ValueSetFloat( float Value )	{ mValue = (GlmLong)Value; }
 // (Stock 0x100ef700.)
 float AClass::CValueInteger::ValueGetFloat()				{ return (float)mValue; }
 // (Stock 0x100ef710.)
@@ -122,9 +122,9 @@ GLM_HOOK_SYM( 0x100ef750, "?ValueSetObject@CValueInteger@AClass@GLM@@UAEXPAVRObj
 GLM_HOOK_SYM( 0x100ef770, "?ValueGetObject@CValueInteger@AClass@GLM@@UAEPAVRGemObject@3@XZ" )
 
 // (Stock 0x100ef790.)
-void AClass::CValueFloat::ValueSetInt( long Value )			{ mValue = (float)Value; }
+void AClass::CValueFloat::ValueSetInt( GlmLong Value )			{ mValue = (float)Value; }
 // (Stock 0x100ef7a0.)
-long AClass::CValueFloat::ValueGetInt()						{ return (long)mValue; }
+GlmLong AClass::CValueFloat::ValueGetInt()						{ return (GlmLong)mValue; }
 // (Stock 0x100ef7b0.)
 void AClass::CValueFloat::ValueSetFloat( float Value )		{ mValue = Value; }
 // (Stock 0x100ef7c0.)
@@ -152,13 +152,13 @@ GLM_HOOK_SYM( 0x100ef820, "?ValueSetObject@CValueFloat@AClass@GLM@@UAEXPAVRObjec
 GLM_HOOK_SYM( 0x100ef840, "?ValueGetObject@CValueFloat@AClass@GLM@@UAEPAVRGemObject@3@XZ" )
 
 // (Stock 0x100f0e60.)
-void AClass::CValueString::ValueSetInt( long Value )
+void AClass::CValueString::ValueSetInt( GlmLong Value )
 {
 	sprintf( GScriptIntText(), "%d", Value );
 	mValue = GScriptIntText();
 }
 // (Stock 0x100f0e90.)
-long AClass::CValueString::ValueGetInt()					{ return atoi( *mValue ); }
+GlmLong AClass::CValueString::ValueGetInt()					{ return atoi( *mValue ); }
 // (Stock 0x100f0ec0.)
 void AClass::CValueString::ValueSetFloat( float Value )
 {
@@ -191,9 +191,9 @@ AClass::CValueObject::CValueObject()
 {}
 GLM_HOOK_SYM( 0x100ef850, "??0CValueObject@AClass@GLM@@QAE@XZ" )
 // (Stock 0x100ef8c0.)
-void AClass::CValueObject::ValueSetInt( long Value )		{ mValue.Set( (RObject*)0 ); }
+void AClass::CValueObject::ValueSetInt( GlmLong Value )		{ mValue.Set( (RObject*)0 ); }
 // (Stock 0x100f4840.)
-long AClass::CValueObject::ValueGetInt()					{ return GlmCast<RGemObject>( mValue.mLink->mObject )!=0; }
+GlmLong AClass::CValueObject::ValueGetInt()					{ return GlmCast<RGemObject>( mValue.mLink->mObject )!=0; }
 // (Stock 0x100ef8d0.)
 void AClass::CValueObject::ValueSetFloat( float Value )		{ mValue.Set( (RObject*)0 ); }
 // (Stock 0x100f4860.)
@@ -255,20 +255,20 @@ const char* AClass::IParam::ParamGetName()						{ return *mName; }
 // (Stock 0x100f2210.)
 const CGemRefString& AClass::IParam::ParamGetNameRef()			{ return mName; }
 // (Stock 0x100f2220.)
-unsigned long AClass::IParam::ParamGetIndex()					{ return mIndex; }
+GlmUnsignedLong AClass::IParam::ParamGetIndex()					{ return mIndex; }
 // (Stock 0x100f2230.)
-unsigned long AClass::IParam::ParamGetCount()					{ return mCount; }
+GlmUnsignedLong AClass::IParam::ParamGetCount()					{ return mCount; }
 // (Stock 0x100f2240.)
-unsigned long AClass::IParam::ParamGetChoiceCount()				{ return mChoices.mCount; }
+GlmUnsignedLong AClass::IParam::ParamGetChoiceCount()				{ return mChoices.mCount; }
 // (Stock 0x100f2250.)
-const char* AClass::IParam::ParamGetChoice( unsigned long Index )	{ return *mChoices.mData[Index]; }
+const char* AClass::IParam::ParamGetChoice( GlmUnsignedLong Index )	{ return *mChoices.mData[Index]; }
 // (Stock 0x100f2270.)
-unsigned long AClass::IParam::ParamGetChoice2Count()			{ return mChoices2.mCount; }
+GlmUnsignedLong AClass::IParam::ParamGetChoice2Count()			{ return mChoices2.mCount; }
 // (Stock 0x100f2280.)
-const char* AClass::IParam::ParamGetChoice2( unsigned long Index )	{ return *mChoices2.mData[Index]; }
+const char* AClass::IParam::ParamGetChoice2( GlmUnsignedLong Index )	{ return *mChoices2.mData[Index]; }
 
 // The list given the texts that follow Num (stock 0x100f22d0 and 0x100f23a0, one per list).
-static void ScriptSetTexts( TDatArray<CDatString>& List, unsigned long Num, va_list Texts )
+static void ScriptSetTexts( TDatArray<CDatString>& List, GlmUnsignedLong Num, va_list Texts )
 {
 	List.Remove( 0, List.mCount );
 	List.Shrink();
@@ -276,12 +276,12 @@ static void ScriptSetTexts( TDatArray<CDatString>& List, unsigned long Num, va_l
 	{
 		CDatString Text;
 		Text = va_arg( Texts, const char* );
-		unsigned long Index = List.Add( 1 );	// (before the data is read: see the top of the file)
+		GlmUnsignedLong Index = List.Add( 1 );	// (before the data is read: see the top of the file)
 		List.mData[Index] = *Text;
 	}
 }
 // (Stock 0x100f22d0.)
-void __cdecl AClass::IParam::ParamSetChoices( unsigned long Num, ... )
+void __cdecl AClass::IParam::ParamSetChoices( GlmUnsignedLong Num, ... )
 {
 	va_list Texts;
 	va_start( Texts, Num );
@@ -289,7 +289,7 @@ void __cdecl AClass::IParam::ParamSetChoices( unsigned long Num, ... )
 	va_end( Texts );
 }
 // (Stock 0x100f23a0.)
-void __cdecl AClass::IParam::ParamSetChoices2( unsigned long Num, ... )
+void __cdecl AClass::IParam::ParamSetChoices2( GlmUnsignedLong Num, ... )
 {
 	va_list Texts;
 	va_start( Texts, Num );
@@ -317,12 +317,12 @@ template<class V, AClass::IParam::EParamType Type> AClass::IParam::EParamType AC
 	return Type;
 }
 // (Stock 0x100f26c0, 0x100f29a0, 0x100f2c80, 0x100f2f70.)
-template<class V, AClass::IParam::EParamType Type> unsigned long AClass::TParam<V,Type>::ParamGetValueCount()
+template<class V, AClass::IParam::EParamType Type> GlmUnsignedLong AClass::TParam<V,Type>::ParamGetValueCount()
 {
 	return mValues.mCount;
 }
 // (Stock 0x100f28b0, 0x100f2b90, 0x100f2e70, 0x100f3160.)
-template<class V, AClass::IParam::EParamType Type> AClass::IParamValue* AClass::TParam<V,Type>::ParamGetValue( unsigned long Index, bool Grow )
+template<class V, AClass::IParam::EParamType Type> AClass::IParamValue* AClass::TParam<V,Type>::ParamGetValue( GlmUnsignedLong Index, bool Grow )
 {
 	if( Index>=mValues.mCount )
 	{
@@ -334,7 +334,7 @@ template<class V, AClass::IParam::EParamType Type> AClass::IParamValue* AClass::
 	return &mValues.mData[Index];
 }
 // (Stock 0x100f26d0, 0x100f29b0, 0x100f2f00 string, 0x100f3230 object.)
-template<class V, AClass::IParam::EParamType Type> void AClass::TParam<V,Type>::ParamRemoveValues( unsigned long Index, unsigned long Num )
+template<class V, AClass::IParam::EParamType Type> void AClass::TParam<V,Type>::ParamRemoveValues( GlmUnsignedLong Index, GlmUnsignedLong Num )
 {
 	mValues.Remove( Index, Num );
 }
@@ -413,7 +413,7 @@ AClass::IParam* AClass::CParamList::NewParam( IParam::EParamType Type )
 GLM_HOOK( 0x100f3520, AClass::CParamList::NewParam )
 
 // (Stock 0x100f3650.)
-AClass::IParam* AClass::CParamList::AddParam( const char* Name, IParam::EParamType Type, unsigned long Count )
+AClass::IParam* AClass::CParamList::AddParam( const char* Name, IParam::EParamType Type, GlmUnsignedLong Count )
 {
 	if( !Name )
 		return 0;
@@ -425,7 +425,7 @@ AClass::IParam* AClass::CParamList::AddParam( const char* Name, IParam::EParamTy
 	Param->mIndex = mCount;
 	// The index, then the data (stock 0x100f3696-0x100f369d: the call of 0x100edd20, then `movl (%edi),%ecx`
 	// reads mData, then the store): see the top of the file.
-	unsigned long Index = AddUninitialized( 1 );
+	GlmUnsignedLong Index = AddUninitialized( 1 );
 	mData[Index] = Param;
 	Shrink();
 	return Param;
@@ -437,7 +437,7 @@ AClass::IParam* AClass::CParamList::FindParam( const CGemRefString& Name )
 {
 	if( !Name.mIndex )
 		return 0;
-	for( unsigned long i=0; i<mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mCount; i++ )
 		if( mData[i] && mData[i]->ParamGetNameRef().mIndex==Name.mIndex )
 			return mData[i];
 	return 0;
@@ -455,7 +455,7 @@ GLM_HOOK_SYM( 0x100f1130, "?FindParam@CParamList@AClass@GLM@@QAEPAVIParam@23@PBD
 // (Stock 0x100eeef0.)
 void AClass::CParamList::DestroyParams()
 {
-	for( unsigned long i=0; i<mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mCount; i++ )
 		mData[i]->ParamDestroy();
 	Remove( 0, mCount );
 	Shrink();
@@ -466,11 +466,11 @@ GLM_HOOK( 0x100eeef0, AClass::CParamList::DestroyParams )
 void AClass::CParamList::CopyParams( CParamList& Other )
 {
 	DestroyParams();
-	for( unsigned long i=0; i<Other.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Other.mCount; i++ )
 	{
 		IParam* From = Other.mData[i];
 		const char* Name = *From->mName;
-		unsigned long Count = From->mCount;
+		GlmUnsignedLong Count = From->mCount;
 		IParam* Param = Name ? AddParam( Name, From->ParamGetType(), Count ) : 0;
 		if( !Param )
 			continue;	// (the stock code goes on into a null parameter: it never happens, the types are the four)
@@ -500,7 +500,7 @@ GLM_HOOK_SYM( 0x100f3bc0, "??1AClass@GLM@@UAE@XZ" )
 GLM_HOOK( 0x100f3c90, FScriptDeleter<AClass>::Delete )
 
 // (Stock 0x100ee1e0.)
-void* AClass::operator new( unsigned int Size )
+void* AClass::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( Size );
 	memset( Memory, 0, Size );
@@ -542,54 +542,54 @@ RClass* AClass::GetClass()
 GLM_HOOK_SYM( 0x100f48e0, "?GetClass@AClass@GLM@@UAEPAVRClass@2@XZ" )
 
 // (Stock 0x100ee230.)
-unsigned long AClass::StaticGetClassFlags()		{ return 0; }
+GlmUnsignedLong AClass::StaticGetClassFlags()		{ return 0; }
 // (Stock 0x100ee240.)
 void AClass::StaticClassInit()					{}
 
 // The parameter added at the end with Count values, each made with Init, and its description (the stock
 // AbilityClassAddParam* functions have it inline).
-template<class F> static AClass::IParam* ScriptAddParam( AClass* Class, const char* Name, AClass::IParam::EParamType Type, unsigned long Count, const char* Desc, F Init )
+template<class F> static AClass::IParam* ScriptAddParam( AClass* Class, const char* Name, AClass::IParam::EParamType Type, GlmUnsignedLong Count, const char* Desc, F Init )
 {
 	AClass::IParam* Param = Class->mParams.AddParam( Name, Type, Count );
-	for( unsigned long i=0; i<Count; i++ )
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 		Init( Param->ParamGetValue( i, true ) );
 	CDatString Text;
 	Text = Desc;
-	unsigned long Index = Class->mParamDescs.Add( 1 );	// (before the data is read: see the top of the file)
+	GlmUnsignedLong Index = Class->mParamDescs.Add( 1 );	// (before the data is read: see the top of the file)
 	Class->mParamDescs.mData[Index] = *Text;
 	return Param;
 }
 
 // (Stock 0x100f3750.)
-AClass::IParam* AClass::AbilityClassAddParamInteger( const char* Name, unsigned long Count, const char* Desc )
+AClass::IParam* AClass::AbilityClassAddParamInteger( const char* Name, GlmUnsignedLong Count, const char* Desc )
 {
 	return ScriptAddParam( this, Name, IParam::PARAM_Integer, Count, Desc, []( IParamValue* Value ) { Value->ValueSetInt( 0 ); } );
 }
 GLM_HOOK( 0x100f3750, AClass::AbilityClassAddParamInteger )
 
 // (Stock 0x100f3830.)
-AClass::IParam* AClass::AbilityClassAddParamFloat( const char* Name, unsigned long Count, const char* Desc )
+AClass::IParam* AClass::AbilityClassAddParamFloat( const char* Name, GlmUnsignedLong Count, const char* Desc )
 {
 	return ScriptAddParam( this, Name, IParam::PARAM_Float, Count, Desc, []( IParamValue* Value ) { Value->ValueSetFloat( 0.f ); } );
 }
 GLM_HOOK( 0x100f3830, AClass::AbilityClassAddParamFloat )
 
 // (Stock 0x100f3910.)
-AClass::IParam* AClass::AbilityClassAddParamString( const char* Name, unsigned long Count, const char* Desc )
+AClass::IParam* AClass::AbilityClassAddParamString( const char* Name, GlmUnsignedLong Count, const char* Desc )
 {
 	return ScriptAddParam( this, Name, IParam::PARAM_String, Count, Desc, []( IParamValue* Value ) { Value->ValueSetString( "" ); } );
 }
 GLM_HOOK( 0x100f3910, AClass::AbilityClassAddParamString )
 
 // (Stock 0x100f39f0.)
-AClass::IParam* AClass::AbilityClassAddParamObject( const char* Name, unsigned long Count, const char* Desc )
+AClass::IParam* AClass::AbilityClassAddParamObject( const char* Name, GlmUnsignedLong Count, const char* Desc )
 {
 	return ScriptAddParam( this, Name, IParam::PARAM_Object, Count, Desc, []( IParamValue* Value ) { Value->ValueSetObject( 0 ); } );
 }
 GLM_HOOK( 0x100f39f0, AClass::AbilityClassAddParamObject )
 
 // (Stock 0x100f3ad0: an integer whose choices are "False" and "True".)
-AClass::IParam* AClass::AbilityClassAddParamBoolean( const char* Name, unsigned long Count, const char* Desc )
+AClass::IParam* AClass::AbilityClassAddParamBoolean( const char* Name, GlmUnsignedLong Count, const char* Desc )
 {
 	IParam* Param = ScriptAddParam( this, Name, IParam::PARAM_Integer, Count, Desc, []( IParamValue* Value ) { Value->ValueSetInt( 0 ); } );
 	Param->ParamSetChoices( 2, "False", "True" );
@@ -602,7 +602,7 @@ void AClass::AbilityClassSetCategoryName( const char* Name )
 {
 	if( !Name || mCategory!=-1 )
 		return;
-	unsigned long Index;
+	GlmUnsignedLong Index;
 	SCategory* Category = 0;
 	for( Index=0; Index<sCategories.mCount; Index++ )
 		if( _stricmp( Name, *sCategories.mData[Index].mName )==0 )
@@ -616,7 +616,7 @@ void AClass::AbilityClassSetCategoryName( const char* Name )
 		Category = &sCategories.mData[Index];
 		Category->mName = Name;
 	}
-	unsigned long Slot = Category->mClasses.AddUninitialized( 1 );	// (before the data is read: see the top of the file)
+	GlmUnsignedLong Slot = Category->mClasses.AddUninitialized( 1 );	// (before the data is read: see the top of the file)
 	Category->mClasses.mData[Slot] = this;
 	mCategory = Index;
 }
@@ -639,7 +639,7 @@ const char* AClass::AbilityClassGetDescription()							{ return *mDescription; }
 // (Stock 0x100ee300.)
 AClass::CParamList& AClass::AbilityClassGetParams()						{ return mParams; }
 // (Stock 0x100ee310.)
-const char* AClass::AbilityClassGetParamDesc( unsigned long Index )		{ return *mParamDescs.mData[Index]; }
+const char* AClass::AbilityClassGetParamDesc( GlmUnsignedLong Index )		{ return *mParamDescs.mData[Index]; }
 // (Stock 0x100ee2e0.)
 int AClass::AbilityClassGetCategoryIndex()									{ return mCategory; }
 // (Stock 0x100ee2b0.)
@@ -648,11 +648,11 @@ const char* AClass::AbilityClassGetCategoryName()
 	return mCategory==-1 ? "" : *sCategories.mData[mCategory].mName;
 }
 // (Stock 0x100ee250.)
-unsigned long AClass::StaticAbilityClassGetCategoryCount()					{ return sCategories.mCount; }
+GlmUnsignedLong AClass::StaticAbilityClassGetCategoryCount()					{ return sCategories.mCount; }
 // (Stock 0x100ee260.)
-const char* AClass::StaticAbilityClassGetCategoryName( unsigned long Index )	{ return *sCategories.mData[Index].mName; }
+const char* AClass::StaticAbilityClassGetCategoryName( GlmUnsignedLong Index )	{ return *sCategories.mData[Index].mName; }
 // (Stock 0x100ee280.)
-TDatArray<AClass*>& AClass::StaticAbilityClassGetCategoryClasses( unsigned long Index )	{ return sCategories.mData[Index].mClasses; }
+TDatArray<AClass*>& AClass::StaticAbilityClassGetCategoryClasses( GlmUnsignedLong Index )	{ return sCategories.mData[Index].mClasses; }
 
 /*-----------------------------------------------------------------------------
 	AAbility.
@@ -666,7 +666,7 @@ AAbility::~AAbility()
 {}
 
 // (Stock 0x100ee480.)
-void* AAbility::operator new( unsigned int Size )
+void* AAbility::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( Size );
 	memset( Memory, 0, Size );
@@ -682,7 +682,7 @@ void AAbility::operator delete( void* Memory )
 AAbility* AAbility::StaticNew()						{ return 0; }
 GLM_HOOK( 0x100ee470, AAbility::StaticNew )
 // (Stock 0x100ee4c0.)
-unsigned long AAbility::StaticGetClassFlags()		{ return 0; }
+GlmUnsignedLong AAbility::StaticGetClassFlags()		{ return 0; }
 // (Stock 0x100ee4d0.)
 void AAbility::StaticClassInit()					{}
 
@@ -795,8 +795,8 @@ IEntScriptProcess* RGemScriptsData::CScript::EntScriptSpawnProcess( REntEntity* 
 	Process->mBlend = 1.f;
 	Process->mBlendTime = 0.f;
 	Process->mFlags = 1;
-	unsigned long Notifies = mAttributes ? mAttributes->AttrGetInt( mAttributes->AttrFind( "NotifyCount", 0 ), 0 ) : 0;
-	for( unsigned long i=0; i<Notifies; i++ )
+	GlmUnsignedLong Notifies = mAttributes ? mAttributes->AttrGetInt( mAttributes->AttrFind( "NotifyCount", 0 ), 0 ) : 0;
+	for( GlmUnsignedLong i=0; i<Notifies; i++ )
 	{
 		float Time = mAttributes->AttrGetFloat( mAttributes->AttrFind( "NotifyTime", i ), 0.f );
 		const char* Text = mAttributes->AttrGetString( mAttributes->AttrFind( "NotifyText", i ), "" );
@@ -822,23 +822,23 @@ GLM_HOOK( 0x100ecf70, ScriptCompareItems )
 // (Stock 0x100f1f00.)
 void RGemScriptsData::CScript::BuildThreadInfo()
 {
-	unsigned long Threads = 0;
-	for( unsigned long i=0; i<mItems.mCount; i++ )
+	GlmUnsignedLong Threads = 0;
+	for( GlmUnsignedLong i=0; i<mItems.mCount; i++ )
 		if( mItems.mData[i].mThread>=Threads )
 			Threads = mItems.mData[i].mThread+1;
 	mThreads.Remove( 0, mThreads.mCount );
 	mThreads.Shrink();
 	mThreads.Add( Threads );
-	for( unsigned long Thread=0; Thread<Threads; Thread++ )
+	for( GlmUnsignedLong Thread=0; Thread<Threads; Thread++ )
 	{
 		TDatArray<SItem*> Items;
-		for( unsigned long i=0; i<mItems.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mItems.mCount; i++ )
 		{
 			SItem* Item = &mItems.mData[i];
 			if( !(Item->mFlags & 1) && Item->mThread==Thread )
 			{
 				// The index, then the data (stock 0x100f1fbd-0x100f1fc6): see the top of the file.
-				unsigned long Index = Items.AddUninitialized( 1 );
+				GlmUnsignedLong Index = Items.AddUninitialized( 1 );
 				Items.mData[Index] = Item;
 			}
 		}
@@ -846,13 +846,13 @@ void RGemScriptsData::CScript::BuildThreadInfo()
 			continue;
 		qsort( Items.mData, Items.mCount, sizeof(SItem*), ScriptCompareItems );
 		TDatArray<SThreadInfoBlock>& Blocks = mThreads.mData[Thread];
-		for( unsigned long i=0; i<Items.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Items.mCount; i++ )
 		{
 			SItem* Item = Items.mData[i];
 			// (The stock code takes the address of the last block before adding one, which can move the blocks
 			// when the memory grows: past 33 items of a thread. The index keeps what it means to do.)
-			unsigned long Last = Blocks.mCount;
-			unsigned long Index = Blocks.AddUninitialized( 1 );
+			GlmUnsignedLong Last = Blocks.mCount;
+			GlmUnsignedLong Index = Blocks.AddUninitialized( 1 );
 			Blocks.mData[Index].mItem = Item;
 			Blocks.mData[Index].mFrames = mFrameCount;
 			if( Last )
@@ -868,13 +868,13 @@ void RGemScriptsData::CScript::BuildThreadInfo()
 GLM_HOOK_SYM( 0x100f1f00, "?BuildThreadInfo@CScript@RGemScriptsData@GLM@@QAEXXZ" )
 
 // (Stock 0x100eeb20.)
-RGemScriptsData::SThreadInfoBlock* RGemScriptsData::CScript::ThreadInfoBlockForFrame( unsigned long Thread, float Frame )
+RGemScriptsData::SThreadInfoBlock* RGemScriptsData::CScript::ThreadInfoBlockForFrame( GlmUnsignedLong Thread, float Frame )
 {
 	if( Thread<mThreads.mCount )
 	{
 		float At = (float)fmod( Frame, mFrameCount );
 		TDatArray<SThreadInfoBlock>& Blocks = mThreads.mData[Thread];
-		for( unsigned long i=0; i<Blocks.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Blocks.mCount; i++ )
 		{
 			SThreadInfoBlock* Block = &Blocks.mData[i];
 			if( Block->mFrames!=0.f && Block->mItem->mStart<=At && At<Block->mItem->mStart+Block->mFrames )
@@ -892,7 +892,7 @@ GLM_HOOK_SYM( 0x100eeb20, "?ThreadInfoBlockForFrame@CScript@RGemScriptsData@GLM@
 // (Stock 0x100ed020.)
 IEntScriptProcess* RGemScriptsData::CScriptThread::ThreadGetProcess()	{ return mProcess; }
 // (Stock 0x100ed030.)
-unsigned long RGemScriptsData::CScriptThread::ThreadGetIndex()		{ return mIndex; }
+GlmUnsignedLong RGemScriptsData::CScriptThread::ThreadGetIndex()		{ return mIndex; }
 // (Stock 0x100f4670: the short name of the ability's class.)
 const char* RGemScriptsData::CScriptThread::ThreadGetAbilityName()
 {
@@ -984,7 +984,7 @@ GLM_HOOK_SYM( 0x100f3d40, "??1CScriptProcess@RGemScriptsData@GLM@@QAE@XZ" )
 // (Stock 0x100eeba0.)
 void RGemScriptsData::CScriptProcess::ProcessExitAbilities()
 {
-	for( unsigned long i=0; i<mThreads.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 	{
 		CScriptThread& Thread = mThreads.mData[i];
 		if( Thread.mAbility )
@@ -1009,7 +1009,7 @@ void RGemScriptsData::CScriptProcess::ProcessStart( REntEntity* Entity, CScript*
 	mThreads.Remove( 0, mThreads.mCount );
 	mThreads.Shrink();
 	mThreads.Add( Script->mThreads.mCount );
-	for( unsigned long i=0; i<mThreads.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 	{
 		CScriptThread& Thread = mThreads.mData[i];
 		Thread.mProcess = this;
@@ -1033,13 +1033,13 @@ IEntScript* RGemScriptsData::CScriptProcess::ProcessGetScript()		{ return mScrip
 // (Stock 0x100ed070.)
 REntEntity* RGemScriptsData::CScriptProcess::ProcessGetEntity()		{ return mEntity; }
 // (Stock 0x100f60a0.)
-unsigned long RGemScriptsData::CScriptProcess::ProcessGetThreadCount()
+GlmUnsignedLong RGemScriptsData::CScriptProcess::ProcessGetThreadCount()
 {
 	ProcessCheckSerial();
 	return mThreads.mCount;
 }
 // (Stock 0x100f60d0.)
-IEntScriptThread* RGemScriptsData::CScriptProcess::ProcessGetThread( unsigned long Index )
+IEntScriptThread* RGemScriptsData::CScriptProcess::ProcessGetThread( GlmUnsignedLong Index )
 {
 	ProcessCheckSerial();
 	return Index<mThreads.mCount ? &mThreads.mData[Index] : 0;
@@ -1051,7 +1051,7 @@ void RGemScriptsData::CScriptProcess::ProcessSetFrame( float Frame )
 	if( mFrame!=Frame )
 	{
 		mFrame = Frame;
-		for( unsigned long i=0; i<mThreads.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 			mThreads.mData[i].ThreadSetFrame( mFrame );
 	}
 }
@@ -1074,9 +1074,9 @@ void RGemScriptsData::CScriptProcess::ProcessSetBlendTime( float Seconds )	{ mBl
 // (Stock 0x100ed0f0.)
 float RGemScriptsData::CScriptProcess::ProcessGetBlendTime()			{ return mBlendTime; }
 // (Stock 0x100ed100.)
-void RGemScriptsData::CScriptProcess::ProcessSetFlags( unsigned long Flags )	{ mFlags = Flags; }
+void RGemScriptsData::CScriptProcess::ProcessSetFlags( GlmUnsignedLong Flags )	{ mFlags = Flags; }
 // (Stock 0x100ed110.)
-unsigned long RGemScriptsData::CScriptProcess::ProcessGetFlags()		{ return mFlags; }
+GlmUnsignedLong RGemScriptsData::CScriptProcess::ProcessGetFlags()		{ return mFlags; }
 // (Stock 0x100f3350.)
 void RGemScriptsData::CScriptProcess::ProcessClearNotifies()
 {
@@ -1088,20 +1088,20 @@ void RGemScriptsData::CScriptProcess::ProcessAddNotify( float Time, const char* 
 {
 	// The index, then the data (stock 0x100f1d28-0x100f1d2d: the call of 0x100f1c00, then `movl (%esi),%ecx`
 	// reads mData): see the top of the file.
-	unsigned long Index = mNotifies.Add( 1 );
+	GlmUnsignedLong Index = mNotifies.Add( 1 );
 	SNotify& Notify = mNotifies.mData[Index];
 	Notify.mTime = Time;
 	Notify.mText = Text;
 }
 // (Stock 0x100eebf0.)
-unsigned long RGemScriptsData::CScriptProcess::ProcessGetNotifyCount()	{ return mNotifies.mCount; }
+GlmUnsignedLong RGemScriptsData::CScriptProcess::ProcessGetNotifyCount()	{ return mNotifies.mCount; }
 // (Stock 0x100eec00.)
-float RGemScriptsData::CScriptProcess::ProcessGetNotifyTime( unsigned long Index )
+float RGemScriptsData::CScriptProcess::ProcessGetNotifyTime( GlmUnsignedLong Index )
 {
 	return Index<mNotifies.mCount ? mNotifies.mData[Index].mTime : 0.f;
 }
 // (Stock 0x100f1980.)
-const char* RGemScriptsData::CScriptProcess::ProcessGetNotifyText( unsigned long Index )
+const char* RGemScriptsData::CScriptProcess::ProcessGetNotifyText( GlmUnsignedLong Index )
 {
 	return Index<mNotifies.mCount ? *mNotifies.mData[Index].mText : 0;
 }
@@ -1110,7 +1110,7 @@ bool RGemScriptsData::CScriptProcess::ProcessUpdate()
 {
 	ProcessCheckSerial();
 	bool Result = false;
-	for( unsigned long i=0; i<mThreads.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 		Result |= mThreads.mData[i].ThreadEval();
 	return Result;
 }
@@ -1119,7 +1119,7 @@ EEntVertexEvalBufferUse RGemScriptsData::CScriptProcess::ProcessVertexEvalGetUse
 {
 	ProcessCheckSerial();
 	int Result = 0;
-	for( unsigned long i=0; i<mThreads.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 	{
 		int Use = mThreads.mData[i].ThreadVertexEvalGetUse( Buffer );
 		if( Use==2 )
@@ -1134,7 +1134,7 @@ bool RGemScriptsData::CScriptProcess::ProcessVertexEval( CEntVertexEval& Eval )
 {
 	ProcessCheckSerial();
 	bool Result = false;
-	for( unsigned long i=0; i<mThreads.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mThreads.mCount; i++ )
 		Result |= mThreads.mData[i].ThreadVertexEval( Eval );
 	return Result;
 }
@@ -1177,7 +1177,7 @@ GLM_HOOK_SYM( 0x100f6530, "??1RGemScriptsData@GLM@@UAE@XZ" )
 GLM_HOOK( 0x100f66f0, FScriptDeleter<RGemScriptsData>::Delete )
 
 // (Stock 0x100ee5d0.)
-void* RGemScriptsData::operator new( unsigned int Size )
+void* RGemScriptsData::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( Size );
 	memset( Memory, 0, Size );
@@ -1189,7 +1189,7 @@ void RGemScriptsData::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x100ee650.)
-unsigned long RGemScriptsData::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong RGemScriptsData::StaticGetClassFlags()	{ return 0; }
 
 // (Stock 0x100f6910.)
 RGemScriptsData* RGemScriptsData::StaticNew()
@@ -1291,7 +1291,7 @@ GLM_HOOK_SYM( 0x100ef130, "??1RGemScripts@GLM@@UAE@XZ" )
 GLM_HOOK( 0x100ef1b0, FScriptDeleter<RGemScripts>::Delete )
 
 // (Stock 0x100ee570.)
-void* RGemScripts::operator new( unsigned int Size )
+void* RGemScripts::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( Size );
 	memset( Memory, 0, Size );
@@ -1303,7 +1303,7 @@ void RGemScripts::operator delete( void* Memory )
 	MEM_GetAlloc()->MemFree( Memory );
 }
 // (Stock 0x100ee5c0.)
-unsigned long RGemScripts::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong RGemScripts::StaticGetClassFlags()	{ return 0; }
 
 // (Stock 0x100f6a70.)
 void RGemScripts::StaticClassInit()
@@ -1350,19 +1350,19 @@ void RGemScripts::GemObjInitAttributes()
 	{
 		if( !Attrs->AttrFind( Counts[i], 0 ) )
 			Attrs->AttrSetInt( Attrs->AttrAdd( Counts[i], 0 ), 0 );
-		if( unsigned long Attr = Attrs->AttrFind( Counts[i], 0 ) )
+		if( GlmUnsignedLong Attr = Attrs->AttrFind( Counts[i], 0 ) )
 			Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 0x14 );
 	}
 	if( !Attrs->AttrFind( "AutoShare", 0 ) )
 		Attrs->AttrSetString( Attrs->AttrAdd( "AutoShare", 0 ), 0 );
-	if( unsigned long Attr = Attrs->AttrFind( "AutoShare", 0 ) )
+	if( GlmUnsignedLong Attr = Attrs->AttrFind( "AutoShare", 0 ) )
 		Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | 2 );
 	GemScriptsSetShared( Attrs->AttrGetString( Attrs->AttrFind( "AutoShare", 0 ), 0 )!=0 );
 }
 GLM_HOOK_SYM( 0x100ee910, "?GemObjInitAttributes@RGemScripts@GLM@@UAEXXZ" )
 
 // (Stock 0x100eeac0.)
-bool RGemScripts::GemObjAttributeSet( unsigned long Attr )
+bool RGemScripts::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	IGemAttrTable* Attrs = mAttributes;
 	if( Attr==Attrs->AttrFind( "AutoShare", 0 ) )
@@ -1372,46 +1372,46 @@ bool RGemScripts::GemObjAttributeSet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100eeac0, "?GemObjAttributeSet@RGemScripts@GLM@@UAE_NK@Z" )
 
 // The counts, from the data (when it is read). (Stock 0x100f6ae0.)
-bool RGemScripts::GemObjAttributeGet( unsigned long Attr )
+bool RGemScripts::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	RGemScriptsData* Data = ScriptCastData( GemObjGetData( true ) );
 	if( !Data )
 		return true;
 	IGemAttrTable* Attrs = mAttributes;
-	long Count = 0;
+	GlmLong Count = 0;
 	if( Attr==Attrs->AttrFind( "ScriptCount", 0 ) )
 		Count = Data->mScripts.mCount;
 	else if( Attr==Attrs->AttrFind( "ItemCount", 0 ) )
 	{
-		for( unsigned long i=0; i<Data->mScripts.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Data->mScripts.mCount; i++ )
 			Count += Data->mScripts.mData[i].mItems.mCount;
 	}
 	else if( Attr==Attrs->AttrFind( "ParamCount", 0 ) )
 	{
 		// Records: the attributes of each script that are its own (user flag 1 clear), and the parameters.
-		for( unsigned long i=0; i<Data->mScripts.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Data->mScripts.mCount; i++ )
 		{
 			RGemScriptsData::CScript& Script = Data->mScripts.mData[i];
-			for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+			for( GlmUnsignedLong a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
 				if( Script.mAttributes->AttrGetType( a ) && !(Script.mAttributes->AttrGetUser( a ) & 1) )
 					Count++;
-			for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+			for( GlmUnsignedLong k=0; k<Script.mItems.mCount; k++ )
 				Count += Script.mItems.mData[k].mParams.mCount;
 		}
 	}
 	else if( Attr==Attrs->AttrFind( "ValueCount", 0 ) )
 	{
 		// Values: one for each of those attributes, and the parameters' values.
-		for( unsigned long i=0; i<Data->mScripts.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Data->mScripts.mCount; i++ )
 		{
 			RGemScriptsData::CScript& Script = Data->mScripts.mData[i];
-			for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+			for( GlmUnsignedLong a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
 				if( Script.mAttributes->AttrGetType( a ) && !(Script.mAttributes->AttrGetUser( a ) & 1) )
 					Count++;
-			for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+			for( GlmUnsignedLong k=0; k<Script.mItems.mCount; k++ )
 			{
 				AClass::CParamList& Params = Script.mItems.mData[k].mParams;
-				for( unsigned long p=0; p<Params.mCount; p++ )
+				for( GlmUnsignedLong p=0; p<Params.mCount; p++ )
 					Count += Params.mData[p]->ParamGetValueCount();
 			}
 		}
@@ -1424,7 +1424,7 @@ bool RGemScripts::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100f6ae0, "?GemObjAttributeGet@RGemScripts@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100f6d40.)
-unsigned long RGemScripts::EntScriptGroupGetScriptCount()
+GlmUnsignedLong RGemScripts::EntScriptGroupGetScriptCount()
 {
 	RGemScriptsData* Data = ScriptCastData( GemObjGetData( false ) );
 	return Data ? Data->mScripts.mCount : 0;
@@ -1432,7 +1432,7 @@ unsigned long RGemScripts::EntScriptGroupGetScriptCount()
 GLM_HOOK_SYM( 0x100f6d40, "?EntScriptGroupGetScriptCount@RGemScripts@GLM@@UAEKXZ" )
 
 // (Stock 0x100f6d70.)
-IEntScript* RGemScripts::EntScriptGroupGetScript( unsigned long Index )
+IEntScript* RGemScripts::EntScriptGroupGetScript( GlmUnsignedLong Index )
 {
 	RGemScriptsData* Data = ScriptCastData( GemObjGetData( false ) );
 	if( Data && Index<Data->mScripts.mCount )
@@ -1450,7 +1450,7 @@ IEntScript* RGemScripts::EntScriptGroupGetScriptNamed( const char* Name )
 	if( !Data )
 		return 0;
 	CGemRefString Find( Name );
-	for( unsigned long i=0; i<Data->mScripts.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mScripts.mCount; i++ )
 		if( Data->mScripts.mData[i].mName.mIndex==Find.mIndex )
 			return &Data->mScripts.mData[i];
 	return 0;
@@ -1458,16 +1458,16 @@ IEntScript* RGemScripts::EntScriptGroupGetScriptNamed( const char* Name )
 GLM_HOOK_SYM( 0x100f6db0, "?EntScriptGroupGetScriptNamed@RGemScripts@GLM@@UAEPAVIEntScript@2@PBD@Z" )
 
 // The editor's dialogs: one, "Scripts" (stock 0x100ecf40, 0x100ecf50; the dialog class 0x100f45b0 is the editor's).
-unsigned long RGemScripts::GemObjGetEditDialogClassCount()		{ return 1; }
-const char* RGemScripts::GemObjGetEditDialogName( unsigned long Index )
+GlmUnsignedLong RGemScripts::GemObjGetEditDialogClassCount()		{ return 1; }
+const char* RGemScripts::GemObjGetEditDialogName( GlmUnsignedLong Index )
 {
 	return Index ? 0 : "Scripts";
 }
 GLM_HOOK_SYM( 0x100ecf50, "?GemObjGetEditDialogName@RGemScripts@GLM@@UAEPBDK@Z" )
-WDialogClass* RGemScripts::GemObjGetEditDialogClass( unsigned long Index )
+WDialogClass* RGemScripts::GemObjGetEditDialogClass( GlmUnsignedLong Index )
 {
 #if GLM_HYBRID
-	return ((WDialogClass* (__thiscall*)( RGemScripts*, unsigned long ))GlmStock( 0x100f45b0 ))( this, Index );
+	return ((WDialogClass* (__thiscall*)( RGemScripts*, GlmUnsignedLong ))GlmStock( 0x100f45b0 ))( this, Index );
 #else
 	return 0;	// (the game has no editor)
 #endif
@@ -1492,33 +1492,33 @@ WDialogClass* RGemScripts::GemObjGetEditDialogClass( unsigned long Index )
 // block's size exactly. The start-up crash this function caused was not here but in callees (AddParam through
 // CopyParams, BuildThreadInfo), which wrote the first element of an empty array at address 0: see the top of
 // the file.
-bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemScriptsData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long ScriptCount = Attrs->AttrGetInt( Attrs->AttrFind( "ScriptCount", 0 ), 0 );
-	unsigned long ItemCount = Attrs->AttrGetInt( Attrs->AttrFind( "ItemCount", 0 ), 0 );
-	unsigned long RecordCount = Attrs->AttrGetInt( Attrs->AttrFind( "ParamCount", 0 ), 0 );
+	GlmUnsignedLong ScriptCount = Attrs->AttrGetInt( Attrs->AttrFind( "ScriptCount", 0 ), 0 );
+	GlmUnsignedLong ItemCount = Attrs->AttrGetInt( Attrs->AttrFind( "ItemCount", 0 ), 0 );
+	GlmUnsignedLong RecordCount = Attrs->AttrGetInt( Attrs->AttrFind( "ParamCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "ValueCount", 0 ), 0 );
 	if( !ScriptCount )
 		return true;
 	mScripts.Add( ScriptCount );
-	unsigned long Records = ScriptCount*3 + ItemCount*2;		// where the records begin, in 16 bytes
-	unsigned long Values = (Records + RecordCount)*4;			// where the values begin, in 4 bytes
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	GlmUnsignedLong Records = ScriptCount*3 + ItemCount*2;		// where the records begin, in 16 bytes
+	GlmUnsignedLong Values = (Records + RecordCount)*4;			// where the values begin, in 4 bytes
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
 		Script.mName = ScriptReadDword( File );
-		unsigned long Items = ScriptReadWord( File );
-		unsigned long FirstItem = ScriptReadWord( File );
+		GlmUnsignedLong Items = ScriptReadWord( File );
+		GlmUnsignedLong FirstItem = ScriptReadWord( File );
 		Script.mFrameRate = ScriptReadFloat( File );
 		Script.mFrameCount = ScriptReadFloat( File );
 		Script.mAttributes = GlmCast<RGemObject>( mParent )->GemObjCreatePrivateAttributes( 0 );
 		Script.mScripts = ScriptCastScripts( GlmCast<RGemObject>( mParent ) );
 		Script.mSerial = 0;
-		unsigned long Attributes = ScriptReadWord( File );
-		unsigned long FirstAttribute = ScriptReadWord( File );
+		GlmUnsignedLong Attributes = ScriptReadWord( File );
+		GlmUnsignedLong FirstAttribute = ScriptReadWord( File );
 		for( int i=0; i<7; i++ )
 			ScriptReadDword( File );
 
@@ -1526,23 +1526,23 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 		if( Attributes )
 		{
 			Script.mAttributes->AttrSetNotifyModify( false );
-			unsigned long Back = File->FileTell();
+			GlmUnsignedLong Back = File->FileTell();
 			File->FileSeek( (Records + FirstAttribute)*16 );
-			for( unsigned long a=0; a<Attributes; a++ )
+			for( GlmUnsignedLong a=0; a<Attributes; a++ )
 			{
 				CGemRefString Name( ScriptReadDword( File ) );
-				unsigned long Type = ScriptReadWord( File );
-				unsigned long Index = ScriptReadWord( File );
-				unsigned long Value = ScriptReadDword( File );
+				GlmUnsignedLong Type = ScriptReadWord( File );
+				GlmUnsignedLong Index = ScriptReadWord( File );
+				GlmUnsignedLong Value = ScriptReadDword( File );
 				ScriptReadDword( File );
-				unsigned long Next = File->FileTell();
+				GlmUnsignedLong Next = File->FileTell();
 				File->FileSeek( (Values + Value)*4 );
 				IGemAttrTable* ScriptAttrs = Script.mAttributes;
 				switch( Type )
 				{
 				case IGemAttrTable::ATTR_Int:
 				{
-					long Int = ScriptReadDword( File );
+					GlmLong Int = ScriptReadDword( File );
 					ScriptAttrs->AttrSetInt( ScriptAttrs->AttrAdd( *Name, Index ), Int );
 					break;
 				}
@@ -1560,7 +1560,7 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 				}
 				case IGemAttrTable::ATTR_Object:
 				{
-					RObject* Object = (RObject*)ScriptReadDword( File );	// (an object: the data's fixups made it one)
+					RObject* Object = GemFixupObject( ScriptReadDword( File ) );	// (an object: the data's fixups made it one)
 					ScriptAttrs->AttrSetObject( ScriptAttrs->AttrAdd( *Name, Index ), Object );
 					break;
 				}
@@ -1574,18 +1574,18 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 		// The items: each takes its class's parameters, with the values of the file.
 		if( Items )
 		{
-			unsigned long Back = File->FileTell();
+			GlmUnsignedLong Back = File->FileTell();
 			Script.mItems.Add( Items );
 			File->FileSeek( ScriptCount*48 + FirstItem*32 );
-			for( unsigned long k=0; k<Items; k++ )
+			for( GlmUnsignedLong k=0; k<Items; k++ )
 			{
 				SItem& Item = Script.mItems.mData[k];
 				Item.mClassName = ScriptReadDword( File );
 				Item.mClass = 0;
 				if( Item.mClassName.mIndex )
 				{
-					unsigned long Classes = RClass::StaticGetClassCount();
-					for( unsigned long c=0; c<Classes; c++ )
+					GlmUnsignedLong Classes = RClass::StaticGetClassCount();
+					for( GlmUnsignedLong c=0; c<Classes; c++ )
 					{
 						AClass* Class = ScriptCastClass( RClass::StaticGetClassIndexed( c ) );
 						if( Class && Class->mNames[0].mIndex==Item.mClassName.mIndex )
@@ -1598,26 +1598,26 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 					if( !Item.mClass )
 					{
 						LOG_Logf( (char*)"Unable to find ability class \"%s\"", *Item.mClassName );
-						Item.mClassName = 0ul;
+						Item.mClassName = GlmUnsignedLong( 0 );
 					}
 				}
 				Item.mStart = ScriptReadFloat( File );
 				Item.mThread = ScriptReadWord( File );
-				unsigned long Params = ScriptReadWord( File );
-				unsigned long FirstParam = ScriptReadDword( File );
+				GlmUnsignedLong Params = ScriptReadWord( File );
+				GlmUnsignedLong FirstParam = ScriptReadDword( File );
 				Item.mFlags = ScriptReadDword( File );
 				for( int i=0; i<3; i++ )
 					ScriptReadDword( File );
 				if( !Params )
 					continue;
-				unsigned long ItemBack = File->FileTell();
+				GlmUnsignedLong ItemBack = File->FileTell();
 				File->FileSeek( (Records + FirstParam)*16 );
-				for( unsigned long p=0; p<Params; p++ )
+				for( GlmUnsignedLong p=0; p<Params; p++ )
 				{
 					CGemRefString Name( ScriptReadDword( File ) );
-					unsigned long Type = ScriptReadWord( File );
-					unsigned long Count = ScriptReadWord( File );
-					unsigned long Value = ScriptReadDword( File );
+					GlmUnsignedLong Type = ScriptReadWord( File );
+					GlmUnsignedLong Count = ScriptReadWord( File );
+					GlmUnsignedLong Value = ScriptReadDword( File );
 					ScriptReadDword( File );
 					if( !Count )
 						continue;
@@ -1629,36 +1629,36 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 					Param->ParamRemoveValues( 0, Param->ParamGetValueCount() );
 					if( !Count )
 						continue;
-					unsigned long Next = File->FileTell();
+					GlmUnsignedLong Next = File->FileTell();
 					File->FileSeek( (Values + Value)*4 );
 					switch( Type )
 					{
 					case AClass::IParam::PARAM_Integer:
-						for( unsigned long v=0; v<Count; v++ )
+						for( GlmUnsignedLong v=0; v<Count; v++ )
 						{
 							AClass::IParamValue* Slot = Param->ParamGetValue( v, true );
 							Slot->ValueSetInt( ScriptReadDword( File ) );
 						}
 						break;
 					case AClass::IParam::PARAM_Float:
-						for( unsigned long v=0; v<Count; v++ )
+						for( GlmUnsignedLong v=0; v<Count; v++ )
 						{
 							AClass::IParamValue* Slot = Param->ParamGetValue( v, true );
 							Slot->ValueSetFloat( ScriptReadFloat( File ) );
 						}
 						break;
 					case AClass::IParam::PARAM_String:
-						for( unsigned long v=0; v<Count; v++ )
+						for( GlmUnsignedLong v=0; v<Count; v++ )
 						{
 							CGemRefString Text( ScriptReadDword( File ) );
 							Param->ParamGetValue( v, true )->ValueSetString( *Text );
 						}
 						break;
 					case AClass::IParam::PARAM_Object:
-						for( unsigned long v=0; v<Count; v++ )
+						for( GlmUnsignedLong v=0; v<Count; v++ )
 						{
 							AClass::IParamValue* Slot = Param->ParamGetValue( v, true );
-							Slot->ValueSetObject( (RObject*)ScriptReadDword( File ) );
+							Slot->ValueSetObject( GemFixupObject( ScriptReadDword( File ) ) );
 						}
 						break;
 					}
@@ -1669,20 +1669,20 @@ bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 			File->FileSeek( Back );
 		}
 	}
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 		mScripts.mData[s].BuildThreadInfo();
 	return true;
 }
 GLM_HOOK_SYM( 0x100f6f30, "?GemObjDataLoad@RGemScriptsData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
 
 // A value written from a temporary, as the stock code writes them (Size bytes of it: a word is the low half).
-template<class T> static inline void ScriptWrite( IFileWrite* File, T Value, unsigned long Size )
+template<class T> static inline void ScriptWrite( IFileWrite* File, T Value, GlmUnsignedLong Size )
 {
 	File->FileWrite( &Value, Size );
 }
 
 // Whether a script's attribute is saved with it: a used entry that is the script's own (user flag 1 clear).
-static inline bool ScriptAttrSaved( IGemAttrTable* Attrs, unsigned long Attr )
+static inline bool ScriptAttrSaved( IGemAttrTable* Attrs, GlmUnsignedLong Attr )
 {
 	return Attrs->AttrGetType( Attr ) && !(Attrs->AttrGetUser( Attr ) & 1);
 }
@@ -1699,7 +1699,7 @@ bool RGemScriptsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long ScriptCount = Attrs->AttrGetInt( Attrs->AttrFind( "ScriptCount", 0 ), 0 );
+	GlmUnsignedLong ScriptCount = Attrs->AttrGetInt( Attrs->AttrFind( "ScriptCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "ItemCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "ParamCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "ValueCount", 0 ), 0 );
@@ -1708,102 +1708,102 @@ bool RGemScriptsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
-	unsigned long FirstItem = 0, FirstRecord = 0, FirstValue = 0;
+	GlmUnsignedLong FirstItem = 0, FirstRecord = 0, FirstValue = 0;
 
 	// The scripts (48 bytes each).
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
-		unsigned long Attributes = 0;
-		for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+		GlmUnsignedLong Attributes = 0;
+		for( GlmUnsignedLong a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
 			if( ScriptAttrSaved( Script.mAttributes, a ) )
 				Attributes++;
 		Fixups->FixupAddNames( File->FileTell(), 1 );
-		ScriptWrite<unsigned long>( File, Script.mName.mIndex, 4 );
-		ScriptWrite<unsigned long>( File, Script.mItems.mCount, 2 );
-		ScriptWrite<unsigned long>( File, FirstItem, 2 );
+		ScriptWrite<GlmUnsignedLong>( File, Script.mName.mIndex, 4 );
+		ScriptWrite<GlmUnsignedLong>( File, Script.mItems.mCount, 2 );
+		ScriptWrite<GlmUnsignedLong>( File, FirstItem, 2 );
 		FirstItem += Script.mItems.mCount;
 		ScriptWrite<float>( File, Script.mFrameRate, 4 );
 		ScriptWrite<float>( File, Script.mFrameCount, 4 );
-		ScriptWrite<unsigned long>( File, Attributes, 2 );
-		ScriptWrite<unsigned long>( File, FirstRecord, 2 );
+		ScriptWrite<GlmUnsignedLong>( File, Attributes, 2 );
+		ScriptWrite<GlmUnsignedLong>( File, FirstRecord, 2 );
 		FirstRecord += Attributes;
 		for( int i=7; i; i-- )
-			ScriptWrite<unsigned long>( File, 0, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, 0, 4 );
 	}
 
 	// The items (32 bytes each).
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
-		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		for( GlmUnsignedLong k=0; k<Script.mItems.mCount; k++ )
 		{
 			SItem& Item = Script.mItems.mData[k];
 			Fixups->FixupAddNames( File->FileTell(), 1 );
-			ScriptWrite<unsigned long>( File, Item.mClassName.mIndex, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, Item.mClassName.mIndex, 4 );
 			ScriptWrite<float>( File, Item.mStart, 4 );
-			ScriptWrite<unsigned long>( File, (unsigned short)Item.mThread, 2 );
-			ScriptWrite<unsigned long>( File, Item.mParams.mCount, 2 );
-			ScriptWrite<unsigned long>( File, FirstRecord, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, (unsigned short)Item.mThread, 2 );
+			ScriptWrite<GlmUnsignedLong>( File, Item.mParams.mCount, 2 );
+			ScriptWrite<GlmUnsignedLong>( File, FirstRecord, 4 );
 			FirstRecord += Item.mParams.mCount;
-			ScriptWrite<unsigned long>( File, Item.mFlags, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, Item.mFlags, 4 );
 			for( int i=3; i; i-- )
-				ScriptWrite<unsigned long>( File, 0, 4 );
+				ScriptWrite<GlmUnsignedLong>( File, 0, 4 );
 		}
 	}
 
 	// The records (16 bytes each) of the scripts' attributes: one value each.
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
-		for( unsigned long a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
+		for( GlmUnsignedLong a=1; a<=Script.mAttributes->AttrGetCount(); a++ )
 		{
 			if( !ScriptAttrSaved( Script.mAttributes, a ) )
 				continue;
 			CGemRefString Name( Script.mAttributes->AttrGetName( a ) );
 			Fixups->FixupAddNames( File->FileTell(), 1 );
-			ScriptWrite<unsigned long>( File, Name.mIndex, 4 );
-			ScriptWrite<unsigned long>( File, Script.mAttributes->AttrGetType( a ), 2 );
-			ScriptWrite<unsigned long>( File, Script.mAttributes->AttrGetIndex( a ), 2 );
-			ScriptWrite<unsigned long>( File, FirstValue, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, Name.mIndex, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, Script.mAttributes->AttrGetType( a ), 2 );
+			ScriptWrite<GlmUnsignedLong>( File, Script.mAttributes->AttrGetIndex( a ), 2 );
+			ScriptWrite<GlmUnsignedLong>( File, FirstValue, 4 );
 			FirstValue++;
-			ScriptWrite<unsigned long>( File, 0, 4 );
+			ScriptWrite<GlmUnsignedLong>( File, 0, 4 );
 		}
 	}
 
 	// The records of the items' parameters: their values' count and first.
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
-		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		for( GlmUnsignedLong k=0; k<Script.mItems.mCount; k++ )
 		{
 			AClass::CParamList& Params = Script.mItems.mData[k].mParams;
-			for( unsigned long p=0; p<Params.mCount; p++ )
+			for( GlmUnsignedLong p=0; p<Params.mCount; p++ )
 			{
 				AClass::IParam* Param = Params.mData[p];
 				Fixups->FixupAddNames( File->FileTell(), 1 );
-				ScriptWrite<unsigned long>( File, Param->ParamGetNameRef().mIndex, 4 );
-				ScriptWrite<unsigned long>( File, Param->ParamGetType(), 2 );
-				ScriptWrite<unsigned long>( File, Param->ParamGetValueCount(), 2 );
-				ScriptWrite<unsigned long>( File, FirstValue, 4 );
+				ScriptWrite<GlmUnsignedLong>( File, Param->ParamGetNameRef().mIndex, 4 );
+				ScriptWrite<GlmUnsignedLong>( File, Param->ParamGetType(), 2 );
+				ScriptWrite<GlmUnsignedLong>( File, Param->ParamGetValueCount(), 2 );
+				ScriptWrite<GlmUnsignedLong>( File, FirstValue, 4 );
 				FirstValue += Param->ParamGetValueCount();
-				ScriptWrite<unsigned long>( File, 0, 4 );
+				ScriptWrite<GlmUnsignedLong>( File, 0, 4 );
 			}
 		}
 	}
 
 	// The scripts' attributes' values (4 bytes each).
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		IGemAttrTable* ScriptAttrs = mScripts.mData[s].mAttributes;
-		for( unsigned long a=1; a<=ScriptAttrs->AttrGetCount(); a++ )
+		for( GlmUnsignedLong a=1; a<=ScriptAttrs->AttrGetCount(); a++ )
 		{
 			if( !ScriptAttrSaved( ScriptAttrs, a ) )
 				continue;
 			switch( ScriptAttrs->AttrGetType( a ) )
 			{
 			case IGemAttrTable::ATTR_Int:
-				ScriptWrite<long>( File, ScriptAttrs->AttrGetInt( a, 0 ), 4 );
+				ScriptWrite<GlmLong>( File, ScriptAttrs->AttrGetInt( a, 0 ), 4 );
 				break;
 			case IGemAttrTable::ATTR_Float:
 				ScriptWrite<float>( File, ScriptAttrs->AttrGetFloat( a, 0.f ), 4 );
@@ -1812,50 +1812,50 @@ bool RGemScriptsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups )
 			{
 				CGemRefString Text( ScriptAttrs->AttrGetString( a, 0 ) );
 				Fixups->FixupAddNames( File->FileTell(), 1 );
-				ScriptWrite<unsigned long>( File, Text.mIndex, 4 );
+				ScriptWrite<GlmUnsignedLong>( File, Text.mIndex, 4 );
 				break;
 			}
 			case IGemAttrTable::ATTR_Object:
 				Fixups->FixupAddObjects( File->FileTell(), 1 );
-				ScriptWrite<RGemObject*>( File, ScriptAttrs->AttrGetObject( a, 0 ), 4 );
+				ScriptWrite<GlmUnsignedLong>( File, GemFixupValue( ScriptAttrs->AttrGetObject( a, 0 ) ), 4 );
 				break;
 			}
 		}
 	}
 
 	// The items' parameters' values.
-	for( unsigned long s=0; s<ScriptCount; s++ )
+	for( GlmUnsignedLong s=0; s<ScriptCount; s++ )
 	{
 		CScript& Script = mScripts.mData[s];
-		for( unsigned long k=0; k<Script.mItems.mCount; k++ )
+		for( GlmUnsignedLong k=0; k<Script.mItems.mCount; k++ )
 		{
 			AClass::CParamList& Params = Script.mItems.mData[k].mParams;
-			for( unsigned long p=0; p<Params.mCount; p++ )
+			for( GlmUnsignedLong p=0; p<Params.mCount; p++ )
 			{
 				AClass::IParam* Param = Params.mData[p];
 				switch( Param->ParamGetType() )
 				{
 				case AClass::IParam::PARAM_Integer:
-					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
-						ScriptWrite<long>( File, Param->ParamGetValue( v, true )->ValueGetInt(), 4 );
+					for( GlmUnsignedLong v=0; v<Param->ParamGetValueCount(); v++ )
+						ScriptWrite<GlmLong>( File, Param->ParamGetValue( v, true )->ValueGetInt(), 4 );
 					break;
 				case AClass::IParam::PARAM_Float:
-					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+					for( GlmUnsignedLong v=0; v<Param->ParamGetValueCount(); v++ )
 						ScriptWrite<float>( File, Param->ParamGetValue( v, true )->ValueGetFloat(), 4 );
 					break;
 				case AClass::IParam::PARAM_String:
-					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+					for( GlmUnsignedLong v=0; v<Param->ParamGetValueCount(); v++ )
 					{
 						Fixups->FixupAddNames( File->FileTell(), 1 );
 						CGemRefString Text( Param->ParamGetValue( v, true )->ValueGetString() );
-						ScriptWrite<unsigned long>( File, Text.mIndex, 4 );
+						ScriptWrite<GlmUnsignedLong>( File, Text.mIndex, 4 );
 					}
 					break;
 				case AClass::IParam::PARAM_Object:
-					for( unsigned long v=0; v<Param->ParamGetValueCount(); v++ )
+					for( GlmUnsignedLong v=0; v<Param->ParamGetValueCount(); v++ )
 					{
 						Fixups->FixupAddObjects( File->FileTell(), 1 );
-						ScriptWrite<RGemObject*>( File, Param->ParamGetValue( v, true )->ValueGetObject(), 4 );
+						ScriptWrite<GlmUnsignedLong>( File, GemFixupValue( Param->ParamGetValue( v, true )->ValueGetObject() ), 4 );
 					}
 					break;
 				}
@@ -1949,13 +1949,13 @@ static FEAST::ILibClient* ScriptFeastSetClient( FEAST::ILibClient* Client )
 {
 	return ((FEAST::ILibClient* (__cdecl*)( FEAST::ILibClient* ))GlmStock( 0x101c6510 ))( Client );
 }
-static FEAST::IPrsParser* ScriptFeastPrsCreate( unsigned long LookAhead )
+static FEAST::IPrsParser* ScriptFeastPrsCreate( GlmUnsignedLong LookAhead )
 {
-	return ((FEAST::IPrsParser* (__cdecl*)( unsigned long ))GlmStock( 0x101c6820 ))( LookAhead );
+	return ((FEAST::IPrsParser* (__cdecl*)( GlmUnsignedLong ))GlmStock( 0x101c6820 ))( LookAhead );
 }
 #else
 static FEAST::ILibClient* ScriptFeastSetClient( FEAST::ILibClient* Client )	{ return FEAST::LIB_SetClient( Client ); }
-static FEAST::IPrsParser* ScriptFeastPrsCreate( unsigned long LookAhead )		{ return FEAST::IPrsParser::PrsCreate( LookAhead ); }
+static FEAST::IPrsParser* ScriptFeastPrsCreate( GlmUnsignedLong LookAhead )		{ return FEAST::IPrsParser::PrsCreate( LookAhead ); }
 #endif
 
 GLM_API FEAST::ILibClient* SCR_FeastGetClient();
@@ -2128,23 +2128,23 @@ void RGemQuantPointFramesData::StaticClassInit()	{ StaticGetClass()->mVersion = 
 GLM_HOOK( 0x100eb920, RGemQuantPointFramesData::StaticClassInit )
 
 // (Stock 0x100ec070.)
-bool RGemPointFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemPointFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
+	GlmUnsignedLong Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
 	if( Frames )
 	{
 		mFrames.Add( Frames );
-		for( unsigned long i=0; i<Frames; i++ )
+		for( GlmUnsignedLong i=0; i<Frames; i++ )
 		{
 			File->FileRead( &mFrames.mData[i].mRetailUnknown10[0], 12 );
 			File->FileRead( &mFrames.mData[i].mRetailUnknown10[12], 12 );
 		}
 		if( Points && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 			{
 				mFrames.mData[i].mPoints.SetCountExact( Points );
 				File->FileRead( mFrames.mData[i].mPoints.mData, Points*12 );
@@ -2160,17 +2160,17 @@ bool RGemPointFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixu
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
+	GlmUnsignedLong Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
 	if( Frames )
 	{
-		for( unsigned long i=0; i<Frames; i++ )
+		for( GlmUnsignedLong i=0; i<Frames; i++ )
 		{
 			File->FileWrite( &mFrames.mData[i].mRetailUnknown10[0], 12 );
 			File->FileWrite( &mFrames.mData[i].mRetailUnknown10[12], 12 );
 		}
 		if( Points && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 				File->FileWrite( mFrames.mData[i].mPoints.mData, Points*12 );
 	}
 	return true;
@@ -2178,30 +2178,30 @@ bool RGemPointFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixu
 GLM_HOOK_SYM( 0x100ec1a0, "?GemObjDataSave@RGemPointFramesData@GLM@@UAE_NPAVIFileWrite@2@PAVIGemFixupTable@2@@Z" )
 
 // (Stock 0x100ec820.)
-bool RGemQuantPointFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemQuantPointFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long Groups = Attrs->AttrGetInt( Attrs->AttrFind( "GroupCount", 0 ), 0 );
-	unsigned long Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
+	GlmUnsignedLong Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong Groups = Attrs->AttrGetInt( Attrs->AttrFind( "GroupCount", 0 ), 0 );
+	GlmUnsignedLong Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
 	if( Frames )
 	{
 		mFrames.Add( Frames );
-		for( unsigned long i=0; i<Frames; i++ )
+		for( GlmUnsignedLong i=0; i<Frames; i++ )
 		{
 			File->FileRead( &mFrames.mData[i].mRetailUnknown20[0], 12 );
 			File->FileRead( &mFrames.mData[i].mRetailUnknown20[12], 12 );
 		}
 		if( Groups && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 			{
 				mFrames.mData[i].mRetailUnknown10.SetCountExact( Groups );
 				File->FileRead( mFrames.mData[i].mRetailUnknown10.mData, Groups*0x18 );
 			}
 		if( Points && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 			{
 				mFrames.mData[i].mPoints.SetCountExact( Points );
 				File->FileRead( mFrames.mData[i].mPoints.mData, Points*4 );
@@ -2217,21 +2217,21 @@ bool RGemQuantPointFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable*
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long Groups = Attrs->AttrGetInt( Attrs->AttrFind( "GroupCount", 0 ), 0 );
-	unsigned long Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
+	GlmUnsignedLong Frames = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong Groups = Attrs->AttrGetInt( Attrs->AttrFind( "GroupCount", 0 ), 0 );
+	GlmUnsignedLong Points = Attrs->AttrGetInt( Attrs->AttrFind( "PointCount", 0 ), 0 );
 	if( Frames )
 	{
-		for( unsigned long i=0; i<Frames; i++ )
+		for( GlmUnsignedLong i=0; i<Frames; i++ )
 		{
 			File->FileWrite( &mFrames.mData[i].mRetailUnknown20[0], 12 );
 			File->FileWrite( &mFrames.mData[i].mRetailUnknown20[12], 12 );
 		}
 		if( Groups && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 				File->FileWrite( mFrames.mData[i].mRetailUnknown10.mData, Groups*0x18 );
 		if( Points && Frames )
-			for( unsigned long i=0; i<Frames; i++ )
+			for( GlmUnsignedLong i=0; i<Frames; i++ )
 				File->FileWrite( mFrames.mData[i].mPoints.mData, Points*4 );
 	}
 	return true;

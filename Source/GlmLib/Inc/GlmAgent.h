@@ -43,52 +43,52 @@ public:
 class IEntAgentChannel
 {
 public:
-	virtual unsigned long ChannelGetIndex() = 0;					// 0
+	virtual GlmUnsignedLong ChannelGetIndex() = 0;					// 0
 	virtual const char* ChannelGetName() = 0;						// 1
 	virtual const char* ChannelGetScriptName() = 0;					// 2
 	virtual float ChannelGetScriptRate() = 0;						// 3
 	virtual float ChannelGetScriptBlendTime() = 0;					// 4
-	virtual unsigned long ChannelGetFlags() = 0;					// 5
+	virtual GlmUnsignedLong ChannelGetFlags() = 0;					// 5
 	virtual IEntAgentChannel* ChannelGetSyncChannel() = 0;			// 6
 	virtual float ChannelGetStartFraction() = 0;					// 7
-	virtual unsigned long ChannelGetNotifyCount() = 0;				// 8
-	virtual float ChannelGetNotifyTime( unsigned long Index ) = 0;	// 9
-	virtual const char* ChannelGetNotifyText( unsigned long Index ) = 0;	// 10
+	virtual GlmUnsignedLong ChannelGetNotifyCount() = 0;				// 8
+	virtual float ChannelGetNotifyTime( GlmUnsignedLong Index ) = 0;	// 9
+	virtual const char* ChannelGetNotifyText( GlmUnsignedLong Index ) = 0;	// 10
 	virtual float ChannelGetBoundTime() = 0;						// 11
 	virtual IEntAgentAction* ChannelGetBoundAction() = 0;			// 12
-	virtual unsigned long ChannelGetBoundLevel() = 0;				// 13
+	virtual GlmUnsignedLong ChannelGetBoundLevel() = 0;				// 13
 	virtual bool ChannelReset() = 0;								// 14
 };
 
 class IEntAgentInput
 {
 public:
-	virtual unsigned long InputGetIndex() = 0;						// 0 (name?)
+	virtual GlmUnsignedLong InputGetIndex() = 0;						// 0 (name?)
 	virtual const char* InputGetName() = 0;							// 1
-	virtual unsigned long InputGetValueCount() = 0;					// 2
-	virtual const char* InputGetValueName( unsigned long Index ) = 0;	// 3
+	virtual GlmUnsignedLong InputGetValueCount() = 0;					// 2
+	virtual const char* InputGetValueName( GlmUnsignedLong Index ) = 0;	// 3
 	virtual bool InputSetCurValue( const char* Value ) = 0;			// 4
 	virtual const char* InputGetCurValue() = 0;						// 5
-	virtual bool InputSetFlags( unsigned long Flags ) = 0;			// 6: bit 0: locked
-	virtual unsigned long InputGetFlags() = 0;						// 7
+	virtual bool InputSetFlags( GlmUnsignedLong Flags ) = 0;			// 6: bit 0: locked
+	virtual GlmUnsignedLong InputGetFlags() = 0;						// 7
 };
 
 class IEntAgent
 {
 public:
 	virtual bool AgentDestroy() = 0;										// 0
-	virtual unsigned long AgentGetSetUpCount() = 0;							// 1 (name?) how often the agent was set up
+	virtual GlmUnsignedLong AgentGetSetUpCount() = 0;							// 1 (name?) how often the agent was set up
 	virtual REntEntity* AgentGetEntity() = 0;								// 2 (name?)
 	virtual bool AgentUpdate( float DeltaSeconds ) = 0;						// 3
 	virtual bool AgentTest( const char* Name, bool Release ) = 0;			// 4 (name?) a test block's onpress/onrelease
-	virtual unsigned long AgentGetChannelCount() = 0;						// 5
-	virtual IEntAgentChannel* AgentGetChannel( unsigned long Index ) = 0;	// 6
+	virtual GlmUnsignedLong AgentGetChannelCount() = 0;						// 5
+	virtual IEntAgentChannel* AgentGetChannel( GlmUnsignedLong Index ) = 0;	// 6
 	virtual IEntAgentChannel* AgentGetChannelNamed( const char* Name ) = 0;	// 7 (name?)
-	virtual unsigned long AgentGetInputCount() = 0;							// 8
-	virtual IEntAgentInput* AgentGetInput( unsigned long Index ) = 0;		// 9
+	virtual GlmUnsignedLong AgentGetInputCount() = 0;							// 8
+	virtual IEntAgentInput* AgentGetInput( GlmUnsignedLong Index ) = 0;		// 9
 	virtual IEntAgentInput* AgentGetInputNamed( const char* Name ) = 0;		// 10
-	virtual unsigned long AgentGetActionCount() = 0;						// 11
-	virtual IEntAgentAction* AgentGetAction( unsigned long Index ) = 0;		// 12
+	virtual GlmUnsignedLong AgentGetActionCount() = 0;						// 11
+	virtual IEntAgentAction* AgentGetAction( GlmUnsignedLong Index ) = 0;		// 12
 	virtual IEntAgentAction* AgentGetActionNamed( const char* Name ) = 0;	// 13
 	virtual float AgentExecuteImmediateAction( const char* Text ) = 0;		// 14
 	virtual bool AgentLoadState( IFileRead* File ) = 0;						// 15 (name?)
@@ -103,13 +103,13 @@ public:
 	RGemAgentBase();
 	RGemAgentBase( const RGemAgentBase& );
 	virtual ~RGemAgentBase();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemAgentBase& operator=( const RGemAgentBase& );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemAgentBase* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -126,14 +126,14 @@ private:
 //
 struct FAgentStack
 {
-	TDatArray<unsigned long>	mItems;		// 0x00
-	unsigned long				mTop;		// 0x10
+	TDatArray<GlmUnsignedLong>	mItems;		// 0x00
+	GlmUnsignedLong				mTop;		// 0x10
 
 	FAgentStack() : mTop( 0 ) {}
-	void Push( const unsigned long& Item );
-	unsigned long Pop();
-	unsigned long Peek() { return mItems.mData[mTop-1]; }
-	unsigned long Count() { return mTop; }
+	void Push( const GlmUnsignedLong& Item );
+	GlmUnsignedLong Pop();
+	GlmUnsignedLong Peek() { return mItems.mData[mTop-1]; }
+	GlmUnsignedLong Count() { return mTop; }
 	void Empty();
 };
 
@@ -190,7 +190,7 @@ class CGemAgentAction : public IEntAgentAction
 public:
 	CGemRefString				mName;		// 0x04
 	TDatArray<CGemRefString>	mStrings;	// 0x08: what the code pushes (PUSHS)
-	TDatArray<unsigned long>	mCode;		// 0x18
+	TDatArray<GlmUnsignedLong>	mCode;		// 0x18
 	CGemAgentScript*			mScript;	// 0x28: the rule tree
 
 	CGemAgentAction();
@@ -216,7 +216,7 @@ struct SAgentInputDef
 	CGemRefString					mName;			// 0x00
 	TDatArray<SAgentInputValue>		mValues;		// 0x04
 	TDatArray<CGemRefString>		mTransitions;	// 0x14
-	unsigned long					mFlags;			// 0x24: 2 for an input written ".Name" (name?)
+	GlmUnsignedLong					mFlags;			// 0x24: 2 for an input written ".Name" (name?)
 
 	SAgentInputDef();
 	~SAgentInputDef();
@@ -254,7 +254,7 @@ public:
 	TDatArray<CGemAgentAction>			mActions;		// 0x20
 	TDatArray<SAgentTest>				mTests;			// 0x30
 	FAgentStack							mRandomBlocks;	// 0x40: the compiler's open "random" blocks
-	unsigned long						mRandomCount;	// 0x54: random blocks of all actions
+	GlmUnsignedLong						mRandomCount;	// 0x54: random blocks of all actions
 	TDatArray<CGemAgentScriptContext*>	mAgents;		// 0x58
 
 	CGemAgentScript();
@@ -269,9 +269,9 @@ public:
 	bool CompileAction( CGemAgentAction* Action, FEAST::IPrsNode* Body, IFileReadWrite* Code, bool Top );
 	void SetUpAgents();
 	// The interpreter.
-	bool InterpretAction( CGemAgentAction* Action, CGemAgentScriptContext* Agent, unsigned long* Channel );
-	bool RecursiveInterpretAction( CGemAgentAction* Action, CGemAgentScriptContext* Agent, FAgentStack* Values, FAgentStack* Channels, long* StringStart, unsigned long* Channel );
-	bool ImmediateAction( const char* Text, CGemAgentScriptContext* Agent, unsigned long* Channel );
+	bool InterpretAction( CGemAgentAction* Action, CGemAgentScriptContext* Agent, GlmUnsignedLong* Channel );
+	bool RecursiveInterpretAction( CGemAgentAction* Action, CGemAgentScriptContext* Agent, FAgentStack* Values, FAgentStack* Channels, GlmLong* StringStart, GlmUnsignedLong* Channel );
+	bool ImmediateAction( const char* Text, CGemAgentScriptContext* Agent, GlmUnsignedLong* Channel );
 };
 
 /*-----------------------------------------------------------------------------
@@ -288,37 +288,37 @@ public:
 		CGemRefString	mText;
 	};
 	CGemRefString				mName;			// 0x04
-	unsigned long				mIndex;			// 0x08
-	unsigned long				mBoundLevel;	// 0x0c
+	GlmUnsignedLong				mIndex;			// 0x08
+	GlmUnsignedLong				mBoundLevel;	// 0x0c
 	float						mBoundTime;		// 0x10
 	CGemRefString				mScriptName;	// 0x14
 	float						mBlendTime;		// 0x18
 	float						mRate;			// 0x1c
-	unsigned long				mFlags;			// 0x20
+	GlmUnsignedLong				mFlags;			// 0x20
 	TDatArray<SNotify>			mNotifies;		// 0x24
-	TDatArray<unsigned long>	mFollowers;		// 0x34: the channels that took this one's binding (SETE)
+	TDatArray<GlmUnsignedLong>	mFollowers;		// 0x34: the channels that took this one's binding (SETE)
 	IEntAgentAction*			mBoundAction;	// 0x44
 	IEntAgentChannel*			mSyncChannel;	// 0x48
 	float						mStartFraction;	// 0x4c
-	long						mLeader;		// 0x50: the channel whose binding this one took, or -1
+	GlmLong						mLeader;		// 0x50: the channel whose binding this one took, or -1
 
 	CGemAgentChannel();
 	~CGemAgentChannel();
 	void Reset();
-	virtual unsigned long ChannelGetIndex();
+	virtual GlmUnsignedLong ChannelGetIndex();
 	virtual const char* ChannelGetName();
 	virtual const char* ChannelGetScriptName();
 	virtual float ChannelGetScriptRate();
 	virtual float ChannelGetScriptBlendTime();
-	virtual unsigned long ChannelGetFlags();
+	virtual GlmUnsignedLong ChannelGetFlags();
 	virtual IEntAgentChannel* ChannelGetSyncChannel();
 	virtual float ChannelGetStartFraction();
-	virtual unsigned long ChannelGetNotifyCount();
-	virtual float ChannelGetNotifyTime( unsigned long Index );
-	virtual const char* ChannelGetNotifyText( unsigned long Index );
+	virtual GlmUnsignedLong ChannelGetNotifyCount();
+	virtual float ChannelGetNotifyTime( GlmUnsignedLong Index );
+	virtual const char* ChannelGetNotifyText( GlmUnsignedLong Index );
 	virtual float ChannelGetBoundTime();
 	virtual IEntAgentAction* ChannelGetBoundAction();
-	virtual unsigned long ChannelGetBoundLevel();
+	virtual GlmUnsignedLong ChannelGetBoundLevel();
 	virtual bool ChannelReset();
 };
 
@@ -327,21 +327,21 @@ class CGemAgentInput : public IEntAgentInput
 {
 public:
 	CGemAgentScriptContext*		mAgent;			// 0x04
-	unsigned long				mIndex;			// 0x08: of the rule tree's input
-	unsigned long				mFlags;			// 0x0c: bit 0 locked, 1 (the tree's flag 2), 2 in a transition
+	GlmUnsignedLong				mIndex;			// 0x08: of the rule tree's input
+	GlmUnsignedLong				mFlags;			// 0x0c: bit 0 locked, 1 (the tree's flag 2), 2 in a transition
 	CGemRefString				mCurValue;		// 0x10
 	CGemRefString				mCurText;		// 0x14
 
 	CGemAgentInput();
 	~CGemAgentInput();
-	virtual unsigned long InputGetIndex();
+	virtual GlmUnsignedLong InputGetIndex();
 	virtual const char* InputGetName();
-	virtual unsigned long InputGetValueCount();
-	virtual const char* InputGetValueName( unsigned long Index );
+	virtual GlmUnsignedLong InputGetValueCount();
+	virtual const char* InputGetValueName( GlmUnsignedLong Index );
 	virtual bool InputSetCurValue( const char* Value );
 	virtual const char* InputGetCurValue();
-	virtual bool InputSetFlags( unsigned long Flags );
-	virtual unsigned long InputGetFlags();
+	virtual bool InputSetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong InputGetFlags();
 };
 
 //
@@ -350,14 +350,14 @@ public:
 //
 struct SAgentRandom
 {
-	unsigned long				mValue;		// 0x00
+	GlmUnsignedLong				mValue;		// 0x00
 	float						mKeepTime;	// 0x04
-	unsigned long				mNext;		// 0x08
+	GlmUnsignedLong				mNext;		// 0x08
 	TDatArray<unsigned char>	mOrder;		// 0x0c
 
 	SAgentRandom();
-	void Shuffle( unsigned long Times );
-	void Advance( unsigned long Total );
+	void Shuffle( GlmUnsignedLong Times );
+	void Advance( GlmUnsignedLong Total );
 };
 
 //
@@ -368,8 +368,8 @@ struct SAgentImmediate : public TDatListItem<SAgentImmediate>
 {
 	CGemRefString				mText;			// 0x08
 	TDatArray<CGemRefString>	mStrings;		// 0x0c
-	TDatArray<unsigned long>	mCode;			// 0x1c
-	unsigned long				mRandomCount;	// 0x2c: the tree's random blocks with this action's
+	TDatArray<GlmUnsignedLong>	mCode;			// 0x1c
+	GlmUnsignedLong				mRandomCount;	// 0x2c: the tree's random blocks with this action's
 
 	SAgentImmediate();
 	~SAgentImmediate();
@@ -378,7 +378,7 @@ struct SAgentImmediate : public TDatListItem<SAgentImmediate>
 // A timer of an agent: the action called when it runs out.
 struct SAgentTimer
 {
-	unsigned long	mAction;
+	GlmUnsignedLong	mAction;
 	float			mTime;
 };
 
@@ -392,7 +392,7 @@ class CGemAgentScriptContext : public IEntAgent
 public:
 	REntEntity*						mEntity;		// 0x04
 	CGemAgentScript*				mScript;		// 0x08
-	unsigned long					mSetUpCount;	// 0x0c
+	GlmUnsignedLong					mSetUpCount;	// 0x0c
 	TDatArray<CGemAgentChannel>		mChannels;		// 0x10
 	TDatArray<CGemAgentInput>		mInputs;		// 0x20
 	TDatArray<SAgentRandom>			mRandoms;		// 0x30
@@ -406,18 +406,18 @@ public:
 	bool SetUp( CGemAgentScript* Script, REntEntity* Entity );
 	bool Update( float DeltaSeconds );
 	virtual bool AgentDestroy();
-	virtual unsigned long AgentGetSetUpCount();
+	virtual GlmUnsignedLong AgentGetSetUpCount();
 	virtual REntEntity* AgentGetEntity();
 	virtual bool AgentUpdate( float DeltaSeconds );
 	virtual bool AgentTest( const char* Name, bool Release );
-	virtual unsigned long AgentGetChannelCount();
-	virtual IEntAgentChannel* AgentGetChannel( unsigned long Index );
+	virtual GlmUnsignedLong AgentGetChannelCount();
+	virtual IEntAgentChannel* AgentGetChannel( GlmUnsignedLong Index );
 	virtual IEntAgentChannel* AgentGetChannelNamed( const char* Name );
-	virtual unsigned long AgentGetInputCount();
-	virtual IEntAgentInput* AgentGetInput( unsigned long Index );
+	virtual GlmUnsignedLong AgentGetInputCount();
+	virtual IEntAgentInput* AgentGetInput( GlmUnsignedLong Index );
 	virtual IEntAgentInput* AgentGetInputNamed( const char* Name );
-	virtual unsigned long AgentGetActionCount();
-	virtual IEntAgentAction* AgentGetAction( unsigned long Index );
+	virtual GlmUnsignedLong AgentGetActionCount();
+	virtual IEntAgentAction* AgentGetAction( GlmUnsignedLong Index );
 	virtual IEntAgentAction* AgentGetActionNamed( const char* Name );
 	virtual float AgentExecuteImmediateAction( const char* Text );
 	virtual bool AgentLoadState( IFileRead* File );
@@ -439,14 +439,14 @@ public:
 	RGemAgent();
 	RGemAgent( RGemAgent& );
 	virtual ~RGemAgent();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemAgent& operator=( RGemAgent& );
 	virtual IEntAgent* GemAgentCreateEntAgent( REntEntity* Entity, TDatArray<CGemRefString>& Params );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemAgent* StaticNew();
 private:
 	GLM_DATA static RGemObjectClass* sClass;
@@ -461,15 +461,15 @@ public:
 	RGemAgentData();
 	RGemAgentData( const RGemAgentData& );
 	virtual ~RGemAgentData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemAgentData& operator=( const RGemAgentData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemAgentData* StaticNew();
 private:
 	GLM_DATA static RGemObjectDataClass* sClass;

@@ -56,7 +56,7 @@ GLM_HOOK( 0x100858e0, TDatArray<CGemRefString>::AddUninitialized )
 GLM_HOOK( 0x10089dc0, TDatArray<CGemRefString>::operator= )
 
 // Plug-in modules (PLG_Init's list, made by a static initialiser).
-template TDatArray<void*>::TDatArray( unsigned long );
+template TDatArray<void*>::TDatArray( GlmUnsignedLong );
 GLM_HOOK_SYM( 0x10087960, "??0?$TDatArray@PAX@GLM@@QAE@K@Z" )
 
 /*-----------------------------------------------------------------------------
@@ -67,7 +67,7 @@ GLM_HOOK_SYM( 0x10087960, "??0?$TDatArray@PAX@GLM@@QAE@K@Z" )
 GLM_LAYOUT( sizeof(RGemObjectClass::SStdAttr)==0x14 && sizeof(RGemFile::SLink)==0x1c && sizeof(CGemRefString)==4 && sizeof(CRefPtr)==4 );
 
 // RGemObjectClass's standard attributes.
-template TDatArray<RGemObjectClass::SStdAttr>::TDatArray( unsigned long );
+template TDatArray<RGemObjectClass::SStdAttr>::TDatArray( GlmUnsignedLong );
 template TDatArray<RGemObjectClass::SStdAttr>::~TDatArray();
 GLM_HOOK_SYM( 0x10088ce0, "??0?$TDatArray@USStdAttr@RGemObjectClass@GLM@@@GLM@@QAE@K@Z" )
 GLM_HOOK_SYM( 0x1008a790, "??1?$TDatArray@USStdAttr@RGemObjectClass@GLM@@@GLM@@QAE@XZ" )
@@ -84,7 +84,7 @@ GLM_HOOK( 0x10085fb0, TDatArray<RGemFile::SLink>::Shrink )
 GLM_HOOK( 0x10085a40, TDatArray<RGemFile::SLink>::AddUninitialized )
 
 // A link's places.
-template TDatArray<unsigned long*>::~TDatArray();
+template TDatArray<GlmUnsignedLong*>::~TDatArray();
 GLM_HOOK_SYM( 0x10088a20, "??1?$TDatArray@PAK@GLM@@QAE@XZ" )
 GLM_HOOK( 0x10086180, TDatArray<unsigned long*>::Shrink )
 GLM_HOOK( 0x10085e40, TDatArray<unsigned long*>::AddUninitialized )

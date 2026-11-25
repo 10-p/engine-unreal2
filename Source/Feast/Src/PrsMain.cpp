@@ -267,8 +267,15 @@ int CPrsParseProd::operator==( const CPrsParseProd& inProd )
 	if( mRule!=inProd.mRule )
 		return 0;
 	for( unsigned long i=0; i<mItemCount; i++ )
+	{
+#if !U2_STOCK_ABI
+		// (The stock reads past a shorter production's items, into heap bookkeeping that is never a rule.)
+		if( i>=inProd.mItemCount )
+			return 0;
+#endif
 		if( mItemRules[i]!=inProd.mItemRules[i] )
 			return 0;
+	}
 	return 1;
 }
 

@@ -39,8 +39,8 @@ public:
 	virtual RClass* GetClass();											// 3
 	virtual bool NodeSetEntity( REntEntity* Entity ) = 0;				// 4
 	virtual REntEntity* NodeGetEntity() = 0;							// 5
-	virtual bool NodeSetIndex( unsigned long Index ) = 0;				// 6
-	virtual unsigned long NodeGetIndex() = 0;							// 7
+	virtual bool NodeSetIndex( GlmUnsignedLong Index ) = 0;				// 6
+	virtual GlmUnsignedLong NodeGetIndex() = 0;							// 7
 	virtual bool NodeSetName( const char* Name ) = 0;					// 8
 	virtual const char* NodeGetName() = 0;								// 9
 	virtual bool NodeSetCoords( const VCoords3& Coords, bool InEntity ) = 0;	// 10: InEntity: Coords are the entity's
@@ -53,12 +53,12 @@ public:
 
 	REntNode();
 	REntNode( const REntNode& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	REntNode& operator=( const REntNode& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static REntNode* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -74,12 +74,12 @@ class IEntMaterialStage
 public:
 	virtual bool StageSetTextureName( const char* Name ) = 0;								// 0
 	virtual const char* StageGetTextureName() = 0;											// 1: "" for none
-	virtual bool StageSetFlags( unsigned long Flags ) = 0;									// 2
-	virtual unsigned long StageGetFlags() = 0;												// 3: bit 0 the stage is off (Engine reads it)
-	virtual bool StageSetColorOp( unsigned long Op ) = 0;									// 4 (name?) operation and arguments
-	virtual unsigned long StageGetColorOp() = 0;											// 5 (name?)
-	virtual bool StageSetAlphaOp( unsigned long Op ) = 0;									// 6 (name?)
-	virtual unsigned long StageGetAlphaOp() = 0;											// 7 (name?)
+	virtual bool StageSetFlags( GlmUnsignedLong Flags ) = 0;									// 2
+	virtual GlmUnsignedLong StageGetFlags() = 0;												// 3: bit 0 the stage is off (Engine reads it)
+	virtual bool StageSetColorOp( GlmUnsignedLong Op ) = 0;									// 4 (name?) operation and arguments
+	virtual GlmUnsignedLong StageGetColorOp() = 0;											// 5 (name?)
+	virtual bool StageSetAlphaOp( GlmUnsignedLong Op ) = 0;									// 6 (name?)
+	virtual GlmUnsignedLong StageGetAlphaOp() = 0;											// 7 (name?)
 	virtual bool StageSetTexCoordSrc( unsigned char Index, unsigned char AutoGen ) = 0;		// 8 (name?)
 	virtual bool StageGetTexCoordSrc( unsigned char* Index, unsigned char* AutoGen ) = 0;	// 9 (name?)
 };
@@ -92,10 +92,10 @@ public:
 class CGemMaterialStage : public IEntMaterialStage
 {
 public:
-	unsigned long	mFlags;				// 0x04: 1 when made (a record's first stage: 0)
+	GlmUnsignedLong	mFlags;				// 0x04: 1 when made (a record's first stage: 0)
 	CGemRefString	mTextureName;		// 0x08
-	unsigned long	mColorOp;			// 0x0c: 0x10101 when made (name?)
-	unsigned long	mAlphaOp;			// 0x10: 0x10101 when made (name?)
+	GlmUnsignedLong	mColorOp;			// 0x0c: 0x10101 when made (name?)
+	GlmUnsignedLong	mAlphaOp;			// 0x10: 0x10101 when made (name?)
 	unsigned char	mTexCoordIndex;		// 0x14 (name?)
 	unsigned char	mTexCoordAutoGen;	// 0x15 (name?)
 
@@ -115,12 +115,12 @@ public:
 	}
 	virtual bool StageSetTextureName( const char* Name );
 	virtual const char* StageGetTextureName();
-	virtual bool StageSetFlags( unsigned long Flags );
-	virtual unsigned long StageGetFlags();
-	virtual bool StageSetColorOp( unsigned long Op );
-	virtual unsigned long StageGetColorOp();
-	virtual bool StageSetAlphaOp( unsigned long Op );
-	virtual unsigned long StageGetAlphaOp();
+	virtual bool StageSetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong StageGetFlags();
+	virtual bool StageSetColorOp( GlmUnsignedLong Op );
+	virtual GlmUnsignedLong StageGetColorOp();
+	virtual bool StageSetAlphaOp( GlmUnsignedLong Op );
+	virtual GlmUnsignedLong StageGetAlphaOp();
 	virtual bool StageSetTexCoordSrc( unsigned char Index, unsigned char AutoGen );
 	virtual bool StageGetTexCoordSrc( unsigned char* Index, unsigned char* AutoGen );
 };
@@ -133,35 +133,35 @@ public:
 	virtual RClass* GetClass();											// 3
 	virtual bool MaterialSetEntity( REntEntity* Entity ) = 0;			// 4
 	virtual REntEntity* MaterialGetEntity() = 0;						// 5
-	virtual bool MaterialSetIndex( unsigned long Index ) = 0;			// 6
-	virtual unsigned long MaterialGetIndex() = 0;						// 7
+	virtual bool MaterialSetIndex( GlmUnsignedLong Index ) = 0;			// 6
+	virtual GlmUnsignedLong MaterialGetIndex() = 0;						// 7
 	virtual bool MaterialSetName( const char* Name ) = 0;				// 8
 	virtual const char* MaterialGetName() = 0;							// 9
-	virtual bool MaterialSetFlags( unsigned long Flags ) = 0;			// 10
-	virtual unsigned long MaterialGetFlags() = 0;						// 11
+	virtual bool MaterialSetFlags( GlmUnsignedLong Flags ) = 0;			// 10
+	virtual GlmUnsignedLong MaterialGetFlags() = 0;						// 11
 	virtual bool MaterialSetPriority( unsigned char Priority ) = 0;		// 12
 	virtual unsigned char MaterialGetPriority() = 0;					// 13
 	virtual bool MaterialSetBlend( EEntMaterialBlend Src, EEntMaterialBlend Dst ) = 0;	// 14
 	virtual EEntMaterialBlend MaterialGetSrcBlend() = 0;				// 15
 	virtual EEntMaterialBlend MaterialGetDstBlend() = 0;				// 16
-	virtual bool MaterialSetColor( EEntMaterialColor Which, unsigned long Color ) = 0;	// 17
-	virtual unsigned long MaterialGetColor( EEntMaterialColor Which ) = 0;	// 18
+	virtual bool MaterialSetColor( EEntMaterialColor Which, GlmUnsignedLong Color ) = 0;	// 17
+	virtual GlmUnsignedLong MaterialGetColor( EEntMaterialColor Which ) = 0;	// 18
 	virtual bool MaterialSetVertexShaderName( const char* Name ) = 0;	// 19
 	virtual const char* MaterialGetVertexShaderName() = 0;				// 20
 	virtual bool MaterialSetPixelShaderName( const char* Name ) = 0;	// 21
 	virtual const char* MaterialGetPixelShaderName() = 0;				// 22
-	virtual unsigned long MaterialGetStageCount() = 0;					// 23
-	virtual IEntMaterialStage* MaterialGetStage( unsigned long Index ) = 0;	// 24
+	virtual GlmUnsignedLong MaterialGetStageCount() = 0;					// 23
+	virtual IEntMaterialStage* MaterialGetStage( GlmUnsignedLong Index ) = 0;	// 24
 	virtual REntMaterial* MaterialClone() = 0;							// 25
 
 	REntMaterial();
 	REntMaterial( const REntMaterial& );
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	REntMaterial& operator=( const REntMaterial& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static REntMaterial* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -175,7 +175,7 @@ class GLM_API RGemBoneHierarchyNode : public REntNode
 {
 public:
 	CRefPtr			mEntity;		// 0x34
-	unsigned long	mIndex;			// 0x38
+	GlmUnsignedLong	mIndex;			// 0x38
 	CGemRefString	mName;			// 0x3c
 	VCoords3		mCoords;		// 0x40: in the parent's frame
 	VBox3			mBox;			// 0x7c
@@ -187,8 +187,8 @@ public:
 	virtual RClass* GetClass();
 	virtual bool NodeSetEntity( REntEntity* Entity );
 	virtual REntEntity* NodeGetEntity();
-	virtual bool NodeSetIndex( unsigned long Index );
-	virtual unsigned long NodeGetIndex();
+	virtual bool NodeSetIndex( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong NodeGetIndex();
 	virtual bool NodeSetName( const char* Name );
 	virtual const char* NodeGetName();
 	virtual bool NodeSetCoords( const VCoords3& Coords, bool InEntity );
@@ -198,12 +198,12 @@ public:
 	virtual bool NodeSetBlend( float Blend );
 	virtual float NodeGetBlend();
 	virtual REntNode* NodeClone();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemBoneHierarchyNode& operator=( const RGemBoneHierarchyNode& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemBoneHierarchyNode* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -220,10 +220,10 @@ public:
 	// (Stock constructor 0x1009f4e0, copy constructor 0x1009f8d0, destructor 0x1009f240.)
 	struct SRecord
 	{
-		unsigned long		mFlags;				// 0x00
+		GlmUnsignedLong		mFlags;				// 0x00
 		unsigned short		mSrcBlend;			// 0x04: 1 when made
 		unsigned short		mDstBlend;			// 0x06
-		unsigned long		mColors[5];			// 0x08: by EEntMaterialColor (0xffffffff, then 0xff000000)
+		GlmUnsignedLong		mColors[5];			// 0x08: by EEntMaterialColor (0xffffffff, then 0xff000000)
 		CGemRefString		mVertexShader;		// 0x1c
 		CGemRefString		mPixelShader;		// 0x20
 		CGemMaterialStage	mStages[8];			// 0x24
@@ -248,10 +248,10 @@ public:
 	};
 
 	CRefPtr				mEntity;			// 0x14
-	unsigned long		mIndex;				// 0x18
+	GlmUnsignedLong		mIndex;				// 0x18
 	CGemRefString		mName;				// 0x1c
-	unsigned long		mRetailUnknown20;	// 0x20
-	unsigned long		mPriority;			// 0x24
+	GlmUnsignedLong		mRetailUnknown20;	// 0x20
+	GlmUnsignedLong		mPriority;			// 0x24
 	TDatArray<SRecord>	mRecords;			// 0x28: one
 
 	RGemMaterialsMat();
@@ -260,32 +260,32 @@ public:
 	virtual RClass* GetClass();
 	virtual bool MaterialSetEntity( REntEntity* Entity );
 	virtual REntEntity* MaterialGetEntity();
-	virtual bool MaterialSetIndex( unsigned long Index );
-	virtual unsigned long MaterialGetIndex();
+	virtual bool MaterialSetIndex( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong MaterialGetIndex();
 	virtual bool MaterialSetName( const char* Name );
 	virtual const char* MaterialGetName();
-	virtual bool MaterialSetFlags( unsigned long Flags );
-	virtual unsigned long MaterialGetFlags();
+	virtual bool MaterialSetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong MaterialGetFlags();
 	virtual bool MaterialSetPriority( unsigned char Priority );
 	virtual unsigned char MaterialGetPriority();
 	virtual bool MaterialSetBlend( EEntMaterialBlend Src, EEntMaterialBlend Dst );
 	virtual EEntMaterialBlend MaterialGetSrcBlend();
 	virtual EEntMaterialBlend MaterialGetDstBlend();
-	virtual bool MaterialSetColor( EEntMaterialColor Which, unsigned long Color );
-	virtual unsigned long MaterialGetColor( EEntMaterialColor Which );
+	virtual bool MaterialSetColor( EEntMaterialColor Which, GlmUnsignedLong Color );
+	virtual GlmUnsignedLong MaterialGetColor( EEntMaterialColor Which );
 	virtual bool MaterialSetVertexShaderName( const char* Name );
 	virtual const char* MaterialGetVertexShaderName();
 	virtual bool MaterialSetPixelShaderName( const char* Name );
 	virtual const char* MaterialGetPixelShaderName();
-	virtual unsigned long MaterialGetStageCount();
-	virtual IEntMaterialStage* MaterialGetStage( unsigned long Index );
+	virtual GlmUnsignedLong MaterialGetStageCount();
+	virtual IEntMaterialStage* MaterialGetStage( GlmUnsignedLong Index );
 	virtual REntMaterial* MaterialClone();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemMaterialsMat& operator=( const RGemMaterialsMat& );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemMaterialsMat* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;

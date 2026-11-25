@@ -23,7 +23,7 @@ namespace GLM
 // declared with their slots yet. Each use names the slot and what it is; argument counts are the callees' (`ret N`).
 // (The hybrid build's only: the stock DLL's random generator. Slot numbers are MSVC's.)
 //
-template<class R, class... A> inline R GlmSlot( const void* Object, unsigned long Slot, A... Args )
+template<class R, class... A> inline R GlmSlot( const void* Object, GlmUnsignedLong Slot, A... Args )
 {
 	typedef R (__thiscall* FSlot)( const void*, A... );
 	return ((FSlot)((*(void***)Object)[Slot]))( Object, Args... );
@@ -31,7 +31,7 @@ template<class R, class... A> inline R GlmSlot( const void* Object, unsigned lon
 #endif
 
 // The buffer of a kind of an evaluation, or 0 (inline in the stock code, e.g. 0x100c3820).
-inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, unsigned long Kind )
+inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, GlmUnsignedLong Kind )
 {
 	if( Kind==ENTVEB_Points )
 		return &Eval.mPoints;
@@ -41,7 +41,7 @@ inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, unsig
 		return &Eval.mColors;
 	if( Kind==ENTVEB_Buffer4 )
 		return &Eval.mTangents;
-	if( (long)Kind>=ENTVEB_TexUV0 && (long)Kind<=ENTVEB_TexUV0+7 )
+	if( (GlmLong)Kind>=ENTVEB_TexUV0 && (GlmLong)Kind<=ENTVEB_TexUV0+7 )
 		return &Eval.mTexUVs[Kind-ENTVEB_TexUV0];
 	return 0;
 }
@@ -54,21 +54,21 @@ inline CEntVertexEvalBuffer* EntVertexEvalGetBuffer( CEntVertexEval& Eval, unsig
 #define GLM_NOT_PORTED(what) LOG_Logf( (char*)"!!NOT PORTED: %s", what )
 
 // The bits of a float as the stock code xors them.
-inline unsigned long GlmFloatBits( float F ) { union { float F; unsigned long U; } V; V.F = F; return V.U; }
+inline GlmUnsignedLong GlmFloatBits( float F ) { union { float F; GlmUnsignedLong U; } V; V.F = F; return V.U; }
 // The stock code's inline fsqrt.
 inline float GlmSqrt( float X ) { return __builtin_sqrtf( X ); }
-inline unsigned long GlmRotl( unsigned long X, int N ) { return (X << N) | (X >> (32 - N)); }
+inline GlmUnsignedLong GlmRotl( GlmUnsignedLong X, int N ) { return (X << N) | (X >> (32 - N)); }
 
 // The library's stock random generator (math_RandGen, an IMathRandGen: slot 0 is the C runtime's rand). Part 1
 // has not declared the interface; it is called by slot (in the final build, rand() itself; natively the engine's
 // generator, LIB_Random).
 #if GLM_HYBRID
 GLM_VAR( void*, GMathRandGen, 0x1026e840 )
-inline unsigned long GlmRandom() { return GlmSlot<unsigned long>( GMathRandGen(), 0 ); }
+inline GlmUnsignedLong GlmRandom() { return GlmSlot<GlmUnsignedLong>( GMathRandGen(), 0 ); }
 #elif U2_STOCK_ABI
-inline unsigned long GlmRandom() { return (unsigned long)rand(); }
+inline GlmUnsignedLong GlmRandom() { return (GlmUnsignedLong)rand(); }
 #else
-inline unsigned long GlmRandom() { return (unsigned long)LIB_Random(); }
+inline GlmUnsignedLong GlmRandom() { return (GlmUnsignedLong)LIB_Random(); }
 #endif
 
 // Degrees to radians as the stock code has it (its float constants pi, 0x10222824: 0x40490fda, one unit in the last
@@ -158,14 +158,14 @@ public:
 GLM_LAYOUT( sizeof(FEntParams)==0x20 );
 
 // The frames of colour frames data: Num empty arrays more; the index of the first. (Stock 0x100bbfe0.)
-class FEntColorFrames : public TDatArray< TDatArray<unsigned long> >
+class FEntColorFrames : public TDatArray< TDatArray<GlmUnsignedLong> >
 {
 public:
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
-		unsigned long First = AddUninitialized( Num );		// (stock 0x10091260)
-		for( unsigned long i=First; i<First+Num; i++ )
-			::new( &mData[i], GlmPlacement ) TDatArray<unsigned long>;
+		GlmUnsignedLong First = AddUninitialized( Num );		// (stock 0x10091260)
+		for( GlmUnsignedLong i=First; i<First+Num; i++ )
+			::new( &mData[i], GlmPlacement ) TDatArray<GlmUnsignedLong>;
 		return First;
 	}
 };

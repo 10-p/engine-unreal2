@@ -143,7 +143,7 @@ bool APointGravity::AbilityInit()
 		return false;
 	mRadius = Abil2Param( mParams, "Radius" )->ValueGetFloat();
 	mStrength = Abil2Param( mParams, "Strength" )->ValueGetFloat();
-	for( unsigned long i=0; i<Entity->EntityGetAttachmentCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetAttachmentCount(); i++ )
 		if( REntAttachment* Attachment = Entity->EntityGetAttachmentIndexed( i ) )
 			Attachment->AttachmentAddModifier( static_cast<IEntAttachmentModifier*>( this ) );
 	return true;
@@ -156,7 +156,7 @@ bool APointGravity::AbilityExit()
 	REntEntity* Entity = Abil2Entity( mThread );
 	if( !Entity )
 		return false;
-	for( unsigned long i=0; i<Entity->EntityGetAttachmentCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetAttachmentCount(); i++ )
 		if( REntAttachment* Attachment = Entity->EntityGetAttachmentIndexed( i ) )
 			Attachment->AttachmentRemoveModifier( static_cast<IEntAttachmentModifier*>( this ) );
 	return true;
@@ -195,7 +195,7 @@ bool APointShockwave::AbilityVertexEval( CEntVertexEval& Eval )
 		return false;
 	float Front = (float)(Done * mRadius);
 	VVec3* Points = (VVec3*)Eval.mPoints.mData;
-	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 	{
 		VVec3& P = Points[i];
 		float DX = P.x - CX, DY = P.y - CY, DZ = P.z - CZ;
@@ -241,7 +241,7 @@ bool APointRippler::AbilityVertexEval( CEntVertexEval& Eval )
 	float Warp = (ABIL2_PI * mNormalWarpFactor) * 0.125f;
 	VVec3* Normals = (Eval.mNormals.mFlags & 1) ? (VVec3*)Eval.mNormals.mData : 0;
 	VVec3* Points = (VVec3*)Eval.mPoints.mData;
-	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 	{
 		VVec3& P = Points[i];
 		float DX = P.x - CX, DY = P.y - CY, DZ = P.z - CZ;
@@ -347,7 +347,7 @@ bool APointGravity::AbilityVertexEval( CEntVertexEval& Eval )
 	float CX, CY, CZ;
 	Abil2GravityCenter( Origin, Center, CX, CY, CZ, false );
 	VVec3* Points = (VVec3*)Eval.mPoints.mData;
-	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 	{
 		VVec3& P = Points[i];
 		float DX = CX - P.x, DY = CY - P.y, DZ = CZ - P.z;
@@ -446,10 +446,10 @@ bool APointFlattener::AbilityVertexEval( CEntVertexEval& Eval )
 				R[i] = F[i];
 			Rotated = true;
 		}
-	const unsigned long Axis = (unsigned long)mVertAxis;
-	const unsigned long A = Axis >> 1, B = (A + 1) % 3, C = (A + 2) % 3;
+	const GlmUnsignedLong Axis = (GlmUnsignedLong)mVertAxis;
+	const GlmUnsignedLong A = Axis >> 1, B = (A + 1) % 3, C = (A + 2) % 3;
 	float* Points = (float*)Eval.mPoints.mData;
-	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 	{
 		float* P = Points + 3*i;
 		if( Rotated )
@@ -517,17 +517,17 @@ GLM_HOOK_SYM( 0x1017b020, "?AbilityVertexEval@APointFlattener@GLM@@UAE_NAAVCEntV
 //
 static void Abil2PointNormal( VVec3* Out, IEntModelLinks* Links, SEntModelLinksPoint* Point, const VVec3* Points )
 {
-	const unsigned short* Connects = Links->LinksGetConnects() + ((unsigned long*)Point)[2];
+	const unsigned short* Connects = Links->LinksGetConnects() + ((GlmUnsignedLong*)Point)[2];
 	double SX = 0.0, SY = 0.0, SZ = 0.0;
-	const unsigned long Count = ((unsigned short*)Point)[1];
+	const GlmUnsignedLong Count = ((unsigned short*)Point)[1];
 	if( Count )
 	{
-		unsigned long k = 0;
+		GlmUnsignedLong k = 0;
 		do
 		{
 			const unsigned short* Tri = (const unsigned short*)( Links->LinksGetTris() + Connects[k] );
 			VVec3 V[3];
-			for( unsigned long v=0; v<3; v++ )
+			for( GlmUnsignedLong v=0; v<3; v++ )
 			{
 				const SEntModelLinksEdge* Edges = Links->LinksGetEdges();
 				V[v] = Points[*(const unsigned short*)( Edges + Tri[v] )];
@@ -586,9 +586,9 @@ bool APointPlumper::AbilityVertexEval( CEntVertexEval& Eval )
 		return false;
 
 	// The depth of each bone of the skin (its node's number of ancestors).
-	TDatArray<unsigned long> Depths;
+	TDatArray<GlmUnsignedLong> Depths;
 	Depths.AddZeroed( Skin->SkinGetNodeCount() );
-	for( unsigned long i=0; i<Depths.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Depths.mCount; i++ )
 	{
 		REntNode* Node = Entity->EntityGetNodeNamed( Skin->SkinGetNodeName( i ), false );
 		if( !Node )
@@ -602,7 +602,7 @@ bool APointPlumper::AbilityVertexEval( CEntVertexEval& Eval )
 		Share = 1.0;
 	const double Amount = (float)(Share * mRadius);
 	VVec3* Points = (VVec3*)Eval.mPoints.mData;
-	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	for( GlmUnsignedLong i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
 	{
 		if( i >= Links->LinksGetPointCount() || i >= Skin->SkinGetPointCount() )
 			continue;
@@ -614,7 +614,7 @@ bool APointPlumper::AbilityVertexEval( CEntVertexEval& Eval )
 		double Depth = 0.0;
 		if( Weights.mCount )
 		{
-			for( unsigned long j=0; j<Weights.mCount; j++ )
+			for( GlmUnsignedLong j=0; j<Weights.mCount; j++ )
 				Depth = (Depth + (double)Depths.mData[Weights.mData[j].mBone]) + 1.0;
 			if( Depth > 0.0 )
 				Depth = Depth / (double)Weights.mCount;

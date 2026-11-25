@@ -83,15 +83,15 @@ public:
 	RGemLipsyncCurveData( const RGemLipsyncCurveData& );
 	RGemLipsyncCurveData();
 	virtual ~RGemLipsyncCurveData();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RGemLipsyncCurveData& operator=( const RGemLipsyncCurveData& );
-	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );
+	virtual bool GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version );
 	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RGemObjectDataClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RGemLipsyncCurveData* StaticNew();
 	bool LoadText( const char* Text, bool Functions );		// (stock 0x101589a0: "LoadVisemeText")
 private:
@@ -108,7 +108,7 @@ public:
 	// A node the visemes move (0x3c8 bytes; stock constructor 0x10157300): its frame in each of the 16 viseme poses.
 	struct SBoneFrames
 	{
-		unsigned long	mNode;			// 0x00: index of the entity's node; -1 none (not made by the constructor)
+		GlmUnsignedLong	mNode;			// 0x00: index of the entity's node; -1 none (not made by the constructor)
 		float			mWeight;		// 0x04: 1 (not made by the constructor)
 		VCoords3		mCoords[16];	// 0x08
 		SBoneFrames() {}
@@ -123,7 +123,7 @@ public:
 	AApplyLipsyncCurve( const AApplyLipsyncCurve& );
 	AApplyLipsyncCurve();
 	virtual ~AApplyLipsyncCurve();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AApplyLipsyncCurve& operator=( const AApplyLipsyncCurve& );
 	virtual bool AbilityEval();
@@ -134,7 +134,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AApplyLipsyncCurve* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -158,7 +158,7 @@ public:
 	AExecChildScript( const AExecChildScript& );
 	AExecChildScript();
 	virtual ~AExecChildScript();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AExecChildScript& operator=( const AExecChildScript& );
 	virtual bool AbilityEval();
@@ -169,7 +169,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AExecChildScript* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -182,18 +182,18 @@ private:
 class GLM_API RAbilHideEntityProp : public REntPropertyObject
 {
 public:
-	unsigned long			mCount;		// 0x14
+	GlmUnsignedLong			mCount;		// 0x14
 
 	RAbilHideEntityProp( const RAbilHideEntityProp& );
 	RAbilHideEntityProp();
 	virtual ~RAbilHideEntityProp();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	RAbilHideEntityProp& operator=( const RAbilHideEntityProp& );
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static RAbilHideEntityProp* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
@@ -206,7 +206,7 @@ public:
 	AHideEntity( const AHideEntity& );
 	AHideEntity();
 	virtual ~AHideEntity();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AHideEntity& operator=( const AHideEntity& );
 	virtual bool AbilityEval();
@@ -215,7 +215,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AHideEntity* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -231,7 +231,7 @@ public:
 	APlaySound( const APlaySound& );
 	APlaySound();
 	virtual ~APlaySound();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APlaySound& operator=( const APlaySound& );
 	virtual bool AbilityEval();
@@ -239,7 +239,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APlaySound* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -260,7 +260,7 @@ public:
 	AMaterialAlphaFader( const AMaterialAlphaFader& );
 	AMaterialAlphaFader();
 	virtual ~AMaterialAlphaFader();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AMaterialAlphaFader& operator=( const AMaterialAlphaFader& );
 	virtual bool AbilityEval();
@@ -269,7 +269,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AMaterialAlphaFader* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -287,7 +287,7 @@ public:
 	AMaterialColorTest( const AMaterialColorTest& );
 	AMaterialColorTest();
 	virtual ~AMaterialColorTest();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AMaterialColorTest& operator=( const AMaterialColorTest& );
 	virtual bool AbilityEval();
@@ -296,7 +296,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AMaterialColorTest* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -318,24 +318,24 @@ public:
 	// A walker (0x50 bytes; constructed inline: stock 0x1015e890, 0x1015eab0).
 	struct SWalker
 	{
-		unsigned long	mEdge;			// 0x00: the edge (an index of the model's triangle links) it is on; -1: to be placed
+		GlmUnsignedLong	mEdge;			// 0x00: the edge (an index of the model's triangle links) it is on; -1: to be placed
 		float			mEdgePos;		// 0x04: where on the edge, 0 to 1
 		float			mDistance;		// 0x08: still to walk
 		float			mResetDistance;	// 0x0c: what it walks before it is placed anew (0: never)
 		VCoords3		mCoords;		// 0x10: the walker's frame (offset and scale from the ability)
-		unsigned long	mFirstEdge;		// 0x4c: where it was placed (name?)
+		GlmUnsignedLong	mFirstEdge;		// 0x4c: where it was placed (name?)
 		SWalker()
-		:	mEdge( (unsigned long)-1 ), mEdgePos( 0.f ), mDistance( 0.f ), mResetDistance( 0.f ), mFirstEdge( (unsigned long)-1 )
+		:	mEdge( (GlmUnsignedLong)-1 ), mEdgePos( 0.f ), mDistance( 0.f ), mResetDistance( 0.f ), mFirstEdge( (GlmUnsignedLong)-1 )
 		{}
 	};
 
 	CRefPtr					mOwner;			// 0x14: the entity it is attached to
-	unsigned long			mIndex;			// 0x18
+	GlmUnsignedLong			mIndex;			// 0x18
 	CGemRefString			mName;			// 0x1c
 	CRefPtr					mNode;			// 0x20
 	CRefPtr					mEntity;		// 0x24: the walkers' entity (deleted with the attachment)
 	TDatArray<VCoords3>		mCoords;		// 0x28
-	unsigned long			mFlags;			// 0x38: 2 always (name?)
+	GlmUnsignedLong			mFlags;			// 0x38: 2 always (name?)
 	CRefPtr					mBlueprint;		// 0x3c: AttachBlueprint
 	CGemRefString			mScript;		// 0x40: AttachScript
 	TDatArray<SWalker>		mWalkers;		// 0x44
@@ -347,20 +347,20 @@ public:
 	virtual RClass* GetClass();
 	virtual bool AttachmentSetEntity( REntEntity* Entity );
 	virtual REntEntity* AttachmentGetOwner();
-	virtual bool AttachmentSetIndex( unsigned long Index );
-	virtual unsigned long AttachmentGetIndex();
+	virtual bool AttachmentSetIndex( GlmUnsignedLong Index );
+	virtual GlmUnsignedLong AttachmentGetIndex();
 	virtual bool AttachmentSetName( const char* Name );
 	virtual const char* AttachmentGetName();
 	virtual bool AttachmentSetNode( REntNode* Node );
 	virtual REntNode* AttachmentGetNode();
 	virtual bool AttachmentSetAttached( REntEntity* Entity );
 	virtual REntEntity* AttachmentGetEntity();
-	virtual unsigned long AttachmentGetCoordsCount();
-	virtual bool AttachmentSetCoords( unsigned long Index, const VCoords3& Coords );
-	virtual VCoords3 AttachmentGetCoords( unsigned long Index );
-	virtual bool AttachmentSetFlags( unsigned long Flags );
-	virtual unsigned long AttachmentGetFlags();
-	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, unsigned long Index );
+	virtual GlmUnsignedLong AttachmentGetCoordsCount();
+	virtual bool AttachmentSetCoords( GlmUnsignedLong Index, const VCoords3& Coords );
+	virtual VCoords3 AttachmentGetCoords( GlmUnsignedLong Index );
+	virtual bool AttachmentSetFlags( GlmUnsignedLong Flags );
+	virtual GlmUnsignedLong AttachmentGetFlags();
+	virtual bool AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, GlmUnsignedLong Index );
 	virtual void AttachmentVertexUpdate( CEntVertexEval* Eval );
 
 	bool WalkersSetActive( bool Active );		// (stock 0x101620a0) the walkers' entity made or deleted (name?)
@@ -386,7 +386,7 @@ public:
 	ASurfaceWalkers( const ASurfaceWalkers& );
 	ASurfaceWalkers();
 	virtual ~ASurfaceWalkers();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ASurfaceWalkers& operator=( const ASurfaceWalkers& );
 	virtual bool AbilityEval();
@@ -395,7 +395,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ASurfaceWalkers* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;

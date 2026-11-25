@@ -56,7 +56,7 @@ public:
 	// The node a bone of the frames object moves (8 bytes; stock array helpers 0x10163880, 0x10163920, 0x10166360).
 	struct SBone
 	{
-		long		mNode;			// 0x00: the entity's node index; -1 none (not found, or excluded)
+		GlmLong		mNode;			// 0x00: the entity's node index; -1 none (not found, or excluded)
 		float		mWeight;		// 0x04: 1 when found (not read again)
 	};
 
@@ -73,7 +73,7 @@ public:
 	AApplyBoneFrames( const AApplyBoneFrames& );
 	AApplyBoneFrames();
 	virtual ~AApplyBoneFrames();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	AApplyBoneFrames& operator=( const AApplyBoneFrames& );
 	virtual bool AbilityEval();
@@ -81,7 +81,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static AApplyBoneFrames* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -103,7 +103,7 @@ public:
 	ANodeActivate( const ANodeActivate& );
 	ANodeActivate();
 	virtual ~ANodeActivate();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeActivate& operator=( const ANodeActivate& );
 	virtual bool AbilityEval();
@@ -112,7 +112,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeActivate* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -130,7 +130,7 @@ public:
 	ANodeScale( const ANodeScale& );
 	ANodeScale();
 	virtual ~ANodeScale();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeScale& operator=( const ANodeScale& );
 	virtual bool AbilityEval();
@@ -140,7 +140,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeScale* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -156,7 +156,7 @@ public:
 	ANodeGravity( const ANodeGravity& );
 	ANodeGravity();
 	virtual ~ANodeGravity();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeGravity& operator=( const ANodeGravity& );
 	virtual bool AbilityEval();
@@ -164,7 +164,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeGravity* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -174,12 +174,12 @@ private:
 class GLM_API ANodeReach : public AAbility
 {
 public:
-	long					mIterations;			// 0x1c
+	GlmLong					mIterations;			// 0x1c
 
 	ANodeReach( const ANodeReach& );
 	ANodeReach();
 	virtual ~ANodeReach();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeReach& operator=( const ANodeReach& );
 	virtual bool AbilityEval();
@@ -187,7 +187,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeReach* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -199,7 +199,7 @@ class GLM_API ANodeLook : public AAbility
 public:
 	union
 	{
-		unsigned long		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
+		GlmUnsignedLong		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
 		struct
 		{
 			float			mEulers[3];				// 0x1c: the angles the node is turned by now (AbilityEval keeps them)
@@ -215,7 +215,7 @@ public:
 	ANodeLook( const ANodeLook& );
 	ANodeLook();
 	virtual ~ANodeLook();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeLook& operator=( const ANodeLook& );
 	virtual bool AbilityEval();
@@ -225,7 +225,7 @@ public:
 	static VEulers3 StaticEulerNormalized( const VEulers3& Eulers );
 	static float StaticFixedTurn( float From, float To, float Max );
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeLook* StaticNew();
 	static VAxes3 StaticVectorToAxes( const VVec3& Dir );
 private:
@@ -238,7 +238,7 @@ class GLM_API ANodeLook2 : public AAbility
 public:
 	union
 	{
-		unsigned long		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
+		GlmUnsignedLong		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
 		struct
 		{
 			float			mEulers[3];				// 0x1c: the angles the node is turned by now (AbilityEval keeps them)
@@ -254,7 +254,7 @@ public:
 	ANodeLook2( const ANodeLook2& );
 	ANodeLook2();
 	virtual ~ANodeLook2();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ANodeLook2& operator=( const ANodeLook2& );
 	virtual bool AbilityEval();
@@ -266,7 +266,7 @@ public:
 	static float StaticFixedTurn( float From, float To, float Max );
 	static float StaticFixedTurnCrippled( float From, float To, float Max, REntNode* Node );
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ANodeLook2* StaticNew();
 	static VAxes3 StaticNodeDeltaAxes( REntNode* Node, REntNode* Other );
 	static VCoords3 StaticRepairCoords( const VCoords3& Coords );
@@ -293,7 +293,7 @@ public:
 	ABoneRotator( const ABoneRotator& );
 	ABoneRotator();
 	virtual ~ABoneRotator();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ABoneRotator& operator=( const ABoneRotator& );
 	virtual bool AbilityEval();
@@ -301,7 +301,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ABoneRotator* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -322,7 +322,7 @@ public:
 	ABoneRotator2( const ABoneRotator2& );
 	ABoneRotator2();
 	virtual ~ABoneRotator2();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ABoneRotator2& operator=( const ABoneRotator2& );
 	virtual bool AbilityEval();
@@ -330,7 +330,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ABoneRotator2* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -351,7 +351,7 @@ public:
 	ABoneTranslator( const ABoneTranslator& );
 	ABoneTranslator();
 	virtual ~ABoneTranslator();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ABoneTranslator& operator=( const ABoneTranslator& );
 	virtual bool AbilityEval();
@@ -359,7 +359,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ABoneTranslator* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -377,7 +377,7 @@ public:
 	ABoneOscillatorTest( const ABoneOscillatorTest& );
 	ABoneOscillatorTest();
 	virtual ~ABoneOscillatorTest();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ABoneOscillatorTest& operator=( const ABoneOscillatorTest& );
 	virtual bool AbilityEval();
@@ -385,7 +385,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ABoneOscillatorTest* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -401,7 +401,7 @@ public:
 	ABoneNoiseTest( const ABoneNoiseTest& );
 	ABoneNoiseTest();
 	virtual ~ABoneNoiseTest();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	ABoneNoiseTest& operator=( const ABoneNoiseTest& );
 	virtual bool AbilityEval();
@@ -409,7 +409,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static ABoneNoiseTest* StaticNew();
 	static float StaticNoise( float X );
 private:
@@ -431,7 +431,7 @@ public:
 	APointGravity( const APointGravity& );
 	APointGravity();
 	virtual ~APointGravity();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APointGravity& operator=( const APointGravity& );
 	virtual bool AbilityExit();
@@ -442,7 +442,7 @@ public:
 	virtual VCoords3 ModifierUpdateCoords( const VCoords3& Coords );
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APointGravity* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -460,7 +460,7 @@ public:
 	APointShockwave( const APointShockwave& );
 	APointShockwave();
 	virtual ~APointShockwave();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APointShockwave& operator=( const APointShockwave& );
 	virtual bool AbilityInit();
@@ -469,7 +469,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APointShockwave* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -488,7 +488,7 @@ public:
 	APointRippler( const APointRippler& );
 	APointRippler();
 	virtual ~APointRippler();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APointRippler& operator=( const APointRippler& );
 	virtual bool AbilityInit();
@@ -497,7 +497,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APointRippler* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -511,13 +511,13 @@ public:
 	float					mVertHeight;			// 0x20
 	float					mVertThickness;			// 0x24
 	float					mFlattenFrameCount;		// 0x28
-	long					mVertAxis;				// 0x2c
+	GlmLong					mVertAxis;				// 0x2c
 	bool					mUseRootAdjust;			// 0x30
 
 	APointFlattener( const APointFlattener& );
 	APointFlattener();
 	virtual ~APointFlattener();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APointFlattener& operator=( const APointFlattener& );
 	virtual bool AbilityInit();
@@ -526,7 +526,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APointFlattener* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;
@@ -542,7 +542,7 @@ public:
 	APointPlumper( const APointPlumper& );
 	APointPlumper();
 	virtual ~APointPlumper();
-	static void* operator new( unsigned int Size );
+	static void* operator new( size_t Size );
 	static void operator delete( void* Memory );
 	APointPlumper& operator=( const APointPlumper& );
 	virtual bool AbilityInit();
@@ -551,7 +551,7 @@ public:
 	virtual RClass* GetClass();
 	static void StaticClassInit();
 	static AClass* StaticGetClass();
-	static unsigned long StaticGetClassFlags();
+	static GlmUnsignedLong StaticGetClassFlags();
 	static APointPlumper* StaticNew();
 private:
 	GLM_DATA static AClass* sClass;

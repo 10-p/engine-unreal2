@@ -143,7 +143,7 @@ GLM_VAR( void*, GKarmaFramework, 0x102b73c0 )		// McdFrameworkID
 GLM_VAR( void*, GKarmaSpace, 0x102b73c4 )			// McdSpaceID
 GLM_VAR( void*, GKarmaBridge, 0x102b73c8 )			// MstBridgeID
 GLM_VAR( void*, GKarmaWorld, 0x102b73cc )			// MdtWorldID
-GLM_VAR( unsigned long, GKarmaUsers, 0x102b73d0 )
+GLM_VAR( GlmUnsignedLong, GKarmaUsers, 0x102b73d0 )
 GLM_VAR_INIT( int, GKarmaSortAxes, 0x10274fec, 7 )	// (name?) McdSpaceAxisSortCreate's axes (7 in the stock data: all three)
 
 // (Stock 0x1014e130.)
@@ -229,7 +229,7 @@ RKarmaSetupProp::~RKarmaSetupProp()
 GLM_HOOK_SYM( 0x1014ecc0, "??1RKarmaSetupProp@GLM@@UAE@XZ" )
 GLM_HOOK( 0x1014ee90, FScriptDeleter<RKarmaSetupProp>::Delete )
 // (Stock 0x1014e030.)
-void* RKarmaSetupProp::operator new( unsigned int Size )
+void* RKarmaSetupProp::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RKarmaSetupProp) );
 	memset( Memory, 0, sizeof(RKarmaSetupProp) );
@@ -243,7 +243,7 @@ void RKarmaSetupProp::operator delete( void* Memory )
 }
 GLM_HOOK_SYM( 0x1014e050, "??3RKarmaSetupProp@GLM@@SAXPAX@Z" )
 // (Stock 0x1014e070.)
-unsigned long RKarmaSetupProp::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong RKarmaSetupProp::StaticGetClassFlags()	{ return 0; }
 // (Stock 0x1014e080.)
 void RKarmaSetupProp::StaticClassInit()					{}
 
@@ -286,7 +286,7 @@ RKarmaImpulseProp::~RKarmaImpulseProp()
 GLM_HOOK_SYM( 0x10151b40, "??1RKarmaImpulseProp@GLM@@UAE@XZ" )
 GLM_HOOK( 0x10151c40, FScriptDeleter<RKarmaImpulseProp>::Delete )
 // (Stock 0x1014e090.)
-void* RKarmaImpulseProp::operator new( unsigned int Size )
+void* RKarmaImpulseProp::operator new( size_t Size )
 {
 	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RKarmaImpulseProp) );
 	memset( Memory, 0, sizeof(RKarmaImpulseProp) );
@@ -300,7 +300,7 @@ void RKarmaImpulseProp::operator delete( void* Memory )
 }
 GLM_HOOK_SYM( 0x1014e0b0, "??3RKarmaImpulseProp@GLM@@SAXPAX@Z" )
 // (Stock 0x1014e0d0.)
-unsigned long RKarmaImpulseProp::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong RKarmaImpulseProp::StaticGetClassFlags()	{ return 0; }
 // (Stock 0x1014e0e0.)
 void RKarmaImpulseProp::StaticClassInit()				{}
 
@@ -383,13 +383,13 @@ void* RKarmaEntityState::EventGetOwner()								{ return mCallbackOwner; }
 // (Stock 0x101514a0.)
 bool RKarmaEntityState::EventHasRootMotion()							{ return mHasRootMotion; }
 // (Stock 0x101514b0.)
-unsigned long RKarmaEntityState::EventGetConstraintCount()				{ return mConstraints.mCount; }
+GlmUnsignedLong RKarmaEntityState::EventGetConstraintCount()				{ return mConstraints.mCount; }
 // (Stock 0x101514c0.)
-void* RKarmaEntityState::EventGetConstraint( unsigned long Index )		{ return mConstraints.mData[Index]; }
+void* RKarmaEntityState::EventGetConstraint( GlmUnsignedLong Index )		{ return mConstraints.mData[Index]; }
 // (Stock 0x101514d0.)
-unsigned long RKarmaEntityState::EventGetBodyCount()					{ return mParts.mCount; }
+GlmUnsignedLong RKarmaEntityState::EventGetBodyCount()					{ return mParts.mCount; }
 // (Stock 0x101514e0.)
-void* RKarmaEntityState::EventGetBody( unsigned long Index )
+void* RKarmaEntityState::EventGetBody( GlmUnsignedLong Index )
 {
 	SPart& Part = mParts.mData[Index];
 	return Part.mHasBody ? Part.mBody : 0;
@@ -409,12 +409,12 @@ bool RKarmaEntityState::StateTeardown()
 {
 	if( mCallback )
 		mCallback( 4, this );
-	for( unsigned long i=0; i<mConstraints.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mConstraints.mCount; i++ )
 	{
 		KarmaMdtConstraintDisable( mConstraints.mData[i] );
 		KarmaMdtConstraintDestroy( mConstraints.mData[i] );
 	}
-	for( unsigned long i=0; i<mParts.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mParts.mCount; i++ )
 	{
 		SPart& Part = mParts.mData[i];
 		if( !Part.mHasBody )
@@ -429,7 +429,7 @@ bool RKarmaEntityState::StateTeardown()
 			KarmaMcdSpaceFreezeModel( Part.mModel );
 		}
 	}
-	for( unsigned long i=0; i<mParts.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mParts.mCount; i++ )
 	{
 		SPart& Part = mParts.mData[i];
 		if( !Part.mHasModel )
@@ -485,7 +485,7 @@ static inline void KarmaWorldVector( const float* WC, float X, float Y, float Z,
 // (Stock 0x101522b0; thiscall, 7 arguments.)
 //
 bool RKarmaEntityState::StateSetup( REntEntity* Entity, const VCoords3& Ground, const char* RagdollAttribute, bool HasRootMotion,
-	unsigned long RotationMode, unsigned long TranslationMode, unsigned long ScaleMode )
+	GlmUnsignedLong RotationMode, GlmUnsignedLong TranslationMode, GlmUnsignedLong ScaleMode )
 {
 	mEntity = Entity;
 	if( !Entity || !RagdollAttribute )
@@ -633,7 +633,7 @@ bool RKarmaEntityState::StateSetup( REntEntity* Entity, const VCoords3& Ground, 
 	}
 
 	// A body for each solid, where its node is.
-	for( unsigned long i=0; i<Data->mSolids.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mSolids.mCount; i++ )
 	{
 		RGemRagdollData::SSolid& Solid = Data->mSolids.mData[i];
 		if( Solid.mRetailUnknown04 & 1 )
@@ -738,7 +738,7 @@ bool RKarmaEntityState::StateSetup( REntEntity* Entity, const VCoords3& Ground, 
 	}
 
 	// Their collision models (types 1 sphere, 2 cylinder, 3 capsule, 4 box; sizes in the Karma world).
-	for( unsigned long i=0; i<Data->mSolids.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mSolids.mCount; i++ )
 	{
 		RGemRagdollData::SSolid& Solid = Data->mSolids.mData[i];
 		if( (Solid.mRetailUnknown04 & 1) || !Solid.mRetailUnknown00 )
@@ -780,11 +780,15 @@ bool RKarmaEntityState::StateSetup( REntEntity* Entity, const VCoords3& Ground, 
 		Part.mUserMass = Part.mMass;
 		Part.mUserNode = Node;
 		Part.mUserOwner = Owner;
+#if U2_STOCK_ABI
 		*(void**)( (char*)Part.mModel + 0x74 ) = &Part.mUserNode;	// (the McdModel's user data, written directly)
+#else
+		McdModelSetUserData( (McdModelID)Part.mModel, &Part.mUserNode );	// (the stock code writes the SDK's 32-bit layout: +0x74)
+#endif
 	}
 
 	// The joints between the solids' bodies: where the joint's node is, its rows in the model's node.
-	for( unsigned long i=0; i<Data->mJoints.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mJoints.mCount; i++ )
 	{
 		RGemRagdollData::SJoint& Joint = Data->mJoints.mData[i];
 		if( (Joint.mRetailUnknown04 & 1) || !Joint.mRetailUnknown00 )
@@ -1064,8 +1068,8 @@ static void KarmaRowsToQuat( float M[3][3], float* Q )
 // and scales likewise). Every sum and product in the stock's order and association. (Stock 0x1014f250, cdecl.)
 //
 static void KarmaUpdateNodes( REntNode* Node, TDatArray<RKarmaEntityState::SPart>* Parts, const VCoords3* World,
-	const VCoords3* Base, bool Flip, float Blend, const VCoords3* Origin, unsigned long RotationMode,
-	unsigned long TranslationMode, unsigned long ScaleMode )
+	const VCoords3* Base, bool Flip, float Blend, const VCoords3* Origin, GlmUnsignedLong RotationMode,
+	GlmUnsignedLong TranslationMode, GlmUnsignedLong ScaleMode )
 {
 	if( Node->NodeGetIndex()>=Parts->mCount )
 		return;
@@ -1376,7 +1380,7 @@ bool RKarmaEntityState::StateStep( float Delta, float Blend )
 	if( IEntProperty* Property = mEntity->EntityGetProperty( "KarmaImpulse" ) )
 		if( RKarmaImpulseProp* Impulses = KarmaCastImpulses( Property->PropertyGetObject() ) )
 		{
-			for( unsigned long i=0; i<Impulses->mImpulses.mCount; i++ )
+			for( GlmUnsignedLong i=0; i<Impulses->mImpulses.mCount; i++ )
 			{
 				RKarmaImpulseProp::SImpulse& Impulse = Impulses->mImpulses.mData[i];
 				const float* R = (const float*)&mWorldCoords.r;
@@ -1423,7 +1427,7 @@ bool RKarmaEntityState::StateStep( float Delta, float Blend )
 		KarmaUpdateNodes( Root, &mParts, &mWorldCoords, &mSetupWorldCoords, mFlip, Blend, &Origin,
 			mBlendModes[0], mBlendModes[1], mBlendModes[2] );
 	}
-	for( unsigned long i=0; i<mEntity->EntityGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<mEntity->EntityGetNodeCount(); i++ )
 	{
 		REntNode* Node = mEntity->EntityGetNode( i, false );
 		if( !Node || !Node->mParent )
@@ -1473,9 +1477,9 @@ AKarmaImpulse::~AKarmaImpulse()
 GLM_HOOK( 0x1014f100, FScriptDeleter<AKarmaImpulse>::Delete )
 
 // (Stock 0x1014d910.)
-unsigned long AKarmaDriver::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong AKarmaDriver::StaticGetClassFlags()	{ return 0; }
 // (Stock 0x1014d960.)
-unsigned long AKarmaImpulse::StaticGetClassFlags()	{ return 0; }
+GlmUnsignedLong AKarmaImpulse::StaticGetClassFlags()	{ return 0; }
 
 // (Stock 0x10151150: the constructor inline.)
 AKarmaDriver* AKarmaDriver::StaticNew()
@@ -1637,7 +1641,7 @@ bool AKarmaDriver::AbilityEval()
 		mSetUp = true;
 		IEntScriptProcess* Process = mThread->ThreadGetProcess();
 		if( Process )
-			Process->ProcessSetFlags( Process->ProcessGetFlags() & ~0x10ul );
+			Process->ProcessSetFlags( Process->ProcessGetFlags() & ~0x10u );
 		VCoords3 Ground;
 		if( AClass::IParam* Param = mParams->FindParam( "GroundPlaneOffset" ) )
 		{
@@ -1697,7 +1701,7 @@ bool AKarmaDriver::AbilityEval()
 			else if( BaseScript )
 			{
 				((FScriptArray<VCoords3>&)Frames).AddNew( Entity->EntityGetNodeCount() );
-				for( unsigned long i=0; i<Frames.mCount; i++ )
+				for( GlmUnsignedLong i=0; i<Frames.mCount; i++ )
 					if( REntNode* Node = Entity->EntityGetNode( i, false ) )
 						Frames.mData[i] = Node->NodeGetCoords( false );
 				if( IEntScriptProcess* Base = BaseScript->EntScriptSpawnProcess( Entity ) )
@@ -1717,9 +1721,9 @@ bool AKarmaDriver::AbilityEval()
 			AClass::IParamValue* Rotation = mParams->FindParam( "RotationBlendMode" )->ParamGetValue( 0, true );
 			AClass::IParamValue* RootMotion = mParams->FindParam( "HasRootMotion" )->ParamGetValue( 0, true );
 			AClass::IParamValue* Attribute = mParams->FindParam( "RagdollAttribute" )->ParamGetValue( 0, true );
-			unsigned long ScaleMode = Scale->ValueGetInt();
-			unsigned long TranslationMode = Translation->ValueGetInt();
-			unsigned long RotationMode = Rotation->ValueGetInt();
+			GlmUnsignedLong ScaleMode = Scale->ValueGetInt();
+			GlmUnsignedLong TranslationMode = Translation->ValueGetInt();
+			GlmUnsignedLong RotationMode = Rotation->ValueGetInt();
 			bool HasRootMotion = RootMotion->ValueGetInt()!=0;
 			const char* AttributeName = Attribute->ValueGetString();
 			if( !mState->StateSetup( Entity, Ground, AttributeName, HasRootMotion, RotationMode, TranslationMode, ScaleMode ) )
@@ -1729,7 +1733,7 @@ bool AKarmaDriver::AbilityEval()
 				mState = 0;
 			}
 			if( BaseScript )
-				for( unsigned long i=0; i<Frames.mCount; i++ )
+				for( GlmUnsignedLong i=0; i<Frames.mCount; i++ )
 					if( REntNode* Node = Entity->EntityGetNode( i, false ) )
 						Node->NodeSetCoords( Frames.mData[i], false );
 			if( !mState )
@@ -1791,7 +1795,7 @@ bool AKarmaImpulse::AbilityInit()
 	float ZValue = Z->ValueGetFloat();
 	float YValue = Y->ValueGetFloat();
 	float XValue = X->ValueGetFloat();
-	unsigned long ImpulseIndex = Impulses->mImpulses.Add( 1 );	// (first: the array may move)
+	GlmUnsignedLong ImpulseIndex = Impulses->mImpulses.Add( 1 );	// (first: the array may move)
 	RKarmaImpulseProp::SImpulse& Impulse = Impulses->mImpulses.mData[ImpulseIndex];
 	Impulse.mNode = mParams->FindParam( "NodeName" )->ParamGetValue( 0, true )->ValueGetString();
 	Impulse.mImpulse[0] = XValue;

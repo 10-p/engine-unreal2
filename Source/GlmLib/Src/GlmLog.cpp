@@ -22,7 +22,7 @@ extern "C"
 static inline int MessageBoxA( void* Window, const char* Text, const char* Caption, unsigned int Type ) { return 0; }
 static inline int QueryPerformanceFrequency( long long* Frequency ) { *Frequency = 1000000000LL; return 1; }
 static inline int QueryPerformanceCounter( long long* Count ) { *Count = GLM::PLAT_ClockNanoseconds(); return 1; }
-static inline unsigned long timeGetTime() { return (unsigned long)(GLM::PLAT_ClockNanoseconds() / 1000000); }
+static inline GLM::GlmUnsignedLong timeGetTime() { return (GLM::GlmUnsignedLong)(GLM::PLAT_ClockNanoseconds() / 1000000); }
 #endif
 
 namespace GLM
@@ -35,16 +35,16 @@ namespace GLM
 // (ILogTarget, ELogLevel, the line flags, LOG_Init, LOG_SetLevel, LOG_Write, LOG_Shutdown, LOG_AddTarget: GlmCore.h.)
 
 GLM_VAR( char,				GLogRecentWrapped,	0x10280bf0 )
-GLM_VAR( unsigned long,		GLogFlags,			0x10280bf4 )
+GLM_VAR( GlmUnsignedLong,		GLogFlags,			0x10280bf4 )
 GLM_VAR( ILogTarget*[32],	GLogTargets,		0x10280bf8 )
 GLM_VAR( char[256][256],	GLogRecent,			0x10280c78 )
 GLM_VAR( int,				GLogLevel,			0x10290c78 )
-GLM_VAR( unsigned long,		GLogRecentIndex,	0x10290c7c )
+GLM_VAR( GlmUnsignedLong,		GLogRecentIndex,	0x10290c7c )
 GLM_VAR( char,				GLogInitialized,	0x10290c80 )
 GLM_VAR( char[16384],		GLogLine,			0x10290c88 )
 
 // (Stock 0x1006c440.)
-void LOG_SetLevel( ELogLevel Level, unsigned long Flags )
+void LOG_SetLevel( ELogLevel Level, GlmUnsignedLong Flags )
 {
 	GLogLevel() = Level;
 	GLogFlags() = Flags;
@@ -52,7 +52,7 @@ void LOG_SetLevel( ELogLevel Level, unsigned long Flags )
 GLM_HOOK( 0x1006c440, LOG_SetLevel )
 
 // (Stock 0x1006ca40.)
-void LOG_Init( ELogLevel Level, unsigned long Flags )
+void LOG_Init( ELogLevel Level, GlmUnsignedLong Flags )
 {
 	if( !GLogInitialized() )
 	{
@@ -82,9 +82,9 @@ GLM_HOOK( 0x1006c2e0, LOG_Shutdown )
 //
 // Adds a target in the first free place; its number (from 1), or 0 when all 32 are taken. (Stock 0x1006c320.)
 //
-unsigned long LOG_AddTarget( ILogTarget* Target )
+GlmUnsignedLong LOG_AddTarget( ILogTarget* Target )
 {
-	unsigned long i = 0;
+	GlmUnsignedLong i = 0;
 	while( i<32 && GLogTargets()[i] )
 		i++;
 	if( i==32 )
@@ -113,7 +113,7 @@ static void LogRemember( const char* Line )
 //
 // One line to the log: "[Log] text", to every target. (Stock 0x1006c460.)
 //
-void LOG_Write( ELogLevel Level, unsigned long Flags, const char* Text )
+void LOG_Write( ELogLevel Level, GlmUnsignedLong Flags, const char* Text )
 {
 	if( (int)Level > GLogLevel() || ((Flags & LOGFLAG_Dev) && !(GLogFlags() & LOGFLAG_Dev)) )
 		return;
@@ -195,7 +195,7 @@ GLM_HOOK( 0x1006c760, LOG_Logf )
 // (TIME_Init, TIME_Shutdown, TIME_GetTimeRaw: GlmCore.h.)
 
 GLM_VAR( long long,		GTimeFrequency,		0x10294c90 )
-GLM_VAR( unsigned long,	GTimeStartMs,		0x10294c98 )
+GLM_VAR( GlmUnsignedLong,	GTimeStartMs,		0x10294c98 )
 GLM_VAR( float,			GTimeBase,			0x10294c9c )	// (TIME_Reset's)
 GLM_VAR( double,		GTimeSecondsPerTick, 0x10294ca0 )
 GLM_VAR( long long,		GTimeStart,			0x10294cb0 )

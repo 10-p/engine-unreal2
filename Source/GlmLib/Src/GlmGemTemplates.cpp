@@ -15,17 +15,17 @@ namespace GLM
 {
 
 // N bytes of a plain element.
-template<unsigned long N> struct FGemBytes
+template<GlmUnsignedLong N> struct FGemBytes
 {
 	unsigned char	mBytes[N];
 };
 
 // The array of N-byte elements, with its out-of-line pieces as members (thiscall, as the stock ones).
-template<unsigned long N> class FGemArray : public TDatArray< FGemBytes<N> >
+template<GlmUnsignedLong N> class FGemArray : public TDatArray< FGemBytes<N> >
 {
 public:
 	// Num elements more, not constructed; the index of the first (the stock helpers of 143 bytes).
-	unsigned long Add( unsigned long Num )
+	GlmUnsignedLong Add( GlmUnsignedLong Num )
 	{
 		return this->AddUninitialized( Num );
 	}
@@ -35,12 +35,12 @@ public:
 		this->Shrink();
 	}
 	// Exactly Num elements' memory, counted (stock 0x100a4850 for 4 bytes).
-	void SetCount( unsigned long Num )
+	void SetCount( GlmUnsignedLong Num )
 	{
 		this->SetCountExact( Num );
 	}
 	// The constructor with a count (the elements are not made: plain ones; stock 0x100a5380 for 16 bytes).
-	FGemArray* Construct( unsigned long Num )
+	FGemArray* Construct( GlmUnsignedLong Num )
 	{
 		::new( (void*)this, GlmPlacement ) TDatArray< FGemBytes<N> >( Num );
 		return this;

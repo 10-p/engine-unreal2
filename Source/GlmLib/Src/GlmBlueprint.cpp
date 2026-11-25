@@ -31,7 +31,7 @@ void FEntParams::Set( const char* Name, const char* Value )
 	if( !Name )
 		return;
 	CGemRefString Key( Name );
-	for( unsigned long i=0; i<mNames.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNames.mCount; i++ )
 	{
 		if( mNames[i].mIndex==Key.mIndex )
 		{
@@ -41,13 +41,13 @@ void FEntParams::Set( const char* Name, const char* Value )
 	}
 	{
 		CGemRefString NameRef( Name );
-		unsigned long i = mNames.AddUninitialized( 1 );		// (stock 0x100858e0)
+		GlmUnsignedLong i = mNames.AddUninitialized( 1 );		// (stock 0x100858e0)
 		::new( &mNames[i], GlmPlacement ) CGemRefString;
 		mNames[i] = NameRef;
 	}
 	{
 		CGemRefString ValueRef( Value );
-		unsigned long i = mValues.AddUninitialized( 1 );
+		GlmUnsignedLong i = mValues.AddUninitialized( 1 );
 		::new( &mValues[i], GlmPlacement ) CGemRefString;
 		mValues[i] = ValueRef;
 	}
@@ -61,7 +61,7 @@ bool FEntParams::Matches( const char* Name, const char* Value )
 		return false;
 	CGemRefString NameRef( Name );
 	CGemRefString ValueRef( Value );
-	for( unsigned long i=0; i<mNames.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mNames.mCount; i++ )
 		if( mNames[i].mIndex==NameRef.mIndex )
 			return mValues[i].mIndex==ValueRef.mIndex;
 	return false;
@@ -84,16 +84,16 @@ GLM_HOOK( 0x100c0a80, FEntParams::Destroy )
 // A common blueprint's attributes appended to the unified ones (their indices moved by Offset), and its own
 // common blueprints' after them, each with the base index it gives. (Stock 0x100c1d70.)
 //
-static void AppendCommonBlueprint( IGemAttrTable* Unified, RGemBlueprintBase* Base, unsigned long Offset )
+static void AppendCommonBlueprint( IGemAttrTable* Unified, RGemBlueprintBase* Base, GlmUnsignedLong Offset )
 {
 	Unified->AttrAppend( Base->mAttributes, (unsigned short)Offset );
 	IGemAttrTable* Attrs = Base->mAttributes;
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		RGemBlueprintBase* Common = GlmCast<RGemBlueprintBase>( Attrs->AttrGetObject( Attrs->AttrFind( "CommonBlueprint", i ), 0 ) );
 		if( !Common )
 			break;
-		unsigned long Index = Attrs->AttrGetInt( Attrs->AttrFind( "CommonBlueprintBaseIndex", i ), 0 );
+		GlmUnsignedLong Index = Attrs->AttrGetInt( Attrs->AttrFind( "CommonBlueprintBaseIndex", i ), 0 );
 		AppendCommonBlueprint( Unified, Common, Index );
 		Attrs = Base->mAttributes;
 	}
@@ -107,8 +107,8 @@ GLM_HOOK( 0x100c1d70, AppendCommonBlueprint )
 //
 static void CreateAttachments( REntEntity* Entity, IGemAttrTable* Attrs, FEntParams* Params )
 {
-	unsigned long Count = Attrs->AttrGetNextIndex( "Attach*" );
-	for( unsigned long i=0; i<Count; i++ )
+	GlmUnsignedLong Count = Attrs->AttrGetNextIndex( "Attach*" );
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		CDatString Condition;
 		Condition = Attrs->AttrGetString( Attrs->AttrFind( "AttachParamCondition", i ), 0 );
@@ -147,7 +147,7 @@ GLM_HOOK( 0x100c1e10, CreateAttachments )
 static void CreateScriptsAttachments( REntEntity* Entity, RGemScriptsBase* Scripts, FEntParams* Params )
 {
 	CreateAttachments( Entity, Scripts->mAttributes, Params );
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		IGemAttrTable* Attrs = Scripts->mAttributes;
 		RGemScriptsBase* Child = GlmCast<RGemScriptsBase>( Attrs->AttrGetObject( Attrs->AttrFind( "ChildScripts", i ), 0 ) );
@@ -165,11 +165,11 @@ static void AddScriptGroups( RGemEntity* Entity, RGemScriptsBase* Scripts )
 	Entity->mScriptGroups[Entity->mScriptGroups.AddUninitialized( 1 )] = Group;		// (stock 0x100bc8e0)
 	{
 		CRefPtr Self( (RObject*)Entity );
-		unsigned long Index = Entity->mScriptGroupEntities.AddUninitialized( 1 );	// (stock 0x100bd6f0)
+		GlmUnsignedLong Index = Entity->mScriptGroupEntities.AddUninitialized( 1 );	// (stock 0x100bd6f0)
 		::new( &Entity->mScriptGroupEntities[Index], GlmPlacement ) CRefPtr( (RObject*)0 );
 		Entity->mScriptGroupEntities[Index].Set( Self.mLink->mObject );
 	}
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		IGemAttrTable* Attrs = Scripts->mAttributes;
 		RGemScriptsBase* Child = GlmCast<RGemScriptsBase>( Attrs->AttrGetObject( Attrs->AttrFind( "ChildScripts", i ), 0 ) );
@@ -260,7 +260,7 @@ void RGemBlueprint::StaticClassInit()
 		{ "OriginTranslateY",					IGemAttrTable::ATTR_Float },
 		{ "OriginTranslateZ",					IGemAttrTable::ATTR_Float },
 	};
-	for( unsigned long i=0; i<sizeof(Attrs)/sizeof(Attrs[0]); i++ )
+	for( GlmUnsignedLong i=0; i<sizeof(Attrs)/sizeof(Attrs[0]); i++ )
 		AddStdAttr( StaticGetClass(), Attrs[i].Name, Attrs[i].Type );
 }
 GLM_HOOK( 0x100bec10, RGemBlueprint::StaticClassInit )
@@ -307,14 +307,14 @@ void RGemBlueprint::BuildUnifiedAttributes()
 		mUnified->AttrRelease();
 	mUnified = GemObjCreatePrivateAttributes( mAttributes );
 	mUnified->AttrSetNotifyModify( false );
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		IGemAttrTable* Attrs = mAttributes;
 		RGemBlueprintBase* Common = GlmCast<RGemBlueprintBase>( Attrs->AttrGetObject( Attrs->AttrFind( "CommonBlueprint", i ), 0 ) );
 		if( !Common )
 			break;
 		Attrs = mAttributes;
-		unsigned long Index = Attrs->AttrGetInt( Attrs->AttrFind( "CommonBlueprintBaseIndex", i ), 0 );
+		GlmUnsignedLong Index = Attrs->AttrGetInt( Attrs->AttrFind( "CommonBlueprintBaseIndex", i ), 0 );
 		AppendCommonBlueprint( mUnified, Common, Index );
 	}
 }
@@ -329,7 +329,7 @@ void RGemBlueprint::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100c40b0, "?GemObjInitAttributes@RGemBlueprint@GLM@@UAEXXZ" )
 
 // (Stock 0x100c40d0.)
-bool RGemBlueprint::GemObjAttributeSet( unsigned long Attr )
+bool RGemBlueprint::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	BuildUnifiedAttributes();
 	return true;
@@ -365,8 +365,8 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 	CDatString Text;
 	if( ParamsText )
 		Text = ParamsText;
-	unsigned long DefaultCount = Attrs->AttrGetNextIndex( "DefaultParams" );
-	for( unsigned long i=0; i<DefaultCount; i++ )
+	GlmUnsignedLong DefaultCount = Attrs->AttrGetNextIndex( "DefaultParams" );
+	for( GlmUnsignedLong i=0; i<DefaultCount; i++ )
 	{
 		CDatString Default;
 		Default = Attrs->AttrGetString( Attrs->AttrFind( "DefaultParams", i ), 0 );
@@ -451,12 +451,12 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 	Entity->EntitySetOriginCoords( Origin );
 
 	// The model's nodes and materials.
-	for( unsigned long i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetNodeCount(); i++ )
 	{
 		REntNode* Node = GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetNode( i );
 		Entity->EntitySetNode( i, Node ? Node->NodeClone() : 0 );
 	}
-	for( unsigned long i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetNodeCount(); i++ )
+	for( GlmUnsignedLong i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetNodeCount(); i++ )
 	{
 		REntNode* Node = Entity->EntityGetNode( i, false );
 		if( REntNode* ModelParent = Node->TreeGetParent() )
@@ -465,14 +465,14 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 			Node->TDatTreeItem<REntNode>::TreeSetParent( Parent, false );
 		}
 	}
-	for( unsigned long i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetMaterialCount(); i++ )
+	for( GlmUnsignedLong i=0; i<GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetMaterialCount(); i++ )
 	{
 		REntMaterial* Material = GlmCast<RGemModel>( Entity->mModel.mLink->mObject )->GemModelGetMaterial( i );
 		REntMaterial* Clone = Material ? Material->MaterialClone() : 0;
 		{
 			CRefPtr Ref( (RObject*)0 );
 			Ref.Set( (RObject*)Clone );
-			unsigned long Index = Entity->mMaterials.AddUninitialized( 1 );		// (stock 0x100bd800)
+			GlmUnsignedLong Index = Entity->mMaterials.AddUninitialized( 1 );		// (stock 0x100bd800)
 			::new( &Entity->mMaterials[Index], GlmPlacement ) CRefPtr( (RObject*)0 );
 			Entity->mMaterials[Index].Set( Ref.mLink->mObject );
 		}
@@ -487,14 +487,14 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 	TDatArray<RGemScriptsBase*> Shared;
 	RGemScriptsBase::StaticGemScriptsGetSharedScripts( Shared );
 	CreateAttachments( Entity, Attrs, &Params );
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		RGemScriptsBase* Scripts = GlmCast<RGemScriptsBase>( Attrs->AttrGetObject( Attrs->AttrFind( "Scripts", i ), 0 ) );
 		if( !Scripts )
 			break;
 		CreateScriptsAttachments( Entity, Scripts, &Params );
 	}
-	for( unsigned long i=0; i<Shared.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Shared.mCount; i++ )
 	{
 		RGemScriptsBase* Scripts = Shared[i];
 		if( !Scripts )
@@ -512,14 +512,14 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 				CreateScriptsAttachments( Entity, Scripts, &Params );
 		}
 	}
-	for( unsigned long i=0;; i++ )
+	for( GlmUnsignedLong i=0;; i++ )
 	{
 		RGemScriptsBase* Scripts = GlmCast<RGemScriptsBase>( Attrs->AttrGetObject( Attrs->AttrFind( "Scripts", i ), 0 ) );
 		if( !Scripts )
 			break;
 		AddScriptGroups( Entity, Scripts );
 	}
-	for( unsigned long i=0; i<Shared.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Shared.mCount; i++ )
 	{
 		RGemScriptsBase* Scripts = Shared[i];
 		if( !Scripts )
@@ -540,12 +540,12 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 
 	// The agent.
 	TDatArray<CGemRefString> AgentChannels;
-	for( unsigned long i=0; i<Entity->mScriptGroups.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Entity->mScriptGroups.mCount; i++ )
 	{
 		IEntScriptGroup* Group = Entity->mScriptGroups[i];
 		if( !Group )
 			continue;
-		for( unsigned long n=0;; n++ )
+		for( GlmUnsignedLong n=0;; n++ )
 		{
 			IGemAttrTable* GroupAttrs = Group->EntScriptGroupGetAttributes();
 			CDatString Channel( GroupAttrs->AttrGetString( GroupAttrs->AttrFind( "AutoAgentChannel", n ), 0 ) );
@@ -559,7 +559,7 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 	if( Agent )
 		if( IEntAgent* EntAgent = Agent->GemAgentCreateEntAgent( Entity, AgentChannels ) )
 			Entity->mAgent = EntAgent;
-	for( unsigned long i=0; i<Entity->mScriptGroups.mCount && !Entity->mAgent; i++ )
+	for( GlmUnsignedLong i=0; i<Entity->mScriptGroups.mCount && !Entity->mAgent; i++ )
 	{
 		IEntScriptGroup* Group = Entity->mScriptGroups[i];
 		if( !Group )
@@ -570,7 +570,7 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 			if( IEntAgent* EntAgent = Default->GemAgentCreateEntAgent( Entity, AgentChannels ) )
 				Entity->mAgent = EntAgent;
 	}
-	for( unsigned long i=0; i<Entity->EntityGetAttachmentCount(); i++ )
+	for( GlmUnsignedLong i=0; i<Entity->EntityGetAttachmentCount(); i++ )
 	{
 		REntAttachment* Attachment = Entity->EntityGetAttachmentIndexed( i );
 		if( !Attachment || !(Attachment->AttachmentGetFlags() & 4) )
@@ -578,8 +578,8 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 		REntEntity* Attached = Attachment->AttachmentGetEntity();
 		if( !Attached )
 			continue;
-		unsigned long Count = Attached->EntityGetScriptGroupCount();
-		for( unsigned long n=0; n<Count; n++ )
+		GlmUnsignedLong Count = Attached->EntityGetScriptGroupCount();
+		for( GlmUnsignedLong n=0; n<Count; n++ )
 		{
 			IGemAttrTable* GroupAttrs = Attached->EntityGetScriptGroup( n )->EntScriptGroupGetAttributes();
 			CDatString AutoShare( GroupAttrs->AttrGetString( GroupAttrs->AttrFind( "AutoShare", 0 ), 0 ) );
@@ -589,7 +589,7 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 				Entity->mScriptGroups[Entity->mScriptGroups.AddUninitialized( 1 )] = Group;
 				CRefPtr Ref( (RObject*)0 );
 				Ref.Set( (RObject*)Attached );
-				unsigned long Index = Entity->mScriptGroupEntities.AddUninitialized( 1 );
+				GlmUnsignedLong Index = Entity->mScriptGroupEntities.AddUninitialized( 1 );
 				::new( &Entity->mScriptGroupEntities[Index], GlmPlacement ) CRefPtr( (RObject*)0 );
 				Entity->mScriptGroupEntities[Index].Set( Ref.mLink->mObject );
 			}
@@ -597,12 +597,12 @@ REntEntity* RGemBlueprint::EntityFactoryNew( const char* ParamsText )
 	}
 	if( Entity->mAgent )
 	{
-		for( unsigned long i=0; i<Entity->mScriptGroups.mCount; i++ )
+		for( GlmUnsignedLong i=0; i<Entity->mScriptGroups.mCount; i++ )
 		{
 			IEntScriptGroup* Group = Entity->mScriptGroups[i];
 			if( !Group )
 				continue;
-			for( unsigned long n=0;; n++ )
+			for( GlmUnsignedLong n=0;; n++ )
 			{
 				IGemAttrTable* GroupAttrs = Group->EntScriptGroupGetAttributes();
 				CDatString Action( GroupAttrs->AttrGetString( GroupAttrs->AttrFind( "AutoAgentExecute", n ), 0 ) );

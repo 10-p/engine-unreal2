@@ -30,13 +30,13 @@ CGemRefStringTable* CGemRefString::StaticGetGlobalTable()
 GLM_HOOK( 0x100893b0, CGemRefString::StaticGetGlobalTable )
 
 // The entry of an index that is not 0.
-static inline CGemRefStringTable::CStringEntry* Entry( CGemRefStringTable* Table, unsigned long Index )
+static inline CGemRefStringTable::CStringEntry* Entry( CGemRefStringTable* Table, GlmUnsignedLong Index )
 {
 	return Table->mEntries.mData[Index-1];
 }
 
 // One holder more of the name. (Inline in the stock functions; the exported AddReference is the same.)
-static inline void Hold( unsigned long Index )
+static inline void Hold( GlmUnsignedLong Index )
 {
 	CGemRefStringTable* Table = CGemRefString::StaticGetGlobalTable();
 	if( Index )
@@ -51,7 +51,7 @@ CGemRefString::CGemRefString()
 GLM_HOOK_SYM( 0x100868d0, "??0CGemRefString@GLM@@QAE@XZ" )
 
 // (Stock 0x100894e0.)
-CGemRefString::CGemRefString( unsigned long Index )
+CGemRefString::CGemRefString( GlmUnsignedLong Index )
 {
 	mIndex = Index;
 	Hold( mIndex );
@@ -79,7 +79,7 @@ GLM_HOOK_SYM( 0x10089540, "??0CGemRefString@GLM@@QAE@PBD@Z" )
 // because RemoveEntry is the table's private business and only CGemRefString's members may call it.)
 #define Release(Index) \
 	{ \
-		unsigned long ReleaseIndex = (Index); \
+		GlmUnsignedLong ReleaseIndex = (Index); \
 		CGemRefStringTable* ReleaseTable = StaticGetGlobalTable(); \
 		if( ReleaseIndex ) \
 		{ \
@@ -99,7 +99,7 @@ GLM_HOOK_SYM( 0x10089590, "??1CGemRefString@GLM@@QAE@XZ" )
 // The text, never null. (Stock 0x100895c0.)
 const char* CGemRefString::operator*() const
 {
-	unsigned long Index = mIndex;
+	GlmUnsignedLong Index = mIndex;
 	CGemRefStringTable* Table = StaticGetGlobalTable();
 	if( !Index || !Entry( Table, Index )->mText.mData )
 		return "";
@@ -108,7 +108,7 @@ const char* CGemRefString::operator*() const
 GLM_HOOK_SYM( 0x100895c0, "??DCGemRefString@GLM@@QBEPBDXZ" )
 
 // (Stock 0x100895e0.)
-CGemRefString& CGemRefString::operator=( unsigned long Index )
+CGemRefString& CGemRefString::operator=( GlmUnsignedLong Index )
 {
 	Release( mIndex );
 	mIndex = Index;
@@ -188,12 +188,12 @@ CGemRefStringTable::CStringEntry* CGemRefStringTable::AddEntry( const char* Text
 		E = mFree.mPrev;
 		if( E==&mFree )
 		{
-			unsigned long Saved = MEM_GetAlloc()->MemGetOption( 1 );
+			GlmUnsignedLong Saved = MEM_GetAlloc()->MemGetOption( 1 );
 			MEM_GetAlloc()->MemSetOption( 1, 0 );
 			void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(CStringEntry) );
 			E = Memory ? GlmConstruct<CStringEntry>( Memory ) : 0;
 			MEM_GetAlloc()->MemSetOption( 1, Saved );
-			unsigned long Index = mEntries.AddUninitialized( 1 );
+			GlmUnsignedLong Index = mEntries.AddUninitialized( 1 );
 			mEntries.mData[Index] = E;
 			E->mIndex = Index;
 		}

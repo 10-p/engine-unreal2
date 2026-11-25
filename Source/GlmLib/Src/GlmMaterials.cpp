@@ -18,12 +18,12 @@ namespace GLM
 // An attribute of an object that the class always has (inline in the stock code): added with its default when
 // the file did not have it, then given user flags (0x14: read through GemObjAttributeGet, not saved).
 //
-static void InitIntAttr( IGemAttrTable* Attrs, const char* Name, long Default, unsigned long Flags )
+static void InitIntAttr( IGemAttrTable* Attrs, const char* Name, GlmLong Default, GlmUnsignedLong Flags )
 {
 	if( !Attrs->AttrFind( Name, 0 ) )
 		Attrs->AttrSetInt( Attrs->AttrAdd( Name, 0 ), Default );
 	if( Flags )
-		if( unsigned long Attr = Attrs->AttrFind( Name, 0 ) )
+		if( GlmUnsignedLong Attr = Attrs->AttrFind( Name, 0 ) )
 			Attrs->AttrSetUser( Attr, Attrs->AttrGetUser( Attr ) | Flags );
 }
 
@@ -70,7 +70,7 @@ void RGemColorFrames::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100bbf00, "?GemObjInitAttributes@RGemColorFrames@GLM@@UAEXXZ" )
 
 // The counts are the data's (when it is read). (Stock 0x100bc0e0.)
-bool RGemColorFrames::GemObjAttributeGet( unsigned long Attr )
+bool RGemColorFrames::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	RGemColorFramesData* Data = GlmCast<RGemColorFramesData>( GemObjGetData( true ) );
 	if( !Data )
@@ -88,7 +88,7 @@ bool RGemColorFrames::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100bc0e0, "?GemObjAttributeGet@RGemColorFrames@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100bbe60.)
-bool RGemColorFrames::GemObjAttributeSet( unsigned long Attr )
+bool RGemColorFrames::GemObjAttributeSet( GlmUnsignedLong Attr )
 {
 	return true;
 }
@@ -99,7 +99,7 @@ bool RGemColorFrames::ColorFramesEval( REntEntity* Entity, CEntVertexEval& Eval,
 {
 	if( !Entity || !(Eval.mColors.mFlags & ENTVEBF_Evaluate) )
 		return false;
-	unsigned long* Out = (unsigned long*)Eval.mColors.mData;
+	GlmUnsignedLong* Out = (GlmUnsignedLong*)Eval.mColors.mData;
 	RGemColorFramesData* Data = GlmCast<RGemColorFramesData>( GemObjGetData( false ) );
 	if( !Data || !Data->mFrames.mCount )
 		return false;
@@ -116,18 +116,18 @@ void RGemColorFramesData::StaticClassInit()
 GLM_HOOK( 0x100bbfd0, RGemColorFramesData::StaticClassInit )
 
 // (Stock 0x100bc1e0: FrameCount frames of ColorCount colours.)
-bool RGemColorFramesData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemColorFramesData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long ColorCount = Attrs->AttrGetInt( Attrs->AttrFind( "ColorCount", 0 ), 0 );
+	GlmUnsignedLong FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong ColorCount = Attrs->AttrGetInt( Attrs->AttrFind( "ColorCount", 0 ), 0 );
 	if( FrameCount )
 	{
 		((FEntColorFrames&)mFrames).Add( FrameCount );
 		if( ColorCount )
-			for( unsigned long i=0; i<FrameCount; i++ )
+			for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			{
 				mFrames[i].SetCountExact( ColorCount );		// (stock 0x100a4850)
 				File->FileRead( mFrames[i].mData, ColorCount*4 );
@@ -143,10 +143,10 @@ bool RGemColorFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixu
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
-	unsigned long ColorCount = Attrs->AttrGetInt( Attrs->AttrFind( "ColorCount", 0 ), 0 );
+	GlmUnsignedLong FrameCount = Attrs->AttrGetInt( Attrs->AttrFind( "FrameCount", 0 ), 0 );
+	GlmUnsignedLong ColorCount = Attrs->AttrGetInt( Attrs->AttrFind( "ColorCount", 0 ), 0 );
 	if( FrameCount && ColorCount )
-		for( unsigned long i=0; i<FrameCount; i++ )
+		for( GlmUnsignedLong i=0; i<FrameCount; i++ )
 			File->FileWrite( mFrames[i].mData, ColorCount*4 );
 	return true;
 }
@@ -193,7 +193,7 @@ void RGemMaterials::GemObjInitAttributes()
 GLM_HOOK_SYM( 0x100c6330, "?GemObjInitAttributes@RGemMaterials@GLM@@UAEXXZ" )
 
 // The counts are the data's: the materials, and their records together. (Stock 0x100c9430, in part 4's addresses.)
-bool RGemMaterials::GemObjAttributeGet( unsigned long Attr )
+bool RGemMaterials::GemObjAttributeGet( GlmUnsignedLong Attr )
 {
 	RGemMaterialsData* Data = GlmCast<RGemMaterialsData>( GemObjGetData( true ) );
 	if( !Data )
@@ -206,8 +206,8 @@ bool RGemMaterials::GemObjAttributeGet( unsigned long Attr )
 	}
 	if( Attr==Attrs->AttrFind( "LevelCount", 0 ) )
 	{
-		unsigned long Count = 0;
-		for( unsigned long i=0; i<Data->mMaterials.mCount; i++ )
+		GlmUnsignedLong Count = 0;
+		for( GlmUnsignedLong i=0; i<Data->mMaterials.mCount; i++ )
 			if( GlmCast<RGemMaterialsMat>( Data->mMaterials[i].mLink->mObject ) )
 				Count += GlmCast<RGemMaterialsMat>( Data->mMaterials[i].mLink->mObject )->mRecords.mCount;
 		Attrs->AttrSetInt( Attr, Count );
@@ -217,33 +217,33 @@ bool RGemMaterials::GemObjAttributeGet( unsigned long Attr )
 GLM_HOOK_SYM( 0x100c9430, "?GemObjAttributeGet@RGemMaterials@GLM@@UAE_NK@Z" )
 
 // (Stock 0x100c61a0: the editor's materials dialog.)
-unsigned long RGemMaterials::GemObjGetEditDialogClassCount()
+GlmUnsignedLong RGemMaterials::GemObjGetEditDialogClassCount()
 {
 	return 1;
 }
 
 // (Stock 0x100c6c90: the editor's materials dialog class, tool side; a game has none.)
-WDialogClass* RGemMaterials::GemObjGetEditDialogClass( unsigned long Index )
+WDialogClass* RGemMaterials::GemObjGetEditDialogClass( GlmUnsignedLong Index )
 {
 	return 0;
 }
 
 // (Stock 0x100c61b0.)
-const char* RGemMaterials::GemObjGetEditDialogName( unsigned long Index )
+const char* RGemMaterials::GemObjGetEditDialogName( GlmUnsignedLong Index )
 {
 	return Index ? 0 : "Materials";
 }
 GLM_HOOK_SYM( 0x100c61b0, "?GemObjGetEditDialogName@RGemMaterials@GLM@@UAEPBDK@Z" )
 
 // (Stock 0x100c63e0.)
-unsigned long RGemMaterials::MaterialsGetMatCount()
+GlmUnsignedLong RGemMaterials::MaterialsGetMatCount()
 {
 	IGemAttrTable* Attrs = mAttributes;
 	return Attrs->AttrGetInt( Attrs->AttrFind( "MaterialCount", 0 ), 0 );
 }
 
 // (Stock 0x100c94f0.)
-REntMaterial* RGemMaterials::MaterialsGetMat( unsigned long Index )
+REntMaterial* RGemMaterials::MaterialsGetMat( GlmUnsignedLong Index )
 {
 	RGemMaterialsData* Data = GlmCast<RGemMaterialsData>( GemObjGetData( false ) );
 	if( !Data || Index>=Data->mMaterials.mCount )
@@ -260,7 +260,7 @@ REntMaterial* RGemMaterials::MaterialsGetMatNamed( const char* Name )
 	if( !Data )
 		return 0;
 	CGemRefString Key( Name );
-	for( unsigned long i=0; i<Data->mMaterials.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<Data->mMaterials.mCount; i++ )
 	{
 		RGemMaterialsMat* Material = GlmCast<RGemMaterialsMat>( Data->mMaterials[i].mLink->mObject );
 		if( Material && Material->mName.mIndex==Key.mIndex )
@@ -290,7 +290,7 @@ GLM_HOOK_SYM( 0x100a02e0, "??0RGemMaterialsData@GLM@@QAE@XZ" )
 // The materials are deleted with it. (Stock 0x100a3e70; the array's destructor inline there: 0x1009b210, 0x10092ec0.)
 RGemMaterialsData::~RGemMaterialsData()
 {
-	for( unsigned long i=0; i<mMaterials.mCount; i++ )
+	for( GlmUnsignedLong i=0; i<mMaterials.mCount; i++ )
 		if( GlmCast<RGemMaterialsMat>( mMaterials.mData[i].mLink->mObject ) )
 			if( RGemMaterialsMat* Material = GlmCast<RGemMaterialsMat>( mMaterials.mData[i].mLink->mObject ) )
 				delete Material;
@@ -298,11 +298,11 @@ RGemMaterialsData::~RGemMaterialsData()
 GLM_HOOK_SYM( 0x100a3e70, "??1RGemMaterialsData@GLM@@UAE@XZ" )
 
 // The stock code reads into these statics, then takes the value (0 when the read failed).
-GLM_VAR( unsigned long, GMatReadDword, 0x102ae430 )
-GLM_VAR( unsigned long, GMatReadFloat, 0x102ae42c )
+GLM_VAR( GlmUnsignedLong, GMatReadDword, 0x102ae430 )
+GLM_VAR( GlmUnsignedLong, GMatReadFloat, 0x102ae42c )
 GLM_VAR( unsigned short, GMatReadWord, 0x102ae868 )
 GLM_VAR( unsigned char, GMatReadByte, 0x102ae434 )
-static unsigned long MatReadDword( IFileRead* File )
+static GlmUnsignedLong MatReadDword( IFileRead* File )
 {
 	return File->FileRead( &GMatReadDword(), 4 ) ? GMatReadDword() : 0;
 }
@@ -317,10 +317,10 @@ static unsigned char MatReadByte( IFileRead* File )
 
 // Count reference pointers more, pointing at nothing (stock 0x100c6540, FEntRefArray::Add of
 // GlmEntityTemplates.cpp).
-static void MatAddRefPtrs( TDatArray<CRefPtr>& Array, unsigned long Count )
+static void MatAddRefPtrs( TDatArray<CRefPtr>& Array, GlmUnsignedLong Count )
 {
-	unsigned long First = Array.AddUninitialized( Count );
-	for( unsigned long i=First; i<First+Count; i++ )
+	GlmUnsignedLong First = Array.AddUninitialized( Count );
+	for( GlmUnsignedLong i=First; i<First+Count; i++ )
 		::new( &Array.mData[i], GlmPlacement ) CRefPtr( (RObject*)0 );
 }
 
@@ -334,12 +334,12 @@ static void MatAddRefPtrs( TDatArray<CRefPtr>& Array, unsigned long Count )
 // shader, 20 bytes), then stages of 32 bytes (texture name, flags, colour and alpha operations, 16 bytes), into one
 // record. (Stock 0x100c6d00.)
 //
-bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
+bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, GlmUnsignedLong Version )
 {
 	if( !File || Version>GemObjDataGetVersion() )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Count = Attrs->AttrGetInt( Attrs->AttrFind( "MaterialCount", 0 ), 0 );
+	GlmUnsignedLong Count = Attrs->AttrGetInt( Attrs->AttrFind( "MaterialCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "LevelCount", 0 ), 0 );
 	if( !Count )
 		return true;
@@ -347,7 +347,7 @@ bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 	{
 		LOG_Logf( (char*)"Found old version 1 materials object; converting..." );
 		MatAddRefPtrs( mMaterials, Count );
-		for( unsigned long i=0; i<Count; i++ )
+		for( GlmUnsignedLong i=0; i<Count; i++ )
 		{
 			RGemMaterialsMat* Material = new RGemMaterialsMat;
 			mMaterials.mData[i].Set( Material );
@@ -358,30 +358,30 @@ bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 			Record->mFlags = MatReadDword( File );
 			Material->mPriority = Record->mFlags >> 28;
 			Record->mFlags &= 0x0fffffff;
-			unsigned long StageCount = MatReadWord( File );
-			unsigned long FirstStage = MatReadWord( File );
+			GlmUnsignedLong StageCount = MatReadWord( File );
+			GlmUnsignedLong FirstStage = MatReadWord( File );
 			Record->mSrcBlend = MatReadWord( File );
 			Record->mDstBlend = MatReadWord( File );
 			for( int c=0; c<5; c++ )
 				Record->mColors[c] = MatReadDword( File );
 			File->FileRead( &GMatReadFloat(), 4 );
 			Record->mVertexShader = MatReadDword( File );
-			Record->mPixelShader = 0ul;
+			Record->mPixelShader = GlmUnsignedLong( 0 );
 			for( int j=0; j<5; j++ )
 				MatReadDword( File );
 			if( StageCount )
 			{
-				unsigned long Position = File->FileTell();
+				GlmUnsignedLong Position = File->FileTell();
 				File->FileSeek( (FirstStage + Count*2) * 32 );
 				CGemMaterialStage* Stage = Record->mStages;
-				for( unsigned long s=0; s<StageCount; s++, Stage++ )
+				for( GlmUnsignedLong s=0; s<StageCount; s++, Stage++ )
 				{
 					Stage->mTextureName = MatReadDword( File );
 					Stage->mFlags = MatReadDword( File );
 					if( Stage->mFlags )
 						Stage->mFlags = 2;
 					Stage->mColorOp = MatReadDword( File );
-					unsigned long AlphaOp = MatReadDword( File );
+					GlmUnsignedLong AlphaOp = MatReadDword( File );
 					Stage->mTexCoordIndex = 0;
 					Stage->mTexCoordAutoGen = 0;
 					Stage->mAlphaOp = AlphaOp;
@@ -394,7 +394,7 @@ bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 		return true;
 	}
 	MatAddRefPtrs( mMaterials, Count );
-	for( unsigned long i=0; i<Count; i++ )
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		RGemMaterialsMat* Material = new RGemMaterialsMat;
 		mMaterials.mData[i].Set( Material );
@@ -402,17 +402,17 @@ bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 		Material->mName = MatReadDword( File );
 		Material->mRetailUnknown20 = MatReadDword( File );
 		Material->mPriority = MatReadByte( File );
-		unsigned long RecordCount = MatReadByte( File );
-		unsigned long FirstRecord = MatReadWord( File );
+		GlmUnsignedLong RecordCount = MatReadByte( File );
+		GlmUnsignedLong FirstRecord = MatReadWord( File );
 		for( int j=0; j<5; j++ )
 			MatReadDword( File );
 		if( !RecordCount )
 			continue;
 		if( Material->mRecords.mCount<RecordCount )
 			Material->mRecords.Add( RecordCount - Material->mRecords.mCount );		// (stock 0x1009f7d0)
-		unsigned long Position = File->FileTell();
+		GlmUnsignedLong Position = File->FileTell();
 		File->FileSeek( (Count + FirstRecord*10) * 32 );
-		for( unsigned long r=0; r<RecordCount; r++ )
+		for( GlmUnsignedLong r=0; r<RecordCount; r++ )
 		{
 			RGemMaterialsMat::SRecord* Record = &Material->mRecords.mData[r];
 			Record->mFlags = MatReadDword( File );
@@ -445,7 +445,7 @@ bool RGemMaterialsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 GLM_HOOK_SYM( 0x100c6d00, "?GemObjDataLoad@RGemMaterialsData@GLM@@UAE_NPAVIFileRead@2@K@Z" )
 
 // A value written from a temporary, as the stock code writes them.
-template<class T> static inline void MatWrite( IFileWrite* File, T Value, unsigned long Size )
+template<class T> static inline void MatWrite( IFileWrite* File, T Value, GlmUnsignedLong Size )
 {
 	File->FileWrite( &Value, Size );
 }
@@ -460,53 +460,53 @@ bool RGemMaterialsData::GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups
 	if( !File )
 		return false;
 	IGemAttrTable* Attrs = GlmCast<RGemObject>( mParent )->mAttributes;
-	unsigned long Count = Attrs->AttrGetInt( Attrs->AttrFind( "MaterialCount", 0 ), 0 );
+	GlmUnsignedLong Count = Attrs->AttrGetInt( Attrs->AttrFind( "MaterialCount", 0 ), 0 );
 	Attrs->AttrGetInt( Attrs->AttrFind( "LevelCount", 0 ), 0 );
 	if( !Count )
 		return true;
 	if( !Fixups )
 		return false;
 	Fixups->FixupClear();
-	unsigned long FirstRecord = 0;
-	for( unsigned long i=0; i<Count; i++ )
+	GlmUnsignedLong FirstRecord = 0;
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		if( !GlmCast<RGemMaterialsMat>( mMaterials.mData[i].mLink->mObject ) )
 			mMaterials.mData[i].Set( new RGemMaterialsMat );
 		RGemMaterialsMat* Material = GlmCast<RGemMaterialsMat>( mMaterials.mData[i].mLink->mObject );
 		Fixups->FixupAddNames( File->FileTell(), 1 );
-		MatWrite<unsigned long>( File, Material->mName.mIndex, 4 );
-		MatWrite<unsigned long>( File, Material->mRetailUnknown20, 4 );
+		MatWrite<GlmUnsignedLong>( File, Material->mName.mIndex, 4 );
+		MatWrite<GlmUnsignedLong>( File, Material->mRetailUnknown20, 4 );
 		MatWrite<unsigned char>( File, (unsigned char)Material->mPriority, 1 );
 		MatWrite<unsigned char>( File, (unsigned char)Material->mRecords.mCount, 1 );
-		MatWrite<unsigned long>( File, FirstRecord, 2 );
+		MatWrite<GlmUnsignedLong>( File, FirstRecord, 2 );
 		FirstRecord += Material->mRecords.mCount;
 		for( int j=0; j<5; j++ )
-			MatWrite<unsigned long>( File, 0, 4 );
+			MatWrite<GlmUnsignedLong>( File, 0, 4 );
 	}
-	for( unsigned long i=0; i<Count; i++ )
+	for( GlmUnsignedLong i=0; i<Count; i++ )
 	{
 		RGemMaterialsMat* Material = GlmCast<RGemMaterialsMat>( mMaterials.mData[i].mLink->mObject );
-		for( unsigned long r=0; r<Material->mRecords.mCount; r++ )
+		for( GlmUnsignedLong r=0; r<Material->mRecords.mCount; r++ )
 		{
 			RGemMaterialsMat::SRecord* Record = &Material->mRecords.mData[r];
-			MatWrite<unsigned long>( File, Record->mFlags, 4 );
-			MatWrite<unsigned long>( File, Record->mSrcBlend, 2 );
-			MatWrite<unsigned long>( File, Record->mDstBlend, 2 );
+			MatWrite<GlmUnsignedLong>( File, Record->mFlags, 4 );
+			MatWrite<GlmUnsignedLong>( File, Record->mSrcBlend, 2 );
+			MatWrite<GlmUnsignedLong>( File, Record->mDstBlend, 2 );
 			for( int c=0; c<5; c++ )
-				MatWrite<unsigned long>( File, Record->mColors[c], 4 );
+				MatWrite<GlmUnsignedLong>( File, Record->mColors[c], 4 );
 			Fixups->FixupAddNames( File->FileTell(), 2 );
-			MatWrite<unsigned long>( File, Record->mVertexShader.mIndex, 4 );
-			MatWrite<unsigned long>( File, Record->mPixelShader.mIndex, 4 );
+			MatWrite<GlmUnsignedLong>( File, Record->mVertexShader.mIndex, 4 );
+			MatWrite<GlmUnsignedLong>( File, Record->mPixelShader.mIndex, 4 );
 			for( int j=0; j<7; j++ )
-				MatWrite<unsigned long>( File, 0, 4 );
+				MatWrite<GlmUnsignedLong>( File, 0, 4 );
 			for( int s=0; s<8; s++ )
 			{
 				CGemMaterialStage* Stage = &Record->mStages[s];
-				MatWrite<unsigned long>( File, Stage->mFlags, 4 );
+				MatWrite<GlmUnsignedLong>( File, Stage->mFlags, 4 );
 				Fixups->FixupAddNames( File->FileTell(), 1 );
-				MatWrite<unsigned long>( File, Stage->mTextureName.mIndex, 4 );
-				MatWrite<unsigned long>( File, Stage->mColorOp, 4 );
-				MatWrite<unsigned long>( File, Stage->mAlphaOp, 4 );
+				MatWrite<GlmUnsignedLong>( File, Stage->mTextureName.mIndex, 4 );
+				MatWrite<GlmUnsignedLong>( File, Stage->mColorOp, 4 );
+				MatWrite<GlmUnsignedLong>( File, Stage->mAlphaOp, 4 );
 				MatWrite<unsigned char>( File, (unsigned char)((Stage->mTexCoordIndex & 0xf) | (Stage->mTexCoordAutoGen << 4)), 1 );
 				for( int j=0; j<15; j++ )
 					MatWrite<unsigned char>( File, 0, 1 );
