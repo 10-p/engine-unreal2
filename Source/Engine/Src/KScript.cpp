@@ -431,7 +431,8 @@ void AActor::execKAddTorque( FFrame& Stack, RESULT_DECL )
 // GlmLib.dll's class of the "KarmaImpulse" property of an entity (the impulses a ragdoll is to get at its next
 // step). Only its class object is needed here, by its exported name, and its list of impulses, as the stock code
 // fills it: Retail/GlmLib.h does not declare the class.
-__declspec(dllimport) GLM::RClass* __cdecl GlmKarmaImpulsePropStaticGetClass() __asm__("\01?StaticGetClass@RKarmaImpulseProp@GLM@@SAPAVRClass@2@XZ");
+// (Declared in Retail/GlmLib.h now; a dllimport with an asm label kept the \01 in the import name and did not link.)
+static inline GLM::RClass* GlmKarmaImpulsePropStaticGetClass() { return GLM::RKarmaImpulseProp::StaticGetClass(); }
 struct FGlmKarmaImpulse			// 0x14 bytes
 {
 	GLM::CGemRefString	Node;		// the name of the node (bone) that is hit
