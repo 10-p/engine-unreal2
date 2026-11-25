@@ -1,0 +1,450 @@
+/*=============================================================================
+	GlmGemNode.cpp: Golem's entity nodes and materials as the library makes
+	them (part 2 of the rewrite): REntNode, RGemBoneHierarchyNode,
+	RGemMaterialsMat. Written from the stock GlmLib.dll; each function names
+	the stock function it is. (Their class registrations are in
+	GlmGemClasses.cpp.)
+
+	Not written: RGemMaterialsMat's constructor, destructor and MaterialClone
+	(0x100a32c0, 0x100a36b0, 0x100a33a0): they make and destroy the material
+	record, whose type belongs to the materials data (RGemMaterialsData); the
+	class's constructor is not hooked.
+=============================================================================*/
+
+#include "GlmGemPrivate.h"
+
+namespace GLM
+{
+
+/*-----------------------------------------------------------------------------
+	REntNode.
+-----------------------------------------------------------------------------*/
+
+REntNode::REntNode()
+:	TDatTreeItem<REntNode>( 0 )
+{
+}
+
+// (Stock 0x100997a0.)
+REntNode::~REntNode()
+{
+}
+GLM_HOOK_SYM( 0x100997a0, "??1REntNode@GLM@@UAE@XZ" )
+
+// (Stock 0x100a2ff0.)
+RClass* REntNode::GetClass()
+{
+	return StaticGetClass();
+}
+
+REntMaterial::REntMaterial()
+{
+}
+
+REntMaterial::~REntMaterial()
+{
+}
+
+RClass* REntMaterial::GetClass()
+{
+	return StaticGetClass();
+}
+
+/*-----------------------------------------------------------------------------
+	RGemBoneHierarchyNode.
+-----------------------------------------------------------------------------*/
+
+// (Stock 0x1009d590: the identity frame, the unit box, blend 1.)
+RGemBoneHierarchyNode::RGemBoneHierarchyNode()
+:	mEntity( (RObject*)0 ), mIndex( 0 ), mBlend( 1.f )
+{
+	mBox.r.vX.x = 1.f; mBox.r.vX.y = 0.f; mBox.r.vX.z = 0.f;
+	mBox.r.vY.x = 0.f; mBox.r.vY.y = 1.f; mBox.r.vY.z = 0.f;
+	mBox.r.vZ.x = 0.f; mBox.r.vZ.y = 0.f; mBox.r.vZ.z = 1.f;
+	mBox.t.x = 0.f; mBox.t.y = 0.f; mBox.t.z = 0.f;
+	mBox.s.x = 1.f; mBox.s.y = 1.f; mBox.s.z = 1.f;
+}
+GLM_HOOK_SYM( 0x1009d590, "??0RGemBoneHierarchyNode@GLM@@QAE@XZ" )
+
+// (Stock 0x1009d970.)
+RGemBoneHierarchyNode::~RGemBoneHierarchyNode()
+{
+}
+GLM_HOOK_SYM( 0x1009d970, "??1RGemBoneHierarchyNode@GLM@@UAE@XZ" )
+GLM_HOOK_SYM( 0x1009dda0, "??_GRGemBoneHierarchyNode@GLM@@UAEPAXI@Z" )
+
+// (Stock 0x10094ac0: always the size of a node, zeroed.)
+void* RGemBoneHierarchyNode::operator new( unsigned int Size )
+{
+	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemBoneHierarchyNode) );
+	memset( Memory, 0, sizeof(RGemBoneHierarchyNode) );
+	return Memory;
+}
+GLM_HOOK_SYM( 0x10094ac0, "??2RGemBoneHierarchyNode@GLM@@SAPAXI@Z" )
+
+// (Stock 0x10094af0.)
+void RGemBoneHierarchyNode::operator delete( void* Memory )
+{
+	MEM_GetAlloc()->MemFree( Memory );
+}
+GLM_HOOK_SYM( 0x10094af0, "??3RGemBoneHierarchyNode@GLM@@SAXPAX@Z" )
+
+// (Stock 0x1009a350.)
+bool RGemBoneHierarchyNode::NodeSetEntity( REntEntity* Entity )
+{
+	mEntity.Set( (RObject*)Entity );
+	return true;
+}
+GLM_HOOK_SYM( 0x1009a350, "?NodeSetEntity@RGemBoneHierarchyNode@GLM@@UAE_NPAVREntEntity@2@@Z" )
+
+// (Stock 0x100a3260.)
+REntEntity* RGemBoneHierarchyNode::NodeGetEntity()
+{
+	return GlmCast<REntEntity>( mEntity.mLink->mObject );
+}
+GLM_HOOK_SYM( 0x100a3260, "?NodeGetEntity@RGemBoneHierarchyNode@GLM@@UAEPAVREntEntity@2@XZ" )
+
+// (Stock 0x10094b30.)
+bool RGemBoneHierarchyNode::NodeSetIndex( unsigned long Index )
+{
+	mIndex = Index;
+	return true;
+}
+GLM_HOOK_SYM( 0x10094b30, "?NodeSetIndex@RGemBoneHierarchyNode@GLM@@UAE_NK@Z" )
+
+// (Stock 0x10094b40.)
+unsigned long RGemBoneHierarchyNode::NodeGetIndex()
+{
+	return mIndex;
+}
+GLM_HOOK_SYM( 0x10094b40, "?NodeGetIndex@RGemBoneHierarchyNode@GLM@@UAEKXZ" )
+
+// (Stock 0x1009d6f0.)
+bool RGemBoneHierarchyNode::NodeSetName( const char* Name )
+{
+	mName = Name;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009d6f0, "?NodeSetName@RGemBoneHierarchyNode@GLM@@UAE_NPBD@Z" )
+
+// (Stock 0x1009d710.)
+const char* RGemBoneHierarchyNode::NodeGetName()
+{
+	return *mName;
+}
+GLM_HOOK_SYM( 0x1009d710, "?NodeGetName@RGemBoneHierarchyNode@GLM@@UAEPBDXZ" )
+
+//
+// The node's frame; InEntity: Coords are in the entity's frame, and are made relative to the parent's (the
+// parent's frame in the entity taken out: axes into the parent's axes, the origin into the parent's axes and
+// scale, the scale divided by the parent's). (Stock 0x10097ad0.)
+//
+bool RGemBoneHierarchyNode::NodeSetCoords( const VCoords3& Coords, bool InEntity )
+{
+	mCoords = Coords;
+	if( InEntity && mParent )
+	{
+		VCoords3 P = mParent->NodeGetCoords( true );
+		const float* p = &P.r.vX.x;
+		float dx = mCoords.t.x - p[9], dy = mCoords.t.y - p[10], dz = mCoords.t.z - p[11];
+		VVec3 X = mCoords.r.vX, Y = mCoords.r.vY, Z = mCoords.r.vZ;
+		mCoords.r.vX.x = X.x*p[0] + p[1]*X.y + p[2]*X.z;
+		mCoords.r.vX.y = X.x*p[3] + p[4]*X.y + p[5]*X.z;
+		mCoords.r.vX.z = X.x*p[6] + p[7]*X.y + p[8]*X.z;
+		mCoords.r.vY.x = p[0]*Y.x + Y.y*p[1] + Y.z*p[2];
+		mCoords.r.vY.y = p[3]*Y.x + p[4]*Y.y + p[5]*Y.z;
+		mCoords.r.vY.z = p[6]*Y.x + p[7]*Y.y + p[8]*Y.z;
+		mCoords.r.vZ.x = Z.y*p[1] + Z.z*p[2] + Z.x*p[0];
+		mCoords.r.vZ.y = p[3]*Z.x + p[4]*Z.y + p[5]*Z.z;
+		mCoords.r.vZ.z = p[6]*Z.x + p[7]*Z.y + p[8]*Z.z;
+		mCoords.t.z = (dx*p[6] + dy*p[7] + dz*p[8]) / p[14];
+		mCoords.t.x = (dy*p[1] + dz*p[2] + dx*p[0]) / p[12];
+		mCoords.t.y = (dx*p[3] + dy*p[4] + dz*p[5]) / p[13];
+		mCoords.s.z = mCoords.s.z / p[14];
+		mCoords.s.x = mCoords.s.x / p[12];
+		mCoords.s.y = mCoords.s.y / p[13];
+	}
+	return true;
+}
+GLM_HOOK_SYM( 0x10097ad0, "?NodeSetCoords@RGemBoneHierarchyNode@GLM@@UAE_NABVVCoords3@2@_N@Z" )
+
+//
+// The node's frame; InEntity: in the entity's frame, through every parent's (scale, then the parent's axes and
+// origin). (Stock 0x10097d20.)
+//
+VCoords3 RGemBoneHierarchyNode::NodeGetCoords( bool InEntity )
+{
+	if( !InEntity )
+		return mCoords;
+	float x0 = mCoords.r.vX.x, x1 = mCoords.r.vX.y, x2 = mCoords.r.vX.z;
+	float y0 = mCoords.r.vY.x, y1 = mCoords.r.vY.y, y2 = mCoords.r.vY.z;
+	float z0 = mCoords.r.vZ.x, z1 = mCoords.r.vZ.y, z2 = mCoords.r.vZ.z;
+	float tx = mCoords.t.x, ty = mCoords.t.y, tz = mCoords.t.z;
+	float sx = mCoords.s.x, sy = mCoords.s.y, sz = mCoords.s.z;
+	for( REntNode* Node = mParent; Node; Node = Node->mParent )
+	{
+		VCoords3 P = Node->NodeGetCoords( false );
+		const float* p = &P.r.vX.x;
+		sx = sx*p[12];
+		sy = sy*p[13];
+		sz = sz*p[14];
+		float ux = tx*p[12], uy = ty*p[13], uz = tz*p[14];
+		tx = uy*p[3] + uz*p[6] + ux*p[0] + p[9];
+		ty = ux*p[1] + uy*p[4] + uz*p[7] + p[10];
+		tz = ux*p[2] + uy*p[5] + uz*p[8] + p[11];
+		float nz2 = z0*p[2] + z1*p[5] + z2*p[8];
+		float nz0 = z0*p[0] + z1*p[3] + z2*p[6];
+		float nz1 = z0*p[1] + z1*p[4] + z2*p[7];
+		float ny2 = y0*p[2] + y1*p[5] + y2*p[8];
+		float ny0 = y0*p[0] + y1*p[3] + y2*p[6];
+		float ny1 = y0*p[1] + y1*p[4] + y2*p[7];
+		float nx2 = x1*p[5] + x0*p[2] + x2*p[8];
+		float nx0 = x2*p[6] + x0*p[0] + x1*p[3];
+		float nx1 = x1*p[4] + x0*p[1] + x2*p[7];
+		x0 = nx0; x1 = nx1; x2 = nx2;
+		y0 = ny0; y1 = ny1; y2 = ny2;
+		z0 = nz0; z1 = nz1; z2 = nz2;
+	}
+	VCoords3 Result;
+	Result.r.vX.x = x0; Result.r.vX.y = x1; Result.r.vX.z = x2;
+	Result.r.vY.x = y0; Result.r.vY.y = y1; Result.r.vY.z = y2;
+	Result.r.vZ.x = z0; Result.r.vZ.y = z1; Result.r.vZ.z = z2;
+	Result.t.x = tx; Result.t.y = ty; Result.t.z = tz;
+	Result.s.x = sx; Result.s.y = sy; Result.s.z = sz;
+	return Result;
+}
+GLM_HOOK_SYM( 0x10097d20, "?NodeGetCoords@RGemBoneHierarchyNode@GLM@@UAE?AVVCoords3@2@_N@Z" )
+
+// (Stock 0x10094b50.)
+bool RGemBoneHierarchyNode::NodeSetBoundingBox( const VBox3& Box )
+{
+	mBox = Box;
+	return true;
+}
+GLM_HOOK_SYM( 0x10094b50, "?NodeSetBoundingBox@RGemBoneHierarchyNode@GLM@@UAE_NABVVBox3@2@@Z" )
+
+// (Stock 0x10094be0.)
+VBox3 RGemBoneHierarchyNode::NodeGetBoundingBox()
+{
+	return mBox;
+}
+GLM_HOOK_SYM( 0x10094be0, "?NodeGetBoundingBox@RGemBoneHierarchyNode@GLM@@UAE?AVVBox3@2@XZ" )
+
+// (Stock 0x10094c70.)
+bool RGemBoneHierarchyNode::NodeSetBlend( float Blend )
+{
+	mBlend = Blend;
+	return true;
+}
+GLM_HOOK_SYM( 0x10094c70, "?NodeSetBlend@RGemBoneHierarchyNode@GLM@@UAE_NM@Z" )
+
+// (Stock 0x10094c80.)
+float RGemBoneHierarchyNode::NodeGetBlend()
+{
+	return mBlend;
+}
+GLM_HOOK_SYM( 0x10094c80, "?NodeGetBlend@RGemBoneHierarchyNode@GLM@@UAEMXZ" )
+
+// A copy, first among the same parent's children. (Stock 0x1009d740.)
+REntNode* RGemBoneHierarchyNode::NodeClone()
+{
+	RGemBoneHierarchyNode* Clone = StaticNew();
+	Clone->mEntity.Set( mEntity.mLink->mObject );
+	Clone->mName = mName;
+	Clone->mIndex = mIndex;
+	Clone->mCoords = mCoords;
+	Clone->mBox = mBox;
+	Clone->mBlend = mBlend;
+	Clone->TreeSetParent( mParent, false );
+	return Clone;
+}
+GLM_HOOK_SYM( 0x1009d740, "?NodeClone@RGemBoneHierarchyNode@GLM@@UAEPAVREntNode@2@XZ" )
+
+/*-----------------------------------------------------------------------------
+	RGemMaterialsMat (all but its constructor, destructor and clone).
+-----------------------------------------------------------------------------*/
+
+// (Stock 0x10094fb0: always the size of a material, zeroed.)
+void* RGemMaterialsMat::operator new( unsigned int Size )
+{
+	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RGemMaterialsMat) );
+	memset( Memory, 0, sizeof(RGemMaterialsMat) );
+	return Memory;
+}
+GLM_HOOK_SYM( 0x10094fb0, "??2RGemMaterialsMat@GLM@@SAPAXI@Z" )
+
+// (Stock 0x10094fd0.)
+void RGemMaterialsMat::operator delete( void* Memory )
+{
+	MEM_GetAlloc()->MemFree( Memory );
+}
+GLM_HOOK_SYM( 0x10094fd0, "??3RGemMaterialsMat@GLM@@SAXPAX@Z" )
+
+// (Stock 0x1009a660.)
+bool RGemMaterialsMat::MaterialSetEntity( REntEntity* Entity )
+{
+	mEntity.Set( (RObject*)Entity );
+	return true;
+}
+GLM_HOOK_SYM( 0x1009a660, "?MaterialSetEntity@RGemMaterialsMat@GLM@@UAE_NPAVREntEntity@2@@Z" )
+
+// (Stock 0x100a3390.)
+REntEntity* RGemMaterialsMat::MaterialGetEntity()
+{
+	return GlmCast<REntEntity>( mEntity.mLink->mObject );
+}
+GLM_HOOK_SYM( 0x100a3390, "?MaterialGetEntity@RGemMaterialsMat@GLM@@UAEPAVREntEntity@2@XZ" )
+
+// (Stock 0x10095010.)
+bool RGemMaterialsMat::MaterialSetIndex( unsigned long Index )
+{
+	mIndex = Index;
+	return true;
+}
+GLM_HOOK_SYM( 0x10095010, "?MaterialSetIndex@RGemMaterialsMat@GLM@@UAE_NK@Z" )
+
+// (Stock 0x10095020.)
+unsigned long RGemMaterialsMat::MaterialGetIndex()
+{
+	return mIndex;
+}
+GLM_HOOK_SYM( 0x10095020, "?MaterialGetIndex@RGemMaterialsMat@GLM@@UAEKXZ" )
+
+// (Stock 0x1009e0b0.)
+bool RGemMaterialsMat::MaterialSetName( const char* Name )
+{
+	mName = Name;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e0b0, "?MaterialSetName@RGemMaterialsMat@GLM@@UAE_NPBD@Z" )
+
+// (Stock 0x1009e0d0.)
+const char* RGemMaterialsMat::MaterialGetName()
+{
+	return *mName;
+}
+GLM_HOOK_SYM( 0x1009e0d0, "?MaterialGetName@RGemMaterialsMat@GLM@@UAEPBDXZ" )
+
+// (Stock 0x10095030.)
+bool RGemMaterialsMat::MaterialSetFlags( unsigned long Flags )
+{
+	mRecords.mData->mFlags = Flags;
+	return true;
+}
+GLM_HOOK_SYM( 0x10095030, "?MaterialSetFlags@RGemMaterialsMat@GLM@@UAE_NK@Z" )
+
+// (Stock 0x10095040.)
+unsigned long RGemMaterialsMat::MaterialGetFlags()
+{
+	return mRecords.mData->mFlags;
+}
+GLM_HOOK_SYM( 0x10095040, "?MaterialGetFlags@RGemMaterialsMat@GLM@@UAEKXZ" )
+
+// (Stock 0x10095050.)
+bool RGemMaterialsMat::MaterialSetPriority( unsigned char Priority )
+{
+	mPriority = Priority;
+	return true;
+}
+GLM_HOOK_SYM( 0x10095050, "?MaterialSetPriority@RGemMaterialsMat@GLM@@UAE_NE@Z" )
+
+// (Stock 0x10095060.)
+unsigned char RGemMaterialsMat::MaterialGetPriority()
+{
+	return (unsigned char)mPriority;
+}
+GLM_HOOK_SYM( 0x10095060, "?MaterialGetPriority@RGemMaterialsMat@GLM@@UAEEXZ" )
+
+// (Stock 0x10095070.)
+bool RGemMaterialsMat::MaterialSetBlend( EEntMaterialBlend Src, EEntMaterialBlend Dst )
+{
+	mRecords.mData->mSrcBlend = (unsigned short)Src;
+	mRecords.mData->mDstBlend = (unsigned short)Dst;
+	return true;
+}
+GLM_HOOK_SYM( 0x10095070, "?MaterialSetBlend@RGemMaterialsMat@GLM@@UAE_NW4EEntMaterialBlend@2@0@Z" )
+
+// (Stock 0x10095090.)
+EEntMaterialBlend RGemMaterialsMat::MaterialGetSrcBlend()
+{
+	return (EEntMaterialBlend)mRecords.mData->mSrcBlend;
+}
+GLM_HOOK_SYM( 0x10095090, "?MaterialGetSrcBlend@RGemMaterialsMat@GLM@@UAE?AW4EEntMaterialBlend@2@XZ" )
+
+// (Stock 0x100950a0.)
+EEntMaterialBlend RGemMaterialsMat::MaterialGetDstBlend()
+{
+	return (EEntMaterialBlend)mRecords.mData->mDstBlend;
+}
+GLM_HOOK_SYM( 0x100950a0, "?MaterialGetDstBlend@RGemMaterialsMat@GLM@@UAE?AW4EEntMaterialBlend@2@XZ" )
+
+// (Stock 0x100950b0: five colours.)
+bool RGemMaterialsMat::MaterialSetColor( EEntMaterialColor Which, unsigned long Color )
+{
+	if( (unsigned long)Which > 4 )
+		return false;
+	mRecords.mData->mColors[Which] = Color;
+	return true;
+}
+GLM_HOOK_SYM( 0x100950b0, "?MaterialSetColor@RGemMaterialsMat@GLM@@UAE_NW4EEntMaterialColor@2@K@Z" )
+
+// (Stock 0x10095130.)
+unsigned long RGemMaterialsMat::MaterialGetColor( EEntMaterialColor Which )
+{
+	if( (unsigned long)Which > 4 )
+		return 0;
+	return mRecords.mData->mColors[Which];
+}
+GLM_HOOK_SYM( 0x10095130, "?MaterialGetColor@RGemMaterialsMat@GLM@@UAEKW4EEntMaterialColor@2@@Z" )
+
+// (Stock 0x1009e100.)
+bool RGemMaterialsMat::MaterialSetVertexShaderName( const char* Name )
+{
+	mRecords.mData->mVertexShader = Name;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e100, "?MaterialSetVertexShaderName@RGemMaterialsMat@GLM@@UAE_NPBD@Z" )
+
+// (Stock 0x1009e120.)
+const char* RGemMaterialsMat::MaterialGetVertexShaderName()
+{
+	return *mRecords.mData->mVertexShader;
+}
+GLM_HOOK_SYM( 0x1009e120, "?MaterialGetVertexShaderName@RGemMaterialsMat@GLM@@UAEPBDXZ" )
+
+// (Stock 0x1009e150.)
+bool RGemMaterialsMat::MaterialSetPixelShaderName( const char* Name )
+{
+	mRecords.mData->mPixelShader = Name;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e150, "?MaterialSetPixelShaderName@RGemMaterialsMat@GLM@@UAE_NPBD@Z" )
+
+// (Stock 0x1009e170.)
+const char* RGemMaterialsMat::MaterialGetPixelShaderName()
+{
+	return *mRecords.mData->mPixelShader;
+}
+GLM_HOOK_SYM( 0x1009e170, "?MaterialGetPixelShaderName@RGemMaterialsMat@GLM@@UAEPBDXZ" )
+
+// (Stock 0x10095190.)
+unsigned long RGemMaterialsMat::MaterialGetStageCount()
+{
+	return 8;
+}
+GLM_HOOK_SYM( 0x10095190, "?MaterialGetStageCount@RGemMaterialsMat@GLM@@UAEKXZ" )
+
+// (Stock 0x100951a0.)
+IEntMaterialStage* RGemMaterialsMat::MaterialGetStage( unsigned long Index )
+{
+	if( Index > 7 )
+		return 0;
+	return (IEntMaterialStage*)mRecords.mData->mStages[Index];
+}
+GLM_HOOK_SYM( 0x100951a0, "?MaterialGetStage@RGemMaterialsMat@GLM@@UAEPAVIEntMaterialStage@2@K@Z" )
+
+} // namespace GLM
+
+/*-----------------------------------------------------------------------------
+	The End.
+-----------------------------------------------------------------------------*/

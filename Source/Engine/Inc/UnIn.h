@@ -66,7 +66,9 @@ class ENGINE_API UInput : public USubsystem
 	virtual void ReadInput( FLOAT DeltaSeconds, FOutputDevice& Ar );
 	virtual void ResetInput();
 	virtual const TCHAR* GetKeyName( EInputKey Key ) const;
+#if !U2_RETAIL	// (not in the stock Engine.dll)
 	XMP_VIRTUAL const TCHAR* GetLocalizedKeyName( EInputKey Key ) const;
+#endif
 	virtual int FindKeyName( const TCHAR* KeyName, EInputKey& iKey ) const;
 
 	// Accessors.

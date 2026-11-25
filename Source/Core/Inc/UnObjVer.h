@@ -15,6 +15,13 @@
 #endif
 
 
+#if U2_RETAIL
+// The retail game's numbers (stock Engine.dll: HELLO MINVER=600 VER=2001, the level info's EngineVersion and
+// MinNetVersion, connections negotiating 600; stock Core.dll: FArchive's net version 600).
+#define ENGINE_MIN_NET_VERSION 600
+#define ENGINE_VERSION 2001
+#define ENGINE_NEGOTIATION_VERSION 600
+#else
 // Earliest engine build that is network compatible with this one.
 #define ENGINE_MIN_NET_VERSION (1000+DEMO_VERSION_OFFSET)
 
@@ -23,6 +30,7 @@
 
 // Base protocol version to negotiate in network play.
 #define ENGINE_NEGOTIATION_VERSION (1000+DEMO_VERSION_OFFSET)
+#endif
 
 // Prevents incorrect files from being loaded.
 #define PACKAGE_FILE_TAG 0x9E2A83C1

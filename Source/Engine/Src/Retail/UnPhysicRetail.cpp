@@ -248,3 +248,91 @@ UBOOL AActor::MaybeSetAlignMeshNormal( FLOAT DeltaSeconds )
 	}
 	return bResult;
 }
+
+/*-----------------------------------------------------------------------------
+	Falls imagined by the path code and the scripts.
+-----------------------------------------------------------------------------*/
+
+// Stock 0x103dbe70: XMP's APawn::jumpLanding moved to the actor; a fall faster than MaxFallSpeed (unless it is
+// about zero) ends at the start.
+ETestMoveResult AActor::FallLanding( FVector FallVelocity, FLOAT MaxFallSpeed, INT bMoveActor )
+{
+	guard(AActor::FallLanding);
+
+	FVector OriginalPos = Location;
+	INT landed = 0;
+	INT ticks = 0;
+	FLOAT tickTime = 0.1f;
+	while( !landed )
+	{
+		FLOAT NetFluidFriction = PhysicsVolume->bWaterVolume ? PhysicsVolume->FluidFriction : 0.f;
+		FallVelocity = FallVelocity * (1 - NetFluidFriction * tickTime) + PhysicsVolume->Gravity * tickTime;
+		FVector Adjusted = (FallVelocity + PhysicsVolume->ZoneVelocity) * tickTime;
+		FCheckResult Hit(1.f);
+		GetLevel()->MoveActor( this, Adjusted, Rotation, Hit, 1, 1 );
+		if( PhysicsVolume->bWaterVolume )
+			landed = 1;
+		else if( (Abs(MaxFallSpeed) > 0.001f) && (FallVelocity.Z < -1.f * MaxFallSpeed) )
+		{
+			landed = 1;
+			GetLevel()->FarMoveActor( this, OriginalPos, 1, 1 ); //move actor back to starting point
+		}
+		else if( Hit.Time < 1.f )
+		{
+			if( Hit.Normal.Z >= UCONST_MINFLOORZ )
+				landed = 1;
+			else
+			{
+				FVector OldHitNormal = Hit.Normal;
+				FVector Delta = (Adjusted - Hit.Normal * (Adjusted | Hit.Normal)) * (1.f - Hit.Time);
+				if( (Delta | Adjusted) >= 0 )
+				{
+					GetLevel()->MoveActor( this, Delta, Rotation, Hit, 1, 1 );
+					if( Hit.Time < 1.f ) //hit second wall
+					{
+						if( Hit.Normal.Z >= UCONST_MINFLOORZ )
+							landed = 1;
+						FVector DesiredDir = Adjusted.SafeNormal();
+						TwoWallAdjust( DesiredDir, Delta, Hit.Normal, OldHitNormal, Hit.Time );
+						GetLevel()->MoveActor( this, Delta, Rotation, Hit, 1, 1 );
+						if( Hit.Normal.Z >= UCONST_MINFLOORZ )
+							landed = 1;
+					}
+				}
+			}
+		}
+		ticks++;
+		if( (Region.ZoneNumber == 0) || (ticks > 35) )
+		{
+			GetLevel()->FarMoveActor( this, OriginalPos, 1, 1 ); //move actor back to starting point
+			landed = 1;
+		}
+	}
+
+	if( IsA(AScout::StaticClass()) )
+		((AScout*)this)->MaxLandingVelocity = ::Max( -1.f * FallVelocity.Z, ((AScout*)this)->MaxLandingVelocity );
+	FVector Landing = Location;
+	if( !bMoveActor )
+		GetLevel()->FarMoveActor( this, OriginalPos, 1, 1 ); //move actor back to starting point
+
+	return (Landing != OriginalPos) ? TESTMOVE_Moved : TESTMOVE_Stopped;
+	unguard;
+}
+
+// Stock 0x103dc400: where a fall from TestLocation with TestVelocity ends; the actor stays where it was.
+void AActor::execFallLanding( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execFallLanding);
+	P_GET_VECTOR(TestLocation);
+	P_GET_VECTOR(TestVelocity);
+	P_FINISH;
+
+	FVector OldLocation = Location;
+	if( Location != TestLocation )
+		GetLevel()->FarMoveActor( this, TestLocation, 1, 1 );
+	FallLanding( TestVelocity, 0.f, 1 );
+	*(FVector*)Result = Location;
+	if( Location != OldLocation )
+		GetLevel()->FarMoveActor( this, OldLocation, 1, 1 );
+	unguardexec;
+}

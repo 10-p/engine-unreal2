@@ -20,7 +20,9 @@ FPackageInfo::FPackageInfo( ULinkerLoad* InLinker )
 ,	Parent			( InLinker ? InLinker->LinkerRoot : NULL )
 ,	Guid			( InLinker ? InLinker->Summary.Guid : FGuid(0,0,0,0) )
 ,	FileSize		( InLinker ? InLinker->Loader->TotalSize() : 0 )
+#if !U2_RETAIL
 ,	DownloadSize	( InLinker ? InLinker->Loader->TotalSize() : 0 )
+#endif
 ,	PackageFlags	( InLinker ? InLinker->Summary.PackageFlags : 0 )
 ,	ObjectBase		( INDEX_NONE )
 ,	ObjectCount		( INDEX_NONE )

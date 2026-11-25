@@ -87,7 +87,11 @@ void UDownload::ReceiveData( BYTE* Data, INT Count )
 			Transfered += Count;
 			TCHAR Msg1[256], Msg2[256];
 			appSprintf( Msg1, (Info->PackageFlags&PKG_ClientOptional)?LocalizeProgress(TEXT("ReceiveOptionalFile"),TEXT("Engine")):LocalizeProgress(TEXT("ReceiveFile"),TEXT("Engine")), Info->Parent->GetName() );
+#if U2_RETAIL	// (stock 0x1047c4a0: the retail FPackageInfo has no DownloadSize)
+			appSprintf( Msg2, LocalizeProgress(TEXT("ReceiveSize"),TEXT("Engine")), Info->FileSize/1024, 100.f*Transfered/Info->FileSize );
+#else
 			appSprintf( Msg2, LocalizeProgress(TEXT("ReceiveSize"),TEXT("Engine")), Info->DownloadSize/1024, 100.f*Transfered/Info->DownloadSize );
+#endif
 			Connection->Driver->Notify->NotifyProgress( Msg1, Msg2, 4.f );
 		}
 	}	

@@ -224,9 +224,13 @@ void UChannel::Tick()
 		{
 			if( !Out->ReceivedAck )
 			{
+#if U2_RETAIL	// (stock 0x10473920: the wait is compared in double precision)
+				if( Connection->Driver->Time-Out->Time>1.f )
+#else
 				FLOAT Wait = Connection->Driver->Time-Out->Time;
 				checkSlow(Wait>=0.f);
 				if( Wait>1.f )
+#endif
 				{
 					debugfSlow( NAME_DevNetTraffic, TEXT("Channel %i ack timeout; resending %i..."), ChIndex, Out->ChSequence );
 					check(Out->bReliable);
@@ -273,7 +277,11 @@ UBOOL UChannel::ReceivedSequencedBunch( FInBunch& Bunch )
 		// Handle a close-notify.
 		if( InRec )
 			appErrorfSlow( TEXT("Close Anomaly %i / %i"), Bunch.ChSequence, InRec->ChSequence );
+#if U2_RETAIL	// (stock 0x10473af0: a slow log)
+		debugfSlow( NAME_DevNetTraffic, TEXT("      Channel %i got close-notify"), ChIndex );
+#else
 		debugf( NAME_DevNetTraffic, TEXT("      Channel %i got close-notify"), ChIndex );
+#endif
 		delete this;
 		return 1;
 	}

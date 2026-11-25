@@ -16,6 +16,55 @@
 UNetConnection::UNetConnection()
 :	Out					( 0 )
 {}
+#if U2_RETAIL
+//
+// Stock 0x1047aa20. Build 829: negotiated version 600 (ENGINE_NEGOTIATION_VERSION), the lag table and the ping times start at 9999,
+// and the net speed is the configured one as it stands.
+//
+UNetConnection::UNetConnection( UNetDriver* InDriver, const FURL& InURL )
+:	Driver				( InDriver )
+,	State				( USOCK_Invalid )
+,	URL					( InURL )
+,	ProtocolVersion		( MIN_PROTOCOL_VERSION )
+,	MaxPacket			( 0 )
+,	NegotiatedVer		( ENGINE_NEGOTIATION_VERSION )
+,	LastReceiveTime		( Driver->Time )
+,	LastSendTime		( Driver->Time )
+,	LastTickTime		( Driver->Time )
+,	LastRepTime			( 0.f )
+,	QueuedBytes			( 0 )
+,	StatUpdateTime		( Driver->Time )
+,	StatPeriod          ( 1.f  )
+,	BestLag				( 9999 )
+,	AvgLag				( 9999 )
+,	LagAcc				( 9999 )
+,	BestLagAcc			( 9999 )
+,	Out					( 0 )
+,	PingSequence		( 0 )
+,	PingTimeIndex		( 0 )
+,	InPacketId			( -1 )
+,	OutAckPacketId		( -1 )
+{
+	guard(UNetConnection::UNetConnection);
+
+	for( INT i=0; i<NUM_PING_TIMES; i++ )
+		PingTime[i] = 9999.0;
+
+	// Command-line parameters.
+	Parse(appCmdLine(),TEXT("PktLoss="), PktLoss);
+	Parse(appCmdLine(),TEXT("PktOrder="),PktOrder);
+	Parse(appCmdLine(),TEXT("PktDup="),  PktDup);
+	Parse(appCmdLine(),TEXT("PktLag="),  PktLag);
+
+	// Other parameters.
+	CurrentNetSpeed = URL.HasOption(TEXT("LAN")) ? GetDefault<UPlayer>()->ConfiguredLanSpeed : GetDefault<UPlayer>()->ConfiguredInternetSpeed;
+
+	// Create package map.
+	PackageMap = new(this)UPackageMapLevel(this);
+
+	unguard;
+}
+#else
 UNetConnection::UNetConnection( UNetDriver* InDriver, const FURL& InURL )
 :	Driver				( InDriver )
 ,	Out					( 0 )
@@ -61,6 +110,7 @@ UNetConnection::UNetConnection( UNetDriver* InDriver, const FURL& InURL )
 
 	unguard;
 }
+#endif
 void UNetConnection::Serialize( FArchive& Ar )
 {
 	guard(UNetConnection::Serialize);
@@ -78,7 +128,11 @@ void UNetConnection::Destroy()
 	guard(UNetConnection::Destroy);
 
 	// Log.
+#if U2_RETAIL	// (stock 0x104790b0)
+	debugf( NAME_NetComeGo, TEXT("Close %s %s"), GetName(), appTimestamp() );
+#else
 	debugf( NAME_NetComeGo, TEXT("Close %s %s %s"), GetName(), *LowLevelGetRemoteAddress(), appTimestamp() );
+#endif
 
 	// Close the control channel.
 	if( Channels[0] )
@@ -121,7 +175,11 @@ UBOOL UNetConnection::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	guard(UNetConnection::Exec);
 	if( ParseCommand(&Cmd,TEXT("GETPING")) )
 	{
+#if U2_RETAIL	// (stock 0x10477a40)
+		Ar.Logf( TEXT(" %i"), (INT)(BestLag*1000.f) );
+#else
 		Ar.Logf( TEXT(" %i"), ::Max(5,(INT)(BestLag*1000.f)) );
+#endif
 		return 1;
 	}
 	else if( ParseCommand(&Cmd,TEXT("GETLOSS")) )
@@ -244,7 +302,11 @@ void UNetConnection::FlushNet()
 	TimeSensitive = 0;
 
 	// If there is any pending data to send, send it.
+#if U2_RETAIL	// (stock 0x10479d00: keepalives from both sides)
+	if( Out.GetNumBits() || Driver->Time-LastSendTime>Driver->KeepAliveTime )
+#else
 	if( Out.GetNumBits() || ((Driver->ServerConnection||PassedChallenge) && Driver->Time-LastSendTime>Driver->KeepAliveTime) )
+#endif
 	{
 		// If sending keepalive packet, still generate header.
 		if( Out.GetNumBits()==0 )
@@ -361,6 +423,262 @@ void UNetConnection::ReceivedNak( INT NakPacketId )
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Hand one bunch to its channel. Stock 0x10477e10.
+//
+void UNetConnection::DispatchBunch( INT PacketId, UChannel* Channel, FInBunch* Bunch )
+{
+	guard(DispatchDataToChannel);
+	debugfSlow( NAME_DevNetTraffic, TEXT("   Dispatching Bunch to Channel %i, Reliable Bunch %i, Sequence %i"), Bunch->ChIndex, Bunch->bReliable, Bunch->ChSequence );
+	if( Bunch->bOpen )
+	{
+		Channel->OpenAcked = 1;
+		Channel->OpenPacketId = PacketId;
+	}
+	Channel->ReceivedRawBunch( *Bunch ); //warning: May destroy channel.
+	InBunAcc++;
+	unguard;
+}
+
+//
+// Handle a packet we just received: the build 829 packet. After the packet id, every entry starts with two bits:
+// 00 a bunch, 01 an acknowledgement, 10 a ping, 11 the answer to a ping. Stock 0x10479220.
+//
+void UNetConnection::ReceivedPacket( FBitReader& Reader )
+{
+	guard(UNetConnection::ReceivedPacket);
+	AssertValid();
+
+	// Handle PacketId.
+	if( Reader.IsError() )
+	{
+		appErrorfSlow( TEXT("Packet too small") );
+		return;
+	}
+
+	// Update receive time to avoid timeout.
+	LastReceiveTime = Driver->Time;
+
+	// Check packet ordering.
+	INT PacketId = MakeRelative(Reader.ReadInt(MAX_PACKETID),InPacketId,MAX_PACKETID);
+	if( PacketId > InPacketId )
+	{
+		InLossAcc += PacketId - InPacketId - 1;
+		InPacketId = PacketId;
+	}
+	else InOrdAcc++;
+
+	// Acknowledge the packet.
+	SendAck( PacketId );
+
+	// Disassemble and dispatch all bunches in the packet.
+	while( !Reader.AtEnd() && State!=USOCK_Closed )
+	{
+		// Parse the bunch.
+		INT StartPos = Reader.GetPosBits();
+		UBOOL IsPing = Reader.ReadBit();
+		UBOOL IsAck  = Reader.ReadBit();
+		if( Reader.IsError() )
+		{
+			appErrorfSlow( TEXT("Bunch missing ack flag") );
+			return;
+		}
+
+		// Process the bunch.
+		if( IsPing )
+		{
+			INT Sequence = Reader.ReadInt( MAX_PING_SEQUENCE );
+			if( !IsAck )
+			{
+				// The other side measures its lag: answer at once.
+				SendPingAck( Sequence );
+			}
+			else
+			{
+				// The answer to one of our pings: the round trip less half of each side's frame time
+				// (the other side's in milliseconds).
+				INT OtherFrameTime = Reader.ReadInt( 128 );
+				if( PingSendTime[Sequence]!=0.0 )
+				{
+					PingTimeIndex = (PingTimeIndex+1) & (NUM_PING_TIMES-1);
+					PingTime[PingTimeIndex] = Driver->Time - PingSendTime[Sequence] - FrameTime*0.5 - OtherFrameTime*0.0005;
+					PingSendTime[Sequence] = 0.0;
+				}
+			}
+		}
+		else if( IsAck )
+		{
+			// This is an acknowledgement.
+			INT AckPacketId = MakeRelative(Reader.ReadInt(MAX_PACKETID),OutAckPacketId,MAX_PACKETID);
+			if( Reader.IsError() )
+			{
+				appErrorfSlow( TEXT("Bunch missing ack") );
+				return;
+			}
+
+			// Resend any old reliable packets that the receiver hasn't acknowledged.
+			guard(ReceivedVirtualNak);
+			if( AckPacketId>OutAckPacketId )
+			{
+				for( INT NakPacketId=OutAckPacketId+1; NakPacketId<AckPacketId; NakPacketId++,OutLossAcc++ )
+				{
+					debugfSlow( NAME_DevNetTraffic, TEXT("   Received virtual nak %i (%.1f)"), NakPacketId, (Reader.GetPosBits()-StartPos)/8.f );
+					ReceivedNak( NakPacketId );
+				}
+				OutAckPacketId = AckPacketId;
+			}
+			unguard;
+
+			// Forward the ack to the channel.
+			guard(ReceivedAck);
+			debugfSlow( NAME_DevNetTraffic, TEXT("   Received ack %i (%.1f)"), AckPacketId, (Reader.GetPosBits()-StartPos)/8.f );
+			for( INT i=OpenChannels.Num()-1; i>=0; i-- )
+			{
+				UChannel* Channel = OpenChannels(i);
+				for( FOutBunch* Out=Channel->OutRec; Out; Out=Out->Next )
+				{
+					if( Out->PacketId==AckPacketId )
+					{
+						Out->ReceivedAck = 1;
+						if( Out->bOpen )
+							Channel->OpenAcked = 1;
+					}
+				}
+				if( Channel->OpenPacketId==AckPacketId ) // Necessary for unreliable "bNetTemporary" channels.
+					Channel->OpenAcked = 1;
+				Channel->ReceivedAcks(); //warning: May destroy Channel.
+			}
+			unguard;
+		}
+		else
+		{
+			// Parse the incoming data.
+			FInBunch Bunch( this );
+			guard(BunchHeader);
+			INT StartPos       = Reader.GetPosBits();
+			BYTE bControl      = Reader.ReadBit();
+			Bunch.PacketId     = PacketId;
+			Bunch.bOpen        = bControl ? Reader.ReadBit() : 0;
+			Bunch.bClose       = bControl ? Reader.ReadBit() : 0;
+			Bunch.bReliable    = Reader.ReadBit();
+			Bunch.ChIndex      = Reader.ReadInt( MAX_CHANNELS );
+			Bunch.ChSequence   = Bunch.bReliable ? MakeRelative(Reader.ReadInt(MAX_CHSEQUENCE),InReliable[Bunch.ChIndex],MAX_CHSEQUENCE) : 0;
+			Bunch.ChType       = Bunch.bOpen ? Reader.ReadInt(CHTYPE_MAX) : CHTYPE_None;
+			INT BunchDataBits  = Reader.ReadInt( UNetConnection::MaxPacket*8 );
+			INT HeaderPos      = Reader.GetPosBits();
+			if( Reader.IsError() )
+			{
+				appErrorfSlow( TEXT("Bunch header overflowed") );
+				return;
+			}
+			Bunch.SetData( Reader, BunchDataBits );
+			if( Reader.IsError() )
+			{
+				// Bunch claims it's larger than the enclosing packet.
+				appErrorfSlow( TEXT("Bunch data overflowed (%i %i+%i/%i)"), StartPos, HeaderPos, BunchDataBits, Reader.GetNumBits() );
+				return;
+			}
+			if( Bunch.bReliable )
+				debugfSlow( NAME_DevNetTraffic, TEXT("   Reliable Bunch, Channel %i Sequence %i: Size %.1f+%.1f"), Bunch.ChIndex, Bunch.ChSequence, (HeaderPos-StartPos)/8.f, (Reader.GetPosBits()-HeaderPos)/8.f );
+			else
+				debugfSlow( NAME_DevNetTraffic, TEXT("   Unreliable Bunch, Channel %i: Size %.1f+%.1f"), Bunch.ChIndex, (HeaderPos-StartPos)/8.f, (Reader.GetPosBits()-HeaderPos)/8.f );
+			unguard;
+
+			// Can't handle other channels until control channel exists.
+			if( !Channels[Bunch.ChIndex] && !Channels[0] && (Bunch.ChIndex!=0 || Bunch.ChType!=CHTYPE_Control) )
+			{
+				appErrorfSlow( NAME_DevNetTraffic, TEXT("Received bunch before connected") );
+				return;
+			}
+
+			// Receiving data.
+			guard(BunchData);
+			UChannel* Channel = Channels[Bunch.ChIndex];
+
+			// Ignore if reliable packet has already been processed.
+			if( Bunch.bReliable && Bunch.ChSequence<=InReliable[Bunch.ChIndex] )
+			{
+				debugfSlow( NAME_DevNetTraffic, TEXT("      Received outdated bunch (Current Sequence %i)"), InReliable[Bunch.ChIndex] );
+				continue;
+			}
+
+			// A bunch for a channel that is not open yet waits at the end of the queue for the opening one.
+			if( !Bunch.bOpen && !Bunch.bClose && (!Channel || Channel->OpenPacketId==INDEX_NONE) )
+			{
+				debugfSlow( NAME_DevNetTraffic, TEXT("      Received non-opening bunch, queueing (Channel Index %i, Reliable Bunch %i, Bunch Sequence %i)"), Bunch.ChIndex, Bunch.bReliable, Bunch.ChSequence );
+				FInBunch** Last = &PendingBunches;
+				while( *Last )
+					Last = &(*Last)->Next;
+				*Last = new(TEXT("FInBunch"))FInBunch( Bunch );
+				continue;
+			}
+
+			// Create channel if necessary.
+			if( !Channel && Bunch.ChType!=CHTYPE_None )
+			{
+				guard(CreateNewChannel);
+
+				// Validate channel type.
+				if( !UChannel::IsKnownChannelType(Bunch.ChType) )
+				{
+					// Unknown type.
+					appErrorfSlow( TEXT("Connection unknown channel type (%i)"), Bunch.ChType );
+					return;
+				}
+
+				// Reliable (either open or later), so create new channel.
+				debugfSlow( NAME_DevNetTraffic, TEXT("      Bunch Create %i: ChType %i"), Bunch.ChIndex, Bunch.ChType );
+				Channel = CreateChannel( (EChannelType)Bunch.ChType, 0, Bunch.ChIndex );
+
+				// Notify the server of the new channel.
+				if( !Driver->Notify->NotifyAcceptingChannel( Channel ) )
+				{
+					// Channel refused, so close it, flush it, and delete it.
+					guard(NotifyAcceptingRefused);
+					FOutBunch CloseBunch( Channel, 1 );
+					check(!CloseBunch.IsError());
+					check(CloseBunch.bClose);
+					CloseBunch.bReliable = 1;
+					Channel->SendBunch( &CloseBunch, 0 );
+					FlushNet();
+					delete Channel;
+					if( Bunch.ChIndex==0 )
+					{
+						debugfSlow( NAME_DevNetTraffic, TEXT("Channel 0 create failed") );
+						State = USOCK_Closed;
+					}
+					continue;
+					unguard;
+				}
+				unguard;
+			}
+
+			// Dispatch the raw, unsequenced bunch to the channel.
+			if( Channel )
+				DispatchBunch( PacketId, Channel, &Bunch );
+
+			// An opening bunch releases the queue: those of its channel are dispatched, the others dropped
+			// (as the stock code does: they are neither dispatched nor freed).
+			if( Bunch.ChType!=CHTYPE_None )
+			{
+				while( PendingBunches )
+				{
+					FInBunch* Pending = PendingBunches;
+					PendingBunches = Pending->Next;
+					if( Pending->ChIndex==Bunch.ChIndex )
+					{
+						DispatchBunch( PacketId, Channel, Pending );
+						delete Pending;
+					}
+				}
+			}
+			unguard;
+		}
+	}
+	unguard;
+}
+#else
 //
 // Handle a packet we just received.
 //
@@ -588,6 +906,7 @@ void UNetConnection::ReceivedPacket( FBitReader& Reader )
 	}
 	unguard;
 }
+#endif
 
 /*-----------------------------------------------------------------------------
 	All raw sending functions.
@@ -658,14 +977,67 @@ void UNetConnection::SendAck( INT AckPacketId, UBOOL FirstTime )
 			PurgeAcks();
 			QueuedAcks.AddItem(AckPacketId);
 		}
+#if U2_RETAIL	// (stock 0x10478df0: an ack is the entry 01)
+		PreSend( appCeilLogTwo(MAX_PACKETID)+2 );
+		Out.WriteBit( 0 );
+		Out.WriteBit( 1 );
+#else
 		PreSend( appCeilLogTwo(MAX_PACKETID)+1 );
 		Out.WriteBit( 1 );
+#endif
 		Out.WriteInt( AckPacketId, MAX_PACKETID );
 		AllowMerge = 0;
 		PostSend();
 	}
 	unguard;
 }
+
+#if U2_RETAIL
+//
+// Send a ping (the entry 10 and a sequence number) and remember when. Stock 0x104780c0.
+//
+void UNetConnection::SendPing()
+{
+	guard(UNetConnection::SendPing);
+	if( !InternalAck )
+	{
+		PingSequence = (PingSequence+1) & (MAX_PING_SEQUENCE-1);
+		PreSend( appCeilLogTwo(MAX_PING_SEQUENCE)+2 );
+		Out.WriteBit( 1 );
+		Out.WriteBit( 0 );
+		Out.WriteInt( PingSequence, MAX_PING_SEQUENCE );
+		AllowMerge = 0;
+		PostSend();
+		FlushNet();
+		PingSendTime[PingSequence] = Driver->Time;
+	}
+	unguard;
+}
+
+//
+// Answer a ping (the entry 11, its sequence number and our frame time in milliseconds, at most 128).
+// Stock 0x10478540.
+//
+void UNetConnection::SendPingAck( INT Sequence )
+{
+	guard(UNetConnection::SendPingAck);
+	if( !InternalAck )
+	{
+		PreSend( appCeilLogTwo(MAX_PING_SEQUENCE)+2+appCeilLogTwo(128) );
+		Out.WriteBit( 1 );
+		Out.WriteBit( 1 );
+		Out.WriteInt( Sequence, MAX_PING_SEQUENCE );
+		INT FrameMsec = (INT)(FrameTime*1000.0);
+		if( FrameMsec>128 )
+			FrameMsec = 128;
+		Out.WriteInt( FrameMsec, 128 );
+		AllowMerge = 0;
+		PostSend();
+		FlushNet();
+	}
+	unguard;
+}
+#endif
 
 //
 // Send a raw bunch.
@@ -678,8 +1050,19 @@ INT UNetConnection::SendRawBunch( FOutBunch& Bunch, UBOOL InAllowMerge )
 	OutBunAcc++;
 	TimeSensitive = 1;
 
+#if U2_RETAIL	// (stock 0x104781d0)
+	debugfSlow( NAME_DevNetTraffic, TEXT("  Sending Bunch") );
+	if( Bunch.bReliable )
+		debugfSlow( NAME_DevNetTraffic, TEXT("   Reliable Bunch, Channel %i Sequence %i"), Bunch.ChIndex, Bunch.ChSequence );
+	else
+		debugfSlow( NAME_DevNetTraffic, TEXT("   Unreliable Bunch, Channel %i"), Bunch.ChIndex );
+#endif
+
 	// Build header.
 	FBitWriter Header( MAX_BUNCH_HEADER_BITS );
+#if U2_RETAIL	// (a bunch is the entry 00, and only an opening bunch says its channel type)
+	Header.WriteBit( 0 );
+#endif
 	Header.WriteBit( 0 );
 	Header.WriteBit( Bunch.bOpen || Bunch.bClose );
 	if( Bunch.bOpen || Bunch.bClose )
@@ -691,7 +1074,11 @@ INT UNetConnection::SendRawBunch( FOutBunch& Bunch, UBOOL InAllowMerge )
 	Header.WriteInt( Bunch.ChIndex, MAX_CHANNELS );
 	if( Bunch.bReliable )
 		Header.WriteInt( Bunch.ChSequence, MAX_CHSEQUENCE );
+#if U2_RETAIL
+	if( Bunch.bOpen )
+#else
 	if( Bunch.bReliable || Bunch.bOpen )
+#endif
 		Header.WriteInt( Bunch.ChType, CHTYPE_MAX );
 	Header.WriteInt( Bunch.GetNumBits(), UNetConnection::MaxPacket*8 );
 	check(!Header.IsError());
@@ -797,6 +1184,9 @@ void UNetConnection::Tick()
 		AverageFrameTime = CumulativeTime / CountedFrames;
 		CumulativeTime = 0;
 		CountedFrames = 0;
+#if U2_RETAIL	// (stock 0x1047a180: a ping a second)
+		SendPing();
+#endif
 	}
 
 	// Pretend everything was acked, for 100% reliable connections or demo recording.
@@ -827,17 +1217,44 @@ void UNetConnection::Tick()
 		OutBunches		= OutBunAcc  / RealTime;
 		InOrder         = InOrdAcc   / RealTime;
 		OutOrder        = OutOrdAcc  / RealTime;
+#if U2_RETAIL
+		// The lag is the mean of the measured ping times, and at least 5 msec.
+		OutLoss         = OutLossAcc / Max(OutPackets,1.f) * 100.f;
+		InLoss          = InLossAcc  / Max(InLossAcc+InPackets,1.f) * 100.f;
+		LagAcc          = 0;
+		LagCount        = 0;
+		for( INT i=0; i<NUM_PING_TIMES; i++ )
+		{
+			if( PingTime[i]!=9999.0 )
+			{
+				LagAcc += PingTime[i];
+				LagCount++;
+			}
+		}
+		if( LagCount )
+			AvgLag = LagAcc/LagCount;
+		BestLag = Max( AvgLag, 0.005f );
+#else
 		OutLoss         = 100.f * OutLossAcc / Max(OutPackets,1.f);
 		InLoss          = 100.f * InLossAcc  / Max(InPackets+InLossAcc,1.f);
 		if( LagCount )
 			AvgLag = LagAcc/LagCount;
 		BestLag = AvgLag;
+#endif
 
 		// See if we're experiencing high packet loss.
 		if( OutLoss>20 || InLoss>20 )
 			HighLossCount++;
 		else
 			HighLossCount=0;
+#if U2_RETAIL
+		if( Actor )
+		{
+			FLOAT PktLoss = ::Max(InLoss, OutLoss) * 0.01f;
+			if( Actor->myHUD )
+				Actor->myHUD->bBadConnectionAlert = (!InternalAck && ((BestLag + 1.2 * PktLoss > 0.8 || CurrentNetSpeed * (1 - PktLoss) < 2000) && ActorChannels.FindRef(Actor))) || InPackets < 2;
+		}
+#endif
 #if 0 //!!ARL
 		if( Actor )
 		{
@@ -878,9 +1295,11 @@ void UNetConnection::Tick()
 
 	// Handle timeouts.
 	FLOAT Timeout = Driver->InitialConnectTimeout;
-	// (!!Unreal Tournament's form: the retail PlayerController has neither bPendingDestroy nor bShortConnectTimeOut.
-	// Not compared with the stock UNetConnection::Tick yet.)
+#if U2_RETAIL	// (stock 0x1047a180: the short timeout too while no player controller is attached)
+	if( State!=USOCK_Pending && Actor )
+#else
 	if( State!=USOCK_Pending )
+#endif
 		Timeout = Driver->ConnectionTimeout;
 	if( Driver->Time - LastReceiveTime > Timeout )
 	{
@@ -932,12 +1351,18 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 	// Init the new playerpawn.
 	guard(InitialPlayerPawn);
 	PC->Role        = ROLE_AutonomousProxy;
+#if U2_RETAIL	// (stock 0x10478660: the game view's flags, 0x434cc80c, and no Flush)
+	PC->ShowFlags   = SHOW_Backdrop | SHOW_Actors | SHOW_StaticMeshes | SHOW_Terrain | SHOW_DistanceFog | SHOW_PlayerCtrl | SHOW_RealTime | SHOW_Coronas | SHOW_Particles | SHOW_BSP | 0x40000000;
+#else
 	PC->ShowFlags   = SHOW_Backdrop | SHOW_Actors | SHOW_StaticMeshes | SHOW_Terrain | SHOW_DistanceFog | SHOW_Backdrop | SHOW_PlayerCtrl | SHOW_RealTime | SHOW_Coronas | SHOW_Particles | SHOW_BSP | SHOW_FluidSurfaces | SHOW_Projectors;
+#endif
 	PC->RendMap	  = REN_DynLight;
 	PC->SetPlayer( Viewport );
 	debugf(TEXT("%s setplayer %s"),PC->GetName(), Viewport->GetName());
 	PC->GetLevel()->Engine->Client->Viewports(0)->Input->ResetInput();
+#if !U2_RETAIL
 	PC->GetLevel()->Engine->Flush( 1 );
+#endif
 	PC->Level->LevelAction = LEVACT_None;
 	unguard;
 

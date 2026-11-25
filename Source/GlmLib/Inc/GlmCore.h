@@ -29,10 +29,11 @@ template<class T> inline T* GlmConstruct( void* Memory ) { return ::new( Memory,
 // A variable of the library. In the hybrid build there is one copy of every variable, the stock DLL's, at its
 // stock address; in the final build it is ours. Used as a function: GApp().
 template<class T> using TGlmRef = T&;
+template<class T> using TGlmType = T;	// (so that an array type can be declared as a variable: GLM_VAR( char[256], ... ))
 #if GLM_HYBRID
 	#define GLM_VAR(type,name,address) inline GLM::TGlmRef<type> name() { return GLM::GlmStockData<type>( address ); }
 #else
-	#define GLM_VAR(type,name,address) inline GLM::TGlmRef<type> name() { static type Value; return Value; }
+	#define GLM_VAR(type,name,address) inline GLM::TGlmRef<type> name() { static GLM::TGlmType<type> Value; return Value; }
 #endif
 
 class RObject;
@@ -95,6 +96,38 @@ public:
 	virtual void RefPtrOwnerPtrModified() = 0;			// 1
 };
 
+// The library's files (DISK_OpenFileRead, MEM_CreateMemoryFile): reading and writing are two interfaces over one
+// virtual base (callers reach it through the table of offsets at +4). Slots from the memory file's tables (stock
+// 0x1021a660 the base, 0x1021a684 reading, 0x1021a680 writing); the stock DLL has no names for them: mine (added
+// by part 2 for the .gem reader; the same slots as the engine's view, Engine/Inc/Retail/GlmLib.h).
+// (Part 1: IFile is not abstract in the stock DLL. Its own table, 0x1021a508, has functions that do nothing,
+// 0x100021c0-0x10002230; the file classes, GlmFile.cpp, override every one.)
+class IFile
+{
+public:
+	virtual bool FileClose()								{ return false; }	// 0: closes, and deletes the file object
+	virtual bool FileFlush()								{ return false; }	// 1 (the memory file's: nothing, true)
+	virtual bool FileSeek( unsigned long Position )			{ return false; }	// 2
+	virtual bool FileSeekRelative( long Offset )			{ return false; }	// 3 (stock 0x10003b50: Seek( Tell()+Offset ))
+	virtual bool FileSeekFromEnd( unsigned long Offset )	{ return false; }	// 4 (stock 0x10003c20: Seek( Size()-Offset ))
+	virtual unsigned long FileTell()						{ return 0; }		// 5
+	virtual unsigned long FileGetSize()						{ return 0; }		// 6
+	virtual void* FileGetData()								{ return 0; }		// 7: a memory file's bytes (0 when it is empty)
+};
+class IFileRead : public virtual IFile
+{
+public:
+	virtual bool FileRead( void* Buffer, unsigned long Size ) = 0;	// 0
+};
+class IFileWrite : public virtual IFile
+{
+public:
+	virtual bool FileWrite( const void* Buffer, unsigned long Size ) = 0;	// 0
+};
+class IFileReadWrite : public IFileRead, public IFileWrite
+{
+};
+
 /*-----------------------------------------------------------------------------
 	Library functions (the stock DLL's exports of the same names).
 -----------------------------------------------------------------------------*/
@@ -112,6 +145,14 @@ GLM_API void LIB_SetProgress( unsigned long Percent, const char* Title, const ch
 GLM_API void MEM_SetAlloc( IMemAlloc* Alloc );
 GLM_API IMemAlloc* MEM_GetAlloc();
 GLM_API IFileReadWrite* MEM_CreateMemoryFile( void* Memory, unsigned long Size );
+// (MEM_OneWayHash and its enum EMemOneWayHash: GlmFile.cpp; part 2 declares them in GlmGemPrivate.h.)
+
+GLM_API IFileRead* DISK_OpenFileRead( const char* Name );
+GLM_API IFileWrite* DISK_CreateFileWrite( const char* Name );
+GLM_API const char* DISK_GetFullPath( const char* Name );
+GLM_API const char* DISK_GetCurrentFolder();
+GLM_API bool DISK_SetCurrentFolder( const char* Path );
+GLM_API bool DISK_FindFiles( const char* Pattern, TDatArray<CDatString>& Files, bool Folders, bool Recursive );
 
 GLM_API char* STR_Va( char*& Fmt, char* Buffer );
 GLM_API char* STR_TrimWhitespace( const char* Text );
@@ -119,10 +160,29 @@ GLM_API unsigned long STR_Hashi( const char* Text );
 GLM_API char* STR_FilePath( const char* Name, bool );
 GLM_API char* STR_FileRoot( const char* Name, bool );
 GLM_API char* STR_FileExt( const char* Name );
-GLM_API bool STR_FileWild( const char* Name, const char* Pattern );
+GLM_API bool STR_FileWild( const char* Wild, const char* Name );
 
 GLM_API void LOG_Logf( char* Fmt, ... );
 GLM_API void LOG_Warnf( char* Fmt, ... );
+
+// The log's levels and line flags (GlmLog.cpp).
+enum ELogLevel : int
+{
+	LOGLEVEL_Error		= 0,
+	LOGLEVEL_Warning	= 1,
+	LOGLEVEL_Log		= 2,
+	LOGLEVEL_Verbose	= 3,
+	LOGLEVEL_Debug		= 4,
+};
+enum
+{
+	LOGFLAG_Alert		= 1,	// a message box as well, when the log's own flags allow it
+	LOGFLAG_NoPrefix	= 2,	// no "[Log]" in front (errors and warnings keep theirs)
+	LOGFLAG_Dev			= 4,	// a developer's line: only when the log's own flags have it
+};
+GLM_API void LOG_Init( ELogLevel Level, unsigned long Flags );
+GLM_API void LOG_SetLevel( ELogLevel Level, unsigned long Flags );
+GLM_API void LOG_Write( ELogLevel Level, unsigned long Flags, const char* Text );
 
 /*-----------------------------------------------------------------------------
 	Containers.
@@ -143,12 +203,104 @@ public:
 	TDatArray()
 	:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( sizeof(T) )
 	{}
+	// Num elements, constructed (stock 0x10072110 for RClass's commands, 0x10001530 for bytes).
+	explicit TDatArray( unsigned long Num )
+	:	mData( 0 ), mCount( Num ), mAlloc( Num ), mElemSize( sizeof(T) )
+	{
+		if( Num )
+		{
+			mData = (T*)MEM_GetAlloc()->MemMalloc( mAlloc * mElemSize );
+			for( unsigned long i=0; i<Num; i++ )
+				GlmConstruct<T>( &mData[i] );
+		}
+	}
+	// (Stock 0x10071ac0, 0x10072520 and one per element type: every element removed, then the memory.)
 	~TDatArray()
 	{
-		for( unsigned long i=0; i<mCount; i++ )
-			mData[i].~T();
+		Remove( 0, mCount );
+		Shrink();
 		if( mData )
 			MEM_GetAlloc()->MemFree( mData );
+	}
+	// Num elements from Index on destroyed and taken out (stock 0x10072370).
+	void Remove( unsigned long Index, unsigned long Num )
+	{
+		for( unsigned long i=Index; i<Index+Num; i++ )
+			mData[i].~T();
+		if( Num )
+		{
+			__builtin_memmove( (char*)mData + Index*sizeof(T), (char*)mData + (Index+Num)*sizeof(T), (mCount-Index-Num)*sizeof(T) );
+			mCount -= Num;
+		}
+	}
+	// No more memory than the elements take (stock 0x1006ff00, 0x1006ff70 and one per element size).
+	void Shrink()
+	{
+		if( mAlloc!=mCount )
+		{
+			mAlloc = mCount;
+			mElemSize = sizeof(T);
+			Reallocate();
+		}
+	}
+	// Every element taken out, and the memory given back (stock 0x1006be80).
+	void Empty()
+	{
+		Remove( 0, mCount );
+		Shrink();
+	}
+	// Num elements more, constructed; the index of the first (stock 0x100757a0, 0x10074c30).
+	unsigned long Add( unsigned long Num )
+	{
+		unsigned long Index = AddUninitialized( Num );
+		for( unsigned long i=Index; i<Index+Num; i++ )
+			GlmConstruct<T>( &mData[i] );
+		return Index;
+	}
+	// One element more, a copy of Item (stock 0x1007c2c0).
+	void AddItem( const T& Item )
+	{
+		mData[AddUninitialized( 1 )] = Item;
+	}
+	// Num elements more, cleared to zero bytes; the index of the first (stock 0x1007c2e0).
+	unsigned long AddZeroed( unsigned long Num )
+	{
+		unsigned long Index = AddUninitialized( Num );
+		__builtin_memset( (char*)mData + Index*sizeof(T), 0, Num*sizeof(T) );
+		return Index;
+	}
+	// The memory for mAlloc elements of ElemSize bytes (stock 0x100010d0: none when either is 0).
+	void ReallocateAs( unsigned long ElemSize )
+	{
+		mElemSize = ElemSize;
+		if( !ElemSize || !mAlloc )
+		{
+			if( mData )
+				MEM_GetAlloc()->MemFree( mData );
+			mData = 0;
+		}
+		else if( !mData )
+			mData = (T*)MEM_GetAlloc()->MemMalloc( mAlloc * mElemSize );
+		else
+			mData = (T*)MEM_GetAlloc()->MemRealloc( mData, mAlloc * mElemSize );
+	}
+	// A copy of Other's elements, in memory for exactly that many (stock 0x10074b70, 0x10089dc0). As in the stock
+	// code, the elements there were are not destroyed, only forgotten.
+	TDatArray& operator=( const TDatArray& Other )
+	{
+		if( this!=&Other )
+		{
+			mCount = 0;
+			mAlloc = Other.mCount;
+			mElemSize = sizeof(T);
+			Reallocate();
+			for( unsigned long i=0; i<Other.mCount; i++ )
+			{
+				unsigned long Index = AddUninitialized( 1 );
+				::new( &mData[Index], GlmPlacement ) T( Other.mData[i] );
+			}
+		}
+		return *this;
 	}
 	unsigned long Count() const { return mCount; }
 	T& operator[]( unsigned long i ) { return mData[i]; }
@@ -197,12 +349,12 @@ public:
 	}
 private:
 	TDatArray( const TDatArray& );
-	TDatArray& operator=( const TDatArray& );
 };
 
 //
 // A string: an array of characters with its terminator counted (16 bytes; an empty string has no memory).
-// All of it is inline in the stock DLL (no exports); the out-of-line pieces are named by address.
+// No exports in the stock DLL; its out-of-line copies (stock addresses below) are written in GlmCore.cpp. (The
+// stock class derives from TDatArray<char>: its destructor ends in that array's, 0x10001980.)
 //
 class CDatString
 {
@@ -212,76 +364,21 @@ public:
 	unsigned long	mAlloc;
 	unsigned long	mElemSize;	// 1
 
-	CDatString()
-	:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
-	{}
-	CDatString( const char* Text )
-	:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
-	{
-		*this = Text;
-	}
-	CDatString( const CDatString& Other )
-	:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
-	{
-		*this = Other.mData;
-	}
-	~CDatString()
-	{
-		if( mData )
-			MEM_GetAlloc()->MemFree( mData );
-	}
-	// (Stock 0x10001650.)
-	CDatString& operator=( const char* Text )
-	{
-		if( Text && *Text )
-		{
-			unsigned long Len = 0;
-			while( Text[Len] )
-				Len++;
-			SetCountExact( Len+1 );
-			char* Dest = mData;
-			do { *Dest++ = *Text; } while( *Text++ );
-		}
-		else if( mCount || mAlloc )
-		{
-			mAlloc = 0;
-			mCount = 0;
-			mElemSize = 1;
-			if( mData )
-				MEM_GetAlloc()->MemFree( mData );
-			mData = 0;
-		}
-		return *this;
-	}
-	CDatString& operator=( const CDatString& Other )
-	{
-		return *this = Other.mData;
-	}
+	CDatString();										// 0x10001a00
+	CDatString( const char* Text );						// 0x10071be0
+	CDatString( const CDatString& Other );				// 0x10001a20
+	~CDatString();										// 0x10001a80
+	CDatString& operator=( const char* Text );			// 0x10001650
+	CDatString& operator=( const CDatString& Other );	// 0x10001760
+	CDatString& operator+=( const char* Text );			// 0x1006e240: appends
+	CDatString& Printf( char* Fmt, ... );				// 0x1006e2a0: the formatted text (in STR_Va's buffer first)
+	CDatString& Appendf( char* Fmt, ... );				// 0x1006e2c0: appends the formatted text
+	void SetCountExact( unsigned long Num );			// 0x10001580: exactly Num characters' memory
 	// The text, never null.
 	const char* operator*() const { return mData ? mData : ""; }
-	// (Stock 0x10001580.)
-	void SetCountExact( unsigned long Num )
-	{
-		if( mCount!=Num || mAlloc!=Num )
-		{
-			mAlloc = Num;
-			mCount = Num;
-			mElemSize = 1;
-			if( !mData )
-			{
-				if( Num )
-					mData = (char*)MEM_GetAlloc()->MemMalloc( mElemSize * mAlloc );
-			}
-			else if( Num )
-				mData = (char*)MEM_GetAlloc()->MemRealloc( mData, mElemSize * mAlloc );
-			else
-			{
-				MEM_GetAlloc()->MemFree( mData );
-				mData = 0;
-			}
-		}
-	}
 };
+CDatString operator+( const CDatString& A, const char* B );			// 0x10080480
+CDatString operator+( const CDatString& A, const CDatString& B );	// 0x10088710
 
 //
 // A link of a circular double-linked list; a list's head is a link too. T is the class that derives from it.
@@ -340,9 +437,7 @@ public:
 	RObject*		mObject;
 	IRefPtrOwner*	mOwner;
 
-	CRefPtrLink()			// (stock 0x10070090)
-	:	mObject( 0 ), mOwner( 0 )
-	{}
+	CRefPtrLink();			// (stock 0x10070090; GlmObject.cpp)
 };
 
 //
@@ -415,19 +510,23 @@ class GLM_API RClass : public RObject
 {
 public:
 	// A command objects of the class take by name (RegisterCommand; 48 bytes, as the array's constructor
-	// 0x10072110 lays an element out). The members between the name and the variables are not read yet.
+	// 0x10072110 lays an element out). RegisterCommand 0x10075820 fills it: the name, STR_Hashi of the name
+	// (+0x10, which GetCommandNamed 0x10074af0 compares), the function (+0x14), the return type (+0x18, +0x1c:
+	// the two words StaticParseCommandVarTypes 0x10075060 writes) and the parameters' types (+0x20).
 	struct SRefCmdVarType
 	{
-		unsigned long	mRetailUnknown0, mRetailUnknown4;
+		unsigned long	mType;		// 0 void, 1 integer (int, long), 2 float, 3 text (char*), 4 another pointer
+		unsigned long	mSize;		// 0 (void) or 4 bytes; RegisterCommand takes no other
+		SRefCmdVarType() : mType( 0 ), mSize( 0 ) {}	// (both zeroed wherever the stock makes one: 0x10074c30)
 	};
 	struct SRefCmd
 	{
 		CDatString					mName;				// 0x00
-		unsigned long				mRetailUnknown10;	// 0x10
-		unsigned long				mRetailUnknown14;	// 0x14
-		unsigned long				mRetailUnknown18;	// 0x18: 0
-		unsigned long				mRetailUnknown1c;	// 0x1c: 0
-		TDatArray<SRefCmdVarType>	mVars;				// 0x20
+		unsigned long				mNameHash;			// 0x10
+		void*						mFunction;			// 0x14
+		SRefCmdVarType				mReturn;			// 0x18
+		TDatArray<SRefCmdVarType>	mParms;				// 0x20
+		~SRefCmd();										// (stock 0x10071ef0, out of line as there)
 	};
 	struct SInterface
 	{
@@ -464,7 +563,7 @@ public:
 	RClass* GetSuper();
 	bool IsDerivedFrom( RClass* Class, unsigned long* Offset );
 	RObject* New();
-	bool RegisterCommand( void* Function, const char* Name, const char* Parms, const char* Help );
+	bool RegisterCommand( void* Function, const char* ReturnType, const char* Name, const char* Parms );
 	static void StaticClassInit();
 	static RClass* StaticGetClass();
 	static unsigned long StaticGetClassCount();
@@ -476,7 +575,7 @@ public:
 	static RClass* StaticGetClassNamed( const char* Name );
 	static RClass* StaticNew();
 protected:
-	static bool StaticParseCommandVarTypes( const char* Parms, const char* Name, SRefCmdVarType& Result, TDatArray<SRefCmdVarType>& Vars );
+	static bool StaticParseCommandVarTypes( const char* ReturnType, const char* Parms, SRefCmdVarType& Return, TDatArray<SRefCmdVarType>& ParmTypes );
 private:
 	GLM_DATA static RClass* sClass;
 };
@@ -497,6 +596,8 @@ public:
 		unsigned long	mIndex;
 		CDatString		mText;
 		unsigned long	mReferences;
+		CStringEntry();		// (stock 0x10088ba0; GlmRefString.cpp)
+		~CStringEntry();	// (stock 0x10088be0)
 	};
 
 	TDatArray<CStringEntry*>	mEntries;		// 0: every entry ever made, by index

@@ -140,12 +140,21 @@ FURL::FURL( FURL* Base, const TCHAR* TextURL, ETravelType Type )
 		check(Base);
 		for( INT i=0; i<Base->Op.Num(); i++ )
 		{
+#if U2_RETAIL	// (stock 0x1046ecd0: LISTEN is not inherited, QUIET is)
+			if
+			(	appStricmp(*Base->Op(i),TEXT("PUSH"))!=0
+			&&	appStricmp(*Base->Op(i),TEXT("POP" ))!=0
+			&&	appStricmp(*Base->Op(i),TEXT("PEER"))!=0
+			&&	appStricmp(*Base->Op(i),TEXT("LISTEN"))!=0
+			&&	appStricmp(*Base->Op(i),TEXT("LOAD"))!=0 )
+#else
 			if
 			(	appStricmp(*Base->Op(i),TEXT("PUSH"))!=0
 			&&	appStricmp(*Base->Op(i),TEXT("POP" ))!=0
 			&&	appStricmp(*Base->Op(i),TEXT("PEER"))!=0
 			&&	appStricmp(*Base->Op(i),TEXT("LOAD"))!=0
 			&&	appStricmp(*Base->Op(i),TEXT("QUIET"))!=0 )
+#endif
 				new(Op)FString(Base->Op(i));
 		}
 	}

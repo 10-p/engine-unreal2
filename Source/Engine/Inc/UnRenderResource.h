@@ -148,7 +148,11 @@ public:
 	}
 	FPlane Plane() const
 	{
+#if U2_RETAIL	// (the stock code multiplies by 1/255, which can round differently from a division)
+		return FPlane(R*(1.f/255.f),G*(1.f/255.f),B*(1.f/255.f),A*(1.f/255.f));
+#else
 		return FPlane(R/255.f,G/255.f,B/255.f,A/255.f);
+#endif
 	}
 	FColor Brighten( INT Amount )
 	{

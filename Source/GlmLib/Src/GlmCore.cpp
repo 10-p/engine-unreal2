@@ -49,6 +49,12 @@ public:
 	unsigned long AppArgc()					{ return 0; }			// 0x10001440
 	char* AppArgv( unsigned long Index )	{ return 0; }			// 0x10001450
 };
+GLM_HOOK_SYM( 0x100013f0, "?AppGetName@CLibStdApp@GLM@@UAEPAD_N@Z" )
+GLM_HOOK_SYM( 0x10001410, "?AppGetVersion@CLibStdApp@GLM@@UAEMXZ" )
+GLM_HOOK_SYM( 0x10001420, "?AppQuit@CLibStdApp@GLM@@UAEXXZ" )
+GLM_HOOK_SYM( 0x10001430, "?AppError@CLibStdApp@GLM@@UAEXPAD@Z" )
+GLM_HOOK_SYM( 0x10001440, "?AppArgc@CLibStdApp@GLM@@UAEKXZ" )
+GLM_HOOK_SYM( 0x10001450, "?AppArgv@CLibStdApp@GLM@@UAEPADK@Z" )
 
 // (Stock 0x10001050.)
 void* LIB_GetApplicationHandle()
@@ -88,6 +94,7 @@ static ILibApp* GetApp()
 		LIB_SetApp( 0 );
 	return GApp();
 }
+GLM_HOOK( 0x100017a0, GetApp )
 
 // (Stock 0x100017c0.)
 char* LIB_GetAppName( bool Long )
@@ -155,6 +162,41 @@ void LIB_SetProgress( unsigned long Percent, const char* Title, const char* Text
 			GProgressSpies()[i]->ProgressSet( Percent, Title, Text );
 }
 GLM_HOOK( 0x100018e0, LIB_SetProgress )
+
+//
+// A state of progress (36 bytes: GProgressPercent, GProgressTitle, GProgressText above are one of them, made by a
+// static initialiser with the constructor 0x10001b10) and the stack LIB_PushProgress keeps them on (0x10276270,
+// made by 0x10002110). The percent is left as it is.
+//
+struct SLibProgress
+{
+	unsigned long	mPercent;	// 0x00
+	CDatString		mTitle;		// 0x04
+	CDatString		mText;		// 0x14
+	SLibProgress();
+};
+struct SLibProgressStack
+{
+	TDatArray<SLibProgress>	mStack;	// 0x00
+	unsigned long			mTop;	// 0x10
+	SLibProgressStack( unsigned long Num );
+};
+GLM_LAYOUT( sizeof(SLibProgress)==0x24 && sizeof(SLibProgressStack)==0x14 );
+
+// (Stock 0x10001b10.)
+SLibProgress::SLibProgress()
+{
+}
+GLM_HOOK_SYM( 0x10001b10, "??0SLibProgress@GLM@@QAE@XZ" )
+
+// (Stock 0x10002110.)
+SLibProgressStack::SLibProgressStack( unsigned long Num )
+:	mStack( Num ), mTop( 0 )
+{
+}
+GLM_HOOK_SYM( 0x10002110, "??0SLibProgressStack@GLM@@QAE@K@Z" )
+template TDatArray<SLibProgress>::TDatArray( unsigned long );
+GLM_HOOK_SYM( 0x10001c10, "??0?$TDatArray@USLibProgress@GLM@@@GLM@@QAE@K@Z" )
 
 /*-----------------------------------------------------------------------------
 	Memory.
@@ -297,6 +339,179 @@ unsigned long STR_Hashi( const char* Text )
 GLM_HOOK( 0x10004130, STR_Hashi )
 
 /*-----------------------------------------------------------------------------
+	CDatString (GlmCore.h): the stock DLL's out-of-line copies.
+-----------------------------------------------------------------------------*/
+
+// (Stock 0x10001a00.)
+CDatString::CDatString()
+:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
+{
+}
+GLM_HOOK_SYM( 0x10001a00, "??0CDatString@GLM@@QAE@XZ" )
+
+// (Stock 0x10071be0.)
+CDatString::CDatString( const char* Text )
+:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
+{
+	*this = Text;
+}
+GLM_HOOK_SYM( 0x10071be0, "??0CDatString@GLM@@QAE@PBD@Z" )
+
+// (Stock 0x10001a20.)
+CDatString::CDatString( const CDatString& Other )
+:	mData( 0 ), mCount( 0 ), mAlloc( 0 ), mElemSize( 1 )
+{
+	*this = *Other;
+}
+GLM_HOOK_SYM( 0x10001a20, "??0CDatString@GLM@@QAE@ABV01@@Z" )
+
+// Emptied, then the array's own destructor (0x10001980: nothing left to free). (Stock 0x10001a80; 0x1006e560 and
+// 0x10088ac0 are jumps to it, the destructors of structs whose only member is a string.)
+CDatString::~CDatString()
+{
+	if( mCount || mAlloc )
+	{
+		mAlloc = 0;
+		mCount = 0;
+		mElemSize = 1;
+		if( mData )
+			MEM_GetAlloc()->MemFree( mData );
+		mData = 0;
+	}
+	((TDatArray<char>*)this)->~TDatArray();
+}
+GLM_HOOK_SYM( 0x10001a80, "??1CDatString@GLM@@QAE@XZ" )
+
+// (Stock 0x10001650.)
+CDatString& CDatString::operator=( const char* Text )
+{
+	if( Text && *Text )
+	{
+		unsigned long Len = 0;
+		while( Text[Len] )
+			Len++;
+		SetCountExact( Len+1 );
+		char* Dest = mData;
+		do { *Dest++ = *Text; } while( *Text++ );
+	}
+	else if( mCount || mAlloc )
+	{
+		mAlloc = 0;
+		mCount = 0;
+		mElemSize = 1;
+		if( mData )
+			MEM_GetAlloc()->MemFree( mData );
+		mData = 0;
+	}
+	return *this;
+}
+GLM_HOOK_SYM( 0x10001650, "??4CDatString@GLM@@QAEAAV01@PBD@Z" )
+
+// (Stock 0x10001760.)
+CDatString& CDatString::operator=( const CDatString& Other )
+{
+	return *this = *Other;
+}
+GLM_HOOK_SYM( 0x10001760, "??4CDatString@GLM@@QAEAAV01@ABV01@@Z" )
+
+// (Stock 0x10001580.)
+void CDatString::SetCountExact( unsigned long Num )
+{
+	if( mCount!=Num || mAlloc!=Num )
+	{
+		mAlloc = Num;
+		mCount = Num;
+		mElemSize = 1;
+		if( !mData )
+		{
+			if( Num )
+				mData = (char*)MEM_GetAlloc()->MemMalloc( mElemSize * mAlloc );
+		}
+		else if( Num )
+			mData = (char*)MEM_GetAlloc()->MemRealloc( mData, mElemSize * mAlloc );
+		else
+		{
+			MEM_GetAlloc()->MemFree( mData );
+			mData = 0;
+		}
+	}
+}
+GLM_HOOK( 0x10001580, CDatString::SetCountExact )
+
+// Text after the string's own (into the room the array makes, 0x1006df00). (Stock 0x1006e240.)
+CDatString& CDatString::operator+=( const char* Text )
+{
+	if( Text && *Text )
+	{
+		if( !mCount || mCount-1==0 )
+			return *this = Text;
+		unsigned long Len = mCount-1;
+		((TDatArray<char>*)this)->AddUninitialized( (unsigned long)strlen( Text ) );
+		strcpy( mData+Len, Text );
+	}
+	return *this;
+}
+GLM_HOOK_SYM( 0x1006e240, "??YCDatString@GLM@@QAEAAV01@PBD@Z" )
+
+// (Stock 0x1006e2a0. The text is formatted in STR_Va's buffer, as there.)
+CDatString& CDatString::Printf( char* Fmt, ... )
+{
+	char* Text = 0;
+	if( Fmt )
+	{
+		va_list Args;
+		va_start( Args, Fmt );
+		vsprintf( GVaBuffer(), Fmt, Args );
+		va_end( Args );
+		Text = GVaBuffer();
+	}
+	return *this = Text;
+}
+GLM_HOOK( 0x1006e2a0, CDatString::Printf )
+
+// (Stock 0x1006e2c0.)
+CDatString& CDatString::Appendf( char* Fmt, ... )
+{
+	char* Text = 0;
+	if( Fmt )
+	{
+		va_list Args;
+		va_start( Args, Fmt );
+		vsprintf( GVaBuffer(), Fmt, Args );
+		va_end( Args );
+		Text = GVaBuffer();
+	}
+	return *this += Text;
+}
+GLM_HOOK( 0x1006e2c0, CDatString::Appendf )
+
+// (Stock 0x10080480.)
+CDatString operator+( const CDatString& A, const char* B )
+{
+	CDatString Result( A );
+	Result += B;
+	return Result;
+}
+GLM_HOOK_SYM( 0x10080480, "??HGLM@@YA?AVCDatString@0@ABV10@PBD@Z" )
+
+// (Stock 0x10088710.)
+CDatString operator+( const CDatString& A, const CDatString& B )
+{
+	CDatString Result( A );
+	Result += *B;
+	return Result;
+}
+GLM_HOOK_SYM( 0x10088710, "??HGLM@@YA?AVCDatString@0@ABV10@0@Z" )
+
+// The array a string is (stock: the out-of-line copies of TDatArray<char>'s functions).
+template TDatArray<char>::TDatArray( unsigned long );
+GLM_HOOK_SYM( 0x10001530, "??0?$TDatArray@D@GLM@@QAE@K@Z" )
+template TDatArray<char>::~TDatArray();
+GLM_HOOK_SYM( 0x10001980, "??1?$TDatArray@D@GLM@@QAE@XZ" )
+GLM_HOOK( 0x10001220, TDatArray<char>::Shrink )
+GLM_HOOK( 0x1006df00, TDatArray<char>::AddUninitialized )
+
+/*-----------------------------------------------------------------------------
 	File names.
 -----------------------------------------------------------------------------*/
 
@@ -378,9 +593,6 @@ GLM_HOOK( 0x10004340, STR_FileExt )
 extern "C" char* _fullpath( char* Buffer, const char* Path, unsigned int Size );
 extern "C" char* _getcwd( char* Buffer, int Size );
 
-GLM_API const char* DISK_GetFullPath( const char* Name );
-GLM_API const char* DISK_GetCurrentFolder();
-
 // (Stock 0x10072cf0.)
 const char* DISK_GetFullPath( const char* Name )
 {
@@ -396,6 +608,134 @@ const char* DISK_GetCurrentFolder()
 	return GCurrentFolderBuffer();
 }
 GLM_HOOK( 0x10072d10, DISK_GetCurrentFolder )
+
+/*-----------------------------------------------------------------------------
+	Plug-ins: DLLs named *.gpi in a folder and the folders below it (the
+	editor's importers), loaded at PLG_Init and let go at PLG_Shutdown.
+-----------------------------------------------------------------------------*/
+
+extern "C"
+{
+	__declspec(dllimport) void* __stdcall LoadLibraryA( const char* Name );
+	__declspec(dllimport) int __stdcall FreeLibrary( void* Module );
+}
+
+GLM_API bool PLG_Init( const char* Folder );
+GLM_API bool PLG_Shutdown();
+
+GLM_VAR( TDatArray<void*>, GPlugins, 0x1029c174 )
+
+// (Stock 0x1008a5c0. Always true.)
+bool PLG_Init( const char* Folder )
+{
+	if( !Folder )
+		Folder = ".";
+	CDatString Pattern = CDatString( Folder ) + CDatString( "\\*." ) + CDatString( "gpi" );
+	TDatArray<CDatString> Files;
+	if( DISK_FindFiles( *Pattern, Files, false, true ) )
+		for( unsigned long i=0; i<Files.mCount; i++ )
+		{
+			void* Module = LoadLibraryA( *Files[i] );
+			if( Module )
+				GPlugins()[GPlugins().AddUninitialized( 1 )] = Module;
+		}
+	return true;
+}
+GLM_HOOK( 0x1008a5c0, PLG_Init )
+
+// (Stock 0x100886a0. Always true.)
+bool PLG_Shutdown()
+{
+	for( unsigned long i=0; i<GPlugins().mCount; i++ )
+		if( GPlugins()[i] )
+		{
+			FreeLibrary( GPlugins()[i] );
+			GPlugins()[i] = 0;
+		}
+	GPlugins().Empty();
+	return true;
+}
+GLM_HOOK( 0x100886a0, PLG_Shutdown )
+
+GLM_HOOK( 0x10085ca0, TDatArray<void*>::AddUninitialized )
+GLM_HOOK( 0x10085c30, TDatArray<void*>::Shrink )
+
+/*-----------------------------------------------------------------------------
+	The modules of the process.
+-----------------------------------------------------------------------------*/
+
+// A module (24 bytes; stock 0x1006e760 fills it from a MODULEENTRY32).
+struct SSysModuleInfo
+{
+	CDatString		mName;		// 0x00: the file name, without its folder
+	void*			mBase;		// 0x10
+	unsigned long	mSize;		// 0x14
+};
+GLM_LAYOUT( sizeof(SSysModuleInfo)==0x18 );
+
+struct SToolModuleEntry		// MODULEENTRY32
+{
+	unsigned long	dwSize, th32ModuleID, th32ProcessID, GlblcntUsage, ProccntUsage;
+	unsigned char*	modBaseAddr;
+	unsigned long	modBaseSize;
+	void*			hModule;
+	char			szModule[256];
+	char			szExePath[260];
+};
+struct SOsVersionInfo		// OSVERSIONINFOA
+{
+	unsigned long	dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId;
+	char			szCSDVersion[128];
+};
+extern "C"
+{
+	__declspec(dllimport) int __stdcall GetVersionExA( SOsVersionInfo* Info );
+	__declspec(dllimport) void* __stdcall CreateToolhelp32Snapshot( unsigned long Flags, unsigned long ProcessId );
+	__declspec(dllimport) int __stdcall Module32First( void* Snapshot, SToolModuleEntry* Entry );
+	__declspec(dllimport) int __stdcall Module32Next( void* Snapshot, SToolModuleEntry* Entry );
+	__declspec(dllimport) int __stdcall CloseHandle( void* Handle );
+	__declspec(dllimport) unsigned long __stdcall GetCurrentProcessId();
+}
+
+GLM_API unsigned long SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules );
+
+// The modules of a process added to Modules. (Stock 0x1006e760, called with the array in EDI: not hooked.)
+static void AddProcessModules( TDatArray<SSysModuleInfo>& Modules, unsigned long ProcessId )
+{
+	SOsVersionInfo Version;
+	Version.dwOSVersionInfoSize = sizeof(SOsVersionInfo);
+	if( !GetVersionExA( &Version ) )
+		return;
+	void* Snapshot = CreateToolhelp32Snapshot( 8 /*TH32CS_SNAPMODULE*/, ProcessId );
+	if( Snapshot==(void*)-1 )
+		return;
+	SToolModuleEntry Entry;
+	Entry.dwSize = sizeof(SToolModuleEntry);
+	for( int More = Module32First( Snapshot, &Entry ); More; More = Module32Next( Snapshot, &Entry ) )
+	{
+		SSysModuleInfo& Module = Modules[Modules.Add( 1 )];
+		Module.mName = Entry.szModule;
+		Module.mBase = Entry.modBaseAddr;
+		Module.mSize = Entry.modBaseSize;
+		Entry.dwSize = sizeof(SToolModuleEntry);
+	}
+	CloseHandle( Snapshot );
+}
+
+// The modules of this process, in place of what Modules held; how many. (Stock 0x1006f080.)
+unsigned long SYS_GetCurrentProcessModules( TDatArray<SSysModuleInfo>& Modules )
+{
+	Modules.Remove( 0, Modules.mCount );
+	Modules.Shrink();
+	AddProcessModules( Modules, GetCurrentProcessId() );
+	return Modules.mCount;
+}
+GLM_HOOK( 0x1006f080, SYS_GetCurrentProcessModules )
+
+GLM_HOOK( 0x1006e6c0, TDatArray<SSysModuleInfo>::Remove )
+GLM_HOOK( 0x1006e0d0, TDatArray<SSysModuleInfo>::Shrink )
+GLM_HOOK( 0x1006e630, TDatArray<SSysModuleInfo>::Add )
+GLM_HOOK( 0x1006e140, TDatArray<SSysModuleInfo>::AddUninitialized )
 
 } // namespace GLM
 

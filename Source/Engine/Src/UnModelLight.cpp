@@ -193,24 +193,24 @@ public:
 	}
 
 	// (Retail only: Legend's dynamic streams and the Golem mesh draw; passed on as they come.)
-	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F )
+	virtual INT LockDynamicStreamEx( TArray<FVertexStream*>* Streams, INT FirstVertex, INT NumVertices, TArray<BYTE*>* OutData, UBOOL* OutDiscarded, UBOOL bNoOverwrite )
 	{
-		return RI->LockDynamicStreamEx( A, B, C, D, E, F );
+		return RI->LockDynamicStreamEx( Streams, FirstVertex, NumVertices, OutData, OutDiscarded, bNoOverwrite );
 	}
 
-	virtual void UnlockDynamicStreamEx( DWORD A )
+	virtual void UnlockDynamicStreamEx( TArray<FVertexStream*>* Streams )
 	{
-		RI->UnlockDynamicStreamEx( A );
+		RI->UnlockDynamicStreamEx( Streams );
 	}
 
-	virtual void SetVertexShaderEx( DWORD A, DWORD B )
+	virtual void SetVertexShaderEx( EVertexShader Shader, TArray<FVertexStream*>* Streams )
 	{
-		RI->SetVertexShaderEx( A, B );
+		RI->SetVertexShaderEx( Shader, Streams );
 	}
 
-	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G )
+	virtual void DrawGolemMesh( class ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles )
 	{
-		RI->DrawGolemMesh( A, B, C, D, E, F, G );
+		RI->DrawGolemMesh( Instance, Detail, LightDirection, Flags, OutTriangles );
 	}
 
 	virtual void SetPointSprite( UBOOL EnablePointSprite )

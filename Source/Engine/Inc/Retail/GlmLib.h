@@ -54,6 +54,13 @@ namespace GLM
 	GLMLIB_API void GEM_Shutdown();
 	GLMLIB_API void ENT_Init();
 	GLMLIB_API void ENT_Shutdown();
+	// (ULegendMesh::StaticBuildPackages, stock 0x103abff0: the texture files of a folder, the name of one without
+	// its path and extension, and a text formatted from the arguments that follow Fmt where it lies.)
+	class CDatString;
+	template<class T> class TDatArray;
+	GLMLIB_API bool DISK_FindFiles( const char* Pattern, TDatArray<CDatString>& Files, bool Folders, bool Recursive );
+	GLMLIB_API char* STR_FileRoot( const char* Name, bool bUnknown );
+	GLMLIB_API char* STR_Va( char*& Fmt, char* Buffer );
 
 	/*-------------------------------------------------------------------------
 		Vectors, frames, vertex evaluation, models, nodes and attachments: the
@@ -283,6 +290,14 @@ namespace GLM
 		}
 	};
 
+	// The tree item of a node (REntNode + 0x14) as a class of the library: ULegendMeshInstance::Render gives a node it
+	// makes no parent with this import.
+	template<class T> class TDatTreeItem
+	{
+	public:
+		GLMLIB_API void TreeSetParent( T* Parent, bool bUnknown );
+	};
+
 	// Something attached to an entity at one of its nodes (a weapon in a hand).
 	class REntEntity;
 	class REntAttachment
@@ -302,9 +317,12 @@ namespace GLM
 		virtual REntNode* AttachmentGetNode()=0;		// (name?) the node it is attached at, or NULL	// slot 11 (+0x2c)
 		virtual void REntAttachment_Slot12()=0;
 		virtual REntEntity* AttachmentGetEntity()=0;	// (name?) the attached entity	// slot 13 (+0x34)
-		virtual void REntAttachment_Slot14()=0;
-		virtual void REntAttachment_Slot15()=0;
-		virtual VCoords3 AttachmentGetCoords( bool bUnknown )=0;	// (name?) its frame at that node	// slot 16 (+0x40)
+		// (Slots 14 to 16 as the library's entity attachment has them, stock GlmLib.dll table 0x10222850: it has one
+		// frame, takes index 0 only and gives the identity for any other; Engine's Render draws an attachment once
+		// for each frame.)
+		virtual DWORD AttachmentGetCoordsCount()=0;	// (name?) its number of frames	// slot 14 (+0x38)
+		virtual void REntAttachment_Slot15()=0;	// (sets the frame of an index: `ret 8`)
+		virtual VCoords3 AttachmentGetCoords( DWORD Index )=0;	// (name?) its frame at that node	// slot 16 (+0x40)
 		virtual void REntAttachment_Slot17()=0;
 		virtual DWORD AttachmentGetFlags()=0;	// (name?) bit 0: it has a saved state of its own	// slot 18 (+0x48)
 		virtual void REntAttachment_Slot19()=0;
@@ -456,6 +474,43 @@ namespace GLM
 		virtual FLOAT AgentExecuteImmediateAction( const char* Text )=0;	// +0x38
 	};
 
+	// What an entity keeps of a property given to it by name (REntEntity::EntityGetProperty): 0x28 bytes, stock
+	// GlmLib.dll table 0x10222840 (destructor, name, object). Names ours (name?).
+	class REntPropertyObject;
+	class IEntProperty
+	{
+	public:
+		virtual bool PropertyDestroy()=0;							// +0x00 (stock GlmLib.dll 0x100bea60, `ret 0`: deletes the object too unless it was given as kept)
+		virtual const char* PropertyGetName()=0;					// +0x04
+		virtual REntPropertyObject* PropertyGetObject()=0;			// +0x08
+	};
+
+	// A stage of a material (REntMaterial::MaterialGetStage: 0x18-byte items of the material's data). Only the slots
+	// Engine calls; names ours (name?).
+	class IEntMaterialStage
+	{
+	public:
+		virtual void RetailSlot00()=0;
+		virtual const char* StageGetTextureName()=0;				// +0x04 (ULegendMeshInstance::GetTexture resolves it)
+		virtual void RetailSlot08()=0;
+		virtual DWORD StageGetFlags()=0;							// +0x0c bit 0: the stage is off (the material editor's "StageDisabled"?)
+	};
+	// A material of an entity or model. The functions are named by RGemMaterialsMat's exported ones (stock GlmLib.dll
+	// table 0x1021fb48); only the slot Engine calls is declared with its parameters.
+	class REntMaterial
+	{
+	public:
+		virtual void RetailSlot00()=0;	virtual void RetailSlot04()=0;	virtual void RetailSlot08()=0;	virtual void RetailSlot0c()=0;
+		virtual void RetailSlot10()=0;	virtual void RetailSlot14()=0;	virtual void RetailSlot18()=0;	virtual void RetailSlot1c()=0;
+		virtual void RetailSlot20()=0;	virtual void RetailSlot24()=0;	virtual void RetailSlot28()=0;
+		virtual DWORD MaterialGetBlendMode()=0;	// +0x2c (name?) 4: AActor::RequiresSorting (stock 0x10369250) sorts the actor
+		virtual void RetailSlot30()=0;	virtual void RetailSlot34()=0;	virtual void RetailSlot38()=0;	virtual void RetailSlot3c()=0;
+		virtual void RetailSlot40()=0;	virtual void RetailSlot44()=0;	virtual void RetailSlot48()=0;	virtual void RetailSlot4c()=0;
+		virtual void RetailSlot50()=0;	virtual void RetailSlot54()=0;	virtual void RetailSlot58()=0;
+		virtual DWORD MaterialGetStageCount()=0;					// +0x5c
+		virtual IEntMaterialStage* MaterialGetStage( DWORD Index )=0;	// +0x60 (NULL past stage 7)
+	};
+
 	// An entity: an instance of a Golem model with its nodes, animations and agent. REntEntity's table in
 	// GlmLib.dll is RObject's four functions (slot 2 the deleting destructor, slot 3 GetClass) and 38 pure ones,
 	// which have no exported names: the names here are from the retail code XMP's particle source keeps in
@@ -490,8 +545,10 @@ namespace GLM
 		virtual bool EntitySetNode( DWORD Index, REntNode* Node )=0;			// +0x50 (name?) puts a node at an index (the entity grows; stock GlmLib.dll 0x100c2a70, `ret 8`)
 		virtual REntNode* EntityGetNode( DWORD Index, bool bDefinition )=0;		// +0x54
 		virtual REntNode* EntityGetNodeNamed( const char* Name, bool bDefinition )=0;	// +0x58 (name?)
-		virtual void RetailSlot5c()=0;
-		virtual void RetailSlot60()=0;
+		// (+0x5c, +0x60, +0x84: stock GlmLib.dll RGemEntity 0x100bfba0, 0x100c2da0 `ret 8`, 0x100c31e0, which is the
+		// model's GemModelGetTexUVCount.)
+		virtual DWORD EntityGetMaterialCount()=0;								// +0x5c (name?)
+		virtual class REntMaterial* EntityGetMaterial( DWORD Index, bool bModel )=0;	// +0x60 (name?) its own material, or with bModel the model's (GemModelGetMaterial)
 		virtual DWORD EntityGetAttachmentCount()=0;							// +0x64 (name?)
 		virtual void RetailSlot68()=0;
 		virtual REntAttachment* EntityGetAttachmentIndexed( DWORD Index )=0;	// +0x6c (name?)
@@ -500,13 +557,13 @@ namespace GLM
 		virtual void RetailSlot78()=0;
 		virtual void RetailSlot7c()=0;
 		virtual void RetailSlot80()=0;
-		virtual void RetailSlot84()=0;
+		virtual DWORD EntityGetTexUVCount( DWORD Stage )=0;						// +0x84 (name?) the texture coordinates of a stage
 		virtual bool EntityVertexEval( CEntVertexEval& Eval )=0;				// +0x88
 		virtual IEntProps* EntityGetProps()=0;									// +0x8c (name?) the entity's values by name: "Model", "Material", "AttachBlueprint"...
-		virtual bool EntitySetProperty( const char* Name, class REntPropertyObject* Object, DWORD RetailUnknown )=0;	// +0x90 (name?) "MaterialInfo", "KarmaSetup", "KarmaImpulse"
-		virtual void RetailSlot94()=0;
-		virtual void RetailSlot98()=0;
-		virtual void RetailSlot9c()=0;
+		virtual bool EntitySetProperty( const char* Name, class REntPropertyObject* Object, DWORD RetailUnknown )=0;	// +0x90 (name?) "MaterialInfo", "KarmaSetup", "KarmaImpulse", "VertexCacheItem"
+		virtual class IEntProperty* EntityGetProperty( const char* Name )=0;	// +0x94 (name?) what EntitySetProperty gave, or NULL (stock GlmLib.dll 0x100bfbc0)
+		virtual bool EntitySetFlags( DWORD Flags )=0;							// +0x98 (name?) (stock 0x100bf9e0: stores them, returns 1)
+		virtual DWORD EntityGetFlags()=0;										// +0x9c (name?) bit 0: not drawn (Render)
 		virtual void EntityLoadState( class IFileRead* File )=0;				// +0xa0 (name?) from the memory file ULegendMeshInstance::SerializeState keeps (`ret 4`)
 		virtual void EntitySaveState( class IFileWrite* File )=0;				// +0xa4 (name?) (`ret 4`)
 	};
@@ -595,6 +652,17 @@ namespace GLM
 		DWORD	mMax;
 		DWORD	mGrow;
 		CDatString() : mData(NULL), mLength(0), mMax(0), mGrow(1) {}
+	};
+	// A growing array of the library (16 bytes: the items, their count, the room, the size of an item; stock
+	// Engine.dll 0x103a1c00 makes an empty one of strings).
+	template<class T> class TDatArray
+	{
+	public:
+		T*		mData;
+		DWORD	mCount;
+		DWORD	mMax;
+		DWORD	mItemSize;
+		TDatArray() : mData(NULL), mCount(0), mMax(0), mItemSize(sizeof(T)) {}
 	};
 	// A shared, counted name of the library's files and items.
 	class CGemRefString
@@ -761,7 +829,11 @@ namespace GLM
 		GLMLIB_API static RClass* StaticGetClass();
 		GLMLIB_API static void* operator new( unsigned int Size );
 		GLMLIB_API static void operator delete( void* Ptr );
-		BYTE	mUnknown14[0x50-0x14];
+		// 0x14 (name?): where the ragdoll puts the Karma world in the entity. The library's constructor (stock GlmLib.dll
+		// 0x1014ec50) makes it the identity; Engine's callback sets it from the actor on events 0 and 2 (rows: the
+		// actor's frame's axes; translation: the world's origin through the frame's inverse; scale 50), and the
+		// library copies it to the ragdoll's state right after each (0x101522b0, 0x10154f00).
+		VCoords3	mWorldCoords;
 		void*	mOwner;				// 0x50: the actor
 		void*	mFramework;			// 0x54: McdFrameworkID* (the address of Engine's)
 		void*	mSpace;				// 0x58: McdSpaceID* (of the level)
@@ -772,14 +844,19 @@ namespace GLM
 		void	(__cdecl* mCallback)( INT Event, class IEntKarmaEvent* Info );	// 0x6c: Engine's answer to the ragdoll's events
 		void*	mCallbackOwner;		// 0x70: the actor again
 	};
-	// What the events of a ragdoll are about (the callback's second argument): slots as stock Engine.dll
-	// 0x1039eea0 calls them; names ours (name?).
+	// What the events of a ragdoll are about (the callback's second argument): the interface the ragdoll's state
+	// (RKarmaEntityState, 0x168 bytes, made by AKarmaDriver::AbilityEval) has at +0x14, stock GlmLib.dll table
+	// 0x1022cab8. Names ours (name?); parameters from each function's `ret N`.
 	class IEntKarmaEvent
 	{
 	public:
-		virtual REntEntity* EventGetEntity()=0;		// +0x00
-		virtual void* EventGetOwner()=0;			// +0x04 the actor given in the set-up
-		virtual bool EventIsRoot()=0;				// +0x08 (!!meaning not settled: true for the entity the actor itself follows)
+		virtual REntEntity* EventGetEntity()=0;				// +0x00 (0x10151480)
+		virtual void* EventGetOwner()=0;					// +0x04 (0x10151490) the setup's mCallbackOwner, the actor
+		virtual bool EventHasRootMotion()=0;				// +0x08 (0x101514a0) the ability's attribute "HasRootMotion": the actor follows the ragdoll's root (Engine's guard has that name)
+		virtual DWORD EventGetConstraintCount()=0;			// +0x0c (0x101514b0)
+		virtual void* EventGetConstraint( DWORD Index )=0;	// +0x10 (0x101514c0, `ret 4`) an MdtConstraintID
+		virtual DWORD EventGetBodyCount()=0;				// +0x14 (0x101514d0) the ragdoll's parts
+		virtual void* EventGetBody( DWORD Index )=0;		// +0x18 (0x101514e0, `ret 4`) the part's MdtBodyID, NULL for a part without one
 	};
 	// An impulse waiting for the ragdoll: the property "KarmaImpulse" (0x24 bytes; Engine's class of it, stock
 	// table 0x1052607c).

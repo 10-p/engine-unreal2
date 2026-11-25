@@ -11,11 +11,9 @@ namespace GLM
 {
 
 template<class T> class TDatArray;
-class CDatString;
 class CEntVertexEval;
 class CGemRefString;
 class IEntAgent;
-class IEntMaterialStage;
 class IEntModelLevel;
 class IEntScript;
 class IEntScriptThread;
@@ -25,16 +23,11 @@ class IGemAttrTable;
 class IGemFixupTable;
 class RGemNormalFramesBase;
 class RObject;
-class RVssDatabase;
-class RVssProject;
 class VAxes3;
-class VBox3;
 class VCoords3;
 class VEulers3;
 class VVec2;
 class VVec3;
-enum EEntMaterialBlend : int;
-enum EEntMaterialColor : int;
 enum EEntVertexEvalBuffer : int;
 enum EEntVertexEvalBufferUse : int;
 struct SEntModelSkinNormal;
@@ -937,160 +930,6 @@ private:
 	GLM_DATA static class RClass *sClass;
 };
 
-// REntMaterial: about 16 bytes (from operator=). Stock tables: 1021eeb8 for itself (26).
-class GLM_API REntMaterial
-{
-public:
-	virtual ~REntMaterial();	// 0: (the table has the deleting destructor here)
-	virtual void RetailSlot1();	// 1: SUB_100701f0 (no exported name: signature unknown)
-	virtual void RetailSlot2();	// 2: SUB_10090800 (no exported name: signature unknown)
-	virtual class RClass * GetClass();	// 3
-	virtual bool MaterialSetEntity(class REntEntity *) = 0;	// 4: named from a derived class
-	virtual class REntEntity * MaterialGetEntity() = 0;	// 5: named from a derived class
-	virtual bool MaterialSetIndex(unsigned long) = 0;	// 6: named from a derived class
-	virtual unsigned long MaterialGetIndex() = 0;	// 7: named from a derived class
-	virtual bool MaterialSetName(char const *) = 0;	// 8: named from a derived class
-	virtual char const * MaterialGetName() = 0;	// 9: named from a derived class
-	virtual bool MaterialSetFlags(unsigned long) = 0;	// 10: named from a derived class
-	virtual unsigned long MaterialGetFlags() = 0;	// 11: named from a derived class
-	virtual bool MaterialSetPriority(unsigned char) = 0;	// 12: named from a derived class
-	virtual unsigned char MaterialGetPriority() = 0;	// 13: named from a derived class
-	virtual bool MaterialSetBlend(enum EEntMaterialBlend, enum EEntMaterialBlend) = 0;	// 14: named from a derived class
-	virtual enum EEntMaterialBlend MaterialGetSrcBlend() = 0;	// 15: named from a derived class
-	virtual enum EEntMaterialBlend MaterialGetDstBlend() = 0;	// 16: named from a derived class
-	virtual bool MaterialSetColor(enum EEntMaterialColor, unsigned long) = 0;	// 17: named from a derived class
-	virtual unsigned long MaterialGetColor(enum EEntMaterialColor) = 0;	// 18: named from a derived class
-	virtual bool MaterialSetVertexShaderName(char const *) = 0;	// 19: named from a derived class
-	virtual char const * MaterialGetVertexShaderName() = 0;	// 20: named from a derived class
-	virtual bool MaterialSetPixelShaderName(char const *) = 0;	// 21: named from a derived class
-	virtual char const * MaterialGetPixelShaderName() = 0;	// 22: named from a derived class
-	virtual unsigned long MaterialGetStageCount() = 0;	// 23: named from a derived class
-	virtual class IEntMaterialStage * MaterialGetStage(unsigned long) = 0;	// 24: named from a derived class
-	virtual class REntMaterial * MaterialClone() = 0;	// 25: named from a derived class
-	REntMaterial(class REntMaterial const &);
-	REntMaterial();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class REntMaterial & operator=(class REntMaterial const &);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class REntMaterial * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// REntNode: about 24 bytes (from operator=). Stock tables: 1021f1a8 for itself (17).
-class GLM_API REntNode
-{
-public:
-	virtual ~REntNode();	// 0: (the table has the deleting destructor here)
-	virtual void RetailSlot1();	// 1: SUB_100701f0 (no exported name: signature unknown)
-	virtual void RetailSlot2();	// 2: SUB_10099870 (no exported name: signature unknown)
-	virtual class RClass * GetClass();	// 3
-	virtual bool NodeSetEntity(class REntEntity *) = 0;	// 4: named from a derived class
-	virtual class REntEntity * NodeGetEntity() = 0;	// 5: named from a derived class
-	virtual bool NodeSetIndex(unsigned long) = 0;	// 6: named from a derived class
-	virtual unsigned long NodeGetIndex() = 0;	// 7: named from a derived class
-	virtual bool NodeSetName(char const *) = 0;	// 8: named from a derived class
-	virtual char const * NodeGetName() = 0;	// 9: named from a derived class
-	virtual bool NodeSetCoords(class VCoords3 const &, bool) = 0;	// 10: named from a derived class
-	virtual class VCoords3 NodeGetCoords(bool) = 0;	// 11: named from a derived class
-	virtual bool NodeSetBoundingBox(class VBox3 const &) = 0;	// 12: named from a derived class
-	virtual class VBox3 NodeGetBoundingBox() = 0;	// 13: named from a derived class
-	virtual bool NodeSetBlend(float) = 0;	// 14: named from a derived class
-	virtual float NodeGetBlend() = 0;	// 15: named from a derived class
-	virtual class REntNode * NodeClone() = 0;	// 16: named from a derived class
-	REntNode(class REntNode const &);
-	REntNode();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class REntNode & operator=(class REntNode const &);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class REntNode * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// RGemTreeItem: about 56 bytes (from operator=). Stock tables: 1021cb50 for itself (10).
-class GLM_API RGemTreeItem
-{
-public:
-	enum EGemTreeItemEvent : int;
-	virtual class CDatString RefPtrOwnerGetName();	// 0: named from a derived class
-	virtual void RefPtrOwnerPtrModified();	// 1
-	virtual ~RGemTreeItem();	// 2: (the table has the deleting destructor here)
-	virtual class RClass * GetClass();	// 3
-	virtual char const * GemItemGetName();	// 4
-	virtual class CGemRefString const & GemItemGetNameRef();	// 5
-	virtual void GemItemSetName(class CGemRefString const &);	// 6
-	virtual class CDatString GemItemGetFullName(bool);	// 7
-	virtual bool GemItemGetModified();	// 8
-	virtual unsigned long GemItemGetImageListIndex(bool);	// 9
-	RGemTreeItem(class RGemTreeItem const &);
-	RGemTreeItem();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemTreeItem & operator=(class RGemTreeItem const &);
-	class RGemTreeItem * GemItemFindChildNamed(class CGemRefString &, bool);
-	class RGemWorkspaceFolder * GemItemGetWorkspace();
-	// (not declared: public: void __thiscall GLM::RGemTreeItem::GemItemPostEvent(enum GLM::RGemTreeItem::EGemTreeItemEvent))
-	void GemItemSetParent(class RGemTreeItem *);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemTreeItem * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// RGemObject: about 132 bytes (from operator=). Stock tables: 1021cb78 for itself (22).
-class GLM_API RGemObject : public RGemTreeItem
-{
-public:
-	class CFlushLink;
-	virtual char const * GemObjGetTypeName();	// 10
-	virtual class CGemRefString const & GemObjGetTypeNameRef();	// 11
-	virtual class RGemObjectData * GemObjGetData(bool);	// 12
-	virtual class RGemObject * GemObjDuplicate();	// 13
-	virtual void GemObjInitAttributes();	// 14
-	virtual bool GemObjAttributeGet(unsigned long);	// 15
-	virtual bool GemObjAttributeSet(unsigned long);	// 16
-	virtual bool GemObjSetModified();	// 17
-	virtual bool GemObjRequestModify();	// 18
-	virtual unsigned long GemObjGetEditDialogClassCount();	// 19
-	virtual class WDialogClass * GemObjGetEditDialogClass(unsigned long);	// 20
-	virtual char const * GemObjGetEditDialogName(unsigned long);	// 21
-	// (not declared: public: __thiscall GLM::RGemObject::CFlushLink::CFlushLink(class GLM::RGemObject *))
-	RGemObject(class RGemObject const &);
-	RGemObject();
-	// (not declared: public: __thiscall GLM::RGemObject::CFlushLink::~CFlushLink(void))
-	virtual ~RGemObject();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	// (not declared: public: class GLM::RGemObject::CFlushLink & __thiscall GLM::RGemObject::CFlushLink::operator=(class GLM::RGemObject::CFlushLink const &))
-	class RGemObject & operator=(class RGemObject const &);
-	// (not declared: public: void __thiscall GLM::RGemObject::CFlushLink::`default ctor closure'(void))
-	virtual unsigned long GemItemGetImageListIndex(bool);
-	virtual bool GemItemGetModified();
-	virtual void GemItemSetName(class CGemRefString const &);
-	class IGemAttrTable * GemObjCreatePrivateAttributes(class IGemAttrTable *);
-	class IGemAttrTable * GemObjGetAttributes();
-	class RGemFile * GemObjGetFile();
-	virtual class RClass * GetClass();
-	virtual class CDatString RefPtrOwnerGetName();
-	virtual void RefPtrOwnerPtrModified();
-	static void StaticClassInit();
-	static class RGemObject * StaticFindObject(class CGemRefString &, class CGemRefString &);
-	static class RGemObjectClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemObject * StaticNew();
-private:
-	GLM_DATA static class RGemObjectClass *sClass;
-};
-
 // RGemAgentBase: size unknown. Stock tables: 1021ebb8 for itself (23).
 class GLM_API RGemAgentBase : public RGemObject
 {
@@ -1129,31 +968,6 @@ public:
 	static class RGemAgent * StaticNew();
 private:
 	GLM_DATA static class RGemObjectClass *sClass;
-};
-
-// RGemObjectData: size unknown. Stock tables: 1021ca3c for itself (14).
-class GLM_API RGemObjectData : public RGemTreeItem
-{
-public:
-	virtual unsigned long GemObjDataGetVersion();	// 10
-	virtual bool GemObjDataLoad(class IFileRead *, unsigned long) = 0;	// 11: named from a derived class
-	virtual bool GemObjDataSave(class IFileWrite *, class IGemFixupTable *) = 0;	// 12: named from a derived class
-	virtual bool GemObjDataGetFlushable();	// 13
-	RGemObjectData(class RGemObjectData const &);
-	RGemObjectData();
-	virtual ~RGemObjectData();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemObjectData & operator=(class RGemObjectData const &);
-	class RGemObject * GemObjDataGetObject();
-	virtual class RClass * GetClass();
-	virtual class CDatString RefPtrOwnerGetName();
-	static void StaticClassInit();
-	static class RGemObjectDataClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemObjectData * StaticNew();
-private:
-	GLM_DATA static class RGemObjectDataClass *sClass;
 };
 
 // RGemAgentData: 72 bytes. Stock tables: 102216f4 for itself (14).
@@ -1318,38 +1132,6 @@ private:
 	GLM_DATA static class RGemObjectDataClass *sClass;
 };
 
-// RGemBoneHierarchyNode: 188 bytes. Stock tables: 1021f4d8 for itself (17).
-class GLM_API RGemBoneHierarchyNode : public REntNode
-{
-public:
-	RGemBoneHierarchyNode(class RGemBoneHierarchyNode const &);
-	RGemBoneHierarchyNode();
-	virtual ~RGemBoneHierarchyNode();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemBoneHierarchyNode & operator=(class RGemBoneHierarchyNode const &);
-	virtual class RClass * GetClass();
-	virtual class REntNode * NodeClone();
-	virtual float NodeGetBlend();
-	virtual class VBox3 NodeGetBoundingBox();
-	virtual class VCoords3 NodeGetCoords(bool);
-	virtual class REntEntity * NodeGetEntity();
-	virtual unsigned long NodeGetIndex();
-	virtual char const * NodeGetName();
-	virtual bool NodeSetBlend(float);
-	virtual bool NodeSetBoundingBox(class VBox3 const &);
-	virtual bool NodeSetCoords(class VCoords3 const &, bool);
-	virtual bool NodeSetEntity(class REntEntity *);
-	virtual bool NodeSetIndex(unsigned long);
-	virtual bool NodeSetName(char const *);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemBoneHierarchyNode * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
 // RGemBonePoints: 152 bytes. Stock tables: 1021ee48 for ? (6); 1021f36c for IEntModelSkin (6); 1021f388 for RGemObject (22).
 class GLM_API RGemBonePoints : public RGemObject, public IEntModelSkin
 {
@@ -1449,68 +1231,6 @@ private:
 // RGemEntity: 252 bytes. Stock tables: 10222bf8 for ? (42).
 class GLM_API RGemEntity : public REntEntity
 {
-};
-
-// RGemFile: 112 bytes. Stock tables: 1021cd10 for itself (10).
-class GLM_API RGemFile : public RGemTreeItem
-{
-public:
-	RGemFile(class RGemFile const &);
-	RGemFile();
-	virtual ~RGemFile();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemFile & operator=(class RGemFile const &);
-private:
-	bool GemFileApplyFixupTable(class IGemFixupTable *, void *, bool, bool);
-	bool GemFileApplyObjectFixup(unsigned long *, bool, bool);
-	bool GemFileApplyStringFixup(unsigned long *, bool);
-	bool GemFileClose();
-public:
-	class RVssFile * GemFileCreateVssFile();
-	class RGemFolder * GemFileGetFolder();
-	bool GemFileHasBrokenLinks();
-	bool GemFileIsInMemoryOnly();
-	bool GemFileLoad();
-	bool GemFilePostLoad();
-	bool GemFileRequestModify();
-	bool GemFileSave();
-	bool GemFileSetModified();
-	virtual unsigned long GemItemGetImageListIndex(bool);
-	virtual bool GemItemGetModified();
-	virtual class RClass * GetClass();
-	virtual class CDatString RefPtrOwnerGetName();
-	virtual void RefPtrOwnerPtrModified();
-	static void StaticClassInit();
-	static class RGemFile * StaticFindFile(class RGemFolder *, char const *);
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemFile * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// RGemFolder: 56 bytes. Stock tables: 1021cbd0 for itself (10).
-class GLM_API RGemFolder : public RGemTreeItem
-{
-public:
-	RGemFolder(class RGemFolder const &);
-	RGemFolder();
-	virtual ~RGemFolder();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemFolder & operator=(class RGemFolder const &);
-	class RVssProject * GemFolderCreateVssProject();
-	virtual unsigned long GemItemGetImageListIndex(bool);
-	virtual bool GemItemGetModified();
-	virtual class RClass * GetClass();
-	virtual class CDatString RefPtrOwnerGetName();
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemFolder * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
 };
 
 // RGemLipsyncCurve: 144 bytes. Stock tables: 1021cb78 for ? (22); 1021fd30 for ? (24); 1022d1c0 for itself (22).
@@ -1667,47 +1387,6 @@ private:
 	GLM_DATA static class RGemObjectDataClass *sClass;
 };
 
-// RGemMaterialsMat: 56 bytes. Stock tables: 1021fb48 for itself (26).
-class GLM_API RGemMaterialsMat : public REntMaterial
-{
-public:
-	RGemMaterialsMat(class RGemMaterialsMat const &);
-	RGemMaterialsMat();
-	virtual ~RGemMaterialsMat();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemMaterialsMat & operator=(class RGemMaterialsMat const &);
-	virtual class RClass * GetClass();
-	virtual class REntMaterial * MaterialClone();
-	virtual unsigned long MaterialGetColor(enum EEntMaterialColor);
-	virtual enum EEntMaterialBlend MaterialGetDstBlend();
-	virtual class REntEntity * MaterialGetEntity();
-	virtual unsigned long MaterialGetFlags();
-	virtual unsigned long MaterialGetIndex();
-	virtual char const * MaterialGetName();
-	virtual char const * MaterialGetPixelShaderName();
-	virtual unsigned char MaterialGetPriority();
-	virtual enum EEntMaterialBlend MaterialGetSrcBlend();
-	virtual class IEntMaterialStage * MaterialGetStage(unsigned long);
-	virtual unsigned long MaterialGetStageCount();
-	virtual char const * MaterialGetVertexShaderName();
-	virtual bool MaterialSetBlend(enum EEntMaterialBlend, enum EEntMaterialBlend);
-	virtual bool MaterialSetColor(enum EEntMaterialColor, unsigned long);
-	virtual bool MaterialSetEntity(class REntEntity *);
-	virtual bool MaterialSetFlags(unsigned long);
-	virtual bool MaterialSetIndex(unsigned long);
-	virtual bool MaterialSetName(char const *);
-	virtual bool MaterialSetPixelShaderName(char const *);
-	virtual bool MaterialSetPriority(unsigned char);
-	virtual bool MaterialSetVertexShaderName(char const *);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemMaterialsMat * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
 // RGemModelBase: size unknown. Stock tables: 1021f098 for IEntModel (8); 1021f0b8 for RGemObject (32).
 class GLM_API RGemModelBase : public RGemObject, public IEntModel
 {
@@ -1795,73 +1474,6 @@ public:
 	static class RGemNormalFramesData * StaticNew();
 private:
 	GLM_DATA static class RGemObjectDataClass *sClass;
-};
-
-// RGemObjectClass: 148 bytes. Stock tables: 1021cc3c for itself (5).
-class GLM_API RGemObjectClass : public RClass
-{
-public:
-	RGemObjectClass(class RGemObjectClass const &);
-	RGemObjectClass();
-	virtual ~RGemObjectClass();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemObjectClass & operator=(class RGemObjectClass const &);
-	// (not declared, a nested type of a class declared later: void GemObjClassAddStdAttr(char const *, enum IGemAttrTable::EAttrType);)
-	class RGemObjectDataClass * GemObjClassGetDataClass();
-	char const * GemObjClassGetDescription();
-	bool GemObjClassGetImage(unsigned long &, void *&);
-	unsigned long GemObjClassGetImageListIndex();
-	char const * GemObjClassGetLabelText();
-	unsigned long GemObjClassGetStdAttrCount();
-	char const * GemObjClassGetStdAttrName(unsigned long);
-	// (not declared, a nested type of a class declared later: enum IGemAttrTable::EAttrType GemObjClassGetStdAttrType(unsigned long);)
-	char const * GemObjClassGetTypeName();
-	class CGemRefString const & GemObjClassGetTypeNameRef();
-	void GemObjClassSetDataClass(class RGemObjectDataClass *);
-	void GemObjClassSetDescription(char const *);
-	void GemObjClassSetImage(unsigned long, void *);
-	void GemObjClassSetLabelText(char const *);
-	void GemObjClassSetTypeName(char const *);
-	virtual class RClass * GetClass();
-	static void StaticClassInit();
-	static class RGemObjectClass * StaticFindObjectClass(class CGemRefString &);
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemObjectClass * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// RGemObjectDataClass: 92 bytes. Stock tables: 1021acbc for ? (5); 1021cc28 for itself (5).
-class GLM_API RGemObjectDataClass : public RClass
-{
-public:
-	RGemObjectDataClass(class RGemObjectDataClass const &);
-	RGemObjectDataClass();
-	virtual ~RGemObjectDataClass();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemObjectDataClass & operator=(class RGemObjectDataClass const &);
-	bool GemObjDataClassGetFlushable();
-	unsigned long GemObjDataClassGetVersion();
-	void GemObjDataClassSetFlushable(bool);
-	void GemObjDataClassSetVersion(unsigned long);
-	virtual class RClass * GetClass();
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemObjectDataClass * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
-// RGemObjectUnknown: 148 bytes. Stock tables: 1021cb78 for ? (22); 1021fd30 for ? (24).
-class GLM_API RGemObjectUnknown : public RGemObject
-{
-public:
-	virtual void RetailSlot22();	// 22: SUB_100a99c0 (no exported name: signature unknown)
-	virtual void RetailSlot23();	// 23: FUN_100a87c0 (no exported name: signature unknown)
 };
 
 // RGemPointFramesBase: size unknown. Stock tables: 1021eb40 for itself (24).
@@ -2334,52 +1946,6 @@ private:
 	GLM_DATA static class RGemObjectDataClass *sClass;
 };
 
-// RGemWorkspaceFolder: 212 bytes. Stock tables: 1021cbf8 for itself (10).
-class GLM_API RGemWorkspaceFolder : public RGemFolder
-{
-public:
-	class IGemItemEventSpy;
-	RGemWorkspaceFolder(class RGemWorkspaceFolder const &);
-	RGemWorkspaceFolder();
-	virtual ~RGemWorkspaceFolder();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RGemWorkspaceFolder & operator=(class RGemWorkspaceFolder const &);
-	virtual class CDatString GemItemGetFullName(bool);
-	virtual unsigned long GemItemGetImageListIndex(bool);
-	// (not declared: public: unsigned long __thiscall GLM::RGemWorkspaceFolder::GemWorkspaceAddEventSpy(class GLM::RGemWorkspaceFolder::IGemItemEventSpy *))
-	bool GemWorkspaceBeginFileLoading();
-private:
-	bool GemWorkspaceClose();
-	bool GemWorkspaceClosePreventModify(class RGemTreeItem *);
-public:
-	bool GemWorkspaceEndFileLoading(bool);
-	void GemWorkspaceEventSpyEvent(class RGemTreeItem *, enum RGemTreeItem::EGemTreeItemEvent);
-	unsigned long GemWorkspaceFlush(float);
-	float GemWorkspaceGetCurrentTime();
-	char const * GemWorkspaceGetFileName();
-	char const * GemWorkspaceGetRoot();
-	char const * GemWorkspaceGetTexturesRoot();
-	class RVssDatabase * GemWorkspaceGetVssDatabase();
-	char const * GemWorkspaceGetVssProjectRoot();
-	bool GemWorkspaceIsReadOnly();
-	bool GemWorkspaceLoad(char const *);
-	void GemWorkspaceRemoveEventSpy(unsigned long);
-	bool GemWorkspaceSave(char const *);
-	void GemWorkspaceSetCurrentTime(float);
-	void GemWorkspaceSetRoot(char const *);
-	void GemWorkspaceSetTexturesRoot(char const *);
-	void GemWorkspaceTick(float);
-	virtual class RClass * GetClass();
-	virtual class CDatString RefPtrOwnerGetName();
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassFlags();
-	static class RGemWorkspaceFolder * StaticNew();
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
 // RKarmaEntityState: 360 bytes. Stock tables: 1022ca28 for ? (7); 1022cab8 for ? (7); 1022cad4 for ? (4).
 class GLM_API RKarmaEntityState : public REntPropertyObject
 {
@@ -2524,7 +2090,7 @@ private:
 class GLM_API WWindow
 {
 public:
-	virtual void GemSpyEvent(class RGemTreeItem *, enum RGemTreeItem::EGemTreeItemEvent);	// 0: named from a derived class
+	// (not declared, a nested type of a class declared later: virtual void GemSpyEvent(class RGemTreeItem *, enum RGemTreeItem::EGemTreeItemEvent);)
 	virtual ~WWindow();	// 1: (the table has the deleting destructor here)
 	virtual void RetailSlot2();	// 2: SUB_100708a0 (no exported name: signature unknown)
 	virtual class RClass * GetClass();	// 3

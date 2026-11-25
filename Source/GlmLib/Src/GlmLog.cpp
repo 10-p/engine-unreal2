@@ -32,26 +32,9 @@ public:
 	virtual void LogWrite( const char* Line ) = 0;	// 2
 };
 
-enum ELogLevel : int
-{
-	LOGLEVEL_Error		= 0,
-	LOGLEVEL_Warning	= 1,
-	LOGLEVEL_Log		= 2,
-	LOGLEVEL_Verbose	= 3,
-	LOGLEVEL_Debug		= 4,
-};
-enum
-{
-	LOGFLAG_Alert		= 1,	// a message box as well, when the log's own flags allow it
-	LOGFLAG_NoPrefix	= 2,	// no "[Log]" in front (errors and warnings keep theirs)
-	LOGFLAG_Dev			= 4,	// a developer's line: only when the log's own flags have it
-};
-
-GLM_API void LOG_Init( ELogLevel Level, unsigned long Flags );
+// (ELogLevel, the line flags, LOG_Init, LOG_SetLevel, LOG_Write: GlmCore.h.)
 GLM_API void LOG_Shutdown();
 GLM_API unsigned long LOG_AddTarget( ILogTarget* Target );
-GLM_API void LOG_SetLevel( ELogLevel Level, unsigned long Flags );
-GLM_API void LOG_Write( ELogLevel Level, unsigned long Flags, const char* Text );
 
 GLM_VAR( char,				GLogRecentWrapped,	0x10280bf0 )
 GLM_VAR( unsigned long,		GLogFlags,			0x10280bf4 )
@@ -253,6 +236,7 @@ static long double TimeNow()
 		Value += 4294967296.0;
 	return Value * GTimeSecondsPerTick();
 }
+GLM_HOOK( 0x1006ca90, TimeNow )
 
 // (Stock 0x1006cba0.)
 float TIME_GetTimeRaw()
@@ -261,10 +245,11 @@ float TIME_GetTimeRaw()
 }
 GLM_HOOK( 0x1006cba0, TIME_GetTimeRaw )
 
-// (Stock 0x1006cb60: nothing. Not hooked: one byte.)
+// (Stock 0x1006cb60: nothing.)
 void TIME_Shutdown()
 {
 }
+GLM_HOOK( 0x1006cb60, TIME_Shutdown )
 
 } // namespace GLM
 

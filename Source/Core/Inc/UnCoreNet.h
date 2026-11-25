@@ -82,7 +82,9 @@ public:
 	UObject*		Parent;				// The parent package.
 	FGuid			Guid;				// Package identifier.
 	INT				FileSize;			// File size.
+#if !U2_RETAIL	// (the retail FPackageInfo is 0x44 bytes, no DownloadSize: stock Core.dll 0x1010cf90, 0x101344d0)
 	INT				DownloadSize;		// Download size.
+#endif
 	INT				ObjectBase;			// Net index of first object.
 	INT				ObjectCount;		// Number of objects, defined by server.
 	INT				NameBase;			// Net index of first name.

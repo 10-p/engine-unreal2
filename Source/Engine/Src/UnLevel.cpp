@@ -757,9 +757,11 @@ UBOOL ULevel::Listen( FString& Error )
 		NetDriver=NULL;
 		return 0;
 	}
+#if !U2_RETAIL	// (the stock ULevel::Listen, 0x103b80b0, has no client rate clamp)
 	static UBOOL LanPlay = ParseParam(appCmdLine(),TEXT("lanplay"));
 	if ( !LanPlay && (NetDriver->MaxInternetClientRate < NetDriver->MaxClientRate) && (NetDriver->MaxInternetClientRate > 2500) )
 		NetDriver->MaxClientRate = NetDriver->MaxInternetClientRate;
+#endif
 
 	// Load everything required for network server support.
 	UGameEngine* GameEngine = CastChecked<UGameEngine>( Engine );

@@ -99,6 +99,22 @@ RVssDatabase* VSS_CreateDatabase( const char*, const char*, const char* )
 	return 0;
 }
 
+// The class of source-control files: none in a game (stock 0x1008ac70 registers it). GlmCast<RVssFile> (part 2's
+// GemFileCreateVssFile) then finds no file, as it never has one.
+RClass* RVssFile::StaticGetClass()
+{
+	return 0;
+}
+
+// The stock function (0x1006f480) asks for a file to open with the common dialog box; only the agent editor's
+// "Import GAL File" command calls it. A game gets no file.
+GLM_API char* DISK_OpenBox( const char* Filter, const char* Title, const char* DefaultExt );
+char* DISK_OpenBox( const char* Filter, const char* Title, const char* DefaultExt )
+{
+	LOG_Warnf( (char*)"%s: no file dialog in a game", Title ? Title : "DISK_OpenBox" );
+	return 0;
+}
+
 } // namespace GLM
 
 #endif

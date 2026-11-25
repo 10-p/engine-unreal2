@@ -40,6 +40,9 @@ void UEngine::StaticConstructor()
 	guard(UEngine::StaticConstructor);
 
 	new(GetClass(),TEXT("CacheSizeMegs"),      RF_Public)UIntProperty (CPP_PROPERTY(CacheSizeMegs      ), TEXT("Settings"), CPF_Config );
+#if U2_RETAIL	// (stock 0x10383140)
+	CurrentTickRate = 0.f;
+#endif
 
 	unguard;
 }
@@ -87,7 +90,11 @@ void UEngine::InitAudio()
 		Audio = ConstructObject<UAudioSubsystem>( AudioClass );
 		if( !Audio->Init() )
 		{
+#if U2_RETAIL	// (stock 0x10383950)
+			debugf( NAME_Log, TEXT("Audio initialization failed.") );
+#else
 			debugf( NAME_Error, TEXT("Audio initialization failed.") );
+#endif
 			delete Audio;
 			Audio = NULL;
 		}
@@ -319,7 +326,9 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( GExec   && GExec->Exec      (Cmd,Ar) ) return 1;
 	if( Client  && Client->Exec		(Cmd,Ar) ) return 1;
 	if( Audio   && Audio->Exec		(Cmd,Ar) ) return 1;
+#if !U2_RETAIL	// (stock 0x10384d10: no stat graph in retail)
 	if( GStatGraph && GStatGraph->Exec(Cmd,Ar) ) return 1;
+#endif
 	if( GExecDisp )
 	{
 		GExecDisp->UserData = this;
@@ -572,7 +581,11 @@ INT UServerCommandlet::Main( const TCHAR* Parms )
 	UObject::SetLanguage( Temp );
 
 	// Create the editor class.
+#if U2_RETAIL	// (stock 0x10383a70)
+	UClass* EngineClass = UObject::StaticLoadClass( UEngine::StaticClass(), NULL, TEXT("ini:Engine.Engine.GameEngine"), NULL, LOAD_NoFail|LOAD_DisallowFiles, NULL );
+#else
 	UClass* EngineClass = UObject::StaticLoadClass( UEngine::StaticClass(), NULL, TEXT("ini:Engine.Engine.GameEngine"), NULL, LOAD_NoFail, NULL );
+#endif
 	UEngine* Engine = ConstructObject<UEngine>( EngineClass );
 	Engine->Init();
 

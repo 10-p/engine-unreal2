@@ -132,6 +132,7 @@ enum ETraceFlags
 	TRACE_AcceptProjectors	= 0x8000, // Check collision with Actors with bAcceptsProjectors == true
 #if U2_RETAIL
 	TRACE_VisibleNonColliding=0x2000,	// (the retail value: ULevel::MultiLineCheck, 0x103b0b80)
+	TRACE_Usable			= 0x4000,	// (retail: all visible or usable actors, Actor.uc; XMP's TRACE_Projectors)
 #else
 	TRACE_VisibleNonColliding=0x10000,//NEW (mdf) trace debug support
 #endif

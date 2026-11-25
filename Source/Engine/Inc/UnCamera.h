@@ -363,7 +363,9 @@ class ENGINE_API UViewport : public UPlayer
 	virtual void Repaint( UBOOL Blit )=0;
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	virtual void TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen ) {}
+#if !U2_RETAIL	// (not in the retail viewport, nor UInput's: retail key names are never localized)
 	XMP_VIRTUAL	TCHAR* GetLocalizedKeyName( EInputKey Key ) XMP_PURE;
+#endif
 
 
 	// Functions.
@@ -406,6 +408,7 @@ class ENGINE_API UViewport : public UPlayer
 	{
 		return Actor && (Actor->RendMap == REN_DepthComplexity);
 	}
+#if !U2_RETAIL	// (XMP's: the stock Engine.dll exports neither)
 	// Determines if the viewport is a viewport where the user can be editing the level (i.e. not a browser viewport)
 	UBOOL IsEditing()
 	{
@@ -417,6 +420,7 @@ class ENGINE_API UViewport : public UPlayer
 		for( TObjectIterator<UViewport> It; It; ++It )
 			It->DirtyViewport = 1;
 	}
+#endif
 };
 
 // Viewport hit-testing macros.

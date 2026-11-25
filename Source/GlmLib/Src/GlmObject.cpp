@@ -3,16 +3,17 @@
 	the rewrite). Written from the stock GlmLib.dll; each function names the
 	stock function it is.
 
-	Not written yet, and so the stock DLL's in the hybrid build: RClass's
-	constructors and destructor (its command array needs RegisterCommand's
-	types first), the command functions (RegisterCommand,
-	StaticParseCommandVarTypes, GetCommand*, RObject::ExecuteCommand*), and
-	the class list itself (StaticGetClassList: its array is registered with
-	the stock C runtime's atexit).
+	Not written yet, and so the stock DLL's in the hybrid build: RObject's
+	ExecuteCommand* (nothing the game runs calls them), and RClass's copy
+	constructor and assignment.
+
+	Every class object of the stock DLL is made by its static initialisers
+	when it loads, before the hooks are put in: those keep the stock table.
 =============================================================================*/
 
 #include "GlmLib.h"
 #include <string.h>
+#include "feast.h"
 
 namespace GLM
 {
@@ -20,6 +21,13 @@ namespace GLM
 /*-----------------------------------------------------------------------------
 	CRefPtr.
 -----------------------------------------------------------------------------*/
+
+// A link to nothing, in a list of its own. (Stock 0x10070090.)
+CRefPtrLink::CRefPtrLink()
+:	mObject( 0 ), mOwner( 0 )
+{
+}
+GLM_HOOK_SYM( 0x10070090, "??0CRefPtrLink@GLM@@QAE@XZ" )
 
 //
 // A link for a new reference pointer: a used one from the free list, or a new one. (Stock 0x100705b0. The
@@ -279,6 +287,354 @@ void RClass::ClassInit( const char* Name, RClass* Super, unsigned long Flags, RO
 	List->mData[i] = this;
 }
 GLM_HOOK_SYM( 0x10075750, "?ClassInit@RClass@GLM@@UAEXPBDPAV12@KP6APAVRObject@2@XZ@Z" )
+
+//
+// An empty class: no name, no commands, no interfaces. (Stock 0x10072590. Name hash, parent, flags and
+// StaticNew are left as they are: StaticNew clears the memory, ClassInit sets them.)
+//
+RClass::RClass()
+{
+}
+GLM_HOOK_SYM( 0x10072590, "??0RClass@GLM@@QAE@XZ" )
+
+// (Stock 0x10072610: the members, then RObject's.)
+RClass::~RClass()
+{
+}
+GLM_HOOK_SYM( 0x10072610, "??1RClass@GLM@@UAE@XZ" )
+// (Its deleting destructor, stock 0x10072760, frees through MEM_GetAlloc() as RClass's operator delete does.)
+GLM_HOOK_SYM( 0x10072760, "??_GRClass@GLM@@UAEPAXI@Z" )
+
+// (Stock 0x100704d0, 0x100704f0: in the allocator's memory, cleared.)
+void* RClass::operator new( unsigned int Size )
+{
+	void* Memory = MEM_GetAlloc()->MemMalloc( sizeof(RClass) );
+	memset( Memory, 0, sizeof(RClass) );
+	return Memory;
+}
+void RClass::operator delete( void* Memory )
+{
+	MEM_GetAlloc()->MemFree( Memory );
+}
+
+//
+// Every class there is, in the order they were made. (Stock 0x10072080.) In the hybrid build it is the stock
+// DLL's list, which its classes fill when it loads, before anything here runs; the destructor at exit is the
+// one the stock DLL registered with its C runtime.
+//
+#if GLM_HYBRID
+GLM_VAR( unsigned char,			GClassListGuard,	0x1029a4fc )
+GLM_VAR( TDatArray<RClass*>,	GClassList,			0x1029a4ec )
+#endif
+TDatArray<RClass*>* RClass::StaticGetClassList()
+{
+#if GLM_HYBRID
+	if( !(GClassListGuard() & 1) )
+	{
+		GClassListGuard() |= 1;
+		GlmConstruct< TDatArray<RClass*> >( &GClassList() );
+		typedef void (__cdecl* FExit)();
+		((int (__cdecl*)( FExit ))GlmStock( 0x1017de9e ))( (FExit)GlmStock( 0x102193c0 ) );	// (the stock's atexit)
+	}
+	return &GClassList();
+#else
+	static TDatArray<RClass*> List;
+	return &List;
+#endif
+}
+GLM_HOOK_SYM( 0x10072080, "?StaticGetClassList@RClass@GLM@@KAPAV?$TDatArray@PAVRClass@GLM@@@2@XZ" )
+
+// (Stock 0x10074ac0.)
+unsigned long RClass::GetCommandCount()
+{
+	return mCommands.mCount;
+}
+GLM_HOOK( 0x10074ac0, RClass::GetCommandCount )
+
+// (Stock 0x10074ad0.)
+RClass::SRefCmd* RClass::GetCommandIndexed( unsigned long Index )
+{
+	if( Index >= mCommands.mCount )
+		return 0;
+	return &mCommands.mData[Index];
+}
+GLM_HOOK( 0x10074ad0, RClass::GetCommandIndexed )
+
+// The command of a name, whatever its case. (Stock 0x10074af0.)
+RClass::SRefCmd* RClass::GetCommandNamed( const char* Name )
+{
+	if( !Name )
+		return 0;
+	unsigned long Hash = STR_Hashi( Name );
+	for( unsigned long i=0; i<mCommands.mCount; i++ )
+	{
+		SRefCmd* Cmd = &mCommands.mData[i];
+		if( Cmd->mNameHash==Hash && _stricmp( *Cmd->mName, Name )==0 )
+			return Cmd;
+	}
+	return 0;
+}
+GLM_HOOK( 0x10074af0, RClass::GetCommandNamed )
+
+// (Stock 0x10071ef0.)
+RClass::SRefCmd::~SRefCmd()
+{
+}
+GLM_HOOK_SYM( 0x10071ef0, "??1SRefCmd@RClass@GLM@@QAE@XZ" )
+
+/*-----------------------------------------------------------------------------
+	Commands: a function of an object that is run by name, its return type
+	and parameters given as C text ("int", "(char* Name, float Scale)") and
+	read with a FEAST lexer.
+-----------------------------------------------------------------------------*/
+
+// FEAST, the lexer and parser library linked into the DLL. In the hybrid build its copy in the stock DLL (it keeps
+// its client in a variable of its own); otherwise the library's.
+#if GLM_HYBRID
+static FEAST::ILibClient* FeastSetClient( FEAST::ILibClient* Client )
+{
+	return ((FEAST::ILibClient* (__cdecl*)( FEAST::ILibClient* ))GlmStock( 0x101c6510 ))( Client );
+}
+static FEAST::ILexLexer* FeastLexCreate()
+{
+	return ((FEAST::ILexLexer* (__cdecl*)())GlmStock( 0x101c2eb0 ))();
+}
+#else
+static FEAST::ILibClient* FeastSetClient( FEAST::ILibClient* Client )	{ return FEAST::LIB_SetClient( Client ); }
+static FEAST::ILexLexer* FeastLexCreate()								{ return FEAST::ILexLexer::LexCreate(); }
+#endif
+
+// The client FEAST allocates through: none of Golem's, the library's default. (Stock 0x1008b490.)
+GLM_API FEAST::ILibClient* SCR_FeastGetClient();
+FEAST::ILibClient* SCR_FeastGetClient()
+{
+	return 0;
+}
+GLM_HOOK( 0x1008b490, SCR_FeastGetClient )
+
+GLM_VAR( FEAST::ILexLexer*, GCommandLexer, 0x1029a95c )	// made at the first command
+
+// The lexer's tags.
+enum
+{
+	CMDTOK_None, CMDTOK_Identifier, CMDTOK_Unsigned, CMDTOK_Signed, CMDTOK_Void, CMDTOK_Char, CMDTOK_Long,
+	CMDTOK_Int, CMDTOK_Float, CMDTOK_Star, CMDTOK_LeftParen, CMDTOK_RightParen, CMDTOK_Comma,
+};
+
+//
+// Reads a command's return type ("void", "int", "char*", "RObject*") and parameter list ("(int a, float* b)")
+// into the types RegisterCommand keeps: void, an integer, a float, a text or another pointer; char and names of
+// types are taken only as pointers; "signed" and "unsigned" are passed over. (Stock 0x10075060.)
+//
+bool RClass::StaticParseCommandVarTypes( const char* ReturnType, const char* Parms, SRefCmdVarType& Return, TDatArray<SRefCmdVarType>& ParmTypes )
+{
+	if( !GCommandLexer() )
+	{
+		FEAST::ILibClient* OldClient = FeastSetClient( SCR_FeastGetClient() );
+		FEAST::ILexLexer* Lexer = GCommandLexer() = FeastLexCreate();
+		Lexer->LexCaseSensitivity( true );
+		Lexer->LexTokenPriority( 0 );
+		Lexer->LexRegisterToken( CMDTOK_None, "." );
+		Lexer->LexTokenPriority( 1 );
+		Lexer->LexRegisterToken( CMDTOK_None, Lexer->LexGetStockRegex( FEAST::LEXREGEX_Whitespace ) );
+		Lexer->LexRegisterToken( CMDTOK_Identifier, Lexer->LexGetStockRegex( FEAST::LEXREGEX_Identifier ) );
+		Lexer->LexTokenPriority( 2 );
+		Lexer->LexRegisterToken( CMDTOK_Unsigned, "unsigned" );
+		Lexer->LexRegisterToken( CMDTOK_Signed, "signed" );
+		Lexer->LexRegisterToken( CMDTOK_Void, "void" );
+		Lexer->LexRegisterToken( CMDTOK_Char, "char" );
+		Lexer->LexRegisterToken( CMDTOK_Long, "long" );
+		Lexer->LexRegisterToken( CMDTOK_Int, "int" );
+		Lexer->LexRegisterToken( CMDTOK_Float, "float" );
+		Lexer->LexRegisterToken( CMDTOK_Star, "\\*" );
+		Lexer->LexRegisterToken( CMDTOK_LeftParen, "\\(" );
+		Lexer->LexRegisterToken( CMDTOK_RightParen, "\\)" );
+		Lexer->LexRegisterToken( CMDTOK_Comma, "\\," );
+		Lexer->LexFinalize();
+		FeastSetClient( OldClient );
+	}
+	if( !ReturnType || !Parms )
+	{
+		LOG_Logf( (char*)"REF_ParseCommandVarTypes: Missing return type or parameter string" );
+		return false;
+	}
+	FEAST::ILexLexer* Lexer = GCommandLexer();
+	FEAST::SLexToken Token;
+	Return.mType = 0;
+	Return.mSize = 0;
+	ParmTypes.Remove( 0, ParmTypes.mCount );
+	ParmTypes.Shrink();
+
+	// The return type.
+	Lexer->LexSetText( ReturnType, 0, 0, 4 );
+	if( !Lexer->LexGetToken( &Token, true ) )
+	{
+		LOG_Logf( (char*)"Expecting token during return type" );
+		return false;
+	}
+	while( Token.mTag==CMDTOK_Unsigned || Token.mTag==CMDTOK_Signed )
+		if( !Lexer->LexGetToken( &Token, true ) )
+		{
+			LOG_Logf( (char*)"Expecting token during return type" );
+			return false;
+		}
+	bool NeedsPointer = false;
+	switch( Token.mTag )
+	{
+		case CMDTOK_Void:		Return.mType = 0; Return.mSize = 0;	break;
+		case CMDTOK_Char:		Return.mType = 1; Return.mSize = 1; NeedsPointer = true;	break;
+		case CMDTOK_Long:
+		case CMDTOK_Int:		Return.mType = 1; Return.mSize = 4;	break;
+		case CMDTOK_Float:		Return.mType = 2; Return.mSize = 4;	break;
+		case CMDTOK_Identifier:	Return.mType = 0; Return.mSize = 0; NeedsPointer = true;	break;
+	}
+	if( Lexer->LexGetToken( &Token, false )==CMDTOK_Star )
+	{
+		do
+		{
+			Lexer->LexGetToken( &Token, true );
+			Return.mType = (Return.mType==1 && NeedsPointer) ? 3 : 4;
+			Return.mSize = 4;
+			NeedsPointer = false;
+		}
+		while( Lexer->LexGetToken( &Token, false )==CMDTOK_Star );
+	}
+	else if( NeedsPointer )
+	{
+		LOG_Logf( (char*)"Return type must be a pointer; expecting '*'" );
+		return false;
+	}
+
+	// The parameters.
+	Lexer->LexSetText( Parms, 0, 0, 4 );
+	if( Lexer->LexGetToken( &Token, true )!=CMDTOK_LeftParen )
+	{
+		LOG_Logf( (char*)"Expecting '('" );
+		return false;
+	}
+	if( Lexer->LexGetToken( &Token, false )==CMDTOK_RightParen )
+		return true;
+	SRefCmdVarType* Parm = &ParmTypes.mData[ParmTypes.Add( 1 )];
+	if( !Lexer->LexGetToken( &Token, true ) )
+	{
+		LOG_Logf( (char*)"Expecting token during parameter type" );
+		return false;
+	}
+	for( ;; )
+	{
+		if( Token.mTag!=CMDTOK_Unsigned && Token.mTag!=CMDTOK_Signed )
+		{
+			NeedsPointer = false;
+			switch( Token.mTag )
+			{
+				case CMDTOK_Void:		Parm->mType = 0; Parm->mSize = 0; NeedsPointer = true;	break;
+				case CMDTOK_Char:		Parm->mType = 1; Parm->mSize = 1; NeedsPointer = true;	break;
+				case CMDTOK_Long:
+				case CMDTOK_Int:		Parm->mType = 1; Parm->mSize = 4;	break;
+				case CMDTOK_Float:		Parm->mType = 2; Parm->mSize = 4;	break;
+				case CMDTOK_Identifier:	Parm->mType = 0; Parm->mSize = 0; NeedsPointer = true;	break;
+			}
+			if( Lexer->LexGetToken( &Token, false )==CMDTOK_Star )
+			{
+				do
+				{
+					Lexer->LexGetToken( &Token, true );
+					Parm->mType = (Parm->mType==1 && NeedsPointer) ? 3 : 4;
+					Parm->mSize = 4;
+					NeedsPointer = false;
+				}
+				while( Lexer->LexGetToken( &Token, false )==CMDTOK_Star );
+			}
+			else if( NeedsPointer )
+			{
+				LOG_Logf( (char*)"Parameter type must be a pointer; expecting '*'" );
+				return false;
+			}
+			// (The parameter's name, if it has one.)
+			if( Lexer->LexGetToken( &Token, false )==CMDTOK_Identifier )
+				Lexer->LexGetToken( &Token, true );
+			Lexer->LexGetToken( &Token, true );
+			if( Token.mTag==CMDTOK_RightParen )
+				return true;
+			if( Token.mTag!=CMDTOK_Comma )
+			{
+				LOG_Logf( (char*)"Expecting ',' or ')'" );
+				return false;
+			}
+			Parm = &ParmTypes.mData[ParmTypes.Add( 1 )];
+		}
+		if( !Lexer->LexGetToken( &Token, true ) )
+		{
+			LOG_Logf( (char*)"Expecting token during parameter type" );
+			return false;
+		}
+	}
+}
+GLM_HOOK_SYM( 0x10075060, "?StaticParseCommandVarTypes@RClass@GLM@@KA_NPBD0AAUSRefCmdVarType@12@AAV?$TDatArray@USRefCmdVarType@RClass@GLM@@@2@@Z" )
+
+//
+// Makes Function a command of the class's objects, called Name, with the return type and parameters as C text.
+// Every parameter has to be of four bytes, the return value too or none. (Stock 0x10075820. The log is opened
+// first: classes register their commands while the DLL loads.)
+//
+bool RClass::RegisterCommand( void* Function, const char* ReturnType, const char* Name, const char* Parms )
+{
+	LOG_Init( LOGLEVEL_Log, LOGFLAG_Alert );
+	SRefCmdVarType Return;
+	TDatArray<SRefCmdVarType> ParmTypes;
+	if( !StaticParseCommandVarTypes( ReturnType, Parms, Return, ParmTypes ) )
+	{
+		LOG_Logf( (char*)"Unable to register command %s %s%s: Cannot decipher return type and/or parameters", ReturnType, Name, Parms );
+		return false;
+	}
+	if( Return.mSize!=0 && Return.mSize!=4 )
+	{
+		LOG_Logf( (char*)"Unable to register command %s %s%s: Return type is an invalid size", ReturnType, Name, Parms );
+		return false;
+	}
+	for( unsigned long i=0; i<ParmTypes.mCount; i++ )
+		if( ParmTypes.mData[i].mSize!=4 )
+		{
+			LOG_Logf( (char*)"Unable to register command %s %s%s: Parameter %d type is an invalid size", ReturnType, Name, Parms, i );
+			return false;
+		}
+	SRefCmd* Cmd = &mCommands.mData[mCommands.Add( 1 )];
+	Cmd->mName = Name;
+	Cmd->mNameHash = STR_Hashi( Name );
+	Cmd->mFunction = Function;
+	Cmd->mReturn = Return;
+	Cmd->mParms = ParmTypes;
+	return true;
+}
+GLM_HOOK( 0x10075820, RClass::RegisterCommand )
+
+/*-----------------------------------------------------------------------------
+	The out-of-line array functions of the stock code for the arrays above
+	(the template's own, GlmCore.h: here only made and put in place).
+-----------------------------------------------------------------------------*/
+
+template TDatArray<RClass::SRefCmd>::TDatArray( unsigned long );
+template TDatArray<RClass::SRefCmd>::~TDatArray();
+template TDatArray<RClass::SInterface>::~TDatArray();
+template TDatArray<RClass::SRefCmdVarType>::~TDatArray();
+template TDatArray<RClass*>::~TDatArray();
+GLM_HOOK_SYM( 0x10072110, "??0?$TDatArray@USRefCmd@RClass@GLM@@@GLM@@QAE@K@Z" )
+GLM_HOOK_SYM( 0x10072520, "??1?$TDatArray@USRefCmd@RClass@GLM@@@GLM@@QAE@XZ" )
+GLM_HOOK_SYM( 0x10071ac0, "??1?$TDatArray@USInterface@RClass@GLM@@@GLM@@QAE@XZ" )
+GLM_HOOK_SYM( 0x10071cc0, "??1?$TDatArray@USRefCmdVarType@RClass@GLM@@@GLM@@QAE@XZ" )
+GLM_HOOK_SYM( 0x10071b50, "??1?$TDatArray@PAVRClass@GLM@@@GLM@@QAE@XZ" )
+GLM_HOOK( 0x10072370, TDatArray<RClass::SRefCmd>::Remove )
+GLM_HOOK( 0x1006ff00, TDatArray<RClass::SRefCmd>::Shrink )
+GLM_HOOK( 0x100757a0, TDatArray<RClass::SRefCmd>::Add )
+GLM_HOOK( 0x1006fbd0, TDatArray<RClass::SRefCmd>::AddUninitialized )
+GLM_HOOK( 0x1006ff70, TDatArray<RClass::SInterface>::Shrink )
+GLM_HOOK( 0x10074b70, TDatArray<RClass::SRefCmdVarType>::operator= )
+GLM_HOOK( 0x10074c30, TDatArray<RClass::SRefCmdVarType>::Add )
+GLM_HOOK( 0x10070240, TDatArray<RClass::SRefCmdVarType>::Shrink )
+GLM_HOOK( 0x1006fe70, TDatArray<RClass::SRefCmdVarType>::AddUninitialized )
+GLM_HOOK( 0x10070020, TDatArray<RClass*>::Shrink )
+GLM_HOOK( 0x10074980, TDatArray<RClass*>::AddUninitialized )
+GLM_HOOK( 0x1006fc70, TDatArray<RClass::SInterface>::AddUninitialized )
 
 } // namespace GLM
 

@@ -170,12 +170,19 @@ public:
 
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex = INDEX_NONE,INT MaxIndex = INDEX_NONE) = 0;
 
-	// Retail only. The parameters' meaning is not worked out yet; their count is the stock functions'.
-	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F ) = 0;		// slot 28
-	virtual void UnlockDynamicStreamEx( DWORD A ) = 0;													// slot 29
-	virtual void SetVertexShaderEx( DWORD A, DWORD B ) = 0;											// slot 30
-	// Slot 31 draws a Golem mesh (it takes the entity of a ULegendMeshInstance and builds a Golem material table).
-	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G ) = 0;
+	// Retail only: Legend's dynamic streams of several streams at once and the Golem mesh draw. Parameters from what
+	// the stock Engine.dll pushes (ULegendMeshInstance::RefreshVertexCache, Render) and the stock D3DDrv.dll's
+	// bodies and `ret N` (slots 28 to 31 of its table 0x1001e490: 0x100139f0, 0x10013700, 0x100138e0, 0x100141a0).
+	// Slot 28: locks NumVertices vertices from FirstVertex in each stream's dynamic buffer (D3DLOCK_NOOVERWRITE when
+	// bNoOverwrite) and gives each stream's pointer in OutData; a buffer made again (its size changed) sets
+	// *OutDiscarded and starts at vertex 0. Returns the first vertex used.
+	virtual INT LockDynamicStreamEx( TArray<FVertexStream*>* Streams, INT FirstVertex, INT NumVertices, TArray<BYTE*>* OutData, UBOOL* OutDiscarded, UBOOL bNoOverwrite ) = 0;	// slot 28
+	virtual void UnlockDynamicStreamEx( TArray<FVertexStream*>* Streams ) = 0;		// slot 29: unlocks them and sets them as the stream sources
+	virtual void SetVertexShaderEx( EVertexShader Shader, TArray<FVertexStream*>* Streams ) = 0;	// slot 30: a declaration of all the streams' components
+	// Slot 31 draws the entity of a Golem mesh instance with the vertices RefreshVertexCache left in the streams:
+	// Detail is the level of detail's vertex count over the model's, LightDirection the direction to the first light;
+	// Flags 0x200000 wireframe, 0x20 the vertex cache thrashed this frame; *OutTriangles gets the triangles drawn.
+	virtual void DrawGolemMesh( class ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles ) = 0;
 
 	virtual void SetPointSprite( UBOOL EnablePointSprite ) = 0;
 	virtual void SetPointScale( UBOOL EnablePointScale, DWORD A, DWORD B, DWORD C ) = 0;
@@ -296,6 +303,7 @@ class ENGINE_API URenderDevice : public USubsystem
 	// (SupportsTextureFormat, slot 41 of the stock drivers' tables, is not URenderDevice's: the stock Engine.dll's
 	// table of this class ends with GetStats. Each driver declares it as its own first virtual function.)
 #endif
+#if !U2_RETAIL	// (XMP's: the stock Engine.dll has none of these, and nothing in the retail build calls them)
 	XMP_VIRTUAL void SetEmulationMode(EHardwareEmulationMode Mode) XMP_PURE
 	XMP_VIRTUAL FRenderCaps* GetRenderCaps() XMP_PURE
 
@@ -303,6 +311,7 @@ class ENGINE_API URenderDevice : public USubsystem
 	XMP_VIRTUAL void RenderMovie(UViewport* Viewport) {};
 	XMP_VIRTUAL class FMovie* GetNewMovie(ECodecType CodecType, FString Filename, UBOOL UseSound, INT FrameRate) { return NULL; };
 	// End Demiurge Studios (Movie)
+#endif
 };
 
 #endif

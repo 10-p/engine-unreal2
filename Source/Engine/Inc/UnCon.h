@@ -158,6 +158,56 @@ class ENGINE_API UConsole : public UObject, public FOutputDevice
 #endif
 };
 
+#if U2_RETAIL
+/*------------------------------------------------------------------------------
+	UDefaultConsole (retail only).
+
+	The script class DefaultConsole is "native noexport": the stock Engine.dll has a C++ class for it (1964 bytes,
+	CLASS_Transient) that overrides only _Init and PreRender. The members follow the retail layout dump
+	(analysis/layout/layout-retail.txt) and carry the script's names.
+------------------------------------------------------------------------------*/
+
+class ENGINE_API UDefaultConsole : public UConsole
+{
+	DECLARE_CLASS(UDefaultConsole,UConsole,CLASS_Transient,Engine)
+	NO_DEFAULT_CONSTRUCTOR(UDefaultConsole)
+
+	// Constants (DefaultConsole.uc).
+	enum {MAX_BORDER     = 6};
+	enum {MAX_LINES      = 64};
+	enum {MAX_HISTORY    = 16};
+	enum {TEXTMSG_LENGTH = 128};
+
+	// Variables.
+	INT HistoryTop, HistoryBot, HistoryCur;						// 0x58
+	FStringNoInit TypedStr, History[MAX_HISTORY];				// 0x64
+	INT Scrollback, numLines, TopLine, TextLines;				// 0x130 (numLines: the script's spelling)
+	FLOAT MsgTime, MsgTickTime;									// 0x140
+	FStringNoInit MsgText[MAX_LINES];							// 0x148
+	FName MsgType[MAX_LINES];									// 0x448
+	class APlayerReplicationInfo* MsgPlayer[MAX_LINES];		// 0x548
+	FLOAT MsgTick[MAX_LINES];									// 0x648
+	INT BorderSize;												// 0x748
+	INT ConsoleLines, BorderLines, BorderPixels;				// 0x74c
+	FLOAT ConsolePos, ConsoleDest;								// 0x758
+	class UTexture* ConBackground;								// 0x760
+	class UTexture* Border;										// 0x764
+	BITFIELD bNoStuff:1 GCC_PACK(4);							// 0x768
+	BITFIELD bTyping:1;
+	BITFIELD bEchoToHUD:1;
+	class UFont* ConsoleFont GCC_PACK(4);						// 0x76c
+	FStringNoInit LoadingMessage;								// 0x770
+	FStringNoInit SavingMessage;
+	FStringNoInit ConnectingMessage;
+	FStringNoInit PausedMessage;
+	FStringNoInit PrecachingMessage;							// 0x7a0, size 0x7ac
+
+	// UConsole interface.
+	void _Init( UViewport* Viewport );
+	void PreRender( FSceneNode* Frame );
+};
+#endif
+
 /*------------------------------------------------------------------------------
 	The End.
 ------------------------------------------------------------------------------*/

@@ -2894,3 +2894,98 @@ void AActor::execGetRenderBoundingBox( FFrame& Stack, RESULT_DECL )
 	The End.
 -----------------------------------------------------------------------------*/
 
+
+/*-----------------------------------------------------------------------------
+	Retail: sounds and static mesh attachments.
+-----------------------------------------------------------------------------*/
+
+// Stock 0x10760f60: what PlaySound logs (1 all, 2 creatures, 3 the player, 4 not pawns); nothing sets it.
+static INT GRetailSoundLog = 0;
+
+// Stock 0x10421750.
+static void RetailLogSound( AActor* Actor, const TCHAR* SoundName, BYTE Slot, FLOAT Volume, FLOAT Radius, FLOAT Pitch, UBOOL bNoOverride, const TCHAR* What )
+{
+	UBOOL bIsPawn = Actor->IsA(APawn::StaticClass());
+	if( !( GRetailSoundLog == 1
+		|| (GRetailSoundLog == 2 && bIsPawn && !((APawn*)Actor)->bIsRealPlayer)
+		|| (GRetailSoundLog == 3 && bIsPawn && ((APawn*)Actor)->bIsRealPlayer)
+		|| (GRetailSoundLog == 4 && !bIsPawn) ) )
+		return;
+	static const TCHAR* SlotNames[] = { TEXT("Slot_None"), TEXT("SLOT_Misc"), TEXT("SLOT_Pain"), TEXT("SLOT_Interact"), TEXT("SLOT_Ambient"), TEXT("SLOT_Talk"), TEXT("SLOT_Interface"), TEXT("SLOT_Dialog"), TEXT("SLOT_Weapon") };
+	GLog->Logf( TEXT("%0.3f (%s) %s: %s  %s  Volume: %0.3f  Radius: %0.3f  Pitch: %0.3f  bNoOverride: %d"),
+		(FLOAT)Actor->GetLevel()->TimeSeconds, Actor->GetName(), What, SoundName, Slot < 9 ? SlotNames[Slot] : TEXT("NA"), Volume, Radius, Pitch, bNoOverride );
+}
+
+// Stock 0x10421ff0: the sound goes to the players (all controllers that are players, or with bLocalOnly the
+// viewports' controllers in this level).
+void AActor::PlaySound( USound* Sound, ESoundSlot Slot, FLOAT Volume, UBOOL bNoOverride, FLOAT Radius, FLOAT Pitch, UBOOL bLocalOnly, UBOOL Attenuate )
+{
+	guard(AActor::PlaySound);
+	if( !Sound )
+		return;
+	if( GRetailSoundLog )
+		RetailLogSound( this, Sound->GetFullName(), Slot, Volume, Radius, Pitch, bNoOverride, TEXT("PlaySound") );
+	if ( Instigator && ((Instigator == this) || (Instigator == Owner)) )
+		Volume *= Instigator->SoundDampening;
+
+	// Server-side demo needs a call to execDemoPlaySound for the DemoRecSpectator
+	if(		GetLevel() && GetLevel()->DemoRecDriver
+		&&	!GetLevel()->DemoRecDriver->ServerConnection
+		&&	Level->NetMode != NM_Client )
+		eventDemoPlaySound(Sound, Slot, Volume, bNoOverride, Radius, Pitch, Attenuate);
+
+	INT Id = GetIndex()*16 + Slot*2 + bNoOverride;
+	if( !bLocalOnly )
+	{
+		for( AController* Hearer=Level->ControllerList; Hearer; Hearer=Hearer->nextController )
+			if( Hearer->bIsPlayer )
+				Hearer->CheckHearSound( this, Id, Sound, FVector(Volume, Radius, Pitch), Radius ? Radius : GAudioDefaultRadius, Attenuate );
+	}
+	else
+	{
+		UClient* Client = GetLevel()->Engine->Client;
+		if( Client )
+			for( INT i=0; i<Client->Viewports.Num(); i++ )
+			{
+				AController* Hearer = Client->Viewports(i)->Actor;
+				if( Hearer && Hearer->GetLevel()==GetLevel() )
+					Hearer->CheckHearSound( this, Id, Sound, FVector(Volume, Radius, Pitch), Radius, Attenuate );
+			}
+	}
+	unguard;
+}
+
+// Stock 0x10429600: one skin for all the static meshes attached to the Golem mesh (or, with none, their own).
+void AActor::MeshSetStaticMeshAttachmentSkinsAll( UMaterial* Skin )
+{
+	guard(AActor::MeshSetStaticMeshAttachmentSkinsAll);
+	if( !Mesh || !Mesh->IsA(ULegendMesh::StaticClass()) )
+		return;
+	ULegendMeshInstance* Instance = CastChecked<ULegendMeshInstance>( Mesh->MeshGetInstance(this) );
+	if( !Instance->GetEntity(0) )
+		return;
+	TArray< TArray<UMaterial*> >& States = Instance->StaticMeshStates(0);
+	for( INT i=0; i<States.Num(); i++ )
+	{
+		if( !Skin )
+			States(i).Empty();
+		else
+		{
+			if( States(i).Num() < 4 )
+				States(i).Add( 4 - States(i).Num() );
+			for( INT j=0; j<States(i).Num(); j++ )
+				States(i)(j) = Skin;
+		}
+	}
+	unguard;
+}
+
+// Stock 0x1042a1e0.
+void AActor::execMeshSetStaticMeshAttachmentSkinsAll( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execMeshSetStaticMeshAttachmentSkinsAll);
+	P_GET_OBJECT(UMaterial,Skin);
+	P_FINISH;
+	MeshSetStaticMeshAttachmentSkinsAll( Skin );
+	unguardexec;
+}

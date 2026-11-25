@@ -75,9 +75,11 @@ class ENGINE_API UNetConnection : public UPlayer
 	INT				UserFlags;				// User-specified flags.
 	FStringNoInit	RequestURL;				// URL requested by client
 
+#if !U2_RETAIL	// (the retail connection, 16644 bytes, has neither: LastReceiveTime is at 0xcc)
 	// CD key authentication
     FString			CDKeyHash;				// Hash of client's CD key
 	FString			CDKeyResponse;			// Client's response to CD key challenge
+#endif
 
 	// Internal.
 	DOUBLE			LastReceiveTime;		// Last time a packet was received, for timeout checking.
@@ -86,7 +88,9 @@ class ENGINE_API UNetConnection : public UPlayer
 	DOUBLE			LastRepTime;			// Time of last replication.
 	INT				QueuedBytes;			// Bytes assumed to be queued up.
 	INT				TickCount;				// Count of ticks.
+#if !U2_RETAIL
 	UBOOL			PassedChallenge;		// Whether client has passed the challenge/response mechanism.
+#endif
 
 	// Merge info.
 	FBitWriterMark  LastStart;				// Most recently sent bunch start.
@@ -123,6 +127,15 @@ class ENGINE_API UNetConnection : public UPlayer
 	FBitWriter		Out;					// Outgoing packet.
 	DOUBLE			OutLagTime[256];		// For lag measuring.
 	INT				OutLagPacketId[256];	// For lag measuring.
+#if U2_RETAIL
+	// Build 829 measures the lag with ping packets (SendPing, SendPingAck): stock offsets 0xe68..0x1090.
+	enum{ MAX_PING_SEQUENCE = 64 };			// Ping sequence numbers wrap here.
+	enum{ NUM_PING_TIMES    = 4  };			// The last measured round trips that AvgLag averages.
+	DOUBLE			PingSendTime[MAX_PING_SEQUENCE];	// When each ping was sent; 0 once answered.
+	INT				PingSequence;			// Sequence number of the last ping sent.
+	DOUBLE			PingTime[NUM_PING_TIMES];	// Measured lag, 9999 while unmeasured.
+	INT				PingTimeIndex;			// The last written entry of PingTime.
+#endif
 	INT				InPacketId;				// Full incoming packet index.
 	INT				OutPacketId;			// Most recently sent packet.
 	INT 			OutAckPacketId;			// Most recently acked outgoing packet.
@@ -135,11 +148,15 @@ class ENGINE_API UNetConnection : public UPlayer
 	TArray<UChannel*> OpenChannels;
 	TArray<AActor*> SentTemporaries;
 	TMap<AActor*,UActorChannel*> ActorChannels;
+#if U2_RETAIL
+	FInBunch*		PendingBunches;			// Bunches received before their channel opened (0x40d4), linked by Next.
+#endif
 
 	// File Download
 	UDownload*				Download;
 	TArray<FDownloadInfo>	DownloadInfo;
 
+#if !U2_RETAIL	// (not in the retail connection: PktLoss follows DownloadInfo at 0x40e8)
 	// Cheat Protection
 
 	UBOOL	bValidated;				// Has this connection been validated
@@ -149,6 +166,7 @@ class ENGINE_API UNetConnection : public UPlayer
 	AActor*  Viewer;
 	AActor **OwnedConsiderList;
 	INT OwnedConsiderListSize;
+#endif
 
 #if DO_ENABLE_NET_TEST
 	// For development.
@@ -202,6 +220,11 @@ class ENGINE_API UNetConnection : public UPlayer
 	void ReceivedPacket( FBitReader& Reader );
 	void ReceivedNak( INT NakPacketId );
 	void ReceiveFile( INT PackageIndex );
+#if U2_RETAIL
+	void DispatchBunch( INT PacketId, UChannel* Channel, FInBunch* Bunch );
+	void SendPing();
+	void SendPingAck( INT Sequence );
+#endif
 	void SlowAssertValid()
 	{
 #if DO_GUARD_SLOW

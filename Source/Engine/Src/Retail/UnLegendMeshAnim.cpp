@@ -9,9 +9,9 @@
 	UpdateAnimation; the node transform with NodeGetTranslation, Rotation,
 	Scale; MeshToWorld; SerializeState; RefreshScriptProcesses; and the parts
 	of ULegendMeshInstance::GetEntity that are here: the attachment collector,
-	the Karma properties and the reload of a saved state.
-	Not written: the Karma callback (stock 0x1039eea0, 3490 bytes) past its
-	first steps: marked RETAIL_NOT_PORTED below.
+	the Karma properties with Engine's answer to the ragdoll's events
+	(0x1039eea0, with 0x1039cb30), and the reload of a saved state.
+	Everything here was checked against the stock disassembly.
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -128,7 +128,7 @@ static void LegendEntityPlay( GLM::REntEntity* Ent, GLM::IEntAnim* Anim, DWORD C
 //
 UBOOL ULegendMeshInstance::CLegendMeshTicker::Play( ULegendMeshInstance* Instance, FName Sequence, INT Channel, FLOAT Rate, FLOAT RetailUnused, FLOAT TweenTime, UBOOL bLoop, UBOOL bForce )
 {
-	guard(CLegendMeshTicker::Play);
+	guard(CLegendMeshTicker::PlayAnim);
 	if( !Instance )
 		return 0;
 	GLM::REntEntity* Ent = Instance->GetEntity( 0 );
@@ -259,7 +259,7 @@ static const TCHAR* LegendNotifyFunctionText( const char* Text, UBOOL bWhole )
 //
 void ULegendMeshInstance::CLegendMeshTicker::Notify( INT NotifyIndex, AActor* Actor, GLM::REntEntity* InEntity, HMeshAnim Anim, ULegendMeshInstance* Instance, GLM::IEntScriptProcess* Process, INT Channel )
 {
-	guard(CLegendMeshTicker::Notify);
+	guard(SendNotification);
 	FName FunctionName;
 	if( Process )
 		FunctionName = FName( LegendNotifyFunctionText( Process->ProcessGetNotifyText( NotifyIndex ), 0 ), FNAME_Add );
@@ -604,7 +604,7 @@ UBOOL ULegendMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
 		guard(TickerTick);
 		if( !Tickers(i).Tick( DeltaSeconds, i, Entity, Entity->EntityGetChannelProcess( i, false ) ) )
 			return 1;
-		unguard;
+		unguardf(( TEXT("(%s[%d])"), OurActor ? OurActor->GetName() : GetName(), i ));
 	}
 	if( GetStatus() & 2 )
 	{
@@ -648,7 +648,7 @@ UBOOL ULegendMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
 	}
 	unguard;
 
-	if( !bMeshTickAll && RetailUnknown8c<=0 && (!OurActor || !OurActor->bMeshAlwaysRefresh || OurActor->bDeleteMe) )
+	if( !bMeshTickAll && RetailUnknown8c==0 &&(!OurActor || !OurActor->bMeshAlwaysRefresh || OurActor->bDeleteMe) )
 	{
 		// Nothing needs the pose before the mesh is drawn: the drawing refreshes it.
 		RetailUnknown74 = -1;
@@ -663,42 +663,59 @@ UBOOL ULegendMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
 	RefreshScriptProcesses.
 -----------------------------------------------------------------------------*/
 
+// A process's script's name for the unwinding text.
+static const TCHAR* LegendProcessScriptName( GLM::IEntScriptProcess* Process )
+{
+	return Process->ProcessGetScript() ? appFromAnsi( Process->ProcessGetScript()->AnimGetName() ) : TEXT("NULL SCRIPT");
+}
+
 // One channel's two processes of an entity, set to the ticker's frames and blends and run. False when the
-// instance was destroyed by something a process called. (Twice in stock 0x103a2ad0.)
-static UBOOL LegendRefreshChannel( ULegendMeshInstance* Instance, GLM::REntEntity* Ent, INT Channel, FLOAT Frame, FLOAT Blend, FLOAT OldFrame, FLOAT OldBlend, UBOOL bOldFirst )
+// instance was destroyed by something a process called. The ticker is read after the process blended out has run
+// (it may have changed it). (Twice in stock 0x103a2ad0: for the entity the current process is asked for before
+// the old one runs, for an attached entity after.)
+static UBOOL LegendRefreshChannel( ULegendMeshInstance* Instance, GLM::REntEntity* Ent, INT Channel, ULegendMeshInstance::CLegendMeshTicker& T, UBOOL bCurFirst )
 {
 	GLM::IEntScriptProcess* Old = Ent->EntityGetChannelProcess( Channel, true );
-	GLM::IEntScriptProcess* Cur = bOldFirst ? Ent->EntityGetChannelProcess( Channel, false ) : NULL;
+	GLM::IEntScriptProcess* Cur = bCurFirst ? Ent->EntityGetChannelProcess( Channel, false ) : NULL;
 	if( Old )
 	{
-		if( OldBlend > 0.f )
+		guard(TickerDepProcess);
+		if( T.DeprecatedAnimBlend <= 0.f )
 		{
+			// Blended out: gone.
+			Old->ProcessDestroy();
+			Old = NULL;
+			Ent->EntitySetChannelProcess( Channel, NULL, true );
+		}
+		else
+		{
+			FLOAT OldFrame = T.DeprecatedAnimFrame;
 			if( OldFrame < 0.f )
 				OldFrame = 0.f;
 			Old->ProcessSetFrame( Old->ProcessGetScript()->AnimGetFrameCount() * OldFrame );
-			Old->ProcessSetBlend( OldBlend );
+			Old->ProcessSetBlend( T.DeprecatedAnimBlend );
 			Old->ProcessUpdate();
 			if( !Instance->IsValid() )
 				return 0;
 		}
-		else
-		{
-			// Blended out: gone.
-			Old->ProcessDestroy();
-			Ent->EntitySetChannelProcess( Channel, NULL, true );
-		}
+		unguardf(( TEXT("(%s)"), LegendProcessScriptName( Old ) ));
 	}
-	if( !bOldFirst )
+	if( !bCurFirst )
 		Cur = Ent->EntityGetChannelProcess( Channel, false );
 	if( Cur )
 	{
+		guard(TickerProcess);
+		FLOAT Frame = T.AnimFrame;
+		if( T.bActorChannel && Instance->GetActor() )
+			Frame = Instance->GetActor()->AnimFrame;
 		if( Frame < 0.f )
 			Frame = 0.f;
 		Cur->ProcessSetFrame( Cur->ProcessGetScript()->AnimGetFrameCount() * Frame );
-		Cur->ProcessSetBlend( Blend );
+		Cur->ProcessSetBlend( T.AnimBlend );
 		Cur->ProcessUpdate();
 		if( !Instance->IsValid() )
 			return 0;
+		unguardf(( TEXT("(%s)"), LegendProcessScriptName( Cur ) ));
 	}
 	return 1;
 }
@@ -724,6 +741,7 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 	}
 	if( Flags & 1 )
 	{
+		guard(MainProcesses);
 		for( DWORD n=0; n<Entity->EntityGetNodeCount(); n++ )
 		{
 			GLM::REntNode* Node = Entity->EntityGetNode( n, false );
@@ -732,16 +750,16 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 		}
 		for( INT i=0; i<Tickers.Num(); i++ )
 		{
-			CLegendMeshTicker& T = Tickers(i);
-			FLOAT Frame = T.AnimFrame;
-			if( T.bActorChannel && GetActor() )
-				Frame = GetActor()->AnimFrame;
-			if( !LegendRefreshChannel( this, Entity, i, Frame, T.AnimBlend, T.DeprecatedAnimFrame, T.DeprecatedAnimBlend, 1 ) )
+			guard(Ticker);
+			if( !LegendRefreshChannel( this, Entity, i, Tickers(i), 1 ) )
 				return;
+			unguardf(( TEXT("(%s[%d])"), OurActor ? OurActor->GetName() : GetName(), i ));
 		}
+		unguard;
 	}
 	if( Flags & 2 )
 	{
+		guard(AttachProcesses);
 		for( DWORD a=0; a<Entity->EntityGetAttachmentCount(); a++ )
 		{
 			GLM::REntAttachment* Attachment = Entity->EntityGetAttachmentIndexed( a );
@@ -756,14 +774,13 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 			}
 			for( INT i=0; i<Tickers.Num(); i++ )
 			{
-				CLegendMeshTicker& T = Tickers(i);
-				FLOAT Frame = T.AnimFrame;
-				if( T.bActorChannel && GetActor() )
-					Frame = GetActor()->AnimFrame;
-				if( !LegendRefreshChannel( this, Attached, i, Frame, T.AnimBlend, T.DeprecatedAnimFrame, T.DeprecatedAnimBlend, 0 ) )
+				guard(Ticker);
+				if( !LegendRefreshChannel( this, Attached, i, Tickers(i), 0 ) )
 					return;
+				unguardf(( TEXT("(%s Attachment %d [%d])"), OurActor ? OurActor->GetName() : GetName(), a, i ));
 			}
 		}
+		unguard;
 	}
 	if( GolemStatMode==5 )
 		unclock(Cycles);
@@ -781,7 +798,7 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 // says (2 and 3). The library's axes are x = Unreal's -Y, y = Z, z = X. (Stock 0x1039b710: it takes the node,
 // the actor and the place for the scale in registers.)
 //
-static UBOOL LegendNodeTransform( AActor* Actor, GLM::REntEntity* Ent, GLM::REntNode* Node, INT RelType, FVector& OutTranslation, FRotator& OutRotation, FVector& OutScale )
+UBOOL LegendNodeTransform( AActor* Actor, GLM::REntEntity* Ent, GLM::REntNode* Node, INT RelType, FVector& OutTranslation, FRotator& OutRotation, FVector& OutScale )
 {
 	GLM::VCoords3 C;
 	switch( RelType )
@@ -1019,11 +1036,11 @@ void LegendCollectAttachments( GLM::RGemBlueprintBase* Blueprint, GLM::REntEntit
 		Scale = LEGEND_PROP( Float, "AttachStaticMeshScale", i, 1.f ) * Scale;
 		INT bUseDelta = LEGEND_PROP( Int, "AttachStaticMeshUseDelta", i, 0 );
 
-		// (Stock 0x103a0400. Both indices are the model's node's.)
+		// (Stock 0x103a0400: the entity's node's index, then the model's.)
 		ULegendMesh::FStaticMeshAttachment* Item = new(*StaticMeshes) ULegendMesh::FStaticMeshAttachment;
 		INT ModelNodeIndex = ModelNode->NodeGetIndex();
 		Item->StaticMesh	= (UStaticMesh*)StaticMesh;
-		Item->NodeIndex		= ModelNode->NodeGetIndex();
+		Item->NodeIndex		= Node->NodeGetIndex();
 		Item->DefNodeIndex	= ModelNodeIndex;
 		Item->Offset		= FVector( OffsetX, OffsetY, OffsetZ );
 		Item->Rotation		= Rotation;
@@ -1092,16 +1109,301 @@ void LegendCollectAttachments( GLM::RGemBlueprintBase* Blueprint, GLM::REntEntit
 #undef LEGEND_PROP
 
 //
-// Engine's answer to what a ragdoll of an entity tells it (the callback of the "KarmaSetup" property; the events
-// seen in the stock code are 0, 2 and 5: started, moved, ended). (Stock 0x1039eea0, 3490 bytes.)
+// Where a frame of an entity's node, given in the entity (as NodeGetCoords(true) has it), is in Unreal's world: the
+// location and the rotation, worked out as LegendNodeTransform does it for the world (relation 0). The frame's
+// scale is not read. (Stock 0x1039cb30, cdecl; it copies the frame's rotation and translation, 12 floats.)
+//
+static void LegendGetNodeUnreal( GLM::REntEntity* Ent, const GLM::VCoords3& Coords, AActor* Actor, FVector& OutLocation, FRotator& OutRotation )
+{
+	guard(GetNodeUnreal);
+	FScale ActorScale( FVector(Actor->DrawScale,Actor->DrawScale,Actor->DrawScale), 0.f, SHEER_None );		// DrawScale: Actor+0x1d0
+	FCoords ActorCoords = GMath.UnitCoords * (Actor->Location + Actor->PrePivot) * Actor->Rotation * ActorScale;	// +0x124, +0x220, +0x130
+	GLM::VCoords3 C = Coords << Ent->EntityGetOriginCoords();		// REntEntity +0x20
+
+	// The library's axes are x = Unreal's -Y, y = Z, z = X.
+	FVector Translation( C.t.z, -C.t.x, C.t.y );
+	FVector Axis0( C.r.R0.z, -C.r.R0.x, C.r.R0.y );
+	FVector Axis1( C.r.R1.z, -C.r.R1.x, C.r.R1.y );
+	FVector Axis2( C.r.R2.z, -C.r.R2.x, C.r.R2.y );
+	Translation = Translation.TransformPointBy( ActorCoords );
+	Axis0 = Axis0.TransformVectorBy( ActorCoords );
+	Axis1 = Axis1.TransformVectorBy( ActorCoords );
+	Axis2 = Axis2.TransformVectorBy( ActorCoords );
+	FCoords RotationCoords( FVector(0,0,0) );
+	RotationCoords.XAxis = Axis2;
+	RotationCoords.YAxis = -Axis0;
+	RotationCoords.ZAxis = Axis1;
+	FRotator Rotation = RotationCoords.OrthoRotation();
+
+	// (As the stock code does it, the same as LegendNodeTransform: the rotation taken once more through a frame
+	// turned by it.)
+	FCoords WorldCoords( FVector(0,0,0) );
+	WorldCoords *= Rotation;
+	FVector Offset = FVector(0,0,0).TransformPointBy( WorldCoords );
+	Offset.X = Translation.X + Offset.X;
+	Offset.Y = Translation.Y + Offset.Y;
+	Offset.Z = Translation.Z + Offset.Z;
+	WorldCoords *= FRotator(0,0,0);
+	WorldCoords = WorldCoords.Transpose();
+	OutLocation = Offset;
+	OutRotation = WorldCoords.OrthoRotation();
+	unguard;
+}
+
+//
+// The actor leaves its own physics for the ragdoll: with root motion it loses its physics (set directly, not by
+// setPhysics), its base (on a pawn's floor) and its velocity; it loses its acceleration either way. (Inline twice in
+// stock 0x1039eea0, on events 0 and 2.)
+//
+static void LegendKarmaStopActor( AActor* Actor, UBOOL bRootMotion )
+{
+	if( bRootMotion )
+	{
+		Actor->Physics = PHYS_None;											// Actor+0x34
+		if( Actor->Base )													// +0x40
+			Actor->SetBase( NULL, Actor->IsA(APawn::StaticClass()) ? ((APawn*)Actor)->Floor : FVector(0,0,0), 0 );	// AActor slot 55 (+0xdc); Floor: APawn+0x4d0
+		Actor->Velocity = FVector(0,0,0);									// +0x13c
+	}
+	Actor->Acceleration = FVector(0,0,0);									// +0x148
+}
+
+//
+// An axis of Unreal's made unit as the stock code does it inline: the squares summed in the order given (the stock
+// code sums the first axis's Z, Y, X and the others' X, Z, Y), the square root inline (fsqrt), its reciprocal
+// (1.0 at 0x105050a4 over it) times each part; no check for zero. (Not FVector::UnsafeNormal: that sums from X and
+// calls appSqrt out of line.)
+// !! The stock code works at the FPU's precision. This keeps its order of operations, so its floats are the stock's
+// when the game runs the FPU at single precision (as Direct3D sets it unless told to keep it); at double precision the
+// last bit of a part can differ. Not checked which the game runs at.
+//
+static inline FVector LegendKarmaUnit( const FVector& V, FLOAT SquareSum )
+{
+	FLOAT Scale = 1.f / (FLOAT)appSqrt( SquareSum );
+	return FVector( V.X*Scale, V.Y*Scale, V.Z*Scale );
+}
+
+//
+// A unit axis of Unreal's in the library's axes (x = -Y, y = Z, z = X), worked out as the stock code does it: a
+// product with the constant matrix of the axes, whose zero terms are multiplied and added (0.0 at 0x10504eec) and
+// whose -1 is a subtraction of the part times 1.0. For finite parts this is (-Y, Z, X); the products are kept so that
+// the signs of zeros, and the NaNs of an axis of length 0 (DrawScale 0), come out as the stock's. (The stock code
+// adds the three terms of each part in varying orders; each sum is exact (all but one term are zeros), so the order
+// does not change a bit.)
+//
+static inline GLM::VVec3 LegendKarmaAxis( const FVector& A )
+{
+	return GLM::VVec3
+	(	(A.X*0.f - A.Y*1.f) + A.Z*0.f
+	,	(A.Z + A.X*0.f) + A.Y*0.f
+	,	(A.X + A.Y*0.f) + A.Z*0.f
+	);
+}
+
+//
+// Engine's answer to what a ragdoll of an entity tells it (the callback of the "KarmaSetup" property, which the
+// ragdoll's state RKarmaEntityState keeps at +0x150). The library calls it with (stock GlmLib.dll):
+//   0  from the ragdoll's set-up (0x101522b0), before its bodies are made; the set-up then reads the setup's frame;
+//   1  at the end of the set-up;
+//   2  from each update (0x10154f00), before the step; the update then reads the setup's frame;
+//   3  from the same update, after the nodes were set from the bodies;
+//   4  from the tear-down (0x1014e3a0), before the bodies go;
+//   5  from the tear-down, after.
+// Engine answers 0, 2, 3 and 5. The instance counts its ragdolls (up on 0, down on 5; UpdateAnimation keeps the pose
+// fresh while there is one). On 0 the actor with root motion leaves its own physics, collides with nothing of the
+// world and blocks nothing, and is lifted by GolemKarmaFootAdjust. On 0 and 2 the actor is held upright (only its yaw
+// kept) and the setup's frame is set from it: where the library puts the Karma world in the entity. On 2 physics the
+// actor was given again meanwhile is taken away, and the root node's frame kept. On 3 the actor with root motion moves
+// as the root node moved in the step, is lifted while it is in no zone, and the bodies are damped and held to a top
+// speed (more in water); the root node goes back to its translation of before the step. On 5 the actor with root
+// motion collides with the world again.
+// (Stock 0x1039eea0, cdecl, 3490 bytes: guard "GolemKarmaEventSink" with unguardf "(Event %d)", inside it
+// "HasRootMotion" and in that "VelocityDamping" (the stock FuncInfo 0x10558728: state 2's parent is state 1).)
 //
 static void __cdecl LegendKarmaEvent( INT Event, GLM::IEntKarmaEvent* Info )
 {
-	// !!NOT PORTED: the stock function takes the actor out of its own physics and collision when the ragdoll
-	// starts (event 0), moves it after the ragdoll's root and sets the entity's origin frame from it each step
-	// (event 2), and counts the entity's ragdolls in the instance (0x8c: up on 0, down on 5). Until it is
-	// written a Golem ragdoll runs in the library but the actor does not follow it.
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance Karma callback (stock 0x1039eea0)") );
+	guard(GolemKarmaEventSink);
+
+	// The root node's frame in the entity before the step: set on 2, read on 3 of the same update of one ragdoll.
+	// (Stock 0x10641f3c, 15 floats, made the identity under the guard bit 0x10641f78 inside the guard.)
+	static GLM::VCoords3 RootCoords;
+
+	if( UObject::PurgingGarbage() )
+		return;
+	GLM::REntEntity* Ent	= Info->EventGetEntity();				// IEntKarmaEvent +0x00
+	AActor* Actor			= (AActor*)Info->EventGetOwner();		// +0x04: the setup's mCallbackOwner
+	UBOOL bRootMotion		= Info->EventHasRootMotion();			// +0x08
+	if( !Actor || !Actor->IsValid() || Actor->bDeleteMe || !Ent )	// bDeleteMe: Actor+0x60 bit 0x40000
+		return;
+	GLM::IEntProperty* Property = Ent->EntityGetProperty( "KarmaSetup" );	// REntEntity +0x94
+	if( !Property )
+		return;
+	GLM::REntPropertyObject* Object = Property->PropertyGetObject();		// IEntProperty +0x08
+	GLM::RKarmaSetupProp* Setup = Object ? (GLM::RKarmaSetupProp*)Object->Cast( GLM::RKarmaSetupProp::StaticGetClass() ) : NULL;	// (stock 0x1039b300)
+	if( !Setup )
+		return;
+	Ent->EntityGetAgent();		// REntEntity +0x1c (the stock code asks for the agent and does nothing with it)
+	ULegendMeshInstance* Instance = (ULegendMeshInstance*)Ent->EntityGetOwner();	// REntEntity +0x14
+
+	if( Instance )
+	{
+		if( Event==0 )
+			Instance->RetailUnknown8c++;			// ULegendMeshInstance+0x8c
+		else if( Event==5 && Instance->RetailUnknown8c )
+			Instance->RetailUnknown8c--;
+	}
+
+	if( Event==0 || Event==2 )
+	{
+		if( Event==0 )
+		{
+			LegendKarmaStopActor( Actor, bRootMotion );
+			if( bRootMotion )
+			{
+				Actor->bCollideWorld = 0;			// Actor+0x290 bit 0x2
+				Actor->SetCollision( 1, 0, 0 );		// (stock 0x10367c50)
+				FCheckResult Hit( 1.f );
+				if( GolemKarmaFootAdjust > 0.f )	// (stock 0x10641330)
+				{
+					Actor->XLevel->MoveActor( Actor, FVector(0,0,GolemKarmaFootAdjust), Actor->Rotation, Hit, 0, 0, 0, 0 );	// XLevel: Actor+0xd4; ULevel slot 41 (+0xa4)
+					if( (Instance && !Instance->IsValid()) || !Actor->IsValid() || Actor->bDeleteMe )
+						return;
+				}
+			}
+		}
+
+		// The actor upright: only its yaw kept. (No check of the actor after this move in the stock code.)
+		FCheckResult Hit( 1.f );
+		if( Actor->XLevel->Hash )					// ULevel+0xec
+			Actor->XLevel->MoveActor( Actor, FVector(0,0,0), FRotator(0,Actor->Rotation.Yaw,0), Hit, 0, 0, 0, 0 );
+
+		// The setup's frame from the actor's frame (as the mesh is drawn: location and pivot, rotation, draw scale):
+		// its rows the frame's axes made unit, its translation the world's origin taken through the frame's inverse,
+		// both in the library's axes, its scale Karma's units in Unreal's (K_ME2UScale, 50). The library copies it to
+		// the ragdoll's state (RKarmaEntityState+0x98) right after this event. (The stock code makes the setup's frame
+		// the identity first and then writes every part of it.)
+		FScale ActorScale( FVector(Actor->DrawScale,Actor->DrawScale,Actor->DrawScale), 0.f, SHEER_None );		// DrawScale: Actor+0x1d0
+		FCoords ActorCoords = GMath.UnitCoords * (Actor->Location + Actor->PrePivot) * Actor->Rotation * ActorScale;	// +0x124, +0x220, +0x130
+		const FVector& AX = ActorCoords.XAxis;
+		const FVector& AY = ActorCoords.YAxis;
+		const FVector& AZ = ActorCoords.ZAxis;
+		FVector XAxis = LegendKarmaUnit( AX, (AX.Z*AX.Z + AX.Y*AX.Y) + AX.X*AX.X );
+		FVector YAxis = LegendKarmaUnit( AY, (AY.X*AY.X + AY.Z*AY.Z) + AY.Y*AY.Y );
+		FVector ZAxis = LegendKarmaUnit( AZ, (AZ.X*AZ.X + AZ.Z*AZ.Z) + AZ.Y*AZ.Y );
+		FVector Origin = FVector(0,0,0).TransformPointBy( ActorCoords.Inverse() );
+		GLM::VCoords3& Frame = Setup->mWorldCoords;	// RKarmaSetupProp+0x14
+		Frame.r.R0	= LegendKarmaAxis( XAxis );		// +0x14
+		Frame.r.R1	= LegendKarmaAxis( YAxis );		// +0x20
+		Frame.r.R2	= LegendKarmaAxis( ZAxis );		// +0x2c
+		Frame.t		= GLM::VVec3( -Origin.Y, Origin.Z, Origin.X );	// +0x38
+		Frame.s		= GLM::VVec3( 50.f, 50.f, 50.f );				// +0x44
+
+		if( Event==2 )
+		{
+			// Physics the actor was given again meanwhile goes.
+			if( Actor->Physics!=PHYS_None )
+			{
+				LegendKarmaStopActor( Actor, bRootMotion );
+				if( bRootMotion )
+				{
+					if( Actor->PhysicsVolume )		// Actor+0x120
+						Actor->PhysicsVolume->eventPhysicsChangedFor( Actor );	// (stock 0x10309a60)
+					Actor->bCollideWorld = 0;
+					Actor->SetCollision( 1, 0, 0 );
+				}
+			}
+
+			// The root node's frame before the step. (The stock code does not check the node.)
+			if( !Ent->EntityGetNodeCount() )						// REntEntity +0x4c
+				return;
+			RootCoords = Ent->EntityGetNode( 0, false )->NodeGetCoords( true );	// +0x54; REntNode +0x2c
+		}
+	}
+	else if( Event==3 )
+	{
+		// Where the root node was before the step and is now, in the world.
+		GLM::VCoords3 Root;
+		if( Ent->EntityGetNodeCount() )
+			Root = Ent->EntityGetNode( 0, false )->NodeGetCoords( true );
+		FVector OldLocation, NewLocation;
+		FRotator OldRotation, NewRotation;
+		LegendGetNodeUnreal( Ent, RootCoords, Actor, OldLocation, OldRotation );
+		LegendGetNodeUnreal( Ent, Root, Actor, NewLocation, NewRotation );
+		if( bRootMotion )
+		{
+			guard(HasRootMotion);
+
+			// The actor goes as the root went.
+			Actor->moveSmooth( NewLocation - OldLocation );		// (stock 0x103e0400)
+			if( (Instance && !Instance->IsValid()) || !Actor->IsValid() || Actor->bDeleteMe )
+				return;
+
+			// While it is in no zone (out of the world) it is lifted an eighth of its collision height at a time, at
+			// most its height (the height and the step read again each time).
+			// !! The stock code compares the new sum before rounding it to a float (it keeps the float copy for the
+			// next add): at double precision the stock code can take one more step where the float sum rounds up to
+			// the height itself. Same at single precision.
+			FCheckResult Hit( 1.f );
+			if( Actor->CollisionHeight > 0.f )					// Actor+0x28c
+			{
+				FLOAT Lifted = 0.f;
+				while( !Actor->Region.ZoneNumber && Lifted < Actor->CollisionHeight )	// ZoneNumber: Actor+0xf0
+				{
+					FLOAT Step = Actor->CollisionHeight * 0.125f;
+					Actor->XLevel->MoveActor( Actor, FVector(0,0,Step), Actor->Rotation, Hit, 0, 0, 0, 0 );
+					if( (Instance && !Instance->IsValid()) || !Actor->IsValid() || Actor->bDeleteMe )
+						return;
+					Lifted = Step + Lifted;
+				}
+			}
+
+			// The bodies slow down and are held to a top speed: in water much more.
+			guard(VelocityDamping);
+			APhysicsVolume* Volume = Actor->PhysicsVolume;
+			FLOAT MaxSpeed = 25.f, LinearDamping = 0.f, AngularDamping = 0.f;
+			if( Volume && Volume->bWaterVolume )				// PhysicsVolume+0x47c bit 0x20
+			{
+				MaxSpeed		= 2.5f;
+				LinearDamping	= 0.95f;
+				AngularDamping	= 0.15f;
+			}
+			DWORD Count = Info->EventGetBodyCount();			// IEntKarmaEvent +0x14
+			for( DWORD i=0; i<Count; i++ )
+			{
+				MdtBodyID Body = (MdtBodyID)Info->EventGetBody( i );	// +0x18
+				if( !Body )
+					continue;
+				MdtBodySetLinearVelocityDamping( Body, LinearDamping );
+				MdtBodySetAngularVelocityDamping( Body, AngularDamping );
+				MeVector3 Velocity;
+				MdtBodyGetLinearVelocity( Body, Velocity );
+				if( MeVector3MagnitudeSqr( Velocity ) > MaxSpeed*MaxSpeed )
+				{
+					MeVector3Normalize( Velocity );				// (the stock code's out-of-line copy of the SDK's inline: 0x1039a1e0)
+					MeVector3Scale( Velocity, MaxSpeed );
+					MdtBodySetLinearVelocity( Body, Velocity[0], Velocity[1], Velocity[2] );
+				}
+			}
+			unguard;
+
+			unguard;
+		}
+
+		// The root node back at its translation of before the step: the actor carries the motion.
+		if( !Ent->EntityGetNodeCount() )
+			return;
+		Root.t = RootCoords.t;
+		Ent->EntityGetNode( 0, false )->NodeSetCoords( Root, true );	// REntNode +0x28
+	}
+	else if( Event==5 )
+	{
+		if( bRootMotion && Actor->XLevel->Hash )
+		{
+			Actor->bCollideWorld = 1;
+			Actor->SetCollision( 1, 0, 0 );
+		}
+	}
+
+	unguardf(( TEXT("(Event %d)"), Event ));
 }
 
 //

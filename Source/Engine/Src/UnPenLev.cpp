@@ -103,7 +103,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		else
 		{
 			// Downgrade message.
-			Engine->SetProgress( LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")), LocalizeError(TEXT("ServerOutdated"),TEXT("Engine")), 6.f );//!!localize
+			Engine->SetProgress( LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")), LocalizeError(TEXT("ServerOutdated"),TEXT("Engine")), 6.f );
 		}
 	}
 	else if( ParseCommand(&Text,TEXT("FAILURE")) )
@@ -133,7 +133,9 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		Parse( Text, TEXT("GUID=" ), Info.Guid );
 		Parse( Text, TEXT("GEN=" ),  Info.RemoteGeneration );
 		Parse( Text, TEXT("SIZE="),  Info.FileSize );
+#if !U2_RETAIL	// (the retail FPackageInfo has no DownloadSize)
 		Info.DownloadSize = Info.FileSize;
+#endif
 		Parse( Text, TEXT("FLAGS="), Info.PackageFlags );
 		Parse( Text, TEXT("PKG="), PackageName, ARRAY_COUNT(PackageName) );
 		Parse( Text, TEXT("FNAME="), Info.URL );
@@ -148,14 +150,39 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		// Challenged by server.
 		INT i=0;
 		INT RemoteStats = 0;
+#if U2_RETAIL
+		// Stock 0x10480030: no SEC; with STATS=1 the URL gets the ngWorldStats checksum, the MD5 of the player's
+		// name and ngWorldSecret.
+		Parse( Text, TEXT("VER="), Connection->NegotiatedVer );
+		Parse( Text, TEXT("CHALLENGE="), Connection->Challenge );
+		Parse( Text, TEXT("STATS="), RemoteStats );
+		if( RemoteStats==1 )
+		{
+			APlayerController* Actor = Engine->Client->Viewports(0)->Actor;
+			FString Checksum;
+			if( Actor->ngWorldSecret!=TEXT("") )
+			{
+				FMD5Context Context;
+				BYTE Digest[16];
+				appMD5Init( &Context );
+				appMD5Update( &Context, (BYTE*)*Actor->PlayerReplicationInfo->PlayerName, Actor->PlayerReplicationInfo->PlayerName.Len()*sizeof(TCHAR) );
+				appMD5Update( &Context, (BYTE*)*Actor->ngWorldSecret, Actor->ngWorldSecret.Len()*sizeof(TCHAR) );
+				appMD5Final( Digest, &Context );
+				Checksum += FString::Printf( TEXT("Checksum=") );
+				for( INT j=0; j<16; j++ )
+					Checksum += FString::Printf( TEXT("%02x"), Digest[j] );
+			}
+			else Checksum += FString::Printf( TEXT("Checksum=NoChecksum") );
+			URL.AddOption( *Checksum );
+		}
+#else
 		INT Sec=1;
 
 		Parse( Text, TEXT("VER="), Connection->NegotiatedVer );
 		Parse( Text, TEXT("CHALLENGE="), Connection->Challenge );
 		Parse( Text, TEXT("STATS="), RemoteStats );
 		Parse( Text, TEXT("SEC="),Sec);
-
-		// (XMP sets its cheat protection from SEC here; the retail engine has none. !!Not compared with the stock function.)
+#endif
 
 		FURL PartialURL(URL);
 		PartialURL.Host = TEXT("");
@@ -295,11 +322,20 @@ void UNetPendingLevel::Tick( FLOAT DeltaTime )
 	check(NetDriver->ServerConnection);
 
 	// Handle timed out or failed connection.
+#if U2_RETAIL	// (stock 0x1047fbc0: a closed connection is not ticked any more, error or not)
+	if( NetDriver->ServerConnection->State==USOCK_Closed )
+	{
+		if( Error==TEXT("") )
+			Error = LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine"));
+		return;
+	}
+#else
 	if( NetDriver->ServerConnection->State==USOCK_Closed && Error==TEXT("") )
 	{
 		Error = LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine"));
 		return;
 	}
+#endif
 
 	// Update network driver.
 	NetDriver->TickDispatch( DeltaTime );

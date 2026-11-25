@@ -155,6 +155,21 @@ CGemRefStringTable::CStringEntry* CGemRefStringTable::FindEntry( const char* Tex
 }
 GLM_HOOK_SYM( 0x10087e80, "?FindEntry@CGemRefStringTable@GLM@@AAEPAVCStringEntry@12@PBD@Z" )
 
+// An entry with no name, linked to nothing. (Stock 0x10088ba0.)
+CGemRefStringTable::CStringEntry::CStringEntry()
+{
+}
+GLM_HOOK_SYM( 0x10088ba0, "??0CStringEntry@CGemRefStringTable@GLM@@QAE@XZ" )
+
+// (Stock 0x10088be0: the text, then out of its list; here the other way round, which comes to the same.)
+CGemRefStringTable::CStringEntry::~CStringEntry()
+{
+	ListUnlink();
+}
+GLM_HOOK_SYM( 0x10088be0, "??1CStringEntry@CGemRefStringTable@GLM@@QAE@XZ" )
+
+GLM_HOOK( 0x100856e0, TDatArray<CGemRefStringTable::CStringEntry*>::AddUninitialized )
+
 // An empty table. (Stock 0x10089140: the members' constructors.)
 CGemRefStringTable::CGemRefStringTable()
 {

@@ -57,3 +57,9 @@
 	INT ValidCoverDestination(FVector const &, APawn const &, FLOAT, FLOAT, FLOAT, FLOAT, FLOAT, INT);
 	INT ValidCoverLocation(FVector const &, APawn const &, FLOAT, INT, INT);
 	UBOOL ValidPawn( APawn* P );
+
+	// The latent parts of MoveToPoint, MoveToActor, FinishRotation and WaitForLanding (stock exports).
+	DECLARE_FUNCTION(execPollMoveToPoint)
+	DECLARE_FUNCTION(execPollMoveToActor)
+	DECLARE_FUNCTION(execPollFinishRotation)
+	DECLARE_FUNCTION(execPollWaitForLanding)

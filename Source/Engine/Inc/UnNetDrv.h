@@ -50,7 +50,9 @@ class ENGINE_API UNetDriver : public USubsystem
 	FLOAT						SpawnPrioritySeconds;
 	FLOAT						ServerTravelPause;
 	INT							MaxClientRate;
+#if !U2_RETAIL	// (the retail driver, 152 bytes, has no MaxInternetClientRate: NetServerMaxTickRate is at 0x68)
 	INT							MaxInternetClientRate;
+#endif
 	INT							NetServerMaxTickRate;
 	INT							LanServerMaxTickRate;
 	UBOOL						AllowDownloads;

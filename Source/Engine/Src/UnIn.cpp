@@ -300,6 +300,24 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 			Parse( Str, TEXT("INVERT="), Invert );
 			Parse( Str, TEXT("DEADZONE="), DeadZone );
 
+#if U2_RETAIL
+			// Stock 0x10398eb0: a stick (SpeedBase) is scaled by the input delta too.
+			if( SpeedBase > 0.f )
+			{
+				if( Abs(Speed) > DeadZone )
+				{
+					if( Speed > 0 )
+						Speed = (Speed-DeadZone)/(1.f-DeadZone);
+					else
+						Speed = -(-Speed-DeadZone)/(1.f-DeadZone);
+					*Axis += GetInputDelta() * Invert * SpeedBase * Speed;
+				}
+			}
+			else if( GetInputAction() == IST_Axis )
+				*Axis += GetInputDelta() * Invert * Speed * 0.01f;
+			else if( GetInputAction() == IST_Hold )
+				*Axis += GetInputDelta() * Invert * Speed;
+#else
 			if( SpeedBase > 0.f )
 			{
 				if( Abs(Speed) > DeadZone ) 
@@ -331,10 +349,12 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 					*Axis += GetInputDelta() * Speed * Invert;
 				}
 			}
+#endif
 		}
 		else Ar.Logf( TEXT("%s Bad Axis command"),Str );
 		return 1;
 	}
+#if !U2_RETAIL	// (stock 0x10398eb0 has neither COUNT nor LOCALIZEDKEYNAME)
 	else if ( ParseCommand( &Str, TEXT("COUNT") ) )
 	{
 		BYTE *Count;
@@ -348,22 +368,29 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 		else Ar.Logf( TEXT("%s Bad Count command"),Str );
 		return 1;
 	}
+#endif
 	else if( ParseCommand( &Str, TEXT("KEYNAME") ) )
 	{
 		INT keyNo = appAtoi(Str);
 		Ar.Log( GetKeyName(EInputKey(keyNo)) );
 		return 1;
 	}
+#if !U2_RETAIL
 	else if( ParseCommand( &Str, TEXT("LOCALIZEDKEYNAME") ) )
 	{
 		INT Key = appAtoi(Str);
 		Ar.Log( GetLocalizedKeyName(EInputKey(Key)) );
 		return 1;
 	}
+#endif
 	else if( ParseCommand( &Str, TEXT("KEYBINDING") ) )
 	{
 		EInputKey iKey;
+#if U2_RETAIL	// (stock: an empty binding is logged too)
+		if( FindKeyName(Str,iKey) )
+#else
 		if( FindKeyName(Str,iKey) && Bindings[iKey].Len() )
+#endif
 			Ar.Log( *Bindings[iKey] );
 
 		return 1;
@@ -382,7 +409,11 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 				{
 					if (--Index<0)
 					{
+#if U2_RETAIL	// (stock: the key's own name)
+						Keys = GetKeyName(EInputKey(i));
+#else
 						Keys = GetLocalizedKeyName(EInputKey(i));
+#endif
 						break;
 					}
 				}
@@ -395,7 +426,11 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 				if (Binding==Bindings[i])
 				{
 					if (Keys) Keys+=TEXT("|");
+#if U2_RETAIL
+					Keys += GetKeyName(EInputKey(i));
+#else
 					Keys += GetLocalizedKeyName(EInputKey(i));
+#endif
 				}
 			}
 		}
@@ -440,7 +475,9 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 //
 UBOOL UInput::PreProcess( EInputKey iKey, EInputAction State, FLOAT Delta )
 {
+#if !U2_RETAIL	// (stock 0x10398900 has no guard)
 	guard(UInput::PreProcess);
+#endif
 	switch( State )
 	{
 		case IST_Press:
@@ -456,7 +493,9 @@ UBOOL UInput::PreProcess( EInputKey iKey, EInputAction State, FLOAT Delta )
 		default:
 			return 1;
 	}
+#if !U2_RETAIL
 	unguard;
+#endif
 }
 
 //
@@ -465,10 +504,15 @@ UBOOL UInput::PreProcess( EInputKey iKey, EInputAction State, FLOAT Delta )
 UBOOL UInput::Process( FOutputDevice& Ar, EInputKey iKey, EInputAction State, FLOAT Delta )
 {
 	guard(UInput::Process);
+#if U2_RETAIL
+	// Stock 0x103995e0: no check, and its range test (written with ||) never fails.
+	if( (iKey>=0 || iKey<IK_MAX) && Bindings[iKey].Len() )
+#else
 	check(iKey>=0&&iKey<IK_MAX);
 
 	// Make sure there is a binding.
 	if( Bindings[iKey].Len() )
+#endif
 	{
 		// Process each line of the binding string.
 		SetInputAction( State, Delta );
@@ -594,6 +638,7 @@ const TCHAR* UInput::GetKeyName( EInputKey Key ) const
 }
 
 
+#if !U2_RETAIL	// (not in the stock Engine.dll)
 //
 // Return the localized name of a key.
 //
@@ -639,6 +684,7 @@ const TCHAR* UInput::GetLocalizedKeyName( EInputKey Key ) const
 	return TEXT("");
 	unguard;
 }
+#endif
 
 
 

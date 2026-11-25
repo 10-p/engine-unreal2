@@ -7,16 +7,12 @@
 	owner, mesh, status and entity accessors, the animation and node handle
 	queries, the channel tickers, the agent, satellites and notifications;
 	the library's start-up and shutdown with Engine's application object, log
-	target and workspace class, the package loading, and GetEntity (without
-	the attachment collector, the Karma properties and the reload of a saved
-	state, each marked there).
-	Not written: functions that only report, once, that they are not ported
-	(RETAIL_NOT_PORTED), each with the address and size of its stock twin:
-	PlayAnim, UpdateAnimation, the node transforms, MeshToWorld, the bounds,
-	the textures, the vertex cache and Render (23 KB), SerializeState,
-	RefreshScriptProcesses, StaticBuildPackages. Until PlayAnim,
-	UpdateAnimation, RefreshVertexCache and Render are written a Golem mesh
-	gets its entity but does not animate and is not drawn.
+	target and workspace class, the package loading, and GetEntity (its
+	attachment collector, Karma properties and reload of a saved state are in
+	UnLegendMeshAnim.cpp).
+	Elsewhere: the animation and node half in UnLegendMeshAnim.cpp (notes in
+	<work>/analysis/engine-work/ga/STATE.md), the drawing half in
+	UnLegendMeshRender.cpp (which also has the editor's StaticBuildPackages).
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -128,16 +124,7 @@ INT FLegendMeshVertexStreamBase::GetSize()
 {
 	return GetStride() * Count;
 }
-// !!NOT READ: the stock bodies of these two (the data is the library's).
-void FLegendMeshVertexStreamBase::GetStreamData(void* Dest)
-{
-	RETAIL_NOT_PORTED( TEXT("FLegendMeshVertexStreamBase::GetStreamData") );
-}
-void FLegendMeshVertexStreamBase::GetRawStreamData(void** Dest, INT FirstVertex)
-{
-	RETAIL_NOT_PORTED( TEXT("FLegendMeshVertexStreamBase::GetRawStreamData") );
-	*Dest = NULL;
-}
+// (GetStreamData and GetRawStreamData: UnLegendMeshRender.cpp.)
 
 FLegendMeshVertexStreamPosition::FLegendMeshVertexStreamPosition()
 {}
@@ -236,11 +223,11 @@ ULegendMeshInstance::ULegendMeshInstance()
 	OurMesh = NULL;
 	OurActor = NULL;
 	Entity = NULL;
-	RetailUnknown6c = 0;
-	RetailUnknown70 = 0;
+	PointSkip = 0;
+	NormalSkip = 0;
 	RetailUnknown74 = -1;
 	RetailUnknown78 = -1;
-	RetailUnknown7c = 0;
+	AttachmentDrawn = 0;
 	RetailUnknown80 = 0;
 	RetailUnknown84 = 0;
 	StatusFlags = 0;
@@ -271,7 +258,7 @@ void ULegendMeshInstance::Serialize( FArchive& Ar )
 	if( !Ar.IsPersistent() )
 	{
 		Ar << OurMesh << OurActor;
-		Ar << RetailUnknowna0;
+		Ar << ResolvedTextures;
 		// !!NOT PORTED: the arrays of 0x60, 0x94, 0xac and 0xb8 (stock 0x1039fe00, 0x1039ff60, 0x103aa180, 0x103ab9f0).
 	}
 	unguard;
@@ -405,6 +392,16 @@ public:
 	}
 };
 
+// The material an entity's "MaterialInfo" has at an index, or NULL. (The first half of stock 0x103ab770, which
+// ULegendMeshInstance::GetTexture calls: UnLegendMeshRender.cpp has the rest.)
+UMaterial* LegendMaterialInfoGet( GLM::REntEntity* InEntity, DWORD Index )
+{
+	GLM::IEntProperty* Property = InEntity->EntityGetProperty( "MaterialInfo" );
+	GLM::REntPropertyObject* Object = Property ? Property->PropertyGetObject() : NULL;
+	RMaterialInfoProp* Info = Object ? (RMaterialInfoProp*)Object->Cast( RMaterialInfoProp::StaticGetClass() ) : NULL;
+	return Info && Index<Info->mCount ? Info->mData[Index] : NULL;
+}
+
 //
 // The entity of this instance, made from the mesh's blueprint in the workspace when first asked for.
 // (Stock 0x103a1f20.)
@@ -459,18 +456,24 @@ GLM::REntEntity* ULegendMeshInstance::GetEntity( INT bNoCreate )
 				Mesh->StaticMeshAttachments.AddZeroed();
 				Mesh->ParticleAttachments.AddZeroed();
 				Mesh->AttachmentSkins.AddZeroed();
-				// !!NOT PORTED: stock 0x103a05e0 (2339 bytes) fills the three items here from the blueprint's
-				// "AttachStaticMesh...", particle and skin values, for the entity and then for each attached one
-				// below: static meshes and particle generators carried by Golem meshes are missing until it is.
+				LegendCollectAttachments( Blueprint, Entity, &Mesh->StaticMeshAttachments(0), &Mesh->ParticleAttachments(0), &Mesh->AttachmentSkins(0) );
 				for( INT i=0; ; i++ )
 				{
 					GLM::IEntProps* P = Entity->EntityGetProps();
-					GLM::RObject* Attached = P->PropGetObject( P->PropFind( "AttachBlueprint", i ), NULL );
-					if( !Attached || !Attached->Cast( GLM::RGemBlueprintBase::StaticGetClass() ) )
+					GLM::RObject* AttachedObject = P->PropGetObject( P->PropFind( "AttachBlueprint", i ), NULL );
+					GLM::RGemBlueprintBase* AttachedBlueprint = AttachedObject ? (GLM::RGemBlueprintBase*)AttachedObject->Cast( GLM::RGemBlueprintBase::StaticGetClass() ) : NULL;	// (stock 0x1039b2e0)
+					if( !AttachedBlueprint )
 						break;
 					Mesh->StaticMeshAttachments.AddZeroed();
 					Mesh->ParticleAttachments.AddZeroed();
 					Mesh->AttachmentSkins.AddZeroed();
+					// (What the attachment of the same index carries goes in the new items.)
+					GLM::REntAttachment* Attachment;
+					GLM::REntEntity* Attached;
+					if( i<(INT)Entity->EntityGetAttachmentCount()
+					&&	(Attachment=Entity->EntityGetAttachmentIndexed( i ))!=NULL
+					&&	(Attached=Attachment->AttachmentGetEntity())!=NULL )
+						LegendCollectAttachments( AttachedBlueprint, Attached, &Mesh->StaticMeshAttachments(i+1), &Mesh->ParticleAttachments(i+1), &Mesh->AttachmentSkins(i+1) );
 				}
 				unguard;
 			}
@@ -518,13 +521,8 @@ GLM::REntEntity* ULegendMeshInstance::GetEntity( INT bNoCreate )
 			unguard;
 		}
 
-		// !!NOT PORTED: the ragdoll. With Karma started (KGData and its framework) and a level, the stock gives the
-		// entity two more properties here: "KarmaSetup", a GLM::RKarmaSetupProp (0x74 bytes; Engine's class of it,
-		// table 0x1052608c) holding the actor (0x50, 0x70), the Karma framework (0x54), the addresses of the level's
-		// collision space, bridge and world (0x58, 0x5c, 0x60), two Karma tables of Engine (0x105d84dc, whose first
-		// function KInitGameKarma sets, and 0x105d8544) and the callback stock 0x1039eea0 (3490 bytes: Engine's
-		// answer to the library's Karma events), and "KarmaImpulse", a GLM::RKarmaImpulseProp (0x24 bytes, table
-		// 0x1052607c). They need the Karma glue of KarmaSupport.cpp, which is not complete.
+		// The ragdoll's properties "KarmaSetup" and "KarmaImpulse" (UnLegendMeshAnim.cpp).
+		LegendGiveKarmaProps( this );
 
 		guard(MaterialInfo);
 		RMaterialInfoProp::Give( Entity );
@@ -546,12 +544,8 @@ GLM::REntEntity* ULegendMeshInstance::GetEntity( INT bNoCreate )
 					AgentEnableChannel( i, 1 );
 		}
 	}
-	if( RetailUnknown90 )
-	{
-		// !!NOT PORTED: stock 0x103a28ad: the state SerializeState kept in a memory file of the library is given to
-		// the entity (EntityLoadState) and to each attached entity that has one, and the file is released.
-		// SerializeState is not ported, so nothing sets it.
-	}
+	// The state SerializeState loaded, if any (UnLegendMeshAnim.cpp).
+	LegendLoadSavedState( this );
 	return Entity;
 	unguard;
 }
@@ -1238,105 +1232,13 @@ FName ULegendMeshInstance::AgentGetActionName(DWORD InAction)
 	return Action ? LegendName( Action->ActionGetName() ) : FName(NAME_None);
 }
 
-/*-----------------------------------------------------------------------------
-	Not ported yet: the stock functions below are still to be written.
------------------------------------------------------------------------------*/
+// (SerializeState, UpdateAnimation, PlayAnim, NodeGetTranslation, NodeGetRotation, NodeGetScale, MeshToWorld and
+// RefreshScriptProcesses: UnLegendMeshAnim.cpp.)
 
-// !!NOT PORTED: stock 0x103aab90, 712 bytes.
-DWORD ULegendMeshInstance::SerializeState( FArchive& Ar )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::SerializeState") );
-	return 0;
-}
+// (Render: UnLegendMeshRender.cpp.)
 
-// !!NOT PORTED: stock 0x103aae90, 1808 bytes.
-UBOOL ULegendMeshInstance::UpdateAnimation(FLOAT DeltaSeconds)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::UpdateAnimation") );
-	return 0;
-}
-
-// !!NOT PORTED: stock 0x103ab670, 197 bytes.
-UBOOL ULegendMeshInstance::PlayAnim(INT Channel,FName SequenceName, FLOAT InRate, FLOAT InTweenTime, UBOOL InLooping)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::PlayAnim") );
-	return 0;
-}
-
-// !!NOT PORTED: stock 0x103a3500, 175 bytes.
-FVector ULegendMeshInstance::NodeGetTranslation(HMeshNode InNode, EMeshNodeRelType InRelType)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::NodeGetTranslation") );
-	return FVector(0,0,0);
-}
-
-// !!NOT PORTED: stock 0x103a35e0, 181 bytes.
-FRotator ULegendMeshInstance::NodeGetRotation(HMeshNode InNode, EMeshNodeRelType InRelType)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::NodeGetRotation") );
-	return FRotator(0,0,0);
-}
-
-// !!NOT PORTED: stock 0x103a36d0, 178 bytes.
-FVector ULegendMeshInstance::NodeGetScale(HMeshNode InNode, EMeshNodeRelType InRelType)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::NodeGetScale") );
-	return FVector(1,1,1);
-}
-
-// !!NOT PORTED: stock 0x103ab8a0, 272 bytes.
-UMaterial* ULegendMeshInstance::GetTexture( INT Count, AActor* Owner )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::GetTexture") );
-	return NULL;
-}
-
-// !!NOT PORTED: stock 0x1039dd00, 780 bytes.
-FMatrix ULegendMeshInstance::MeshToWorld()
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::MeshToWorld") );
-	return FMatrix::Identity;
-}
-
-// !!NOT PORTED: stock 0x103a46f0, 23079 bytes.
-void ULegendMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lights,FRenderInterface* RI)
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::Render") );
-}
-
-// !!NOT PORTED: stock 0x103a2ad0, 1288 bytes.
-void ULegendMeshInstance::RefreshScriptProcesses( DWORD RetailUnknown )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::RefreshScriptProcesses") );
-}
-
-// !!NOT PORTED: stock 0x103a3f10, 1967 bytes.
-INT ULegendMeshInstance::RefreshVertexCache( AActor* Owner, FLevelSceneNode* SceneNode, FRenderInterface* RI, INT RetailUnknown, INT& RetailUnknownOut )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::RefreshVertexCache") );
-	return 0;
-}
-
-// !!NOT PORTED: stock 0x103a1900, 718 bytes.
-UTexture* ULegendMeshInstance::ResolveTexture( const TCHAR* Name )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMeshInstance::ResolveTexture") );
-	return NULL;
-}
-
-// !!NOT PORTED: stock 0x1039c880, 382 bytes.
-FBox ULegendMesh::GetRenderBoundingBox( const AActor* Owner )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMesh::GetRenderBoundingBox") );
-	return FBox(0);
-}
-
-// !!NOT PORTED: stock 0x1039ca30, 203 bytes.
-FSphere ULegendMesh::GetRenderBoundingSphere( const AActor* Owner )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMesh::GetRenderBoundingSphere") );
-	return FSphere(0);
-}
+// (GetTexture, RefreshVertexCache, ResolveTexture, ULegendMesh::GetRenderBoundingBox and GetRenderBoundingSphere:
+// UnLegendMeshRender.cpp.)
 
 /*-----------------------------------------------------------------------------
 	The Golem library: Engine's side of it, start-up and shutdown.
@@ -1381,9 +1283,9 @@ class FLegendWorkspaceFolder : public GLM::RGemWorkspaceFolder
 {
 };
 
-// [Engine.LegendMesh] of the configuration (stock 0x10641320, 0x10641324).
-static INT		GLegendVertexCacheCount			= 0x8000;
-static UBOOL	GLegendShowVertexCacheThrashing	= 0;
+// [Engine.LegendMesh] of the configuration (stock 0x10641320, 0x10641324; UnLegendMeshRender.cpp reads them).
+INT		GLegendVertexCacheCount			= 0x8000;
+UBOOL	GLegendShowVertexCacheThrashing	= 0;
 
 //
 // Starts the library and loads the workspace, the tree of Golem files the meshes come from. (Stock 0x103a1560.)
@@ -1519,12 +1421,7 @@ static GLM::RGemBlueprintBase* LegendFindBlueprint( const TCHAR* Name, GLM::RGem
 	return NULL;
 }
 
-// !!NOT PORTED: stock 0x103abff0, 1447 bytes (the editor's making of the Golem packages from the workspace).
-INT ULegendMesh::StaticBuildPackages( const TCHAR* RetailUnknownName, INT RetailUnknown )
-{
-	RETAIL_NOT_PORTED( TEXT("ULegendMesh::StaticBuildPackages") );
-	return 0;
-}
+// (ULegendMesh::StaticBuildPackages, stock 0x103abff0: in UnLegendMeshRender.cpp.)
 
 #endif
 

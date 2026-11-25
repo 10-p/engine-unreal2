@@ -119,12 +119,12 @@ class ENGINE_API ULegendMesh : public UMesh
 	{
 		UStaticMesh*	StaticMesh;			// 0x00
 		INT				NodeIndex;			// 0x04: the node it is at ("AttachStaticMeshNode")
-		INT				DefNodeIndex;		// 0x08: (the stock code stores the same index twice)
+		INT				DefNodeIndex;		// 0x08: the index of the model's node of that name
 		FVector			Offset;				// 0x0c: "AttachStaticMeshOffsetX/Y/Z"
 		FRotator		Rotation;			// 0x18: "AttachStaticMeshOffsetPitch/Yaw/Roll", from degrees
 		FLOAT			Scale;				// 0x24: "OriginScale" times "AttachStaticMeshScale"
 		INT				bUseDelta;			// 0x28: "AttachStaticMeshUseDelta"
-		FArray			RetailUnknown2c;	// 0x2c: (!!item not read: the constructor only empties it)
+		TArray<UMaterial*>	Skins;			// 0x2c: what ULegendMeshInstance::Render swaps with the actor's Skins to draw it (unless the instance has its own)
 	};
 	struct FParticleAttachment		// (0x28 bytes; "AttachParticle...")
 	{
@@ -135,8 +135,18 @@ class ENGINE_API ULegendMesh : public UMesh
 		FRotator	Rotation;			// 0x18
 		INT			bTriggerUpdateOnly;	// 0x24: "AttachParticleTriggerUpdateOnly"
 	};
+	// The index buffers of an entity's levels of detail, by the entity's values (the entities of one blueprint share
+	// them), made from the level's primitives when ULegendMeshInstance::Render first draws the level.
+	struct FIndexCache	// (0x10 bytes; stock 0x103a03e0 constructs one)
+	{
+		GLM::IEntProps*			Props;			// 0x00: REntEntity::EntityGetProps of the entity
+		TArray<FRawIndexBuffer>	IndexBuffers;	// 0x04: by the level's index
+		FIndexCache()
+		:	Props(NULL)
+		{}
+	};
 	GLM::IEntFactory*						Factory;				// 0x58: the maker of entities inside the mesh's blueprint
-	TArray<INT>								RetailUnknown5c;		// (serialized by stock 0x103aa2d0)
+	TArray<FIndexCache>						IndexCaches;			// 0x5c (serialized by stock 0x103aa2d0)
 	TArray< TArray<FStaticMeshAttachment> >	StaticMeshAttachments;	// 0x68
 	TArray< TArray<FParticleAttachment> >	ParticleAttachments;	// 0x74
 	TArray< TArray<UMaterial*> >			AttachmentSkins;		// 0x80 (name?) materials (stock 0x103aa420)
@@ -220,32 +230,65 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 		void SetActor( AActor* InActor );
 		UBOOL ActorIsValid();
 	};
-	// The cache of evaluated vertices all instances share ([Engine.LegendMesh] GameVertexCacheCount). Not read yet.
-	class CVertexCache
+	// The cache of evaluated vertices all instances share: a ring of vertices ([Engine.LegendMesh] GameVertexCacheCount)
+	// of the dynamic streams RefreshVertexCache fills. Each entity's part of it is an item (in the entity's property
+	// "VertexCacheItem"); the items are kept in a list by their place in the ring, and an item that a new one
+	// overlaps is let go. (UnLegendMeshRender.cpp.)
+	class CVertexCacheItem	// (0x14 bytes)
 	{
 	public:
-		DWORD RetailUnknown[16];	// !!size not read: enough for the stock initialisers seen so far
+		CVertexCacheItem*	Prev;		// 0x00
+		CVertexCacheItem*	Next;		// 0x04
+		DWORD				Offset;		// 0x08: the first vertex in the ring
+		DWORD				Count;		// 0x0c: vertices (0: none held)
+		DWORD				Tag;		// 0x10: GTicks when it was last allocated (-1: none)
+		CVertexCacheItem()
+		:	Offset(0), Count(0), Tag((DWORD)-1)
+		{
+			Prev = Next = this;
+		}
+		~CVertexCacheItem()
+		{
+			Unlink();
+		}
+		void Unlink()
+		{
+			Prev->Next = Next;
+			Next->Prev = Prev;
+			Prev = Next = this;
+		}
+		void Reset();				// stock 0x1039b5a0
+		UBOOL ItemIsValid() { return Count!=0; }
+	};
+	class CVertexCache : public CVertexCacheItem	// (0x1c bytes: the list's head, the ring's size and the next free vertex)
+	{
+	public:
+		DWORD	Capacity;	// 0x14 (0 until the first Render)
+		DWORD	Cursor;		// 0x18
+		CVertexCache( DWORD InCapacity=0 );	// stock 0x1039e440
+		UBOOL Flush();						// stock 0x1039c330
+		UBOOL IntegrityCheck();				// stock 0x1039c380
+		UBOOL Allocate( CVertexCacheItem* Item, DWORD InCount, DWORD InTag, UBOOL bReset, UBOOL* bOutThrashed );	// stock 0x1039e7a0
 	};
 
 	ULegendMesh*			OurMesh;			// 0x54
 	AActor*					OurActor;			// 0x58
 	GLM::REntEntity*		Entity;				// 0x5c: made by GetEntity when first asked for
 	TArray<FSatellite>		Satellites;			// 0x60 (serialized by stock 0x1039fe00)
-	INT						RetailUnknown6c;	// (0)
-	INT						RetailUnknown70;	// (0)
+	INT						PointSkip;			// 0x6c: frames to go before RefreshVertexCache evaluates the points again
+	INT						NormalSkip;			// 0x70: the same for the normals
 	INT						RetailUnknown74;	// (-1) 0x74 and 0x78: GTicks when RefreshScriptProcesses(7) last ran (it runs once a tick)
 	INT						RetailUnknown78;	// (-1)
-	INT						RetailUnknown7c;	// (0)
+	INT						AttachmentDrawn;	// 0x7c: while Render draws an attached entity with this instance, its index + 1
 	INT						RetailUnknown80;	// the channel whose notification is being called (stock 0x1039c640)
 	INT						RetailUnknown84;	// the channel whose animation just ended (stock 0x1039e8d0)
 	INT						StatusFlags;		// 0x88: SetStatus/GetStatus (1 while UpdateAnimation runs; 2: delete the instance after it)
 	INT						RetailUnknown8c;	// how many ragdolls the entity runs (counted by the Karma callback, stock 0x1039eea0)
 	void*					RetailUnknown90;	// a GLM::IFileReadWrite: the state SerializeState loaded, for GetEntity to give the entity; closed by Destroy
 	TArray<CLegendMeshTicker> Tickers;			// 0x94: one for each channel (serialized by stock 0x1039ff60)
-	TArray<UObject*>		RetailUnknowna0;	// objects (serialized as UFont's Textures are: probably the textures ResolveTexture found)
+	TArray<UObject*>		ResolvedTextures;	// 0xa0: the textures ResolveTexture found, by name
 	TArray< TArray<AActor*> >	ParticleActors;	// 0xac: this instance's particle generators, as the mesh's ParticleAttachments
-	struct FStaticMeshAttachmentState { DWORD RetailUnknown[3]; };
-	TArray< TArray<FStaticMeshAttachmentState> > StaticMeshStates;	// 0xb8: 12 bytes for each of the mesh's StaticMeshAttachments (stock 0x103ab9f0)
+	TArray< TArray< TArray<UMaterial*> > > StaticMeshStates;	// 0xb8: for each of the mesh's StaticMeshAttachments the skins this instance draws it with; empty: the attachment's (Render; stock 0x103ab9f0)
 	INT						RetailUnknownc4;
 	FCoords					RetailUnknownc8;	// 0xc8
 
@@ -347,13 +390,31 @@ class ENGINE_API ULegendMeshInstance : public UMeshInstance
 	GLM::REntEntity* GetEntity( INT bNoCreate=0 );	// (nearly every caller passes 0)
 	void SetEntity( GLM::REntEntity* InEntity, INT bKeepOld );
 	void RefreshScriptProcesses( DWORD RetailUnknown );
-	INT RefreshVertexCache( AActor* Owner, FLevelSceneNode* SceneNode, FRenderInterface* RI, INT RetailUnknown, INT& RetailUnknownOut );
+	INT RefreshVertexCache( AActor* Owner, FLevelSceneNode* SceneNode, FRenderInterface* RI, INT SkipFrames, INT& bOutThrashed );
 	UTexture* ResolveTexture( const TCHAR* Name );
 	void SetAnimFromNet( FAnimRep& Rep, INT Channel );
 	static CVertexCache StaticVertexCache;
 protected:
 	CLegendMeshTicker* GetTicker( DWORD RetailUnknown, INT RetailUnknown2 );
 };
+
+/*-----------------------------------------------------------------------------
+	Engine's own helpers of the Golem glue shared by its source files
+	(not exported by the stock DLL).
+-----------------------------------------------------------------------------*/
+
+// Where a node is, as Unreal has it (relative to the world, the actor or the node's own frame). (Stock 0x1039b710;
+// UnLegendMeshAnim.cpp.)
+UBOOL LegendNodeTransform( AActor* Actor, GLM::REntEntity* Ent, GLM::REntNode* Node, INT RelType, FVector& OutTranslation, FRotator& OutRotation, FVector& OutScale );
+// The parts of ULegendMeshInstance::GetEntity in UnLegendMeshAnim.cpp: the attachment collector (stock 0x103a05e0), the
+// ragdoll's properties and the reload of a saved state.
+void LegendCollectAttachments( GLM::RGemBlueprintBase* Blueprint, GLM::REntEntity* Ent, TArray<ULegendMesh::FStaticMeshAttachment>* StaticMeshes, TArray<ULegendMesh::FParticleAttachment>* Particles, TArray<UMaterial*>* Skins );
+void LegendGiveKarmaProps( ULegendMeshInstance* Instance );
+void LegendLoadSavedState( ULegendMeshInstance* Instance );
+// Exec variables (stock 0x10641310, 0x10641314, 0x10641330).
+extern UBOOL	bMeshTickAll;
+extern INT		GolemStatMode;
+extern FLOAT	GolemKarmaFootAdjust;
 
 #endif
 

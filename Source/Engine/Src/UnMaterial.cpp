@@ -201,6 +201,9 @@ IMPLEMENT_FUNCTION( UMaterial, INDEX_NONE, execResetModifiers );
 #endif
 
 IMPLEMENT_CLASS(UMaterial);
+#if U2_RETAIL
+IMPLEMENT_CLASS(UTextureTypes);		// (retail: the TextureTypes.ini map GetTextureTypeFromName reads)
+#endif
 
 /*----------------------------------------------------------------------------
 	Misc material stuff

@@ -17,7 +17,11 @@ UBOOL UPackageMapLevel::CanSerializeObject( UObject* Obj )
 {
 	guardSlow(UPackageMapLevel::CanSerializeObject);
 	AActor* Actor = Cast<AActor>(Obj);
+#if U2_RETAIL	// (stock 0x1047f370: no level test)
+	if( Actor && !Actor->bStatic && !Actor->bNoDelete )
+#else
 	if( Actor && !Actor->bStatic && !Actor->bNoDelete && (Actor->XLevel == Connection->Actor->XLevel) )	// allows ParticleGenerator refs to be replicated via PackageMap.
+#endif
 //	if( Actor && !Actor->bStatic && !Actor->bNoDelete )
 	{
 		UActorChannel* Ch = Connection->ActorChannels.FindRef(Actor);
@@ -69,7 +73,11 @@ UBOOL UPackageMapLevel::SerializeObject( FArchive& Ar, UClass* Class, UObject*& 
 	else
 	{
 		AActor* Actor = Cast<AActor>(Object);
+#if U2_RETAIL	// (stock 0x1047f3d0: no level test)
+		if( Actor && !Actor->bStatic && !Actor->bNoDelete )
+#else
 		if( Actor && !Actor->bStatic && !Actor->bNoDelete && (Actor->XLevel == Connection->Actor->XLevel) )	// allows ParticleGenerator refs to be replicated via PackageMap.
+#endif
 //		if( Actor && !Actor->bStatic && !Actor->bNoDelete )
 		{
 			// Map dynamic actor through channel index.
@@ -131,7 +139,9 @@ void UNetDriver::StaticConstructor()
 	new(GetClass(),TEXT("SpawnPrioritySeconds"), RF_Public)UFloatProperty(CPP_PROPERTY(SpawnPrioritySeconds ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("ServerTravelPause"),    RF_Public)UFloatProperty(CPP_PROPERTY(ServerTravelPause    ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("MaxClientRate"),		 RF_Public)UIntProperty  (CPP_PROPERTY(MaxClientRate        ), TEXT("Client"), CPF_Config );
+#if !U2_RETAIL	// (stock 0x1047eaa0 has no MaxInternetClientRate)
 	new(GetClass(),TEXT("MaxInternetClientRate"),RF_Public)UIntProperty  (CPP_PROPERTY(MaxInternetClientRate), TEXT("Client"), CPF_Config );
+#endif
 	new(GetClass(),TEXT("NetServerMaxTickRate"), RF_Public)UIntProperty  (CPP_PROPERTY(NetServerMaxTickRate ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("LanServerMaxTickRate"), RF_Public)UIntProperty  (CPP_PROPERTY(LanServerMaxTickRate ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("AllowDownloads"),       RF_Public)UBoolProperty (CPP_PROPERTY(AllowDownloads       ), TEXT("Client"), CPF_Config );
@@ -141,8 +151,12 @@ void UNetDriver::StaticConstructor()
 	B->Inner = new(B,TEXT("StrProperty0"),RF_Public)UStrProperty;
 
 	// Default values.
+#if U2_RETAIL
+	MaxClientRate = 25000;
+#else
 	MaxClientRate = 10000;
 	MaxInternetClientRate = 7000;
+#endif
 
 	unguard;
 }
@@ -163,6 +177,19 @@ void UNetDriver::TickFlush()
 
 	unguard;
 }
+#if U2_RETAIL
+// Stock 0x1047eeb0: one function for both (the linker folded them), without a guard.
+UBOOL UNetDriver::InitConnect( FNetworkNotify* InNotify, FURL& URL, FString& Error )
+{
+	Notify = InNotify;
+	return 1;
+}
+UBOOL UNetDriver::InitListen( FNetworkNotify* InNotify, FURL& URL, FString& Error )
+{
+	Notify = InNotify;
+	return 1;
+}
+#else
 UBOOL UNetDriver::InitConnect( FNetworkNotify* InNotify, FURL& URL, FString& Error )
 {
 	guard(UNetDriver::Init);
@@ -177,6 +204,7 @@ UBOOL UNetDriver::InitListen( FNetworkNotify* InNotify, FURL& URL, FString& Erro
 	return 1;
 	unguard;
 }
+#endif
 void UNetDriver::TickDispatch( FLOAT DeltaTime )
 {
 	guard(UNetDriver::TickDispatch);

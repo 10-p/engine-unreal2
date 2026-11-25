@@ -181,7 +181,9 @@ public:
 	virtual ETexClampMode GetVClamp();
 
 	virtual void* GetRawTextureData(INT MipIndex);
+#if !U2_RETAIL	// (not in the stock Engine.dll)
 	XMP_VIRTUAL void UnloadRawTextureData( INT MipIndex );
+#endif
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips=0);
 	virtual UTexture* GetUTexture();
 };

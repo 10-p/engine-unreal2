@@ -776,6 +776,7 @@ INT APawn::AtDestinationPoint( const FVector& Dest, FLOAT Dist )
 
 /* ladderReachable()
 Pawn is on ladder. Return false if no GoalActor, else true if GoalActor is on the same ladder
+Stock 0x103de6b0.
 */
 int APawn::ladderReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 {
@@ -803,6 +804,7 @@ int APawn::ladderReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 	unguard;
 }
 
+// Stock 0x103dda80.
 int APawn::flyReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 {
 	guard(APawn::flyReachable);
@@ -865,6 +867,7 @@ int APawn::flyReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 	unguard;
 }
 
+// Stock 0x103dba00.
 int APawn::swimReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 {
 	guard(APawn::swimReachable);
@@ -905,10 +908,9 @@ int APawn::swimReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 					reachFlags = flyReachable(Dest, reachFlags, GoalActor);
 					success = reachFlags;
 				}
-				else if ( bCanWalk && (Dest.Z < Location.Z + HUMANHEIGHT + UCONST_MAXSTEPHEIGHT) ) 
+				else if ( bCanWalk && (Dest.Z < Location.Z + MaxStepHeight + 54.0) )	// (stock 54.0, not HUMANHEIGHT)
 				{
 					FCheckResult Hit(1.f);
-					FLOAT MaxStepHeight = UCONST_MAXSTEPHEIGHT;
 					GetLevel()->MoveActor(this, FVector(0,0,::Max(CollisionHeight + MaxStepHeight,Dest.Z - Location.Z)), Rotation, Hit, 1, 1);
 					if (Hit.Time == 1.f)
 					{
@@ -950,134 +952,150 @@ walkReachable returns 0 if Actor cannot reach dest, and 1 if it can reach dest b
  straight line
  actor must remain on ground at all times
  Note that Actor is not actually moved
+ Stock 0x103ddd70 (Legend: the step size depends on bCanAdjustJump and the jump distances; the jumps made on
+ the way are measured and checked against the pawn's (game) or the level's (editor) limits).
 */
 int APawn::walkReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 {
 	guard(APawn::walkReachable);
 
-	reachFlags = reachFlags | R_WALK;
-	INT success = 0;
 	FVector OriginalPos = Location;
 	FVector realVel = Velocity;
 	ETestMoveResult stillmoving = TESTMOVE_Moved;
+	reachFlags = reachFlags | R_WALK;
+	INT success = 0;
 	FLOAT Movesize = 16.f;
-	FVector Direction;
-	if (!GIsEditor)
+	FLOAT MaxUp = 0.f, MaxDown = 0.f, MaxJumpDist = 0.f;
+	if ( !GIsEditor )
 	{
-		if ( bJumpCapable )
-			Movesize = ::Max(128.f, CollisionRadius);
+		if ( bCanAdjustJump || (MaxJumpDownDistance >= 3.4028235e+38f) )
+		{
+			if ( bCanJump )
+				Movesize = ::Max(128.f, CollisionRadius);
+			else
+				Movesize = ::Max(12.f, CollisionRadius);
+		}
 		else
-			Movesize = ::Max(12.f, CollisionRadius);
+			Movesize = 32.f;
 	}
-	
-	int ticks = 100; 
+
+	int ticks = 100;
 	FLOAT MoveSizeSquared = Movesize * Movesize;
 	FCheckResult Hit(1.f);
+	FVector Direction;
 
-	while ( stillmoving == TESTMOVE_Moved ) 
+	while ( stillmoving == TESTMOVE_Moved )
 	{
 		Direction = Dest - Location;
-		if ( ReachedDestination(Direction, GoalActor) ) 
+		if ( ReachedDestination(Direction, GoalActor) )
 		{
 			stillmoving = TESTMOVE_Stopped;
 			success = 1;
+			continue;
+		}
+		Direction.Z = 0; //this is a 2D move
+		FLOAT DistanceSquared = Direction.SizeSquared(); //2D size
+		if ( DistanceSquared < MoveSizeSquared )
+			stillmoving = walkMove(Direction, Hit, GoalActor, ::Min(0.5f * CollisionRadius, 8.f));
+		else
+		{
+			Direction = Direction.SafeNormal();
+			Direction *= Movesize;
+			stillmoving = walkMove(Direction, Hit, GoalActor, MINMOVETHRESHOLD);
+		}
+		if ( stillmoving == TESTMOVE_Moved )
+		{
+			// a ledge under the pawn's middle makes the way a jump
+			FCheckResult LedgeHit(1.f);
+			FVector LedgeEnd = Location;
+			LedgeEnd.Z = Location.Z + -1.f * (0.5f * CollisionHeight + MaxStepHeight + 4.0);
+			GetLevel()->SingleLineCheck(LedgeHit, this, LedgeEnd, Location, TRACE_World|TRACE_StopAtFirstHit, FVector(0.5f * CollisionRadius, 0.5f * CollisionRadius, 0.5f * CollisionHeight));
+			if ( LedgeHit.Time == 1.f )
+				reachFlags = reachFlags | R_JUMP;
 		}
 		else
 		{
-			Direction.Z = 0; //this is a 2D move
-			FLOAT DistanceSquared = Direction.SizeSquared(); //2D size
-			if ( DistanceSquared < MoveSizeSquared) 
-				stillmoving = walkMove(Direction, Hit, GoalActor, 8.f);
-			else
+			if ( stillmoving == TESTMOVE_HitGoal ) //bumped into goal
 			{
-				Direction = Direction.SafeNormal();
-				Direction *= Movesize;
-				stillmoving = walkMove(Direction, Hit, GoalActor, MINMOVETHRESHOLD);
-			} 
-			if (stillmoving != TESTMOVE_Moved)
-			{
-				if ( stillmoving == TESTMOVE_HitGoal ) //bumped into goal
-				{
-					stillmoving = TESTMOVE_Stopped;
-					success = 1;
-				}
-				else if ( Region.ZoneNumber == 0 )
-				{
-					debugf(TEXT("Walked out of world!!!"));
-					stillmoving = TESTMOVE_Stopped;
-					success = 0;
-				}
-				else if (bCanFly)
-				{
-					stillmoving = TESTMOVE_Stopped;
-					reachFlags = flyReachable(Dest, reachFlags, GoalActor);
-					success = reachFlags;
-				}
-				else if ( bJumpCapable ) 
-				{
-					reachFlags = reachFlags | R_JUMP;	
-					if (stillmoving == TESTMOVE_Fell) 
-					{
-						FVector Landing = Dest;
-						if ( GoalActor )
-							Landing.Z = Landing.Z - GoalActor->CollisionHeight + CollisionHeight;
-						stillmoving = FindBestJump(Landing);
-					}
-					else if (stillmoving == TESTMOVE_Stopped)
-					{
-						stillmoving = FindJumpUp(Direction);
-						if ( stillmoving == TESTMOVE_HitGoal ) //bumped into goal
-						{
-							stillmoving = TESTMOVE_Stopped;
-							success = 1;
-						}
-					}
-				}
-				else if ( (stillmoving == TESTMOVE_Fell) && (Movesize > UCONST_MAXSTEPHEIGHT) ) //try smaller  
-				{
-					stillmoving = TESTMOVE_Moved;
-					Movesize = UCONST_MAXSTEPHEIGHT;
-				}
+				stillmoving = TESTMOVE_Stopped;
+				success = 1;
 			}
-			else if ( GIsEditor )// FIXME - make sure fully on path
-			{
-				FCheckResult Hit(1.f);
-				GetLevel()->SingleLineCheck(Hit, this, Location + FVector(0,0,-1 * (0.5f * CollisionHeight + UCONST_MAXSTEPHEIGHT + 4.0)) , Location, TRACE_World|TRACE_StopAtFirstHit, 0.5f * GetCylinderExtent());
-				if ( Hit.Time == 1.f )
-					reachFlags = reachFlags | R_JUMP;	
-			}
-			
-			if ( HurtByVolume(this) ) 
+			else if ( Region.ZoneNumber == 0 )
 			{
 				stillmoving = TESTMOVE_Stopped;
 				success = 0;
 			}
-			else if ( PhysicsVolume->bWaterVolume ) 
+			else if ( bCanFly )
 			{
-				//debugf("swim from walk");
 				stillmoving = TESTMOVE_Stopped;
-				if (bCanSwim )
+				reachFlags = flyReachable(Dest, reachFlags, GoalActor);
+				success = reachFlags;
+			}
+			if ( bCanJump && (bIsRealPlayer || !Hit.Actor || !Hit.Actor->bBlockNavigation) )
+			{
+				reachFlags = reachFlags | R_JUMP;
+				FVector JumpStart = Location;
+				if ( stillmoving == TESTMOVE_Fell )
 				{
-					reachFlags = swimReachable(Dest, reachFlags, GoalActor);
-					success = reachFlags;
+					FVector Landing = Dest;
+					if ( GoalActor )
+						Landing.Z = Landing.Z - GoalActor->CollisionHeight + CollisionHeight;
+					stillmoving = FindBestJump(Landing);
 				}
+				else if ( stillmoving == TESTMOVE_Stopped )
+				{
+					stillmoving = FindJumpUp(Direction);
+					if ( stillmoving == TESTMOVE_HitGoal ) //bumped into goal
+					{
+						stillmoving = TESTMOVE_Stopped;
+						success = 1;
+					}
+				}
+				FLOAT JumpDist = (Location - JumpStart).Size();
+				FLOAT JumpZ = Location.Z - JumpStart.Z;
+				MaxJumpDist = ::Max(MaxJumpDist, JumpDist);
+				if ( JumpZ > 0.f )
+					MaxUp = ::Max(MaxUp, JumpZ);
+				else
+					MaxDown = ::Max(MaxDown, -JumpZ);
 			}
-			else if ( bCanClimbLadders && PhysicsVolume->IsA(ALadderVolume::StaticClass()) 
-					&& GoalActor && (GoalActor->PhysicsVolume == PhysicsVolume) )
+			else if ( (stillmoving == TESTMOVE_Fell) && (Movesize > MaxStepHeight) ) //try smaller
 			{
-				stillmoving = TESTMOVE_Stopped;
-				ALadderVolume *RealLadder = OnLadder;
-				OnLadder = Cast<ALadderVolume>(PhysicsVolume);
-				success = ( Abs((Dest - Location) | OnLadder->ClimbDir) < ::Max(CollisionHeight,GoalActor->CollisionHeight) );
-				OnLadder = RealLadder;
+				stillmoving = TESTMOVE_Moved;
+				Movesize = MaxStepHeight;
 			}
+		}
 
-			ticks--;
-			if (ticks < 0)
+		if ( HurtByVolume(this) )
+		{
+			stillmoving = TESTMOVE_Stopped;
+			success = 0;
+		}
+		else if ( PhysicsVolume->bWaterVolume )
+		{
+			stillmoving = TESTMOVE_Stopped;
+			if ( bCanSwim )
 			{
-				//debugf(TEXT("OUT OF TICKS"));
-				stillmoving = TESTMOVE_Stopped;
+				reachFlags = swimReachable(Dest, reachFlags, GoalActor);
+				success = reachFlags;
 			}
+		}
+		else if ( bCanClimbLadders && PhysicsVolume->IsA(ALadderVolume::StaticClass())
+				&& GoalActor && (GoalActor->PhysicsVolume == PhysicsVolume) )
+		{
+			ALadderVolume *RealLadder = OnLadder;
+			stillmoving = TESTMOVE_Stopped;
+			OnLadder = Cast<ALadderVolume>(PhysicsVolume);
+			success = ( Abs((Dest - Location) | OnLadder->ClimbDir) < ::Max(CollisionHeight,GoalActor->CollisionHeight) );
+			OnLadder = RealLadder;
+		}
+
+		ticks--;
+		if ( ticks < 0 )
+		{
+			debugf(NAME_DevPath, TEXT("WARNING: !!mdf (%0.3f): All ticks used up in walkReachable for %s --> %s (%0.3f,%0.3f,%0.3f --> %0.3f,%0.3f,%0.3f) -- possible performance issue?!"),
+				GetLevel()->TimeSeconds, GetName(), GoalActor ? GoalActor->GetName() : TEXT(""), Location.X, Location.Y, Location.Z, Dest.X, Dest.Y, Dest.Z);
+			stillmoving = TESTMOVE_Stopped;
 		}
 	}
 	if ( !success && GoalActor && GoalActor->IsA(AWarpZoneMarker::StaticClass()) )
@@ -1085,40 +1103,44 @@ int APawn::walkReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 
 	GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
 	Velocity = realVel;
-	if (success)
-		return reachFlags;
-	else
+	if ( !success )
 		return 0;
+	if ( !GIsEditor )
+	{
+		if ( (MaxDown <= MaxJumpDownDistance) && (MaxUp <= MaxJumpUpDistance) && (MaxJumpDist <= MaxJumpDistance) )
+			return reachFlags;
+	}
+	else if ( (!(reachFlags & R_FLY) || !GetLevel()->GetLevelInfo()->bPathsFilterFly)
+			&& (!(reachFlags & R_SWIM) || !GetLevel()->GetLevelInfo()->bPathsFilterSwim)
+			&& (MaxDown <= GetLevel()->GetLevelInfo()->PathsMaxJumpDownDistance)
+			&& (MaxUp <= GetLevel()->GetLevelInfo()->PathsMaxJumpUpDistance)
+			&& (MaxJumpDist <= GetLevel()->GetLevelInfo()->PathsMaxJumpDistance) )
+		return reachFlags;
+	return 0;
 	unguard;
 }
 
-/* jumpLanding()
-determine landing position of current fall, given testVel as initial velocity.
-Assumes near-zero acceleration by pawn during jump (make sure creatures do this in script 
-- e.g. no air control)
-*/
-
+// Stock 0x103dc5e0.
 ETestMoveResult APawn::FindJumpUp(FVector Direction)
 {
 	guard(APawn::FindJumpUp);
 
-	FCheckResult Hit(1.f);
 	FVector StartLocation = Location;
-	GetLevel()->MoveActor(this, FVector(0,0,MAXJUMPHEIGHT - UCONST_MAXSTEPHEIGHT), Rotation, Hit, 1, 1);
+	FCheckResult Hit(1.f);
+	GetLevel()->MoveActor(this, FVector(0,0,94.f - MaxStepHeight), Rotation, Hit, 1, 1);
 	ETestMoveResult success = walkMove(Direction, Hit, NULL, MINMOVETHRESHOLD);
 
 	StartLocation.Z = Location.Z;
-	if ( success != TESTMOVE_Stopped ) 
+	if ( success == TESTMOVE_Stopped )
 	{
-		GetLevel()->MoveActor(this, FVector(0,0,-1.f * MAXJUMPHEIGHT), Rotation, Hit, 1, 1);
-		// verify walkmove didn't just step down
-		StartLocation.Z = Location.Z;
-		if ((StartLocation - Location).SizeSquared() < MINMOVETHRESHOLD * MINMOVETHRESHOLD) 
-			return TESTMOVE_Stopped;
-	}
-	else
 		GetLevel()->FarMoveActor(this, StartLocation, 1, 1);
-
+		return TESTMOVE_Stopped;
+	}
+	GetLevel()->MoveActor(this, FVector(0,0,-94.f), Rotation, Hit, 1, 1);
+	// verify walkmove didn't just step down
+	StartLocation.Z = Location.Z;
+	if ( (StartLocation - Location).SizeSquared() < MINMOVETHRESHOLD * MINMOVETHRESHOLD )
+		return TESTMOVE_Stopped;
 	return success;
 
 	unguard;
@@ -1128,100 +1150,70 @@ ETestMoveResult APawn::FindJumpUp(FVector Direction)
 returns a recommended Jump velocity vector, given a desired speed in the XY direction,
 a minimum Z direction velocity, and a maximum Z direction jump velocity (JumpZ) to reach
 the Dest point
+Stock 0x103d9180: a pawn that cannot adjust its jumps jumps straight (up, or down to a lower Dest).
 */
 FVector APawn::SuggestJumpVelocity(FVector Dest, FLOAT XYSpeed, FLOAT BaseZ)
 {
 	guard(APawn::SuggestJumpVelocity);
 
-	if ( GIsEditor )
-		return SuggestFallVelocity(Dest, Location, XYSpeed, BaseZ, JumpZ, GroundSpeed);
-
-	FLOAT GravityZ = 0.5f * PhysicsVolume->Gravity.Z;
-
 	FVector SuggestedVelocity = Dest - Location;
 	FLOAT DistZ = SuggestedVelocity.Z;
 	SuggestedVelocity.Z = 0.f;
 	FLOAT XYDist = SuggestedVelocity.Size();
-	if ( XYDist == 0.f )
-		return FVector(0.f,0.f,::Max(BaseZ,JumpZ));
+	if ( (XYDist == 0.f) || (XYSpeed == 0.f) || !bCanAdjustJump )
+	{
+		if ( DistZ < 0.0 )
+			return FVector(0.f, 0.f, -1.f * ::Max(BaseZ, JumpZ));
+		return FVector(0.f, 0.f, ::Max(BaseZ, JumpZ));
+	}
 	SuggestedVelocity = SuggestedVelocity/XYDist;
 
 	// check for negative gravity
-	if ( PhysicsVolume->Gravity.Z >= 0 ) 
-	{
-		SuggestedVelocity *= GroundSpeed;
-		return SuggestedVelocity;
-	}
+	if ( PhysicsVolume->Gravity.Z >= 0.f )
+		return SuggestedVelocity * XYSpeed;
 
-	//FIXME - remove XYSpeed parameter
-	// start with Z of either BaseZ or BaseZ+JumpZ
-	FLOAT MinReachTime = XYDist/GroundSpeed; 
-	FLOAT SuggestedZ = DistZ/MinReachTime - GravityZ * MinReachTime;
-	if ( SuggestedZ > BaseZ )
+	FLOAT ReachTime = XYDist/XYSpeed;
+	FLOAT SuggestedZ = DistZ/ReachTime - ReachTime * PhysicsVolume->Gravity.Z * 0.5f;
+	if ( (SuggestedZ < BaseZ) && (PhysicsVolume->Gravity.Z != 0.f) )
 	{
-		if ( SuggestedZ > BaseZ + 0.5f * JumpZ )
-			SuggestedZ = BaseZ + JumpZ;
-		else
-			SuggestedZ = BaseZ + 0.5f * JumpZ;
-	}
-	else
+		FLOAT FallTime = ::Max((FLOAT)(appSqrt(BaseZ * BaseZ + 2.f * DistZ * PhysicsVolume->Gravity.Z) - BaseZ)/PhysicsVolume->Gravity.Z, 0.05f);
+		XYSpeed = ::Min(GroundSpeed, XYDist/FallTime);
 		SuggestedZ = BaseZ;
-
-	FLOAT X = SuggestedZ * SuggestedZ + 4.f * DistZ * GravityZ;
-	if ( X >= 0.f )
-	{
-		FLOAT ReachTime = (-1.f * SuggestedZ - appSqrt(X))/(2.f * GravityZ);
-		XYSpeed = ::Min(GroundSpeed, XYDist/ReachTime);
 	}
-	SuggestedVelocity *= XYSpeed;
-	SuggestedVelocity.Z = SuggestedZ;
+	SuggestedVelocity.X *= XYSpeed;
+	SuggestedVelocity.Y *= XYSpeed;
+	SuggestedVelocity.Z = ::Min(SuggestedZ, BaseZ + JumpZ);
 	return SuggestedVelocity;
 
 	unguard;
 }
 
-/* Find best jump from current position toward destination.  Assumes that there is no immediate 
-barrier.  Sets Landing to the expected Landing, and moves actor if moveActor is set 
+/* Find best jump from current position toward destination.  Assumes that there is no immediate
+barrier.  Sets Landing to the expected Landing, and moves actor if moveActor is set
+Stock 0x103dc820.
 */
 ETestMoveResult APawn::FindBestJump(FVector Dest)
 {
 	guard(APawn::FindBestJump);
 
-	FVector realLocation = Location;
-
-	//debugf("Jump best to %f %f %f from %f %f %f",Dest.X,Dest.Y,Dest.Z,Location.X,Location.Y, Location.Z);
 	FVector vel = SuggestJumpVelocity(Dest, GroundSpeed, 0.f);
 
 	// Now imagine jump
-	ETestMoveResult success = jumpLanding(vel, 1);
+	ETestMoveResult success = FallLanding(vel, MaxFallSpeed, 1);
 	if ( success != TESTMOVE_Stopped )
 	{
-		if ( HurtByVolume(this) ) 
+		if ( HurtByVolume(this) || (!bCanSwim && PhysicsVolume->bWaterVolume) )
 			success = TESTMOVE_Stopped;
-		else if (!bCanSwim && PhysicsVolume->bWaterVolume )
-			success = TESTMOVE_Stopped;
-		else
-		{
-			FVector olddist = Dest - realLocation;
-			FVector dist = Dest - Location;
-			FLOAT netchange = olddist.Size2D();
-			netchange -= dist.Size2D();
-			if ( netchange > 0.f )
-				success = TESTMOVE_Moved;
-			else
-				success = TESTMOVE_Stopped;
-		}
 	}
-	//debugf("New Loc %f %f %f success %d",Location.X, Location.Y, Location.Z, success);
-	// FIXME? - if failed, imagine with no jumpZ (step out first)
 	return success;
 	unguard;
 }
 
-/* walkMove() 
+/* walkMove()
 - returns 1 if move happened, zero if it didn't because of barrier, and -1
 if it didn't because of ledge
 Move direction must not be adjusted.
+Stock 0x103d9400: a pawn that is not a real player stops at actors that block navigation.
 */
 ETestMoveResult APawn::walkMove(FVector Delta, FCheckResult& Hit, AActor* GoalActor, FLOAT threshold)
 {
@@ -1231,22 +1223,23 @@ ETestMoveResult APawn::walkMove(FVector Delta, FCheckResult& Hit, AActor* GoalAc
 	Delta.Z = 0.f;
 	//-------------------------------------------------------------------------------------------
 	//Perform the move
-	FVector GravDir = FVector(0.f,0.f,-1.f);
-	if ( PhysicsVolume->Gravity.Z > 0.f )
-		GravDir.Z = 1.f; 
-	FVector Down = GravDir * UCONST_MAXSTEPHEIGHT;
+	FLOAT GravDir = (PhysicsVolume->Gravity.Z > 0.f) ? 1.f : -1.f;
+	FVector Down = FVector(0.f, 0.f, GravDir * MaxStepHeight);
+	FVector Up = Down * -1.f;
 
 	GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 	if ( GoalActor && (Hit.Actor == GoalActor) )
-		return HitGoal(GoalActor); 
+		return TESTMOVE_HitGoal;
 	FVector StopLocation = Location;
-	if(Hit.Time < 1.f) //try to step up
+	if ( Hit.Time < 1.f ) //try to step up
 	{
 		Delta = Delta * (1.f - Hit.Time);
-		GetLevel()->MoveActor(this, -1.f * Down, Rotation, Hit, 1, 1); 
+		if ( Hit.Actor && !bIsRealPlayer && Hit.Actor->bBlockNavigation )
+			return TESTMOVE_Stopped;
+		GetLevel()->MoveActor(this, Up, Rotation, Hit, 1, 1);
 		GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 		if ( GoalActor && (Hit.Actor == GoalActor) )
-			return HitGoal(GoalActor); 
+			return TESTMOVE_HitGoal;
 		GetLevel()->MoveActor(this, Down, Rotation, Hit, 1, 1);
 		if ( (Hit.Time < 1.f) && (Hit.Normal.Z < UCONST_MINFLOORZ) )
 		{
@@ -1258,64 +1251,66 @@ ETestMoveResult APawn::walkMove(FVector Delta, FCheckResult& Hit, AActor* GoalAc
 
 	//drop to floor
 	FVector Loc = Location;
-	Down = GravDir * (UCONST_MAXSTEPHEIGHT + 2.f);
-	GetLevel()->MoveActor(this, Down, Rotation, Hit, 1, 1);
+	FLOAT DropHeight = MaxStepHeight + 2.f;
+	GetLevel()->MoveActor(this, FVector(DropHeight * 0.f, DropHeight * 0.f, DropHeight * GravDir), Rotation, Hit, 1, 1);
 	if ( (Hit.Time == 1.f) || (Hit.Normal.Z < UCONST_MINFLOORZ) ) //then falling
 	{
 		GetLevel()->FarMoveActor(this, Loc, 1, 1);
 		return TESTMOVE_Fell;
 	}
 	if ( GoalActor && (Hit.Actor == GoalActor) )
-		return HitGoal(GoalActor); 
+		return TESTMOVE_HitGoal;
 
 	//check if move successful
-	if ((Location - StartLocation).SizeSquared() < threshold * threshold) 
+	if ( (Location - StartLocation).SizeSquared() < threshold * threshold )
 		return TESTMOVE_Stopped;
 
 	return TESTMOVE_Moved;
 	unguard;
 }
 
+// Stock 0x103d9880.
 ETestMoveResult APawn::flyMove(FVector Delta, AActor* GoalActor, FLOAT threshold)
 {
 	guard(APawn::flyMove);
 
 	FVector StartLocation = Location;
-	FVector Down = FVector(0,0,-1) * UCONST_MAXSTEPHEIGHT;
+	FVector Down = FVector(0,0,-1) * MaxStepHeight;
 	FVector Up = -1 * Down;
 	FCheckResult Hit(1.f);
 
 	GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 	if ( GoalActor && (Hit.Actor == GoalActor) )
-		return HitGoal(GoalActor);
+		return TESTMOVE_HitGoal;
 	if (Hit.Time < 1.f) //try to step up
 	{
 		Delta = Delta * (1.f - Hit.Time);
-		GetLevel()->MoveActor(this, Up, Rotation, Hit, 1, 1); 
+		GetLevel()->MoveActor(this, Up, Rotation, Hit, 1, 1);
 		GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 		if ( GoalActor && (Hit.Actor == GoalActor) )
-			return HitGoal(GoalActor);
+			return TESTMOVE_HitGoal;
 	}
 
-	if ((Location - StartLocation).SizeSquared() < threshold * threshold) 
+	if ((Location - StartLocation).SizeSquared() < threshold * threshold)
 		return TESTMOVE_Stopped;
 
 	return TESTMOVE_Moved;
 	unguard;
 }
 
+// Stock 0x103d9b20.
 ETestMoveResult APawn::swimMove(FVector Delta, AActor* GoalActor, FLOAT threshold)
 {
 	guard(APawn::swimMove);
 
 	FVector StartLocation = Location;
-	FVector Down = FVector(0,0,-1) * UCONST_MAXSTEPHEIGHT;
+	FVector Down = FVector(0,0,-1) * MaxStepHeight;
 	FVector Up = -1 * Down;
 	FCheckResult Hit(1.f);
 
 	GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 	if ( GoalActor && (Hit.Actor == GoalActor) )
-		return HitGoal(GoalActor);
+		return TESTMOVE_HitGoal;
 	if ( !PhysicsVolume->bWaterVolume )
 	{
 		FVector End = findWaterLine(StartLocation, Location);
@@ -1326,13 +1321,13 @@ ETestMoveResult APawn::swimMove(FVector Delta, AActor* GoalActor, FLOAT threshol
 	else if (Hit.Time < 1.f) //try to step up
 	{
 		Delta = Delta * (1.f - Hit.Time);
-		GetLevel()->MoveActor(this, Up, Rotation, Hit, 1, 1); 
+		GetLevel()->MoveActor(this, Up, Rotation, Hit, 1, 1);
 		GetLevel()->MoveActor(this, Delta, Rotation, Hit, 1, 1);
 		if ( GoalActor && (Hit.Actor == GoalActor) )
-			return HitGoal(GoalActor); //bumped into goal
+			return TESTMOVE_HitGoal; //bumped into goal
 	}
 
-	if ((Location - StartLocation).SizeSquared() < threshold * threshold) 
+	if ((Location - StartLocation).SizeSquared() < threshold * threshold)
 		return TESTMOVE_Stopped;
 
 	return TESTMOVE_Moved;
@@ -1344,6 +1339,7 @@ Check if could jump up over obstruction (only if there is a knee height obstruct
 If so, start jump, and return current destination
 Else, try to step around - return a destination 90 degrees right or left depending on traces
 out and floor checks
+Stock 0x103dc920 (the build 829 code: traces against all blocking actors, the jump goes away from the wall).
 */
 UBOOL APawn::PickWallAdjust(FVector WallHitNormal)
 {
@@ -1370,58 +1366,42 @@ UBOOL APawn::PickWallAdjust(FVector WallHitNormal)
 	if ( Dist == 0.f )
 		return false;
 	Dir = Dir/Dist;
-	GetLevel()->SingleLineCheck( Hit, this, Controller->Destination, ViewPoint, TRACE_World|TRACE_StopAtFirstHit );
-	if ( Hit.Actor && (Hit.Actor != MoveTarget) )
+	GetLevel()->SingleLineCheck( Hit, this, Controller->Destination, ViewPoint, TRACE_AllBlocking|TRACE_StopAtFirstHit );
+	if ( Hit.Actor != MoveTarget )
 		AdjustDist += CollisionRadius;
 
 	//look left and right
 	FVector Left = FVector(Dir.Y, -1 * Dir.X, 0);
 	INT bCheckRight = 0;
 	FVector CheckLeft = Left * 1.4f * CollisionRadius;
-	GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_World|TRACE_StopAtFirstHit); 
-	if ( Hit.Actor && (Hit.Actor != MoveTarget) ) //try right
+	GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_AllBlocking|TRACE_StopAtFirstHit);
+	if ( Hit.Actor != MoveTarget ) //try right
 	{
 		bCheckRight = 1;
 		Left *= -1;
 		CheckLeft *= -1;
-		GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_World|TRACE_StopAtFirstHit); 
-	}
-	if ( Hit.Actor && (Hit.Actor != MoveTarget) ) //neither side has visibility
-	{
-		return false;
+		GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_AllBlocking|TRACE_StopAtFirstHit);
+		if ( Hit.Actor != MoveTarget ) //neither side has visibility
+			return false;
 	}
 
 	FVector Out = 14.f * Dir;
-	if ( (Physics == PHYS_Walking) && bCanJump ) 
+	if ( (Physics == PHYS_Walking) && bCanJump )
 	{
 		// try step up first
-#if 0 //!!MERGE
-		FLOAT JumpScale = bCanDoubleJump ? 2.f : 1.f;
-#else
-		FLOAT JumpScale = 1.f;
-#endif
-		FVector Up = FVector(0.f,0.f,JumpScale*MAXJUMPHEIGHT); 
-		GetLevel()->SingleLineCheck(Hit, this, Location + Up, Location, TRACE_World, GetCylinderExtent());
-		FLOAT FirstHit = Hit.Time;
-		if ( FirstHit > 0.5f/JumpScale )
+		FVector Up = FVector(0.f,0.f,94.f);
+		GetLevel()->SingleLineCheck(Hit, this, Location + Up, Location, TRACE_AllBlocking, GetCylinderExtent());
+		if ( Hit.Time > 0.5 )
 		{
-			GetLevel()->SingleLineCheck(Hit, this, Location + Up * Hit.Time + Out, Location + Up * Hit.Time, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
-			if ( (Hit.Time < 1.f) && (JumpScale > 1.f) && (FirstHit > 1.f/JumpScale) )
+			GetLevel()->SingleLineCheck(Hit, this, Location + Up * Hit.Time + Out, Location + Up * Hit.Time, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
+			if ( Hit.Time == 1.f )
 			{
-				Up = FVector(0.f,0.f,MAXJUMPHEIGHT); 
-				GetLevel()->SingleLineCheck(Hit, this, Location + Up + Out, Location + Up, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
-			}
-			if (Hit.Time == 1.f)
-			{
-				Dir = Controller->Destination - Location;
+				Dir = -1.f * WallHitNormal;
 				Dir.Z = 0.f;
-				Dir = Dir.SafeNormal();
 				Velocity = GroundSpeed * Dir;
 				Acceleration = AccelRate * Dir;
 				Velocity.Z = JumpZ;
-				bNoJumpAdjust = true; // don't let script adjust this jump again
-				Controller->bJumpOverWall = true;
-				Controller->bNotifyApex = true;
+				bBlockAdjustJump = true; // don't let script adjust this jump again
 				setPhysics(PHYS_Falling);
 				return 1;
 			}
@@ -1430,28 +1410,28 @@ UBOOL APawn::PickWallAdjust(FVector WallHitNormal)
 
 	//try step left or right
 	Left *= AdjustDist;
-	GetLevel()->SingleLineCheck(Hit, this, Location + Left, Location, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
+	GetLevel()->SingleLineCheck(Hit, this, Location + Left, Location, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 	if (Hit.Time == 1.f)
 	{
-		GetLevel()->SingleLineCheck(Hit, this, Location + Left + Out, Location + Left, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
+		GetLevel()->SingleLineCheck(Hit, this, Location + Left + Out, Location + Left, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 		if (Hit.Time == 1.f)
 		{
 			Controller->SetAdjustLocation(Location + Left);
 			return true;
 		}
 	}
-	
+
 	if ( !bCheckRight ) // if didn't already try right, now try it
 	{
 		CheckLeft *= -1;
-		GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_World|TRACE_StopAtFirstHit); 
+		GetLevel()->SingleLineCheck(Hit, this, Controller->Destination, ViewPoint + CheckLeft, TRACE_AllBlocking|TRACE_StopAtFirstHit);
 		if ( Hit.Time < 1.f )
 			return false;
 		Left *= -1;
-		GetLevel()->SingleLineCheck(Hit, this, Location + Left, Location, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
+		GetLevel()->SingleLineCheck(Hit, this, Location + Left, Location, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 		if (Hit.Time == 1.f)
 		{
-			GetLevel()->SingleLineCheck(Hit, this, Location + Left + Out, Location + Left, TRACE_World|TRACE_StopAtFirstHit, GetCylinderExtent());
+			GetLevel()->SingleLineCheck(Hit, this, Location + Left + Out, Location + Left, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 			if (Hit.Time == 1.f)
 			{
 				Controller->SetAdjustLocation(Location + Left);
@@ -1465,6 +1445,7 @@ UBOOL APawn::PickWallAdjust(FVector WallHitNormal)
 
 /* Pick3DWallAdjust()
 pick wall adjust when swimming or flying
+Stock 0x103d9e80.
 */
 UBOOL APawn::Pick3DWallAdjust(FVector WallHitNormal)
 {
@@ -1836,3 +1817,147 @@ void APawn::UpdateMovementAnimation(FLOAT DeltaSeconds)
 	The End.
 -----------------------------------------------------------------------------*/
 
+
+// Stock 0x103d7440: the controller's aim, or the pawn's rotation.
+FRotator APawn::GetAimRotation()
+{
+	guard(APawn::GetAimRotation);
+	if( !Controller )
+		return Rotation;
+	return Controller->GetAimRotation();
+	unguard;
+}
+
+// Stock 0x103d7480.
+void APawn::execGetAimRotation( FFrame& Stack, RESULT_DECL )
+{
+	guard(APawn::execGetAimRotation);
+	P_FINISH;
+	*(FRotator*)Result = GetAimRotation();
+	unguardexec;
+}
+
+// Stock 0x103d7570.
+INT APawn::GetTeam()
+{
+	if( PlayerReplicationInfo && PlayerReplicationInfo->Team )
+		return PlayerReplicationInfo->Team->TeamIndex;
+	return TeamNumber;
+}
+
+// Stock 0x103d75a0: 1 friends, 0 neutral, -1 enemies. Team 0 is the player's (pawns bFriendlyToPlayerTeam are
+// its friends unless bStrict), 100 is everybody's enemy, 101 the enemy of its own default team, 102 of its own
+// class, 85 friends with its relatives; OtherTeam < 0 takes the other pawn's team.
+INT APawn::CompareTeams( APawn* Other, INT OtherTeam, INT bStrict )
+{
+	guard(APawn::CompareTeams);
+	INT MyTeam = GetTeam();
+	if( !bStrict && MyTeam == 0 )
+	{
+		if( Other && Other->bFriendlyToPlayerTeam )
+			return 1;
+	}
+	else if( MyTeam == 100 && Other->Controller && !Other->bAmbientCreature )
+		return -1;
+	if( OtherTeam < 0 )
+	{
+		OtherTeam = MyTeam;
+		if( Other )
+			OtherTeam = Other->GetTeam();
+	}
+	if( !bStrict && OtherTeam == 0 && bFriendlyToPlayerTeam )
+		return 1;
+	if( MyTeam == 101 )
+	{
+		INT DefaultTeam = (PlayerReplicationInfo && PlayerReplicationInfo->Team)
+			? ((ATeamInfo*)PlayerReplicationInfo->Team->GetClass()->GetDefaultObject())->TeamIndex
+			: ((APawn*)GetClass()->GetDefaultObject())->TeamNumber;
+		if( DefaultTeam == OtherTeam )
+			return -1;
+	}
+	else if( MyTeam == 102 )
+	{
+		if( !Other || GetClass() == Other->GetClass() )
+			return -1;
+	}
+	else if( MyTeam == 85 )
+	{
+		if( OtherTeam != 85 )
+			return -1;
+		if( !Other )
+			return 0;
+		return (GetClass()->IsChildOf(Other->GetClass()) || Other->GetClass()->IsChildOf(GetClass())) ? 1 : 0;
+	}
+	return (MyTeam == OtherTeam) ? 1 : -1;
+	unguard;
+}
+
+// Stock 0x103d7200: whether the pawn's jumps limit where it can go.
+INT APawn::ConstrainedReachability()
+{
+	return !( bCanAdjustJump && MaxJumpDownDistance >= 3.4028235e+38f && MaxJumpUpDistance >= 3.4028235e+38f && MaxJumpDistance >= 3.4028235e+38f );
+}
+
+// Stock 0x103d7280.
+void APawn::ClearReachabilityConstraints()
+{
+	bCanAdjustJump = 1;
+	MaxJumpDownDistance = 3.4028235e+38f;
+	MaxJumpUpDistance = 3.4028235e+38f;
+	MaxJumpDistance = 3.4028235e+38f;
+}
+
+// (Stock: AAIController's, 0x103d7c10 / 0x103d7c40, which the pawn's table shares.)
+void APawn::ClockScriptCycles()
+{
+	if( GScriptEntryTag > 0 )
+		clock(GetLevel()->PCNPCScriptCycles);
+}
+void APawn::UnClockScriptCycles()
+{
+	if( GScriptEntryTag > 0 )
+		unclock(GetLevel()->PCNPCScriptCycles);
+}
+
+// Stock 0x103d8820: the new stance's cylinder (standing: the class default), if it fits; the mesh stays on
+// the floor. A test change only moves the pawn.
+void APawn::AttemptStanceChange( BYTE NewStance, INT bTest )
+{
+	guard(APawn::AttemptStanceChange);
+	if( Stance == NewStance )
+		return;
+	FLOAT NewRadius, NewHeight;
+	if( NewStance == 1 )
+	{
+		NewRadius = GetClass()->GetDefaultActor()->CollisionRadius;
+		NewHeight = GetClass()->GetDefaultActor()->CollisionHeight;
+	}
+	else if( NewStance == 2 )
+	{
+		NewRadius = CrouchRadius;
+		NewHeight = CrouchHeight;
+	}
+	else if( NewStance == 3 )
+	{
+		NewRadius = ProneRadius;
+		NewHeight = ProneHeight;
+	}
+	else
+	{
+		GLog->Logf( TEXT("WARNING: invalid stance in AttemptStanceChange") );
+		return;
+	}
+	FLOAT HeightAdjust = NewHeight - CollisionHeight;
+	if( !ShouldFit( NewRadius, NewHeight, HeightAdjust ) )
+		return;
+	PrePivot.Z -= HeightAdjust;
+	SetCollisionSize( NewRadius, NewHeight );
+	GetLevel()->FarMoveActor( this, FVector(Location.X, Location.Y, Location.Z + HeightAdjust), bTest, 0, 0 );
+	if( !bTest )
+	{
+		bNetDirty = true;
+		eventNotifyStanceChange( NewStance, HeightAdjust );
+		Stance = NewStance;
+	}
+	unguard;
+}

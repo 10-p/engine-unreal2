@@ -470,6 +470,10 @@ void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample )
 	FColor* Colors = GetColors();
 	switch( Format )
 	{
+#if U2_RETAIL	// (stock 0x10468c10: no mipmaps of L8 textures, and nothing else differs)
+	case TEXF_L8:
+		return;
+#else
 	case TEXF_L8:
 		{
 			FPlane C(0,0,0,0);
@@ -481,6 +485,7 @@ void UTexture::CreateMips( UBOOL FullMips, UBOOL Downsample )
 			MipZero = FColor(C/Mips(0).DataArray.Num());
 		}
 		break;
+#endif
 	case TEXF_P8:
 		{
 			check(Palette!=NULL);
@@ -1949,6 +1954,7 @@ void* FStaticTexture::GetRawTextureData(INT MipIndex)
 }
 
 
+#if !U2_RETAIL	// (XMP's: no such function in the stock Engine.dll)
 //
 //	FStaticTexture::UnloadRawTextureData()
 //
@@ -1961,6 +1967,7 @@ void FStaticTexture::UnloadRawTextureData(INT MipIndex)
 
 	unguard;
 }
+#endif
 
 
 //

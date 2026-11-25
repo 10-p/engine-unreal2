@@ -474,7 +474,7 @@ void UGameEngine::SetProgress( const TCHAR* Str1, const TCHAR* Str2, FLOAT Secon
 	if( Client && Client->Viewports.Num() )
 	{
 		APlayerController* Actor = Client->Viewports(0)->Actor;
-#if 0 //!!MERGE
+#if U2_RETAIL //(stock 0x1038df50) !!MERGE
 		if( Seconds==-1.f )
 		{
 			// Upgrade message.
@@ -2203,7 +2203,9 @@ void UGameEngine::MouseDelta( UViewport* Viewport, DWORD ClickFlags, FLOAT DX, F
 //
 void UGameEngine::MousePosition( UViewport* Viewport, DWORD ClickFlags, FLOAT X, FLOAT Y )
 {
+#if !U2_RETAIL	// (stock 0x1038d100 has no guard)
 	guard(UGameEngine::MousePosition);
+#endif
 
 	if( Viewport )
 	{
@@ -2211,7 +2213,9 @@ void UGameEngine::MousePosition( UViewport* Viewport, DWORD ClickFlags, FLOAT X,
 		Viewport->WindowsMouseY = Y;
 	}
 
+#if !U2_RETAIL
 	unguard;
+#endif
 }
 
 //

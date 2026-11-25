@@ -58,10 +58,10 @@ public:
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex,INT MaxIndex) {}
 
 	// (Retail only: Legend's dynamic streams and the Golem mesh draw.)
-	virtual INT LockDynamicStreamEx( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F ) { return 0; }
-	virtual void UnlockDynamicStreamEx( DWORD A ) {}
-	virtual void SetVertexShaderEx( DWORD A, DWORD B ) {}
-	virtual void DrawGolemMesh( DWORD A, DWORD B, DWORD C, DWORD D, DWORD E, DWORD F, DWORD G ) {}
+	virtual INT LockDynamicStreamEx( TArray<FVertexStream*>* Streams, INT FirstVertex, INT NumVertices, TArray<BYTE*>* OutData, UBOOL* OutDiscarded, UBOOL bNoOverwrite ) { return 0; }
+	virtual void UnlockDynamicStreamEx( TArray<FVertexStream*>* Streams ) {}
+	virtual void SetVertexShaderEx( EVertexShader Shader, TArray<FVertexStream*>* Streams ) {}
+	virtual void DrawGolemMesh( class ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles ) {}
 
 	virtual void SetPointSprite( UBOOL EnablePointSprite ) {}
 	virtual void SetPointScale( UBOOL EnablePointScale, DWORD A, DWORD B, DWORD C ) {}
@@ -125,10 +125,12 @@ public:
 	virtual UBOOL SupportsTextureFormat( ETextureFormat ) { return 1; }
 
 
+#if !U2_RETAIL	// (URenderDevice::GetRenderCaps is XMP's)
 	XMP_VIRTUAL FRenderCaps* GetRenderCaps()
 	{
 		return &RenderCaps;
 	}
+#endif
 };
 
 #endif

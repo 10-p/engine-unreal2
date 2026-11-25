@@ -13,6 +13,7 @@
 	FInBunch implementation.
 -----------------------------------------------------------------------------*/
 
+// Stock 0x1035ebb0.
 FInBunch::FInBunch( UNetConnection* InConnection )
 :	FBitReader	()
 ,	Next		( NULL )
@@ -63,8 +64,13 @@ FOutBunch::FOutBunch( UChannel* InChannel, UBOOL bInClose )
 ,	bReliable	( 0 )
 {
 	guard(FOutBunch::FOutBunch);
+#if U2_RETAIL	// (stock 0x104733f0: both are checks in the release build)
+	check(!Channel->Closing);
+	check(Channel->Connection->Channels[Channel->ChIndex]==Channel);
+#else
 	checkSlow(!Channel->Closing);
 	checkSlow(Channel->Connection->Channels[Channel->ChIndex]==Channel);
+#endif
 
 	// Reserve channel and set bunch info.
 	if( Channel->NumOutRec >= RELIABLE_BUFFER-1+bClose )

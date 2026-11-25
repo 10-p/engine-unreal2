@@ -237,6 +237,49 @@ UBOOL UConsole::HandleExec( const TCHAR* Cmd, FOutputDevice& Ar, UObject* Execut
 
 IMPLEMENT_CLASS(UConsolePlugIn);
 
+#if U2_RETAIL
+/*------------------------------------------------------------------------------
+	TimeDemoPlugin (retail only).
+------------------------------------------------------------------------------*/
+
+IMPLEMENT_CLASS(UTimeDemoPlugin);
+
+// Stock 0x10378550. (Its IMPLEMENT_FUNCTION comes from Retail/EngineClasses.h, in UnEngine.cpp.)
+void UTimeDemoPlugin::execSaveTimeDemo( FFrame& Stack, RESULT_DECL )
+{
+	guard(UTimeDemoPlugin::execSaveTimeDemo);
+	P_GET_STR(S);
+	P_FINISH;
+	appSaveStringToFile( S, TEXT("fps.txt") );
+	unguardexec;
+}
+
+/*------------------------------------------------------------------------------
+	DefaultConsole (retail only).
+------------------------------------------------------------------------------*/
+
+IMPLEMENT_CLASS(UDefaultConsole);
+
+// Stock 0x10378cb0.
+void UDefaultConsole::_Init( UViewport* InViewport )
+{
+	guard(UDefaultConsole::_Init);
+	VERIFY_CLASS_SIZE(UDefaultConsole);
+	TopLine = MAX_LINES-1;
+	UConsole::_Init( InViewport );
+	unguard;
+}
+
+// Stock 0x10378320.
+void UDefaultConsole::PreRender( FSceneNode* Frame )
+{
+	guard(UDefaultConsole::PreRender);
+	ConsoleLines = 0;
+	UConsole::PreRender( Frame );
+	unguard;
+}
+#endif
+
 /*------------------------------------------------------------------------------
 	The End.
 ------------------------------------------------------------------------------*/
