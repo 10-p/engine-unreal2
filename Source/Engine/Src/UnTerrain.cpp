@@ -689,6 +689,9 @@ IMPLEMENT_CLASS(UTerrainSector);
     UTerrainPrimitive Implementation.
 ------------------------------------------------------------------------------*/
 
+// (Stock 0x1045e500 and 0x1045e5e0, compared: the terrain's own answers are passed on as they are - 1 = hit, the
+// opposite of UPrimitive's convention. FCollisionHash would read them the other way, as the stock does; m01a's
+// terrains are not in the hash. The level's checks call ATerrainInfo directly.)
 UBOOL UTerrainPrimitive::LineCheck(FCheckResult &Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags,DWORD TraceFlags)
 {
 	guard(UTerrainPrimitive::LineCheck);
@@ -890,6 +893,7 @@ IMPLEMENT_CLASS(UTerrainPrimitive);
     ATerrainInfo Implementation.
 ------------------------------------------------------------------------------*/
 
+// (Stock 0x10455df0, compared.)
 INT ATerrainInfo::GetGlobalVertex( INT x, INT y )
 {
 	return x + y * HeightmapX;
@@ -1100,7 +1104,8 @@ void ATerrainInfo::SetLayerAlpha( INT x, INT y, INT Layer, BYTE Alpha, UTexture*
 	}
 }
 
-// (Stock 0x1031a310 to 0x1031a3e0 and 0x10314320, 0x10314340: in the stock DLL these are functions, not inline.)
+// (Stock 0x1031a310 to 0x1031a3e0 and 0x10314320, 0x10314340: in the stock DLL these are functions, not inline.
+// The two getters the line check uses, 0x1031a310 and 0x1031a3a0, compared.)
 UBOOL ATerrainInfo::GetQuadVisibilityBitmap( INT x, INT y )
 {
 	INT BitIndex = x + y * HeightmapX;
@@ -1464,7 +1469,8 @@ static inline FVector GetTriNormal(FVector& A, FVector& B, FVector& C)
 
 //
 // The material of a quad for a hit: the texture of the topmost layer that is more than half opaque there, or
-// of the first layer. (Stock: inline in LineCheckWithQuad, 0x10458a10.)
+// of the first layer. (Stock: inline in LineCheckWithQuad, 0x10459f14, compared: the sector's render passes
+// (0x60, 0x38 bytes each) from the last down to 1, Visible and GetLayerAlpha(X,Y,Layer,NULL) > 128.)
 //
 static UMaterial* TerrainHitMaterial( ATerrainInfo* Info, INT X, INT Y )
 {
@@ -1475,12 +1481,16 @@ static UMaterial* TerrainHitMaterial( ATerrainInfo* Info, INT X, INT Y )
 	return Info->Layers[0].Texture;
 }
 
+// (Stock 0x10458a10, compared: built without optimisation in the stock DLL; the same tests, planes and order. It
+// answers 1 when it hit, after filling Result. Unlike XMP's, no bDeleteMe test.)
 UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVector End, FVector Start, FVector Extent, INT CheckInvisibleQuads )
 {
 	guard(ATerrainInfo::LineCheckWithQuad);
 
+#if !U2_RETAIL
 	if( bDeleteMe )
 		return 0;
+#endif
 
 	if( !CheckInvisibleQuads && !GetQuadVisibilityBitmap( X, Y ) )
 		return 0;
@@ -1641,8 +1651,9 @@ UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVect
 UBOOL ATerrainInfo::LineCheck( FCheckResult &Result, FVector InEnd, FVector InStart, FVector InExtent, INT CheckInvisibleQuads )
 {
 	guard(ATerrainInfo::LineCheck);
-	// Stock 0x1045b2d0: the retail terrain's check answers whether it hit (1 = hit, 0 = nothing: also when there is
-	// no terrain), unlike UPrimitive::LineCheck; ULevel::MultiLineCheck and SinglePointCheck rely on it.
+	// Stock 0x1045b2d0, compared: the retail terrain's check answers whether it hit (1 = hit, 0 = nothing: also when
+	// there is no terrain), unlike UPrimitive::LineCheck; ULevel::MultiLineCheck and MultiPointCheck (through
+	// PointCheck) rely on it. The quads' range, the walk along the longer axis and the early stop are the stock's.
 	if( !TerrainMap || Vertices.Num()==0 )
 #if U2_RETAIL
 		return 0;
@@ -1654,7 +1665,11 @@ UBOOL ATerrainInfo::LineCheck( FCheckResult &Result, FVector InEnd, FVector InSt
 	FVector Start = InStart.TransformPointBy( ToHeightmap );
 	FVector HeightmapExtent = InExtent.TransformVectorBy( ToHeightmap );
 	FVector TraceDir = (End - Start).SafeNormal();
+#if U2_RETAIL
+	FLOAT HeightmapExtentX = HeightmapExtent.X;		// (stock: as transformed, no Abs)
+#else
 	FLOAT HeightmapExtentX = Abs(HeightmapExtent.X);
+#endif
 
 	Start -= TraceDir*HeightmapExtentX;
 	End   += TraceDir*HeightmapExtentX;
@@ -1761,7 +1776,8 @@ ReturnLineCheck:
 
 UBOOL ATerrainInfo::PointCheck( FCheckResult &Result, FVector InPoint, FVector InExtent, INT CheckInvisibleQuads )
 {
-	// (Stock 0x1045b890: 1 when the terrain is hit, like LineCheck; the height is put back on the hit's location.)
+	// (Stock 0x1045b890, compared: 1 when the terrain is hit, like LineCheck; the height is put back on the hit's
+	// location.)
 	guard(ATerrainInfo::PointCheck);
 
 	if(LineCheck(Result,InPoint - FVector(0,0,InExtent.Z),InPoint + FVector(0,0,InExtent.Z),FVector(InExtent.X,InExtent.Y,0),CheckInvisibleQuads))

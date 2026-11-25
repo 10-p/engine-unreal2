@@ -1113,7 +1113,8 @@ void APawn::PostNetReceiveLocation()
 		}
 		TestLocation.Z = SavedLocation.Z;
 		FCheckResult Hit(1.f);
-		if ( GetLevel()->EncroachingWorldGeometry( Hit, TestLocation, FVector(CollisionRadius,CollisionRadius,CollisionHeight), 0, Level ) == 1 )
+		// (stock: SinglePointCheck without actors, slot 0xdc: 1 = the place is free)
+		if ( GetLevel()->SinglePointCheck( Hit, TestLocation, FVector(CollisionRadius,CollisionRadius,CollisionHeight), 0, Level, 0 ) == 1 )
 		{
 			GetLevel()->FarMoveActor( this, TestLocation, 0, 1, 1 );
 			return;

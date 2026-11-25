@@ -1580,8 +1580,15 @@ void AActor::execSpawn( FFrame& Stack, RESULT_DECL )
 		Instigator,
 		Spawner
 	) : NULL;
+#if U2_RETAIL
+	// (Stock 0x10423f88: the tag is set whatever it is - an actor spawned without one has Tag None, not the class
+	// name SpawnActor gave it; the stock's saves leave such tags out, as they equal the default None.)
+	if( Spawned )
+		Spawned->Tag = SpawnName;
+#else
 	if( Spawned && (SpawnName != NAME_None) )
 		Spawned->Tag = SpawnName;
+#endif
 	*(AActor**)Result = Spawned;
 
 	unguardexecSlow;

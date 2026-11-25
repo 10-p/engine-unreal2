@@ -591,8 +591,10 @@ void APawn::physicsRotation(FLOAT deltaTime, FVector OldVelocity)
 		else
 			NewRotation = FindSlopeRotation(Floor,NewRotation);
 	}
-	else if ( RotationRate.Roll > 0 ) 
+	else if ( RotationRate.Roll > 0 )
 	{
+#if !U2_RETAIL	// (stock 0x103e0f65, compared: the roll is not wrapped to 0..65535 nor clamped to the rate first - a
+				// roll of 65536 stays 65536, as the stock saves show)
 		NewRotation.Roll = NewRotation.Roll & 65535;
 		if ( NewRotation.Roll < 32768 )
 		{
@@ -601,6 +603,7 @@ void APawn::physicsRotation(FLOAT deltaTime, FVector OldVelocity)
 		}
 		else if ( NewRotation.Roll < 65536 - RotationRate.Roll )
 			NewRotation.Roll = 65536 - RotationRate.Roll;
+#endif
 		//pawns roll based on physics
 		if ( (Physics == PHYS_Walking) && (Velocity.SizeSquared() < 40000.f) )
 		{
@@ -622,10 +625,17 @@ void APawn::physicsRotation(FLOAT deltaTime, FVector OldVelocity)
 
 				RealAcceleration = RealAcceleration.TransformVectorBy(GMath.UnitCoords/NewRotation); //y component will affect roll
 
-				if (RealAcceleration.Y > 0) 
-					NewRotation.Roll = Min(RotationRate.Roll, (int)(RealAcceleration.Y * MaxRoll/AccelRate)); 
+#if U2_RETAIL	// (stock 0x103e108b: Y / AccelRate * MaxRoll, in that order)
+				if (RealAcceleration.Y > 0)
+					NewRotation.Roll = Min(RotationRate.Roll, (int)(RealAcceleration.Y / AccelRate * MaxRoll));
+				else
+					NewRotation.Roll = ::Max(65536 - RotationRate.Roll, (int)(RealAcceleration.Y / AccelRate * MaxRoll + 65536.f));
+#else
+				if (RealAcceleration.Y > 0)
+					NewRotation.Roll = Min(RotationRate.Roll, (int)(RealAcceleration.Y * MaxRoll/AccelRate));
 				else
 					NewRotation.Roll = ::Max(65536 - RotationRate.Roll, (int)(65536.f + RealAcceleration.Y * MaxRoll/AccelRate));
+#endif
 
 				//smoothly change rotation
 				Rotation.Roll = Rotation.Roll & 65535;

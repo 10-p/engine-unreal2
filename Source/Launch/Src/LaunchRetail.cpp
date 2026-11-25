@@ -105,6 +105,7 @@ static void MainLoop( UEngine* Engine )
 		guard(UpdateWorld);
 		DOUBLE	NewTime		= appSeconds();
 		FLOAT	DeltaTime	= GLaunchTestRun.DeltaTime( NewTime - OldTime );
+		GLaunchTestRun.PreTick( Engine );
 		Engine->Tick( DeltaTime );
 		GLaunchTestRun.Tick( Engine );
 		TickCount++;

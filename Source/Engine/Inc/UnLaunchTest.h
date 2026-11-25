@@ -17,6 +17,12 @@
 										generator seeded again with the tick, so two runs'
 										logs show in which 10 ticks their draws first differ
 										(for the C runtime's generator, which cannot be read)
+		-TESTPAWN=<ticks>				for the first <ticks> ticks (and before the first, as tick 0):
+										the player's pawn (location, velocity, physics, base) and,
+										the first time, the terrain vertices of the quad under it,
+										the projectors around it and what the engine's point checks
+										find there (members read by layout, the engine called through
+										its exports and interfaces: works with the stock DLLs too)
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -43,9 +49,11 @@ struct FLaunchTestRun
 	TArray<FString>	ExecCommands;
 	TArray<INT>		ReleaseKeys;
 	UBOOL			RandCheck;
+	INT				PawnTicks;
+	UBOOL			PawnTerrainDone;
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0)
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), PawnTicks(0), PawnTerrainDone(0)
 	{}
 
 	// After appInit.
@@ -114,16 +122,109 @@ struct FLaunchTestRun
 		GConfig->Detach( GUserIni );
 #endif
 		RandCheck = ParseParam( appCmdLine(), TEXT("TESTRANDCHECK") );
+		Parse( appCmdLine(), TEXT("TESTPAWN="), PawnTicks );
 		if( RandCheck )
 			debugf( TEXT("TestRun: before tick 0 rand %i"), appRand() );
 		appRandInit( 0 );
 		debugf( TEXT("TestRun: fixed 1/30 s ticks, exit at tick %i, %i shots"), ExitFrame, ShotFrames.Num() );
 	}
 
+	// Whether a box comes within 64 units of a point.
+	static UBOOL BoxNear( const FBox& B, const FVector& V )
+	{
+		return B.IsValid && V.X>B.Min.X-64.f && V.X<B.Max.X+64.f && V.Y>B.Min.Y-64.f && V.Y<B.Max.Y+64.f && V.Z>B.Min.Z-64.f && V.Z<B.Max.Z+64.f;
+	}
+
+	// -TESTPAWN: the pawn's state, and once what is around it.
+	void LogPawn( APawn* P )
+	{
+		if( !P )
+		{
+			debugf( TEXT("TestRun: tick %i pawn none"), Frame );
+			return;
+		}
+		debugf( TEXT("TestRun: tick %i pawn %s loc %.4f %.4f %.4f vel %.4f %.4f %.4f phys %i base %s cyl %.2f %.2f"), Frame,
+			P->GetName(), P->Location.X, P->Location.Y, P->Location.Z, P->Velocity.X, P->Velocity.Y, P->Velocity.Z,
+			(INT)P->Physics, P->Base ? P->Base->GetName() : TEXT("none"), P->CollisionRadius, P->CollisionHeight );
+#if U2_RETAIL
+		if( PawnTerrainDone || !P->XLevel )
+			return;
+		PawnTerrainDone = 1;
+		for( INT i=0; i<P->XLevel->Actors.Num(); i++ )
+		{
+			AActor* A = P->XLevel->Actors(i);
+			if( A && A->IsA(AProjector::StaticClass()) && ((A->Location-P->Location).Size() < 512.f || BoxNear(((AProjector*)A)->Box, P->Location)) )
+			{
+				AProjector* J = (AProjector*)A;
+				debugf( TEXT("TestRun: projector %s loc %.4f %.4f %.4f rot %i %i %i fov %i maxtrace %i scale %.4f collide %i %i %i box %.4f %.4f %.4f - %.4f %.4f %.4f valid %i"),
+					J->GetName(), J->Location.X, J->Location.Y, J->Location.Z, J->Rotation.Pitch, J->Rotation.Yaw, J->Rotation.Roll,
+					J->FOV, J->MaxTraceDistance, J->DrawScale, (INT)J->bCollideActors, (INT)J->bBlockActors, (INT)J->bBlockNonZeroExtentTraces,
+					J->Box.Min.X, J->Box.Min.Y, J->Box.Min.Z, J->Box.Max.X, J->Box.Max.Y, J->Box.Max.Z, (INT)J->Box.IsValid );
+				for( INT p=0; p<6; p++ )
+					debugf( TEXT("TestRun: projector %s plane %i %.5f %.5f %.5f %.4f"), J->GetName(), p,
+						J->FrustumPlanes[p].X, J->FrustumPlanes[p].Y, J->FrustumPlanes[p].Z, J->FrustumPlanes[p].W );
+			}
+			if( !A || !A->IsA(ATerrainInfo::StaticClass()) )
+				continue;
+			ATerrainInfo* T = (ATerrainInfo*)A;
+			FVector H = P->Location.TransformPointBy( T->ToHeightmap );
+			debugf( TEXT("TestRun: terrain %s loc %.4f %.4f %.4f scale %.4f %.4f %.4f inverted %i size %i %i vertices %i pawn at heightmap %.4f %.4f %.4f"),
+				T->GetName(), T->Location.X, T->Location.Y, T->Location.Z, T->TerrainScale.X, T->TerrainScale.Y, T->TerrainScale.Z,
+				(INT)T->Inverted, T->HeightmapX, T->HeightmapY, T->Vertices.Num(), H.X, H.Y, H.Z );
+			INT X = appFloor(H.X), Y = appFloor(H.Y);
+			for( INT dy=0; dy<2; dy++ )
+				for( INT dx=0; dx<2; dx++ )
+				{
+					INT VX = X+dx, VY = Y+dy;
+					if( VX<0 || VY<0 || VX>=T->HeightmapX || VY>=T->HeightmapY || VX+VY*T->HeightmapX>=T->Vertices.Num() )
+						continue;
+					FVector V = T->Vertices( VX + VY*T->HeightmapX );
+					debugf( TEXT("TestRun: terrain %s vertex %i %i = %.4f %.4f %.4f"), T->GetName(), VX, VY, V.X, V.Y, V.Z );
+				}
+		}
+		// What the engine's own point checks (through its interfaces) find at the pawn: the collision hash's actors,
+		// EncroachingWorldGeometry, and the level and terrain alone (SinglePointCheck without actors, as FindSpot).
+		// (They move the hash's collision tag: a -TESTPAWN run is for looking, not for comparing random numbers.)
+		FMemMark Mark(GMem);
+		for( FCheckResult* C = P->XLevel->Hash ? P->XLevel->Hash->ActorPointCheck( GMem, P->Location, P->GetCylinderExtent(), 0x9f, 0, 0 ) : NULL; C; C=C->GetNext() )
+			debugf( TEXT("TestRun: hash point check: %s loc %.4f %.4f %.4f"), C->Actor ? C->Actor->GetName() : TEXT("none"), C->Location.X, C->Location.Y, C->Location.Z );
+		FCheckResult Hit(1.f);
+		UBOOL Enc = P->XLevel->EncroachingWorldGeometry( Hit, P->Location, P->GetCylinderExtent(), 0, P->Level );
+		debugf( TEXT("TestRun: encroaching world: %i %s"), Enc, Enc && Hit.Actor ? Hit.Actor->GetName() : TEXT("none") );
+		FCheckResult WorldHit(1.f);
+		UBOOL Free = P->XLevel->SinglePointCheck( WorldHit, P->Location, P->GetCylinderExtent(), 0, P->Level, 0 );
+		debugf( TEXT("TestRun: level and terrain point check: %s %s"), Free ? TEXT("free") : TEXT("hit"), !Free && WorldHit.Actor ? WorldHit.Actor->GetName() : TEXT("") );
+		Mark.Pop();
+#endif
+	}
+
 	// The tick's length: the fixed step of a test run, else the measured one.
 	FLOAT DeltaTime( FLOAT Measured )
 	{
 		return Enabled ? 1.f/30.f : Measured;
+	}
+
+	// Before the engine's tick (-TESTPAWN: the pawn as the map load left it, logged as tick 0).
+	void PreTick( UEngine* Engine )
+	{
+		if( !Enabled || Frame || !PawnTicks )
+			return;
+		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
+		if( Viewport && Viewport->Actor )
+			LogPawn( FindPawn(Viewport) );
+	}
+
+	// The player's pawn (in a cinematic the player's controller has none: then a pawn of a class named *Player*).
+	APawn* FindPawn( UViewport* Viewport )
+	{
+		APawn* P = Viewport->Actor->Pawn;
+		for( INT i=0; !P && Viewport->Actor->XLevel && i<Viewport->Actor->XLevel->Actors.Num(); i++ )
+		{
+			AActor* A = Viewport->Actor->XLevel->Actors(i);
+			if( A && A->IsA(APawn::StaticClass()) && appStrstr(A->GetClass()->GetName(),TEXT("Player")) )
+				P = (APawn*)A;
+		}
+		return P;
 	}
 
 	// After the engine's tick.
@@ -143,6 +244,8 @@ struct FLaunchTestRun
 				debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
 		}
 		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
+		if( Frame<=PawnTicks && Viewport && Viewport->Actor )
+			LogPawn( FindPawn(Viewport) );
 		for( INT i=0; i<ReleaseKeys.Num() && Viewport; i++ )
 			Engine->InputEvent( Viewport, (EInputKey)ReleaseKeys(i), IST_Release );
 		ReleaseKeys.Empty();

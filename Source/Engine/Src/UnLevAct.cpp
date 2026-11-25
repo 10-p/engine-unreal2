@@ -1002,6 +1002,128 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 // Find a suitable nearby location to place a collision box.
 // No suitable location will ever be found if Location is not a valid point inside the level 
 
+#if U2_RETAIL
+// CheckSlice() used by FindSpot()
+// (Stock 0x103ae5b0, compared: the world is tested with SinglePointCheck(...,GetLevelInfo(),0) - the level and the
+// terrain, no actors - where UT2004's code (below) has EncroachingWorldGeometry, whose MultiPointCheck keeps only
+// the actors' hits; and when nothing is above, "push back up" moves up by the whole Down. No guard in the stock.)
+UBOOL ULevel::CheckSlice( FVector& Location, FVector Extent, INT& bKeepTrying )
+{
+	FCheckResult Hit(1.f);
+	FVector SliceExtent = Extent;
+	SliceExtent.Z = 1.f;
+	bKeepTrying = 0;
+
+	if( SinglePointCheck( Hit, Location, SliceExtent, 0, GetLevelInfo(), 0 )==1 )
+	{
+		// trace down to find floor
+		FVector Down = FVector(0.f,0.f,Extent.Z);
+		SingleLineCheck( Hit, NULL, Location - 2.f*Down, Location, TRACE_World, SliceExtent );
+		FVector FloorNormal = Hit.Normal;
+		if ( !Hit.Actor || (Hit.Time > 0.5f) )
+		{
+			// assume ceiling was causing problem
+			if ( !Hit.Actor )
+				Location = Location - Down;
+			else
+				Location = Location - (2.f*Hit.Time-1.f) * Down + FVector(0.f,0.f,1.f);
+
+			if( SinglePointCheck( Hit, Location, Extent, 0, GetLevelInfo(), 0 )==1 )
+			{
+				// push back up to ceiling, and return
+				SingleLineCheck( Hit, NULL, Location + Down, Location, TRACE_World, Extent );
+				if ( Hit.Actor )
+					Location = Hit.Location;
+				else
+					Location = Location + Down;
+				return 1;
+			}
+			else
+			{
+				// push out from floor, try to fit
+				FloorNormal.Z = 0.f;
+				Location = Location + FloorNormal * Extent.X;
+				return SinglePointCheck( Hit, Location, Extent, 0, GetLevelInfo(), 0 )==1;
+			}
+		}
+		else
+		{
+			// assume Floor was causing problem
+			Location = Location + (0.5f-Hit.Time) * 2.f*Down + FVector(0.f,0.f,1.f);
+			if( SinglePointCheck( Hit, Location, Extent, 0, GetLevelInfo(), 0 )==1 )
+				return 1;
+			else
+			{
+				// push out from floor, try to fit
+				FloorNormal.Z = 0.f;
+				Location = Location + FloorNormal * Extent.X;
+				return SinglePointCheck( Hit, Location, Extent, 0, GetLevelInfo(), 0 )==1;
+			}
+		}
+	}
+	bKeepTrying = 1;
+	return 0;
+}
+
+// (Stock 0x103aeaa0, compared: SinglePointCheck without actors as in CheckSlice; the half-slices are half the
+// extent, tested from where the earlier ones moved Location; then the whole slice is checked with CheckSlice and
+// the location pulled back along a line to the far side of the start: to the hit, or to the start itself.)
+UBOOL ULevel::FindSpot(	FVector  Extent, FVector& Location )
+{
+	guard(ULevel::FindSpot);
+
+	FCheckResult Hit(1.f);
+
+	// check if fits at desired location
+	if( SinglePointCheck( Hit, Location, Extent, 0, GetLevelInfo(), 0 )==1 )
+		return 1;
+	if( Extent==FVector(0.f,0.f,0.f) )
+		return 0;
+
+	FVector StartLoc = Location;
+
+	// Check if slice fits
+	INT bKeepTrying = 1;
+	if ( CheckSlice(Location,Extent,bKeepTrying) )
+		return 1;
+	else if ( !bKeepTrying )
+		return 0;
+
+	// Try to fit half-slices (CheckSlice left Location as it was)
+	FVector SliceExtent( 0.5f*Extent.X, 0.5f*Extent.Y, 1.f );
+	INT NumFit = 0;
+	for (INT i=-1;i<2;i+=2)
+		for (INT j=-1;j<2;j+=2)
+			if ( NumFit < 2 )
+			{
+				FLOAT OffsetY = j * Extent.Y * 0.5f;
+				FLOAT OffsetX = i * Extent.X * 0.5f;
+				if( SinglePointCheck( Hit, FVector(OffsetX + Location.X, OffsetY + Location.Y, Location.Z), SliceExtent, 0, GetLevelInfo(), 0 )==1 )
+				{
+					NumFit++;
+					Location.X = OffsetX + Location.X;
+					Location.Y = OffsetY + Location.Y;
+				}
+			}
+	if ( NumFit == 0 )
+		return 0;
+
+	// find full-sized slice to check
+	if ( NumFit == 1 )
+		Location = 2.f * Location - StartLoc;
+	if( !CheckSlice(Location,Extent,bKeepTrying) )
+		return 0;
+
+	// adjust toward center
+	SingleLineCheck( Hit, NULL, 2.f * StartLoc - Location, Location, TRACE_World, Extent );
+	if ( Hit.Actor )
+		Location = Hit.Location;
+	else
+		Location = StartLoc;
+	return 1;
+	unguard;
+}
+#else
 // CheckSlice() used by FindSpot()
 UBOOL ULevel::CheckSlice( FVector& Location, FVector Extent, INT& bKeepTrying )
 {
@@ -1122,6 +1244,7 @@ UBOOL ULevel::FindSpot(	FVector  Extent, FVector& Location )
 	return false;
 	unguard;
 }
+#endif
 
 //
 // Try to place an actor that has moved a long way.  This is for
