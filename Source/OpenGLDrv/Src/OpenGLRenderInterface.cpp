@@ -187,6 +187,7 @@ UBOOL FOpenGLRenderInterface::SetRenderTarget(FRenderTarget* RenderTarget)
 		CurrentState->ViewportY = 0;
 		CurrentState->ViewportWidth = OpenGLTexture->CachedWidth;
 		CurrentState->ViewportHeight = OpenGLTexture->CachedHeight;
+		CurrentState->RenderTargetHeight = OpenGLTexture->CachedHeight;
 		RenDev->glViewport( 0, 0, OpenGLTexture->CachedWidth, OpenGLTexture->CachedHeight );
 		RenDev->glScissor( 0, 0, OpenGLTexture->CachedWidth, OpenGLTexture->CachedHeight );
 	}
@@ -210,8 +211,11 @@ void FOpenGLRenderInterface::SetViewport(INT X,INT Y,INT Width,INT Height)
 
 	if( RenDev->LockedViewport )
 	{
-		RenDev->glViewport( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );
-		RenDev->glScissor( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );
+		// GL's window coordinates count from the bottom of the surface drawn to: the render target's, else the
+		// frame's (not the viewport's SizeY, which a shadow's render changes to the target's size meanwhile).
+		INT SurfaceHeight = CurrentState->OtherRenderTarget ? CurrentState->RenderTargetHeight : RenDev->LockedHeight;
+		RenDev->glViewport( X, SurfaceHeight - Y - Height, Width, Height );
+		RenDev->glScissor( X, SurfaceHeight - Y - Height, Width, Height );
 	}
 	else
 	{
@@ -1615,7 +1619,16 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, FOpenGLMaterialState
 				if( RenDev->SUPPORTS_GL_ATI_vertex_array_object )
 					RenDev->glArrayObjectATI( GL_COLOR_ARRAY, 4, GL_UNSIGNED_BYTE, VertexStride, BufferATI, VertexOffset + Offset );
 				else
+				{
+#if U2_RETAIL
+					// The retail engine's vertex colours are FColor as Direct3D reads them (B, G, R, A; its
+					// RenderColor swaps nothing): read in that order where the device can.
+					if( RenDev->SUPPORTS_GL_ARB_vertex_array_bgra || RenDev->SUPPORTS_GL_EXT_vertex_array_bgra )
+						RenDev->glColorPointer( GL_BGRA, GL_UNSIGNED_BYTE, VertexStride, VertexBuffer + VertexOffset + Offset );
+					else
+#endif
 					RenDev->glColorPointer( 4, GL_UNSIGNED_BYTE, VertexStride, VertexBuffer + VertexOffset + Offset );
+				}
 				HasDiffuse = 1;
 				break;
 			case FVF_TexCoord0:
@@ -1933,6 +1946,7 @@ void FOpenGLRenderInterface::Locked( UViewport* InViewport, BYTE* InHitData,INT*
 	CurrentState->ViewportY				= 0;
 	CurrentState->ViewportWidth			= Viewport->SizeX;
 	CurrentState->ViewportHeight		= Viewport->SizeY;
+	CurrentState->RenderTargetHeight	= 0;
 
 	unguard;
 }

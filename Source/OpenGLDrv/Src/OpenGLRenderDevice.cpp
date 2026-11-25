@@ -888,6 +888,10 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	LightmapProgramOptions.FragmentReflection	= 0;
 	LightmapProgramOptions.LodLookups			= SUPPORTS_GL_ARB_shader_texture_lod;
 	OpenGLDeviceInfof( TEXT("OpenGL: Lightmap filter: %s"), LightmapFilterName() );
+#if U2_RETAIL
+	if( !SUPPORTS_GL_ARB_vertex_array_bgra && !SUPPORTS_GL_EXT_vertex_array_bgra )
+		debugf( NAME_Warning, TEXT("OpenGL: no BGRA vertex arrays: vertex colours are drawn with red and blue exchanged") );
+#endif
 	OpenGLDeviceInfoLogged = 1;
 
 	// Disable vsync.
@@ -902,8 +906,14 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	glBlendFunc( GL_ONE, GL_ZERO );
 	glEnable( GL_BLEND );
 	glFogi( GL_FOG_MODE, GL_LINEAR );
-	
+
+#if U2_RETAIL
+	// Normals as Direct3D lights them: transformed, not made unit length again (the stock D3DDrv never sets
+	// D3DRS_NORMALIZENORMALS), so a scaled mesh is lit as in the stock game.
+	glDisable( GL_NORMALIZE );
+#else
 	glEnable( GL_NORMALIZE );
+#endif
 
 	glEnable( GL_POLYGON_OFFSET_FILL );
 	glDisable( GL_DITHER );
@@ -1553,6 +1563,7 @@ FRenderInterface* UOpenGLRenderDevice::Lock(UViewport* Viewport,BYTE* InHitData,
 
 	check( Viewport );
 	LockedViewport = Viewport;
+	LockedHeight = Viewport->SizeY;
 
 	glViewport( 0, 0, Viewport->SizeX, Viewport->SizeY );
 	glScissor( 0, 0, Viewport->SizeX, Viewport->SizeY );

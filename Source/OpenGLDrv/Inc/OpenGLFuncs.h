@@ -494,6 +494,11 @@ GL_PROC(_GL_ARB_point_parameters,void,glPointParameterfvARB,(GLenum,const GLfloa
 // Textured points (the retail FRenderInterface::SetPointSprite). No functions: glEnable and glTexEnvi.
 GL_EXT(_GL_ARB_point_sprite)
 
+// Vertex colours in Direct3D's byte order (B, G, R, A: the retail engine writes FColor as it is). No functions: GL_BGRA
+// as the size of glColorPointer.
+GL_EXT(_GL_ARB_vertex_array_bgra)
+GL_EXT(_GL_EXT_vertex_array_bgra)
+
 GL_EXT(_GL_ARB_vertex_buffer_object);
 GL_PROC(_GL_ARB_vertex_buffer_object,void,glBindBufferARB,(GLenum,GLuint));
 GL_PROC(_GL_ARB_vertex_buffer_object,void,glDeleteBuffersARB,(GLsizei, const GLuint*));

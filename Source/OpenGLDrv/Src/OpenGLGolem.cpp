@@ -618,7 +618,19 @@ void FOpenGLRenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT
 		CommitLights();
 
 	// Lighting takes every colour from the material, none from the vertices (D3DRS_*MATERIALSOURCE = MATERIAL).
+	// The material is the device's default until a Golem-path batch sets its own (SetRes's: the stock driver puts it
+	// back after every Golem draw); GL's emission would otherwise keep the last colour the colour material tracked.
 	RenDev->glDisable( GL_COLOR_MATERIAL );
+	{
+		FLOAT	DefaultHalf[4]	= { 0.5f, 0.5f, 0.5f, 1.0f },
+				DefaultOne[4]	= { 1.0f, 1.0f, 1.0f, 1.0f },
+				DefaultZero[4]	= { 0.0f, 0.0f, 0.0f, 1.0f };
+		RenDev->glMaterialfv( GL_FRONT_AND_BACK, GL_DIFFUSE,  DefaultHalf );
+		RenDev->glMaterialfv( GL_FRONT_AND_BACK, GL_AMBIENT,  DefaultOne );
+		RenDev->glMaterialfv( GL_FRONT_AND_BACK, GL_SPECULAR, DefaultZero );
+		RenDev->glMaterialfv( GL_FRONT_AND_BACK, GL_EMISSION, DefaultZero );
+		RenDev->glMaterialf ( GL_FRONT_AND_BACK, GL_SHININESS, 0.f );
+	}
 
 	// The Golem path's FinalBlend over the plain bitmap (stock: one static UFinalBlend, made once, kept from the
 	// garbage collector).

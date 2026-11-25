@@ -227,6 +227,7 @@ public:
 		UBOOL					OtherRenderTarget;
 		GLuint					RenderTargetSurface;
 		GLuint					DepthStencilSurface;
+		INT						RenderTargetHeight;	// of the render target drawn to (0: the frame)
 
 		FOpenGLSavedState();
 	};

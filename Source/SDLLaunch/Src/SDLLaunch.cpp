@@ -21,6 +21,9 @@
 #include <string.h>
 #include <strings.h>
 #include <locale.h>
+#if U2_RETAIL && defined(__i386__) && !defined(__SSE2_MATH__)
+#include <fpu_control.h>
+#endif
 
 #include "Engine.h"
 #include "UnRender.h"
@@ -160,13 +163,23 @@ static void ReplaceWindowsDevices()
 	if( !ParseParam(appCmdLine(),TEXT("NoReplaceRenderDevice")) )
 	{
 		static const TCHAR* const Keys[] = { TEXT("RenderDevice"), TEXT("GameRenderDevice"), TEXT("WindowedRenderDevice") };
+#if defined(__ANDROID__)
+		// OpenGL ES through gl4es: the GL device's GLES binding, in place of Direct3D and of the desktop GL device.
+		static const TCHAR* const NativeDevice = TEXT("GL4ESDrv.GL4ESRenderDevice");
+#else
+		static const TCHAR* const NativeDevice = TEXT("OpenGLDrv.OpenGLRenderDevice");
+#endif
 		for( INT i=0; i<ARRAY_COUNT(Keys); i++ )
 		{
 			FString Device = GConfig->GetStr( TEXT("Engine.Engine"), Keys[i], TEXT("System") );
-			if( IsWindowsDevice( *Device, TEXT("D3DDrv") ) )
+			UBOOL Replace = IsWindowsDevice( *Device, TEXT("D3DDrv") );
+#if defined(__ANDROID__)
+			Replace = Replace || IsWindowsDevice( *Device, TEXT("OpenGLDrv") );
+#endif
+			if( Replace )
 			{
-				debugf( NAME_Init, TEXT("%s=%s is not in this build -> OpenGLDrv.OpenGLRenderDevice"), Keys[i], *Device );
-				GConfig->SetString( TEXT("Engine.Engine"), Keys[i], TEXT("OpenGLDrv.OpenGLRenderDevice"), TEXT("System") );
+				debugf( NAME_Init, TEXT("%s=%s is not in this build -> %s"), Keys[i], *Device, NativeDevice );
+				GConfig->SetString( TEXT("Engine.Engine"), Keys[i], NativeDevice, TEXT("System") );
 			}
 		}
 	}
@@ -270,6 +283,13 @@ static void MainLoop( UEngine* Engine )
 		if( OldTime > SecondStartTime + 1 )
 		{
 			Engine->CurrentTickRate = (FLOAT)TickCount / (OldTime - SecondStartTime);
+#if U2_RETAIL
+			// -LOGTICKRATE: the ticks per second of each second in the log (test runs on slow software GL).
+			static UBOOL LogTickRate = ParseParam( appCmdLine(), TEXT("LOGTICKRATE") );
+			static DOUBLE FirstSecond = OldTime;
+			if( LogTickRate )
+				debugf( TEXT("TickRate: %.1f at %.0f s"), Engine->CurrentTickRate, OldTime - FirstSecond );
+#endif
 			SecondStartTime = OldTime;
 			TickCount = 0;
 		}
@@ -308,6 +328,16 @@ int main( int argc, char* argv[] )
 {
 	INT ErrorLevel = 0;
 	GIsStarted     = 1;
+
+#if U2_RETAIL && defined(__i386__) && !defined(__SSE2_MATH__)
+	// The x87 as Windows sets it for a process, and so as the stock game computes: 53-bit precision, round to
+	// nearest, every exception masked (0x27f; its Direct3D device keeps it, D3DCREATE_FPU_PRESERVE). Linux starts
+	// at 64 bits. Threads made later inherit it.
+	{
+		fpu_control_t Cw = 0x27f;
+		_FPU_SETCW( Cw );
+	}
+#endif
 
 	// The program's name without its extension or "-bin": the ini and log names (appPackage).
 	{

@@ -127,6 +127,7 @@ FOpenGLRenderInterface::FOpenGLSavedState::FOpenGLSavedState()
 	CurrentMaterialState= NULL;
 
 	OtherRenderTarget	= 0;
+	RenderTargetHeight	= 0;
 }
 
 

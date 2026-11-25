@@ -684,10 +684,19 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
             OpenY = Client->WindowedViewportY;
         }
 #endif
+        // The window's place: the client's WindowedOffsetX/Y where set (not -1), else centred.
+        INT PosX = SDL_WINDOWPOS_CENTERED, PosY = SDL_WINDOWPOS_CENTERED;
+#if U2_RETAIL && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+        if( Client->WindowedOffsetX >= 0 && Client->WindowedOffsetY >= 0 )
+        {
+            PosX = Client->WindowedOffsetX;
+            PosY = Client->WindowedOffsetY;
+        }
+#endif
         Window = SDL_CreateWindow(
             appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ),
-            SDL_WINDOWPOS_CENTERED,
-            SDL_WINDOWPOS_CENTERED,
+            PosX,
+            PosY,
             OpenX,
             OpenY,
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
@@ -709,7 +718,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
                 appFromAnsi(SDL_GetError()) );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 0 );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 0 );
-            Window = SDL_CreateWindow( appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            Window = SDL_CreateWindow( appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ), PosX, PosY,
                 OpenX, OpenY, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE );
         }
 #endif

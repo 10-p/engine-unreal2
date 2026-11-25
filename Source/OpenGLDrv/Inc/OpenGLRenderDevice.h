@@ -45,6 +45,7 @@ public:
 
 	// Variables.
 	UViewport*						LockedViewport;
+	INT								LockedHeight;		// the frame's height at Lock (the engine changes the viewport's SizeY while it draws into a render target)
 	INT								FrameCounter;
 	FOpenGLMaterialStateStage		HardwareState[8];
 	UBOOL							IsVAR;

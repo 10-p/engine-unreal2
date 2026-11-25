@@ -82,6 +82,10 @@ typedef ALenum (*EAXGet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
 #if __WIN32__
 #define AL_DLL TEXT("OpenAL32.dll")
 #define AL_DEFAULT_DLL TEXT("DefOpenAL32.dll")
+#elif defined(__ANDROID__)
+// The APK's OpenAL Soft, as it packages it (no soname version on Android).
+#define AL_DLL TEXT("libopenal.so")
+#define AL_DEFAULT_DLL TEXT("libopenal.so")
 #else
 // The system's OpenAL (OpenAL Soft), by its soname.
 #define AL_DLL TEXT("libopenal.so.1")
