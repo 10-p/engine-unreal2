@@ -162,6 +162,10 @@ public:
 	friend FArchive& operator<<( FArchive& Ar, FZoneProperties& P )
 	{
 		guard(FZoneProperties<<);
+#if U2_RETAIL	// stock 0x103c0f70 (inlined in UModel::Serialize): no LastRenderTime before version 70
+		if( Ar.Ver() < 70 )
+			return Ar << *(UObject**)&P.ZoneActor << P.Connectivity << P.Visibility;
+#endif
 		return Ar
 				<< *(UObject**)&P.ZoneActor
 				<< P.Connectivity
@@ -378,7 +382,11 @@ enum ESplitType
 class ENGINE_API FPoly
 {
 public:
+#if U2_RETAIL
+	enum {MAX_VERTICES=32}; // Retail: 32 (stock FPoly is 0x208 bytes, NumVertices at 0x1c0; FPoly::Split 0x10387590 tests 30).
+#else
 	enum {MAX_VERTICES=16}; // Maximum vertices an FPoly may have.
+#endif
 	enum {VERTEX_THRESHOLD=MAX_VERTICES-2}; // Threshold for splitting into two.
 
 	FVector     Base;        	// Base point of polygon.

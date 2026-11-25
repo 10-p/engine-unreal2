@@ -187,7 +187,11 @@ public:
 	friend FArchive& operator<<( FArchive& Ar, FKAggregateGeom& G )
 	{
 		// There was a bug in <113 (spheres instead of convex!)
+#if U2_RETAIL	// stock UKMeshProps::Serialize 0x10325a80 (inlined): always Sphere, Box, Sphere, Cylinder, no version test
+		if(1)
+#else
 		if(Ar.Ver() < 113)
+#endif
 		{
 			Ar << G.SphereElems;
 			Ar << G.BoxElems;

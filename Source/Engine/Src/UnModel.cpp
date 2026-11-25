@@ -16,7 +16,17 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FBspSurf& Surf )
 {
 	guard(FBspSurf<<);
 	Ar << Surf.Material;
+#if U2_RETAIL	// stock 0x103c1660: a package with licensee flag 2 has an INT after PolyFlags; 16.0 as default LightMapScale
+	Ar << Surf.PolyFlags;
+	if( Ar.LicenseeFlags() & 2 )
+	{
+		INT Unused = 0;
+		Ar << Unused;
+	}
+	Ar << AR_INDEX(Surf.pBase) << AR_INDEX(Surf.vNormal);
+#else
 	Ar << Surf.PolyFlags << AR_INDEX(Surf.pBase) << AR_INDEX(Surf.vNormal);
+#endif
 	Ar << AR_INDEX(Surf.vTextureU) << AR_INDEX(Surf.vTextureV);
 
 	if(Ar.Ver() < 101)
@@ -44,7 +54,11 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FBspSurf& Surf )
 	if(Ar.Ver() >= 106)
 		Ar << Surf.LightMapScale;
 	else if(Ar.IsLoading())
+#if U2_RETAIL
+		Surf.LightMapScale = 16.0f;
+#else
 		Surf.LightMapScale = 32.0f;
+#endif
 
 	return Ar;
 	unguard;
@@ -58,6 +72,13 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FPoly& Poly )
 	for( INT i=0; i<Poly.NumVertices; i++ )
 		Ar << Poly.Vertex[i];
 	Ar << Poly.PolyFlags;
+#if U2_RETAIL	// stock 0x103c1820: a package with licensee flag 2 has an INT after PolyFlags; 16.0 as default LightMapScale
+	if( Ar.LicenseeFlags() & 2 )
+	{
+		INT Unused = 0;
+		Ar << Unused;
+	}
+#endif
 	Ar << Poly.Actor << Poly.Material << Poly.ItemName;
 	Ar << AR_INDEX(Poly.iLink) << AR_INDEX(Poly.iBrushPoly);
 
@@ -78,7 +99,11 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FPoly& Poly )
 	if(Ar.Ver() >= 106)
 		Ar << Poly.LightMapScale;
 	else if(Ar.IsLoading())
+#if U2_RETAIL
+		Poly.LightMapScale = 16.0f;
+#else
 		Poly.LightMapScale = 32.0f;
+#endif
 
 	return Ar;
 	unguard;

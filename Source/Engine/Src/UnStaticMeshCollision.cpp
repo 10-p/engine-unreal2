@@ -778,7 +778,7 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,FVector End,FVec
 	guard(UStaticMesh::LineCheck);
 
 	// (Retail: counted in the engine's statistics object, at 0x114.)
-	clock(RETAIL_STAT(Owner->XLevel->Engine->Stats,0x114));
+	clock(RETAIL_STAT(GRetailStats,0x114));
 	UBOOL	Hit = 0,
 	ZeroExtent = (Extent == FVector(0,0,0));
 
@@ -805,7 +805,7 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,FVector End,FVec
 		}
 	}
 
-	unclock(RETAIL_STAT(Owner->XLevel->Engine->Stats,0x114));
+	unclock(RETAIL_STAT(GRetailStats,0x114));
 	return !Hit;
 
 	unguard;
@@ -838,7 +838,7 @@ UBOOL UStaticMesh::PointCheck(FCheckResult& Result,AActor* Owner,FVector Locatio
 		}
 	}
 
-	RETAIL_STAT(Owner->XLevel->Engine->Stats,0x114) += (appCycles() - StartCycles);
+	RETAIL_STAT(GRetailStats,0x114) += (appCycles() - StartCycles);
 
 	return !Hit;
 

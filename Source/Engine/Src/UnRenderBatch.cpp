@@ -202,8 +202,8 @@ void FProjectorRenderBatch::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 		VertexBufferSize / VertexStride - 1
 		);
 
-	STAT(SceneNode->Viewport->GetOuterUClient()->Engine->Stats->Projector_Projectors += NumPrimitives);
-	STAT(SceneNode->Viewport->GetOuterUClient()->Engine->Stats->Projector_Triangles += IndexBufferSize / (3 * sizeof(_WORD)));
+	STAT(GRetailStats->Projector_Projectors += NumPrimitives);
+	STAT(GRetailStats->Projector_Triangles += IndexBufferSize / (3 * sizeof(_WORD)));
 
 	RI->PopState();
 
@@ -589,7 +589,7 @@ public:
 	virtual void GetContents(INDEXDATA* Dest)
 	{
 		guard(FSortedStaticMeshBatchIndexBuffer::GetContents);
-		clock(RETAIL_STAT(UTexture::__Client->Engine->Stats,0x104));
+		clock(RETAIL_STAT(GRetailStats,0x104));
 
 		_WORD* DestIndex = (_WORD*)Dest;
 
@@ -673,7 +673,7 @@ public:
 			}
 		}
 
-		unclock(RETAIL_STAT(UTexture::__Client->Engine->Stats,0x104));
+		unclock(RETAIL_STAT(GRetailStats,0x104));
 		unguard;
 	}
 };
@@ -686,8 +686,8 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 {
 	guard(FStaticMeshBatchList::Render);
 
-	clock(RETAIL_STAT(Level->Engine->Stats,0x110));
-	clock(Level->Engine->Stats->StaticMesh_RenderCycles);
+	clock(RETAIL_STAT(GRetailStats,0x110));
+	clock(GRetailStats->StaticMesh_RenderCycles);
 
 	RI->SetTransform(TT_LocalToWorld,FMatrix::Identity);
 	RI->SetCullMode(CM_CW);
@@ -712,12 +712,12 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 				FStaticMeshBatch::FBatchElement&	Element = Batch.Elements(VisibleBatchElements[Batches[BatchIndex]][ElementIndex]);
 
 				RI->DrawPrimitive(PT_TriangleList,Element.FirstIndex,Element.NumPrimitives,Element.MinVertexIndex,Element.MaxVertexIndex);
-				RETAIL_STAT(Level->Engine->Stats,0xfc)++;
-				RETAIL_STAT(Level->Engine->Stats,0x100) += Element.NumPrimitives;
-				Level->Engine->Stats->StaticMesh_Triangles += Element.NumPrimitives;
+				RETAIL_STAT(GRetailStats,0xfc)++;
+				RETAIL_STAT(GRetailStats,0x100) += Element.NumPrimitives;
+				GRetailStats->StaticMesh_Triangles += Element.NumPrimitives;
 			}
 
-			RETAIL_STAT(Level->Engine->Stats,0xf8)++;
+			RETAIL_STAT(GRetailStats,0xf8)++;
 		}
 	}
 
@@ -745,12 +745,12 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 				RI->DrawPrimitive(PT_TriangleList,BaseIndex,Element.NumPrimitives,Element.MinVertexIndex,Element.MaxVertexIndex);
 				BaseIndex += Element.NumPrimitives * 3;
 
-				RETAIL_STAT(Level->Engine->Stats,0x108)++;
-				RETAIL_STAT(Level->Engine->Stats,0x10c) += Element.NumPrimitives;
-				Level->Engine->Stats->StaticMesh_Triangles += Element.NumPrimitives;
+				RETAIL_STAT(GRetailStats,0x108)++;
+				RETAIL_STAT(GRetailStats,0x10c) += Element.NumPrimitives;
+				GRetailStats->StaticMesh_Triangles += Element.NumPrimitives;
 			}
 
-			RETAIL_STAT(Level->Engine->Stats,0xf8)++;
+			RETAIL_STAT(GRetailStats,0xf8)++;
 		}
 	}
 
@@ -759,8 +759,8 @@ void FStaticMeshBatchList::Render(FSceneNode* SceneNode,FRenderInterface* RI)
 	NumBatches = 0;
 	appMemzero(VisibleBatchElements,Level->StaticMeshBatches.Num() * sizeof(INT*));
 
-	unclock(Level->Engine->Stats->StaticMesh_RenderCycles);
-	unclock(RETAIL_STAT(Level->Engine->Stats,0x110));
+	unclock(GRetailStats->StaticMesh_RenderCycles);
+	unclock(RETAIL_STAT(GRetailStats,0x110));
 
 	unguard;
 }

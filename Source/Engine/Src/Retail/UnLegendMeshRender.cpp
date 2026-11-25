@@ -1038,7 +1038,7 @@ void ULegendMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode
 
 	if( GolemStatMode==0 )
 		unclock(Cycles);
-	SceneNode->Level->Engine->Stats->Mesh_RenderCycles += Cycles;
+	GRetailStats->Mesh_RenderCycles += Cycles;
 	unguard;
 }
 

@@ -490,7 +490,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 {
 	guard(GetRelevantLights);
 
-	clock(SceneNode->Viewport->Actor->GetLevel()->Engine->Stats->Visibility_LightingCycles);
+	clock(GRetailStats->Visibility_LightingCycles);
 
 	AActor*					RenderActor = DynamicActor->Actor;
 	QWORD					CacheId = MakeCacheID(CID_ActorLightCache,RenderActor);
@@ -660,7 +660,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 	CacheItem->Unlock();
     unguard;
 
-	unclock(SceneNode->Viewport->Actor->GetLevel()->Engine->Stats->Visibility_LightingCycles);
+	unclock(GRetailStats->Visibility_LightingCycles);
 
 	return ActorLights;
 
@@ -708,7 +708,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 
 			// Find lights that affect this actor.
 				
-			clock(RenderState.Level->Engine->Stats->Visibility_LightingCycles);
+			clock(GRetailStats->Visibility_LightingCycles);
 
 			AActor**		StaticLightActors = Leaf.iPermeating != INDEX_NONE ? &RenderState.Model->Lights(Leaf.iPermeating) : NULL;
 			FDynamicLight**	DynamicLightActors = RenderState.LeafLights[iLeaf];
@@ -774,7 +774,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 				}
 			}
 
-			unclock(RenderState.Level->Engine->Stats->Visibility_LightingCycles);
+			unclock(GRetailStats->Visibility_LightingCycles);
 
 			// Find dynamic projectors that affect this actor.
 
@@ -1703,7 +1703,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	if( !GIsEditor && !SceneNode->Parent && ViewZoneInfo->bClearToFogColor && ViewZoneInfo->bDistanceFog )
 		RI->Clear( 1, ViewZoneInfo->DistanceFogColor, 0, 0, 0 );
 
-	Level->Engine->Stats->Visibility_SetupCycles += (appCycles() - SetupStartTime);
+	GRetailStats->Visibility_SetupCycles += (appCycles() - SetupStartTime);
 
 	// Traverse the BSP tree.
 
@@ -1753,11 +1753,11 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		{
 			// Zone mask rejection.
 
-			Level->Engine->Stats->Visibility_MaskTests++;
+			GRetailStats->Visibility_MaskTests++;
 
 			if(SceneNode->ViewZone && !(Node.ZoneMask & RenderState.ActiveZoneMask))
 			{
-				Level->Engine->Stats->Visibility_MaskRejects++;
+				GRetailStats->Visibility_MaskRejects++;
 				NodeStack = NodeStack->Prev;
 				continue;
 			}
@@ -1769,7 +1769,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 				FBox&	BoundingBox = Model->Bounds(Node.iRenderBound);
 				UBOOL	Visible = 0;
 
-				Level->Engine->Stats->Visibility_BoxTests++;
+				GRetailStats->Visibility_BoxTests++;
 
 				if(SceneNode->ViewZone)
 				{
@@ -1787,7 +1787,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 				if(!Visible)
 				{
-					Level->Engine->Stats->Visibility_BoxRejects++;
+					GRetailStats->Visibility_BoxRejects++;
 					NodeStack = NodeStack->Prev;
 					continue;
 				}
@@ -1938,7 +1938,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 	}
 
-	Level->Engine->Stats->Visibility_TraverseCycles += (appCycles() - TraverseStartTime);
+	GRetailStats->Visibility_TraverseCycles += (appCycles() - TraverseStartTime);
 
 
 	// Render child scene nodes first if not using stencil.
@@ -1990,7 +1990,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			}
 		}
 
-		Level->Engine->Stats->Terrain_RenderCycles += (appCycles() - TerrainStartTime);
+		GRetailStats->Terrain_RenderCycles += (appCycles() - TerrainStartTime);
 	}
 
 	// Render solid BSP sufaces.
@@ -2060,7 +2060,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 			RI->PopState();
 
-			Level->Engine->Stats->Stencil_RenderCycles += (appCycles() - SkyStencilStartCycle);
+			GRetailStats->Stencil_RenderCycles += (appCycles() - SkyStencilStartCycle);
 		}
 
 		// Render child scene nodes.
@@ -2140,7 +2140,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		}
 
 		RI->PopState();
-		Level->Engine->Stats->DecoLayer_RenderCycles += (appCycles() - TerrainDecoStartTime);
+		GRetailStats->DecoLayer_RenderCycles += (appCycles() - TerrainDecoStartTime);
 	}
 
 	// Render particle systems.
@@ -2179,14 +2179,14 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 #endif
 
 #if 1 //NEW (mdf) line rendering
-	//clock( Level->Engine->Stats->Frame_Temp1Cycles );
+	//clock( GRetailStats->Frame_Temp1Cycles );
 	if( !SceneNode->Parent )
 		FLineManager::Draw( SceneNode );
-	//unclock( Level->Engine->Stats->Frame_Temp1Cycles );
+	//unclock( GRetailStats->Frame_Temp1Cycles );
 #endif
 
 	// Cleanup.
-	Level->Engine->Stats->Visibility_ScratchBytes += (GSceneMem.GetByteCount() - InitialByteCount);
+	GRetailStats->Visibility_ScratchBytes += (GSceneMem.GetByteCount() - InitialByteCount);
 
 	if(RootRenderState == &RenderState)
 		RootRenderState = NULL;

@@ -96,11 +96,16 @@ INT FLegendMeshVertexStream::SetPartialSize(INT Size)
 		return Vertices.Num();
 	}
 }
-// (Stock 0x10354570.)
+// (Stock 0x103512b0: nine DWORDs, the colour as one.)
+static FArchive& operator<<( FArchive& Ar, FLegendMeshVertex& V )
+{
+	return Ar << V.Position << V.Normal << *(DWORD*)&V.Color << V.U << V.V;
+}
+
+// (Stock 0x10354570; the vertex array, 0x24 bytes each, 0x10354150.)
 FArchive& operator<<(FArchive& Ar,FLegendMeshVertexStream& VertexStream)
 {
-	Ar.Serialize( VertexStream.Vertices.GetData(), 0 );	// !!NOT PORTED: the stock serializes the vertices (0x10354150); only garbage collection comes here
-	return Ar << VertexStream.Revision;
+	return Ar << VertexStream.Vertices << VertexStream.Revision;
 }
 
 // (Stock 0x1039e470.)

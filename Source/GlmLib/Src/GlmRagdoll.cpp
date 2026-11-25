@@ -144,7 +144,7 @@ GLM_VAR( void*, GKarmaSpace, 0x102b73c4 )			// McdSpaceID
 GLM_VAR( void*, GKarmaBridge, 0x102b73c8 )			// MstBridgeID
 GLM_VAR( void*, GKarmaWorld, 0x102b73cc )			// MdtWorldID
 GLM_VAR( unsigned long, GKarmaUsers, 0x102b73d0 )
-GLM_VAR( int, GKarmaSortAxes, 0x10274fec )			// (name?) McdSpaceAxisSortCreate's axes (7 in the stock data: all three)
+GLM_VAR_INIT( int, GKarmaSortAxes, 0x10274fec, 7 )	// (name?) McdSpaceAxisSortCreate's axes (7 in the stock data: all three)
 
 // (Stock 0x1014e130.)
 static void KarmaWorldAddUser()

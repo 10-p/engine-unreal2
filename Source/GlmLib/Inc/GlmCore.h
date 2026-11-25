@@ -32,8 +32,11 @@ template<class T> using TGlmRef = T&;
 template<class T> using TGlmType = T;	// (so that an array type can be declared as a variable: GLM_VAR( char[256], ... ))
 #if GLM_HYBRID
 	#define GLM_VAR(type,name,address) inline GLM::TGlmRef<type> name() { return GLM::GlmStockData<type>( address ); }
+	#define GLM_VAR_INIT(type,name,address,init) GLM_VAR(type,name,address)
 #else
 	#define GLM_VAR(type,name,address) inline GLM::TGlmRef<type> name() { static GLM::TGlmType<type> Value; return Value; }
+	// (A variable the stock image gives a value other than zero: ours starts with that value.)
+	#define GLM_VAR_INIT(type,name,address,init) inline GLM::TGlmRef<type> name() { static GLM::TGlmType<type> Value = init; return Value; }
 #endif
 
 class RObject;

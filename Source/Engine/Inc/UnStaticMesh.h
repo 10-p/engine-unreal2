@@ -28,6 +28,14 @@ struct ENGINE_API FStaticMeshVertex
 		Ar	<< V.Position
 			<< V.Normal;
 
+#if U2_RETAIL	// stock 0x10314ce0: U and V before licensee version 13 (Epic's version 112 change), no colour
+		if(Ar.LicenseeVer() < 13)
+		{
+			FLOAT	U,
+					V;
+			Ar << U << V;
+		}
+#else
 		if(Ar.Ver() < 112)
 		{
 			FLOAT	U,
@@ -40,6 +48,7 @@ struct ENGINE_API FStaticMeshVertex
 			FColor	Color;
 			Ar << Color;
 		}
+#endif
 
 		return Ar;
 	}

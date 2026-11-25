@@ -19,6 +19,11 @@
 IMPLEMENT_CLASS(UEngine);
 IMPLEMENT_CLASS(URenderDevice);
 
+#if U2_RETAIL
+// Stock 0x1063cce8: the statistics object, set by UEngine::Init (Retail/UnStats.h).
+FStats* GRetailStats = NULL;
+#endif
+
 /*-----------------------------------------------------------------------------
 	Engine init and exit.
 -----------------------------------------------------------------------------*/
@@ -123,7 +128,7 @@ void UEngine::Init()
 	#undef NAMES_ONLY
 
 	// (The retail game's Init: stock 0x10384010.)
-	debugf( NAME_Init, TEXT("Verifying ALevelInfo class size") );
+	debugf( TEXT("Verifying ALevelInfo class size") );	// (stock: GLog->Logf, the plain log name)
 	check(sizeof(ALevelInfo)==ALevelInfo::StaticClass()->GetPropertiesSize());
 
 	// Subsystems.
@@ -134,8 +139,8 @@ void UEngine::Init()
 	// Objects.
 	Cylinder = new UPrimitive;
 
-	// The engine's statistics.
-	Stats = new FStats;
+	// The engine's statistics (stock: also into the module's own pointer, 0x1063cce8).
+	Stats = GRetailStats = new FStats;
 
 	// Add to root.
 	AddToRoot();

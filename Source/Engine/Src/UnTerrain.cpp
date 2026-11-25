@@ -1632,8 +1632,14 @@ UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVect
 UBOOL ATerrainInfo::LineCheck( FCheckResult &Result, FVector InEnd, FVector InStart, FVector InExtent, INT CheckInvisibleQuads )
 {
 	guard(ATerrainInfo::LineCheck);
+	// Stock 0x1045b2d0: the retail terrain's check answers whether it hit (1 = hit, 0 = nothing: also when there is
+	// no terrain), unlike UPrimitive::LineCheck; ULevel::MultiLineCheck and SinglePointCheck rely on it.
 	if( !TerrainMap || Vertices.Num()==0 )
+#if U2_RETAIL
+		return 0;
+#else
 		return 1;
+#endif
 
 	FVector End = InEnd.TransformPointBy( ToHeightmap );
 	FVector Start = InStart.TransformPointBy( ToHeightmap );
@@ -1732,7 +1738,11 @@ UBOOL ATerrainInfo::LineCheck( FCheckResult &Result, FVector InEnd, FVector InSt
 	}
 
 ReturnLineCheck:
+#if U2_RETAIL
+	return Hit;
+#else
 	return !Hit;
+#endif
 	unguard;
 }
 
@@ -1742,7 +1752,7 @@ ReturnLineCheck:
 
 UBOOL ATerrainInfo::PointCheck( FCheckResult &Result, FVector InPoint, FVector InExtent, INT CheckInvisibleQuads )
 {
-	// (Stock 0x1045b890. As the stock code has it: the height is put back when the line check found nothing.)
+	// (Stock 0x1045b890: 1 when the terrain is hit, like LineCheck; the height is put back on the hit's location.)
 	guard(ATerrainInfo::PointCheck);
 
 	if(LineCheck(Result,InPoint - FVector(0,0,InExtent.Z),InPoint + FVector(0,0,InExtent.Z),FVector(InExtent.X,InExtent.Y,0),CheckInvisibleQuads))
@@ -2070,7 +2080,11 @@ static inline void DrawCircleOnTerrainX( FRenderInterface* RI, ATerrainInfo* InT
 		Points[x] = Origin.TransformVectorBy( GMath.UnitCoords * (StepRotation * x)) + InLocation;
 		Points[x].Z = HALF_WORLD_MAX/2;
 		
+#if U2_RETAIL
+		if( InTerrainInfo->LineCheck( Check, Points[x] + (FVector(0,0,-Flip)*WORLD_MAX), Points[x] - (FVector(0,0,-Flip)*WORLD_MAX), FVector(0,0,0), 1 )!=0 )	// (retail: 1 = hit)
+#else
 		if( InTerrainInfo->LineCheck( Check, Points[x] + (FVector(0,0,-Flip)*WORLD_MAX), Points[x] - (FVector(0,0,-Flip)*WORLD_MAX), FVector(0,0,0), 1 )==0 )
+#endif
 			Points[x] = Check.Location;
 		else
 			Points[x] = x > 0 ? Points[x-1] : InLocation;
@@ -2414,7 +2428,7 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 	if( !TerrainMap )
 		return;
 
-	FStats*	Stats = SceneNode->Viewport->Actor->XLevel->Engine->Stats;
+	FStats*	Stats = GRetailStats;
 
 	RI->PushState();
 

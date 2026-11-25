@@ -123,8 +123,11 @@ public:
 	IDirectMusicPerformance8*	Performance;	// 8
 	IDirectSound*				DirectSound;	// 12
 
-	// (Stock 0x10481770: the three pointers are set by Init.)
+	// (Stock 0x10481770: the three pointers start NULL; Init sets them.)
 	FMusicManager()
+	:	Loader( NULL )
+	,	Performance( NULL )
+	,	DirectSound( NULL )
 	{
 		bCleanupCOM = SUCCEEDED( CoInitialize( NULL ) );
 	}

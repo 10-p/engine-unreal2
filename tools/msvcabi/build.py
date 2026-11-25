@@ -142,6 +142,15 @@ PACKAGES = {
                    deps=['Window', 'Core', 'Engine'], syslibs=['comdlg32', 'comctl32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32', 'winmm'],
                    static=['zlib'], droplibs=['DirectX8/Lib/dxguid.lib', 'DirectX8/Lib/d3d8.lib', 'DirectX8/Lib/d3dx8.lib', 'DirectX8/Lib/ddraw.lib'],
                    base='0x400000'),
+    # Golem standalone (GLM_HYBRID=0): the same sources as one DLL that holds everything itself and loads no
+    # GlmStock.dll; every stock export is its own (GlmLib.h). Its own name, so its objects are never mixed with a
+    # hybrid build's: GlmLibSA.dll goes into the game as GlmLib.dll (the name the engine imports and
+    # LIB_GetLibraryHandle asks for). Karma from the SDK's libraries, FEAST from Source/Feast ($U2_FEAST, as above).
+    'GlmLibSA': dict(src=['Source/GlmLib/Src/*.cpp'], exclude=[],
+                     inc=['Source/GlmLib/Inc', 'Source/GlmLib/Src', 'Thirdparty/Feast/Inc', 'Thirdparty/metoolkit/include'],
+                     defines=['GLM_HYBRID=0', 'GLMLIB_API=__declspec(dllexport)'],
+                     droplibs=[f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA] + ['Feast/Lib/feast_mtdll.lib'],
+                     deps=[], syslibs=['user32', 'winmm'], static=[], base='0x11000000'),
 }
 STATIC = {
     'vorbis': dict(src=['Thirdparty/Vorbis/ogg/src/*.c', 'Thirdparty/Vorbis/vorbis/lib/*.c'],

@@ -10,6 +10,9 @@
 #include "UnNet.h"
 #include "UnLinker.h"
 #include "FLineManager.h" //NEW (mdf) line rendering
+#if U2_RETAIL
+#include "FTimerManager.h"
+#endif
 
 extern FCoronaRender GCoronaRender; 
 
@@ -354,6 +357,12 @@ void ULevel::SetActorCollision( UBOOL bCollision, UBOOL bFastClear )
 void ULevel::Serialize( FArchive& Ar )
 {
 	guard(ULevel::Serialize);
+#if U2_RETAIL
+	// Stock 0x103baad0: Legend's destroy observers are in the file at licensee version 9 before the base
+	// class's data, below 9 after the level's own (and the timer manager's from licensee version 4 on).
+	if( Ar.LicenseeVer() < 10 && Ar.LicenseeVer() > 8 )
+		UObject::SerializeDestroyObservers( Ar );
+#endif
 	Super::Serialize( Ar );
 
 	FLOAT ApproxTime = (FLOAT)TimeSeconds;
@@ -381,6 +390,13 @@ void ULevel::Serialize( FArchive& Ar )
 	}
 	if( Model && !Ar.IsTrans() )
 		Ar.Preload( Model );
+#if U2_RETAIL
+	// Stock 0x103bad2a.
+	if( Ar.LicenseeVer() < 9 )
+		UObject::SerializeDestroyObservers( Ar );
+	if( Ar.LicenseeVer() >= 4 )
+		FTimerManager::Serialize( Ar );
+#endif
 
 	unguard;
 }

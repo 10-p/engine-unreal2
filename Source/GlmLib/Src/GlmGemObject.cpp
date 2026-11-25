@@ -5,8 +5,8 @@
 	fixup tables of objects. Written from the stock GlmLib.dll; each function
 	names the stock function it is.
 
-	Not written: RGemObjectDataUnknown (the data of an unknown class; its
-	class object is the stock DLL's, 0x100abb90), and the exported getters and
+	Not written here: RGemObjectDataUnknown (the data of an unknown class,
+	0x100abb90: in GlmStandalone.cpp), and the exported getters and
 	setters of the class objects that nothing in the game calls.
 =============================================================================*/
 
@@ -1286,7 +1286,7 @@ RObject* RGemObjectUnknown::StaticNew()
 	return Memory ? GlmConstruct<RGemObjectUnknown>( Memory ) : 0;
 }
 
-// (Stock 0x100ac290: its data class is the stock DLL's RGemObjectDataUnknown, 0x100abb90.)
+// (Stock 0x100ac290: its data class is RGemObjectDataUnknown, 0x100abb90.)
 GLM_VAR( RGemObjectClass*, GGemObjectUnknownClass, 0x102ae200 )
 RGemObjectClass* RGemObjectUnknown::StaticGetClass()
 {
@@ -1295,7 +1295,7 @@ RGemObjectClass* RGemObjectUnknown::StaticGetClass()
 		GGemObjectUnknownClass() = RGemObjectClass::StaticNew();
 		GGemObjectUnknownClass()->ClassInit( "RGemObjectUnknown", RGemObject::StaticGetClass(), 0, StaticNew );
 		GGemObjectUnknownClass()->AddInterface( RGemObject::StaticGetClass(), 0 );
-		RGemObjectDataClass* DataClass = GLM_STOCK( RGemObjectDataClass* (*)(), 0x100abb90 )();
+		RGemObjectDataClass* DataClass = RGemObjectDataUnknown::StaticGetClass();	// (stock 0x100abb90, GlmStandalone.cpp)
 		StaticGetClass()->mDataClass = DataClass;
 	}
 	return GGemObjectUnknownClass();

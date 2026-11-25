@@ -74,6 +74,8 @@ inline double Abil2Fsin( double X ) { double R; __asm__( "fsin" : "=t" (R) : "0"
 inline double Abil2Fcos( double X ) { double R; __asm__( "fcos" : "=t" (R) : "0" (X) ); return R; }
 inline float Abil2Sqrt( float X ) { float R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
 inline double Abil2SqrtD( double X ) { double R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
+// fpatan: the angle of (X, Y), atan2( Y, X ).
+inline double Abil2Fpatan( double Y, double X ) { double R; __asm__( "fpatan" : "=t" (R) : "0" (X), "u" (Y) : "st(1)" ); return R; }
 // fabs as the stock does it: the float's sign bit cleared.
 inline float Abil2Abs( float X ) { union { float F; unsigned long U; } V; V.F = X; V.U &= 0x7fffffff; return V.F; }
 
@@ -369,55 +371,8 @@ struct FAbil2FrameRecord
 };
 GLM_LAYOUT( sizeof(FAbil2FrameRecord)==0x10 );
 
-//
-// A packed unit vector (the low 24 bits of a dword; stock 0x101639d0, register arguments, inline here): x 10 bits
-// (11-20, sign bit 23), y 11 bits (0-10, sign bit 22), z what remains of 0x7fe (sign bit 21), made unit.
-//
-inline VVec3 Abil2UnpackNormal( unsigned long Bits )
-{
-	long A = (Bits >> 11) & 0x3ff;
-	long B = Bits & 0x7ff;
-	if( A + B >= 0x7ff )
-	{
-		A = 0x7ff - A;
-		B = 0x7ff - B;
-	}
-	float X = (float)A;
-	float Y = (float)B;
-	float Z = (float)(0x7fe - B - A);
-	if( Bits & 0x800000 )
-		X = -X;
-	if( Bits & 0x400000 )
-		Y = -Y;
-	if( Bits & 0x200000 )
-		Z = -Z;
-	float Inv = 1.f / Abil2Sqrt( (Z*Z + Y*Y) + X*X );
-	VVec3 Out;
-	Out.x = X*Inv;
-	Out.y = Y*Inv;
-	Out.z = Z*Inv;
-	return Out;
-}
-
-//
-// A rotation of a bone frame (5 bytes: a packed axis, then the angle in 65536ths of a turn) as a quaternion (stock
-// 0x10163ac0, register arguments, inline here).
-//
-inline FAbil2Quat Abil2UnpackRotation( const unsigned char* Packed )
-{
-	unsigned long Bits = (unsigned long)Packed[0] | ((unsigned long)Packed[1] << 8) | ((unsigned long)Packed[2] << 16);
-	VVec3 Axis = Abil2UnpackNormal( Bits );
-	unsigned long Angle = (unsigned long)Packed[3] | ((unsigned long)Packed[4] << 8);
-	double Half = (double)(long)Angle * (double)ABIL2_TURN64K * 0.5;
-	float HalfF = (float)Half;
-	float S = (float)Abil2Fsin( Half );
-	FAbil2Quat Q;
-	Q.x = Axis.x*S;
-	Q.y = Axis.y*S;
-	Q.z = Axis.z*S;
-	Q.w = (float)Abil2Fcos( HalfF );
-	return Q;
-}
+// (The packed rotations of bone frames are unpacked by 6a's AbilUnpackRotation, GlmAbilities1Private.h: the stock
+// calls its function 0x10163ac0.)
 
 } // namespace GLM
 

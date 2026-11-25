@@ -1738,7 +1738,7 @@ void AActor::UpdateRenderData()
 {
 	guard(AActor::UpdateRenderData);
 
-	clock(GetLevel()->Engine->Stats->Visibility_UpdateCycles);
+	clock(GRetailStats->Visibility_UpdateCycles);
 
 	if( bDeleteMe ) // touch events dispatched from moveactor can cause this
 		return;		// (the stock code leaves the counter running here)
@@ -1779,7 +1779,7 @@ void AActor::UpdateRenderData()
 			}
 		}
 
-		unclock(GetLevel()->Engine->Stats->Visibility_UpdateCycles);
+		unclock(GRetailStats->Visibility_UpdateCycles);
 		return;
 	}
 
@@ -1836,7 +1836,7 @@ void AActor::UpdateRenderData()
 		}
 	}
 
-	unclock(GetLevel()->Engine->Stats->Visibility_UpdateCycles);
+	unclock(GRetailStats->Visibility_UpdateCycles);
 
 	unguardf((TEXT("%s"),GetFullName()));
 }

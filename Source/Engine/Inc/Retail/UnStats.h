@@ -308,13 +308,18 @@ RETAIL_STATS_AT( Game_TraceTerrainCyclesA, 0xd88 );
 static_assert( sizeof(FStats)==0xd9c, "the retail layout: FStats" );
 #undef RETAIL_STATS_AT
 
+// The engine's statistics object as the stock module reaches it: through a pointer of its own (stock 0x1063cce8,
+// not exported), which UEngine::Init sets together with UEngine::Stats. Engine code counts through it, never
+// through a level's or client's Engine (a level being loaded has none yet: ULevel::PostLoad crashed on it).
+extern FStats* GRetailStats;
+
 /*-----------------------------------------------------------------------------
 	Counters that have no name yet.
 
 	Where the stock code counts into a member of FStats or of ULevel that is
 	not declared by name yet, the ported code names it by its stock offset:
 
-		clock( RETAIL_STAT(GetLevel()->Engine->Stats,0x28) );
+		clock( RETAIL_STAT(GRetailStats,0x28) );
 		clock( RETAIL_LEVEL_STAT(GetLevel(),0x118c) );
 
 	so the place is exact and the names can be put in later in one pass

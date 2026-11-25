@@ -393,6 +393,27 @@ public:
 	static RObject* StaticNew();								// (stock 0x100abc60)
 };
 
+//
+// The data of an object of an unknown class (0x4c bytes): its bytes as the file has them, kept for saving. Not
+// exported; registered as "RGemObjectDataUnknown" (stock 0x100abb90, StaticNew 0x100abb30, table 0x10220028).
+// (Written for the standalone build, GlmStandalone.cpp.)
+//
+class RGemObjectDataUnknown : public RGemObjectData
+{
+public:
+	TDatArray<unsigned char>	mBytes;		// 0x38 (element size 1 at 0x44)
+	unsigned long				mVersion;	// 0x48: of the data in the file
+
+	RGemObjectDataUnknown();													// (stock 0x100ab870)
+	virtual ~RGemObjectDataUnknown();											// 2 (stock 0x100abc10)
+	virtual RClass* GetClass();													// 3 (stock 0x100ac280)
+	virtual unsigned long GemObjDataGetVersion();								// 10 (stock 0x100ab8c0)
+	virtual bool GemObjDataLoad( IFileRead* File, unsigned long Version );		// 11 (stock 0x100ab8d0)
+	virtual bool GemObjDataSave( IFileWrite* File, IGemFixupTable* Fixups );	// 12 (stock 0x100ab930)
+	static RGemObjectDataClass* StaticGetClass();								// (stock 0x100abb90)
+	static RObject* StaticNew();												// (stock 0x100abb30)
+};
+
 /*-----------------------------------------------------------------------------
 	The implementations of the tables (not exported; names mine).
 -----------------------------------------------------------------------------*/

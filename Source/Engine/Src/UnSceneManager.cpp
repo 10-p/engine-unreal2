@@ -318,7 +318,7 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		UpdateViewerFromPct( PctSceneComplete );
 	}
 
-	GetLevel()->Engine->Stats->Matinee_TickCycles += (appCycles() - TickStartTime);	// (the scene managers' cycles)
+	GRetailStats->Matinee_TickCycles += (appCycles() - TickStartTime);	// (the scene managers' cycles)
 
 	return true;
 	unguard;

@@ -784,8 +784,8 @@ void ULegendMeshInstance::RefreshScriptProcesses( DWORD Flags )
 	}
 	if( GolemStatMode==5 )
 		unclock(Cycles);
-	if( OurActor && OurActor->XLevel && OurActor->XLevel->Engine && OurActor->XLevel->Engine->Stats )
-		OurActor->XLevel->Engine->Stats->Mesh_RenderCycles += Cycles;
+	if( OurActor && OurActor->XLevel && OurActor->XLevel->Engine && GRetailStats )
+		GRetailStats->Mesh_RenderCycles += Cycles;
 	unguard;
 }
 

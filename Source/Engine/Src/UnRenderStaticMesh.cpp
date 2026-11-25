@@ -238,7 +238,7 @@ void CalculateStaticMeshLighting(UStaticMesh* StaticMesh,UStaticMeshInstance* St
 
 // The statistics object of the engine. (The stock module reads it through a pointer of its own, 0x1063cce8,
 // which UEngine::Init sets together with UEngine::Stats.)
-#define STATICMESH_STATS (UTexture::__Client->Engine->Stats)
+#define STATICMESH_STATS (GRetailStats)
 
 //
 //	DrawSection (stock 0x104086f0)

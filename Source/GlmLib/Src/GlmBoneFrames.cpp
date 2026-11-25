@@ -10,6 +10,7 @@
 =============================================================================*/
 
 #include "GlmAbilities2Private.h"
+#include "GlmAbilities1Private.h"	// (AbilUnpackRotation, stock 0x10163ac0: a call in the stock code)
 
 namespace GLM
 {
@@ -195,7 +196,8 @@ struct FAbfFrameCursor
 			C.t = *mTranslations++;
 		if( mRotateBits[Byte] & Mask )
 		{
-			FAbil2Quat Q = Abil2UnpackRotation( mRotations );
+			FAbilQuat P = AbilUnpackRotation( mRotations );	// (the stock calls 0x10163ac0)
+			FAbil2Quat Q = { P.x, P.y, P.z, P.w };
 			Abil2QuatAxes( Q, C.r );
 			mRotations += 5;
 		}

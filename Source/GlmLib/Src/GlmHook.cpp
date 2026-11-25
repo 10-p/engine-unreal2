@@ -210,8 +210,12 @@ extern "C" int __stdcall DllMain( void* Instance, unsigned long Reason, void* Re
 
 #else
 
+// (Stock 0x10001020, exported as _DllMain@12: the module is the library's, LIB_GetLibraryHandle. The variable is
+// GlmCore.cpp's: the same GLM_VAR is the same inline function, so the same static.)
+namespace GLM { GLM_VAR( void*, GLibraryHandle, 0x10276268 ) }
 extern "C" int __stdcall DllMain( void* Instance, unsigned long Reason, void* Reserved )
 {
+	GLM::GLibraryHandle() = Instance;
 	return 1;
 }
 

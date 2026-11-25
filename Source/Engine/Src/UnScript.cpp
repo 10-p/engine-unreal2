@@ -2741,6 +2741,23 @@ void ALevelInfo::RegisterExternalForce( UObject* Force )
 
 	ExternalForces.AddItem( Force );
 
+#if U2_RETAIL
+	// Stock 0x10429880: the retail forces' script function is AddTemplate, and an affector only takes the
+	// templates of the systems whose Tag is its Event.
+	{
+		AActor* System = CastChecked<AActor>(Force->GetOuter());
+		UBOOL bParticleAffector = System->IsA(TEXT("ParticleAffector"));
+		FName AffectorTag = System->Event;
+		for( INT i=0; i<AffectedTemplates.Num(); i++ )
+		{
+			FuncParms Parms;
+			Parms.A = AffectedTemplates(i);
+			if( !bParticleAffector || AffectorTag==CastChecked<AActor>(Parms.A->GetOuter())->Tag )
+				Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("AddTemplate"),FNAME_Intrinsic)),&Parms);
+		}
+	}
+#else
+
 //	AActor* System = CastChecked<AActor>(Force->GetOuter());
 //	UBOOL bParticleAffector = System->IsA(TEXT("ParticleAffector"));
 //	FName AffectorTag = System->Event;
@@ -2754,6 +2771,7 @@ void ALevelInfo::RegisterExternalForce( UObject* Force )
 //		if( !bParticleAffector || AffectorTag==CastChecked<AActor>(Template->GetOuter())->Tag )
 			Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("AddExternalTemplate"),FNAME_Intrinsic)),&Parms);
 	}
+#endif
 
 	unguard;
 }
@@ -2788,6 +2806,22 @@ void ALevelInfo::RegisterAffectedTemplate( UObject* ParticleTemplate )
 
 	AffectedTemplates.AddItem( ParticleTemplate );
 
+#if U2_RETAIL
+	// Stock 0x10429a60: the forces' function is AddTemplate; an affector only takes a system whose Tag is its Event.
+	{
+		FName AffectedTag = CastChecked<AActor>(ParticleTemplate->GetOuter())->Tag;
+		for( INT i=0; i<ExternalForces.Num(); i++ )
+		{
+			UObject* Force = ExternalForces(i);
+			FuncParms Parms;
+			Parms.A = ParticleTemplate;
+			AActor* System = CastChecked<AActor>(Force->GetOuter());
+			if( !System->IsA(TEXT("ParticleAffector")) || AffectedTag==System->Event )
+				Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("AddTemplate"),FNAME_Intrinsic)),&Parms);
+		}
+	}
+#else
+
 //	AActor* AffectedSystem = CastChecked<AActor>(ParticleTemplate->GetOuter());
 //	FName AffectedTag = AffectedSystem->Tag;
 
@@ -2804,6 +2838,7 @@ void ALevelInfo::RegisterAffectedTemplate( UObject* ParticleTemplate )
 //		if( !bParticleAffector || AffectedTag==System->Event )
 			Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("AddExternalTemplate"),FNAME_Intrinsic)),&Parms);
 	}
+#endif
 
 	unguard;
 }
@@ -2824,7 +2859,12 @@ void ALevelInfo::UnRegisterAffectedTemplate( UObject* ParticleTemplate )
 		UObject* Force = ExternalForces(i);
 		FuncParms Parms;
 		Parms.A = ParticleTemplate;
+#if U2_RETAIL
+		// Stock 0x10429bb0: the retail forces' function is RemoveTemplate.
+		Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("RemoveTemplate"),FNAME_Intrinsic)),&Parms);
+#else
 		Force->ProcessEvent(Force->FindFunctionChecked(FName(TEXT("RemoveExternalTemplate"),FNAME_Intrinsic)),&Parms);
+#endif
 	}
 
 	unguard;

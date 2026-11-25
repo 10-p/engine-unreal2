@@ -191,7 +191,7 @@ void AActor::physSwinging( FLOAT DeltaTime )
 // Stock 0x103e14b0.
 void AActor::physicsMounting()
 {
-	clock(GetLevel()->Engine->Stats->Mesh_MountingCycles);
+	clock(GRetailStats->Mesh_MountingCycles);
 	FVector NewLocation;
 	FRotator NewRotation;
 	if( GetMountBase( NewLocation, NewRotation ) )
@@ -207,7 +207,7 @@ void AActor::physicsMounting()
 		MountOldLocation = Location;
 		MountOldRotation = Rotation;
 	}
-	unclock(GetLevel()->Engine->Stats->Mesh_MountingCycles);
+	unclock(GRetailStats->Mesh_MountingCycles);
 }
 
 // Stock 0x103e5c60.

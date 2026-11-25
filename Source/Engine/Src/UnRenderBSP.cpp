@@ -457,7 +457,7 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 {
 	guard(FBspDrawList::Render);
 
-	clock(SceneNode->Level->Engine->Stats->BSP_RenderCycles);
+	clock(GRetailStats->BSP_RenderCycles);
 
 	if(NumTriangles > 0)
 	{
@@ -642,10 +642,10 @@ void FBspDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	}
 
 	// Update the stats.
-	unclock(SceneNode->Level->Engine->Stats->BSP_RenderCycles);
-	SceneNode->Level->Engine->Stats->BSP_Sections++;
-	SceneNode->Level->Engine->Stats->BSP_Nodes += NumNodes;
-	SceneNode->Level->Engine->Stats->BSP_Triangles += NumTriangles;
+	unclock(GRetailStats->BSP_RenderCycles);
+	GRetailStats->BSP_Sections++;
+	GRetailStats->BSP_Nodes += NumNodes;
+	GRetailStats->BSP_Triangles += NumTriangles;
 
 	unguard;
 }
@@ -924,7 +924,7 @@ void FBspLightDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 	static FBspLinearLightAttenuationTexture	LinearAttenuationTexture(64);
 	static FBspQuadraticLightAttenuationTexture	QuadraticAttenuationTexture(64);
 
-	clock(SceneNode->Level->Engine->Stats->BSP_DynamicLightingCycles);
+	clock(GRetailStats->BSP_DynamicLightingCycles);
 
 	if(NumTriangles > 0)
 	{
@@ -1072,10 +1072,10 @@ void FBspLightDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 		RI->PopState();
 	}
 
-	SceneNode->Level->Engine->Stats->BSP_DynamicLights++;
-	SceneNode->Level->Engine->Stats->BSP_Nodes += NumNodes;
-	SceneNode->Level->Engine->Stats->BSP_Triangles += NumTriangles;
-	unclock(SceneNode->Level->Engine->Stats->BSP_DynamicLightingCycles);
+	GRetailStats->BSP_DynamicLights++;
+	GRetailStats->BSP_Nodes += NumNodes;
+	GRetailStats->BSP_Triangles += NumTriangles;
+	unclock(GRetailStats->BSP_DynamicLightingCycles);
 
 	unguard;
 }
@@ -1088,7 +1088,7 @@ void FBspStencilDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI
 {
 	guard(FBspStencilDrawList::Render);
 
-	clock(SceneNode->Level->Engine->Stats->Stencil_RenderCycles);
+	clock(GRetailStats->Stencil_RenderCycles);
 
 	if(NumTriangles > 0)
 	{
@@ -1143,9 +1143,9 @@ void FBspStencilDrawList::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI
 		RI->PopState();
 	}
 
-	SceneNode->Level->Engine->Stats->Stencil_Nodes += NumNodes;
-	SceneNode->Level->Engine->Stats->Stencil_Triangles += NumTriangles;
-	unclock(SceneNode->Level->Engine->Stats->Stencil_RenderCycles);
+	GRetailStats->Stencil_Nodes += NumNodes;
+	GRetailStats->Stencil_Triangles += NumTriangles;
+	unclock(GRetailStats->Stencil_RenderCycles);
 
 	unguard;
 }

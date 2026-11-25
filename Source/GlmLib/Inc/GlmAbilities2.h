@@ -197,7 +197,15 @@ private:
 class GLM_API ANodeLook : public AAbility
 {
 public:
-	unsigned long			mRetailUnknown1c[4];	// 0x1c (0x28 is cleared by AbilityInit)
+	union
+	{
+		unsigned long		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
+		struct
+		{
+			float			mEulers[3];				// 0x1c: the angles the node is turned by now (AbilityEval keeps them)
+			float			mLastTime;				// 0x28: the thread's time at the last evaluation (AbilityInit clears it)
+		};
+	};
 	bool					mIsRelative;			// 0x2c
 	bool					mAffectChildren;		// 0x2d
 	bool					mLocalOrigin;			// 0x2e
@@ -228,7 +236,15 @@ private:
 class GLM_API ANodeLook2 : public AAbility
 {
 public:
-	unsigned long			mRetailUnknown1c[4];	// 0x1c (0x28 is cleared by AbilityInit)
+	union
+	{
+		unsigned long		mRetailUnknown1c[4];	// 0x1c (the constructor clears the first three)
+		struct
+		{
+			float			mEulers[3];				// 0x1c: the angles the node is turned by now (AbilityEval keeps them)
+			float			mLastTime;				// 0x28: the thread's time over the script's frame rate at the last evaluation
+		};
+	};
 	bool					mIsRelative;			// 0x2c
 	bool					mAffectChildren;		// 0x2d
 	bool					mLocalOrigin;			// 0x2e
@@ -552,6 +568,7 @@ GLM_LAYOUT( sizeof(ANodeActivate)==0x2c && sizeof(ANodeScale)==0x2c && __builtin
 GLM_LAYOUT( sizeof(ANodeGravity)==0x24 && sizeof(ANodeReach)==0x20 );
 GLM_LAYOUT( sizeof(ANodeLook)==0x34 && __builtin_offsetof(ANodeLook,mIsRelative)==0x2c && __builtin_offsetof(ANodeLook,mUseProcessBlend)==0x30 );
 GLM_LAYOUT( sizeof(ANodeLook2)==0x34 && __builtin_offsetof(ANodeLook2,mIsRelative)==0x2c && __builtin_offsetof(ANodeLook2,mUseProcessBlend)==0x30 );
+GLM_LAYOUT( __builtin_offsetof(ANodeLook,mLastTime)==0x28 && __builtin_offsetof(ANodeLook2,mEulers)==0x1c && __builtin_offsetof(ANodeLook2,mLastTime)==0x28 );
 GLM_LAYOUT( sizeof(ABoneRotator)==0x48 && __builtin_offsetof(ABoneRotator,mBlendRotationOffset)==0x44 );
 GLM_LAYOUT( sizeof(ABoneRotator2)==0x64 && __builtin_offsetof(ABoneRotator2,mRate)==0x40 );
 GLM_LAYOUT( sizeof(ABoneTranslator)==0x68 && __builtin_offsetof(ABoneTranslator,mRate)==0x44 );

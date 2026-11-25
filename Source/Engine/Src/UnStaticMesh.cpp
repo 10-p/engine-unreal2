@@ -208,8 +208,23 @@ public:
 				FIntersectPlanes3(P.Vertices[2],P.Plane,SidePlanes[1],SidePlanes[2]);
 			}
 
+#if U2_RETAIL	// stock 0x1043d820: licensee versions 5 to 12 have a byte in place of the material (from 8 on also at version 95 and later)
+			if(Ar.Ver() < 95 || Ar.LicenseeVer() > 7)
+			{
+				if(Ar.LicenseeVer() > 4 && Ar.LicenseeVer() < 13)
+				{
+					BYTE	Unused = 0;
+					Ar << Unused;
+					return Ar;
+				}
+				if(Ar.Ver() < 95)
+					return Ar;
+			}
+			Ar << P.Material;
+#else
 			if(Ar.Ver() >= 95)
 				Ar << P.Material;
+#endif
 		}
 
 		return Ar;
@@ -301,7 +316,12 @@ public:
 
 FArchive& operator<<(FArchive& Ar,FStaticMeshTriangle& T)
 {
+	// (Stock 0x1043c6b0: both version tests are LicenseeVer() < 13 in retail, Epic's 111 and 112 changes.)
+#if U2_RETAIL
+	if(Ar.LicenseeVer() < 13)
+#else
 	if(Ar.Ver() < 111)
+#endif
 	{
 		FStaticMeshOldVertex	TempVertices[3];
 
@@ -343,7 +363,11 @@ FArchive& operator<<(FArchive& Ar,FStaticMeshTriangle& T)
 			<< T.Colors[2];
 	}
 
+#if U2_RETAIL
+	if(Ar.LicenseeVer() < 13)
+#else
 	if(Ar.Ver() < 112)
+#endif
 	{
 		FVector	Normal;
 		Ar << Normal;
@@ -852,7 +876,12 @@ void UStaticMeshInstance::Serialize(FArchive& Ar)
 
 	Super::Serialize(Ar);
 
+#if U2_RETAIL
+	// Stock 0x1043ee70: retail tests the licensee version (13), not the package version (112).
+	if(Ar.LicenseeVer() < 13)
+#else
 	if(Ar.Ver() < 112)
+#endif
 	{
 		TArray<FRawColorStream>	ColorStreams;
 		Ar << ColorStreams;

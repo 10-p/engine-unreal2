@@ -7,6 +7,53 @@
 
 IMPLEMENT_CLASS(UShadowBitmapMaterial);
 
+#if U2_RETAIL
+//
+//	Legend's pool of the temporary render targets a shadow is drawn into before it is blurred: one square target
+//	per size, shared by all shadow materials of that size and counted (stock: a TMap at 0x10760fc0 made on first
+//	use, 0x1042c020; get 0x1042c080, release 0x1042c140).
+//
+
+struct FShadowTempTarget
+{
+	FAuxRenderTarget*	RenderTarget;
+	INT					RefCount;
+};
+
+static TMap<INT,FShadowTempTarget>& ShadowTempTargets()
+{
+	static TMap<INT,FShadowTempTarget> Targets;
+	return Targets;
+}
+
+static FAuxRenderTarget* GetShadowTempTarget(INT Size,ETextureFormat Format)
+{
+	FShadowTempTarget* Info = ShadowTempTargets().Find(Size);
+	if(Info)
+	{
+		Info->RefCount++;
+		return Info->RenderTarget;
+	}
+	FShadowTempTarget NewInfo;
+	NewInfo.RenderTarget = new FAuxRenderTarget(Size,Size,Format);
+	NewInfo.RefCount = 1;
+	ShadowTempTargets().Set(Size,NewInfo);
+	return NewInfo.RenderTarget;
+}
+
+static void ReleaseShadowTempTarget(FAuxRenderTarget* RenderTarget)
+{
+	INT Size = RenderTarget->GetWidth();
+	FShadowTempTarget* Info = ShadowTempTargets().Find(Size);
+	check(Info!=NULL);
+	if(--Info->RefCount == 0)
+	{
+		appFree(Info->RenderTarget);	// (the stock frees the memory only, no destructor)
+		ShadowTempTargets().Remove(Size);
+	}
+}
+#endif
+
 //
 //	UShadowBitmapMaterial::Destroy
 //
@@ -18,6 +65,21 @@ void UShadowBitmapMaterial::Destroy()
 	FAuxRenderTarget*&	ShadowTexture = *(FAuxRenderTarget**)&TextureInterfaces[0];
 	FAuxRenderTarget*&	TempRenderTarget = *(FAuxRenderTarget**)&TextureInterfaces[1];
 
+#if U2_RETAIL
+	// Stock 0x1042c1a0: the shadow texture's memory is freed (no destructor), the temporary target goes back to the
+	// shared pool.
+	if(ShadowTexture)
+	{
+		appFree(ShadowTexture);
+		ShadowTexture = NULL;
+	}
+
+	if(TempRenderTarget)
+	{
+		ReleaseShadowTempTarget(TempRenderTarget);
+		TempRenderTarget = NULL;
+	}
+#else
 	if(ShadowTexture)
 	{
 		delete ShadowTexture;
@@ -29,6 +91,7 @@ void UShadowBitmapMaterial::Destroy()
 		delete TempRenderTarget;
 		TempRenderTarget = NULL;
 	}
+#endif
 
 	Super::Destroy();
 
@@ -124,6 +187,9 @@ public:
 
 		RI->PushState();
 		RI->EnableLighting(0,0);
+#if U2_RETAIL
+		RI->SetAmbientLight(FColor(0,0,0,255));	// (stock 0x1042b7e0)
+#endif
 	}
 
 	~FShadowBitmapRenderInterface()
@@ -356,13 +422,259 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 {
 	guard(UShadowBitmapMaterial::Get);
 
-	//!!vogel: Only blob shadows with OpenGL.
-#if U2_RETAIL	// (the retail Core has no GIsOpenGL/GIsPixomatic; the rest of this function is XMP's, not yet compared
-				// with the stock one, 0x1042c240, which tests bBlobShadow first and Invalid later)
-	if( bBlobShadow || Invalid )
+#if U2_RETAIL
+	// Stock 0x1042c240 (Legend's version): render targets made while the viewport precaches (halving the size
+	// until the device takes them), the temporary target from a shared pool, the shadow blurred only when
+	// bBlurShadow, then the edge filter; the viewport's show flags are left alone.
+	FAuxRenderTarget*&	ShadowTexture = *(FAuxRenderTarget**)&TextureInterfaces[0];
+	FAuxRenderTarget*&	TempRenderTarget = *(FAuxRenderTarget**)&TextureInterfaces[1];
+
+	if( bBlobShadow )
+		return BlobShadow;
+
+	if( Viewport->Precaching )
+	{
+		FRenderInterface* RI = Viewport->RI;
+		Invalid = 1;
+		while( Invalid )
+		{
+			if( USize < 64 )
+			{
+				if( TempRenderTarget )
+				{
+					ReleaseShadowTempTarget(TempRenderTarget);
+					TempRenderTarget = NULL;
+				}
+				if( ShadowTexture )
+				{
+					appFree(ShadowTexture);
+					ShadowTexture = NULL;
+				}
+				return BlobShadow;
+			}
+			RI->PushState();
+			if( TempRenderTarget && (TempRenderTarget->GetWidth() != USize || TempRenderTarget->GetHeight() != VSize) )
+			{
+				ReleaseShadowTempTarget(TempRenderTarget);
+				TempRenderTarget = NULL;
+			}
+			if( !TempRenderTarget )
+				TempRenderTarget = GetShadowTempTarget(USize,(ETextureFormat)Format);
+			if( ShadowTexture && (ShadowTexture->GetWidth() != USize || ShadowTexture->GetHeight() != VSize) )
+			{
+				appFree(ShadowTexture);
+				ShadowTexture = NULL;
+			}
+			if( !ShadowTexture )
+				ShadowTexture = new FAuxRenderTarget(USize,VSize,(ETextureFormat)Format);
+			if( RI->SetRenderTarget(TempRenderTarget) && RI->SetRenderTarget(ShadowTexture) )
+			{
+				Invalid = 0;
+				RI->PopState();
+			}
+			else
+			{
+				SetRes(USize >> 1);
+				RI->PopState();
+			}
+		}
+		return this;
+	}
+
+	if( Invalid && USize > 64 )
+	{
+		SetRes(USize >> 1);
+		Invalid = 0;
+	}
+	if( Invalid )
+		return BlobShadow;
+
+	if( Dirty && ShadowActor )
+	{
+		FLOAT				SavedLastRenderTime = ShadowActor->LastRenderTime;
+		FRenderInterface*	RI = Viewport->RI;
+		AActor*				CameraActor = Viewport->Actor;
+		FVector				SavedLocation = CameraActor->Location;
+		FRotator			SavedRotation = CameraActor->Rotation;
+		INT					SavedSizeX = Viewport->SizeX,
+							SavedSizeY = Viewport->SizeY;
+		FLOAT				SavedScaleX = Viewport->ScaleX,
+							SavedScaleY = Viewport->ScaleY;
+		DWORD				SavedShowFlags = Viewport->Actor->ShowFlags;
+		UBOOL				SavedCinematics = Viewport->bRenderCinematics;
+		FVector				CameraLocation;
+		FRotator			CameraRotation;
+		FLOAT				FovBias = 1.0f;
+
+		if( CameraActor )
+		{
+			CameraLocation = CameraActor->Location;
+			CameraRotation = CameraActor->Rotation;
+			FovBias = appTan( Viewport->Actor->FovAngle*(PI/360.f) );
+			Viewport->Actor->eventPlayerCalcView(CameraActor,CameraLocation,CameraRotation);
+		}
+
+		FVector ShadowLocation = ShadowActor->Location;
+
+		Viewport->Actor->Location = FrustumOrigin;
+		Viewport->Actor->Rotation = (-LightDirection).Rotation();
+		Viewport->SizeX = USize;
+		Viewport->SizeY = VSize;
+		Viewport->ScaleY = 1.0f;
+		Viewport->ScaleX = 1.0f;
+		Viewport->bRenderCinematics = 0;
+
+		// Render the shadow into the temporary texture.
+
+		RI->PushState();
+
+		if( TempRenderTarget && (TempRenderTarget->GetWidth() != USize || TempRenderTarget->GetHeight() != VSize) )
+		{
+			ReleaseShadowTempTarget(TempRenderTarget);
+			TempRenderTarget = NULL;
+		}
+		if( !TempRenderTarget )
+			TempRenderTarget = GetShadowTempTarget(USize,(ETextureFormat)Format);
+
+		if( RI->SetRenderTarget(TempRenderTarget) )
+		{
+			// Distance fade.
+			DOUBLE ShadowAtten = 1.0;
+			if( CameraActor && CullDistance > 0.0f )
+			{
+				FLOAT Distance = (ShadowLocation - CameraLocation).Size();
+				ShadowAtten = 1.0 - Clamp( appPow( Distance*FovBias/CullDistance, 2.0 ), 0.0, 1.0 );
+			}
+
+			FShadowBitmapRenderInterface	ShadowRI(RI,(BYTE)(INT)(ShadowDarkness * ShadowAtten));
+			FShadowSceneNode				SceneNode(Viewport,ShadowActor,Viewport->Actor,Viewport->Actor->Location,Viewport->Actor->Rotation,LightFOV);
+
+			RI->Clear(1,FColor(128,128,128,255),1,1.0f,1,~DEPTH_COMPLEXITY_MASK(Viewport));
+			SceneNode.Render(&ShadowRI);
+
+			RI->PopState();
+
+			// Blur the shadow into the shadow texture.
+
+			RI->PushState();
+
+			if( ShadowTexture && (ShadowTexture->GetWidth() != USize || ShadowTexture->GetHeight() != VSize) )
+			{
+				appFree(ShadowTexture);	// (stock: operator delete, the memory only)
+				ShadowTexture = NULL;
+			}
+			if( !ShadowTexture )
+				ShadowTexture = new FAuxRenderTarget(USize,VSize,(ETextureFormat)Format);
+
+			if( RI->SetRenderTarget(ShadowTexture) )
+			{
+				RI->Clear( 1, FColor(0,0,0) );
+
+				FLOAT	Filter[3][3] =
+				{
+					{ 1, 1, 1 },
+					{ 1, 1, 1 },
+					{ 1, 1, 1 }
+				};
+				FLOAT	FilterSum = 0.0f;
+
+				for(INT Y = 0;Y < 3;Y++)
+					for(INT X = 0;X < 3;X++)
+						FilterSum += Filter[X][Y];
+
+				DECLARE_STATIC_UOBJECT(
+					UProxyBitmapMaterial,
+					ShadowProxyMaterial,
+					{
+					}
+					);
+
+				ShadowProxyMaterial->SetTextureInterface(TempRenderTarget);
+
+				DECLARE_STATIC_UOBJECT(
+					UFinalBlend,
+					BlurBlend,
+					{
+						BlurBlend->FrameBufferBlending = FB_ShadowBlend;
+						BlurBlend->Material = ShadowProxyMaterial;
+						BlurBlend->ZWrite = 0;
+						BlurBlend->ZTest = 0;
+					}
+					);
+
+				RI->EnableLighting(0,1);
+
+				if( bBlurShadow )
+				{
+					for(INT I = 0;I < 3;I++)
+						for(INT J = 0;J < 3;J++)
+							FCanvasUtil(Viewport,RI).DrawTile(
+								0,
+								0,
+								USize,
+								VSize,
+								1.5f - J * 1.5f,
+								1.5f - I * 1.5f,
+								USize - J * 1.5f + 1.5f,
+								VSize - I * 1.5f + 1.5f,
+								1.0f,
+								BlurBlend,
+								FColor(FPlane(1,1,1,(&Filter[0][0])[I + J * 3] / FilterSum))
+								);
+				}
+				else
+					FCanvasUtil(Viewport,RI).DrawTile(0,0,USize,VSize,0,0,USize,VSize,1.0f,BlurBlend,FColor(FPlane(1,1,1,1)));
+
+				if( EdgeFilter )
+				{
+					DECLARE_STATIC_UOBJECT(
+						UFinalBlend,
+						EdgeBlend,
+						{
+							EdgeBlend->FrameBufferBlending = FB_AlphaBlend;
+							EdgeBlend->Material = EdgeFilter;
+							EdgeBlend->AlphaTest = 1;
+							EdgeBlend->AlphaRef = 0;
+							EdgeBlend->ZWrite = 0;
+							EdgeBlend->ZTest = 0;
+						}
+						);
+					FCanvasUtil(Viewport,RI).DrawTile(0,0,USize,VSize,0,0,EdgeFilter->USize,EdgeFilter->VSize,1.0f,EdgeBlend,FColor(FPlane(1,1,1,1)));
+				}
+
+				// Let go of the temporary target.
+				ShadowProxyMaterial->SetTextureInterface(BlobShadow->GetRenderInterface());
+				RI->SetMaterial(NULL);
+
+				Invalid = 0;
+			}
+			else
+				Invalid = 1;
+		}
+		else
+			Invalid = 1;
+
+		RI->PopState();
+
+		Viewport->Actor->Location = SavedLocation;
+		Viewport->Actor->Rotation = SavedRotation;
+		Viewport->SizeX = SavedSizeX;
+		Viewport->SizeY = SavedSizeY;
+		Viewport->ScaleX = SavedScaleX;
+		Viewport->ScaleY = SavedScaleY;
+		Viewport->bRenderCinematics = SavedCinematics;
+		Viewport->Actor->ShowFlags = SavedShowFlags;
+
+		Dirty = 0;
+		ShadowActor->LastRenderTime = SavedLastRenderTime;
+	}
+
+	if( Invalid )
+		return BlobShadow;
+	return this;
 #else
+	//!!vogel: Only blob shadows with OpenGL.
 	if( bBlobShadow || Invalid || GIsOpenGL || GIsPixomatic )
-#endif
 		return BlobShadow;
 
 	if(Dirty && ShadowActor) 
@@ -526,6 +838,7 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 		return BlobShadow;
 	else
 		return this;
+#endif
 
 	unguard;
 }

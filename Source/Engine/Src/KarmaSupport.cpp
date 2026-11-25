@@ -532,7 +532,7 @@ void MEAPI KTickLevelKarma( ULevel* level, FLOAT DeltaSeconds )
 		MdtWorldSetGamma( level->KWorld, Gamma );
 		KGData->TimeStep = TimeStep;
 
-		FStats* Stats = level->Engine->Stats;
+		FStats* Stats = GRetailStats;
 		DWORD Cycles = appCycles();
 		McdSpaceUpdateAll( level->KSpace );
 		Stats->Karma_CollisionFarCycles = appCycles() - Cycles;

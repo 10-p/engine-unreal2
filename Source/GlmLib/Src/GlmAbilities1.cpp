@@ -477,6 +477,7 @@ RSurfaceWalkerAttachment::RSurfaceWalkerAttachment()
 ,	mWalkers( 0 )
 ,	mEmitBlend( 1.f )
 {}
+GLM_HOOK_SYM( 0x1015f9d0, "??0RSurfaceWalkerAttachment@GLM@@QAE@XZ" )		// (every virtual of the class is written)
 
 // The walkers' entity deleted with the attachment. (Stock 0x101621a0.)
 RSurfaceWalkerAttachment::~RSurfaceWalkerAttachment()
@@ -490,21 +491,18 @@ RSurfaceWalkerAttachment::~RSurfaceWalkerAttachment()
 GLM_HOOK_SYM( 0x101621a0, "??1RSurfaceWalkerAttachment@GLM@@UAE@XZ" )
 GLM_HOOK( 0x10162170, FScriptDeleter<RSurfaceWalkerAttachment>::Delete )
 
-// (Stock 0x10161680.) Not hooked until AttachmentVertexUpdate is written: an object made here runs our table.
+// (Stock 0x10161680.)
 RObject* RSurfaceWalkerAttachment::StaticNew()
 {
 	return AbilNew<RSurfaceWalkerAttachment>();
 }
+GLM_HOOK( 0x10161680, RSurfaceWalkerAttachment::StaticNew )
 
-// (Stock 0x10161c90 and its thunk 0x10162090, the class's GetClass.) In the hybrid build the class's maker is the
-// stock StaticNew until AttachmentVertexUpdate is written (the stock registration at load has it anyway).
+// (Stock 0x10161c90 and its thunk 0x10162090, the class's GetClass.)
 GLM_VAR( RClass*, GSurfaceWalkerClass, 0x102b7650 )
 RClass* RSurfaceWalkerAttachment::StaticGetClass()
 {
 	RClass*& sClass = GSurfaceWalkerClass();
-#if GLM_HYBRID
-	RObject* (*StaticNew)() = (RObject* (*)())GlmStock( 0x10161680 );
-#endif
 	ABIL_CLASS( RSurfaceWalkerAttachment, RClass, REntAttachment, (void)0 )
 }
 GLM_HOOK( 0x10161c90, RSurfaceWalkerAttachment::StaticGetClass )
@@ -659,12 +657,347 @@ bool RSurfaceWalkerAttachment::WalkersSetActive( bool Active )
 }
 GLM_HOOK( 0x101620a0, RSurfaceWalkerAttachment::WalkersSetActive )
 
-// (Stock 0x1015fd40, 6 KB: the walkers moved along the model's edges and their frames set.) !!NOT PORTED yet: the
-// stock function runs in the hybrid build (it is not hooked, and neither are the class's constructor and StaticNew).
+/*-----------------------------------------------------------------------------
+	The walkers' walk (AttachmentVertexUpdate and its helpers). Floating
+	point as the stock's x87 code has it: what the stock keeps in a
+	register is a double here, what it stores a float.
+-----------------------------------------------------------------------------*/
+
+// The links of a model level as the walkers read them (GlmModel.h's SEntModelLinksPoint, ...Edge, ...Tri): a point's
+// edges and triangles are runs of the connect list; an edge goes from one point to another and knows its twin (the
+// edge back); a triangle names its three edges.
+struct FWalkerLinkPoint
+{
+	unsigned short	mEdgeCount;			// 0x00: the edges from the point
+	unsigned short	mTriCount;			// 0x02: the triangles at the point
+	unsigned long	mFirstEdge;			// 0x04: in the connect list
+	unsigned long	mFirstTri;			// 0x08: in the connect list
+};
+struct FWalkerLinkEdge
+{
+	unsigned short	mPoint0;			// 0x00: from
+	unsigned short	mPoint1;			// 0x02: to
+	unsigned short	mTwin;				// 0x04: the edge from mPoint1 to mPoint0
+	unsigned short	mRetailUnknown06;	// 0x06
+	unsigned long	mRetailUnknown08;	// 0x08
+};
+struct FWalkerLinkTri
+{
+	unsigned short	mEdges[3];			// 0x00
+	unsigned short	mRetailUnknown06;	// 0x06
+};
+GLM_LAYOUT( sizeof(FWalkerLinkPoint)==sizeof(SEntModelLinksPoint) && sizeof(FWalkerLinkEdge)==sizeof(SEntModelLinksEdge) );
+GLM_LAYOUT( sizeof(FWalkerLinkTri)==sizeof(SEntModelLinksTri) );
+
+//
+// The normal at a point: the sum of the unit normals of its triangles (from the first corner of each of a triangle's
+// edges, at Positions), made unit. (Stock 0x1015e020.)
+//
+static VVec3* WalkerPointNormal( VVec3* Out, IEntModelLinks* Links, const FWalkerLinkPoint* Point, const VVec3* Positions )
+{
+	const unsigned short* Tris = Links->LinksGetConnects() + Point->mFirstTri;
+	float Sx = 0.f, Sy = 0.f, Sz = 0.f;
+	for( unsigned long i=0; i<Point->mTriCount; i++ )
+	{
+		const FWalkerLinkTri& Tri = ((const FWalkerLinkTri*)Links->LinksGetTris())[Tris[i]];
+		VVec3 V[3];
+		for( unsigned long c=0; c<3; c++ )
+			V[c] = Positions[((const FWalkerLinkEdge*)Links->LinksGetEdges())[Tri.mEdges[c]].mPoint0];
+		double Ax = (double)V[0].x - V[1].x, Ay = (double)V[0].y - V[1].y, Az = (double)V[0].z - V[1].z;
+		float Bx = (float)((double)V[2].x - V[1].x), By = (float)((double)V[2].y - V[1].y);
+		double Bz = (double)V[2].z - V[1].z;
+		float Nx = (float)(Bz*Ay - (double)By*Az);
+		float Ny = (float)(Az*Bx - Bz*Ax);
+		double Nz = Ax*By - Ay*Bx;
+		double Inv = 1.0 / AbilFsqrt( (Nz*Nz + (double)Ny*Ny) + (double)Nx*Nx );
+		float Ux = (float)((double)Nx*Inv), Uy = (float)((double)Ny*Inv);
+		Sx = (float)((double)Ux + Sx);
+		Sy = (float)((double)Uy + Sy);
+		Sz = (float)(Nz*Inv + Sz);
+	}
+	double Inv = 1.0 / AbilFsqrt( ((double)Sz*Sz + (double)Sy*Sy) + (double)Sx*Sx );
+	float InvR = (float)Inv;
+	Out->x = (float)(Inv*Sx);
+	Out->y = (float)((double)Sy*InvR);
+	Out->z = (float)((double)Sz*InvR);
+	return Out;
+}
+GLM_HOOK( 0x1015e020, WalkerPointNormal )
+
+//
+// The ends of an edge where the evaluation has them (its points; false when either is not among them), and the
+// normals there. (Stock 0x1015e200.)
+//
+static bool WalkerEdgeEnds( IEntModelLinks* Links, const FWalkerLinkEdge* Edge, CEntVertexEval* Eval, VVec3* PA, VVec3* PB, VVec3* NA, VVec3* NB )
+{
+	unsigned long A = Edge->mPoint0, B = Edge->mPoint1;
+	unsigned long First = Eval->mPoints.mFirst;
+	if( A < First || A >= First + Eval->mPoints.mCount || B < First || B >= First + Eval->mPoints.mCount )
+		return false;
+	const VVec3* Positions = (const VVec3*)Eval->mPoints.mData;
+	*PA = Positions[A];
+	*PB = Positions[B];
+	VVec3 Normal;
+	*NA = *WalkerPointNormal( &Normal, Links, (const FWalkerLinkPoint*)Links->LinksGetPoints() + A, (const VVec3*)Eval->mPoints.mData );
+	*NB = *WalkerPointNormal( &Normal, Links, (const FWalkerLinkPoint*)Links->LinksGetPoints() + B, (const VVec3*)Eval->mPoints.mData );
+	return true;
+}
+GLM_HOOK( 0x1015e200, WalkerEdgeEnds )
+
+//
+// The axes of a walker at T along the edge from PA to PB: the second the normals of the ends blended, made unit; the
+// third the edge's direction; the first their cross product, made unit. (Stock 0x1015e300.)
+//
+static VAxes3* WalkerEdgeFrame( VAxes3* Out, float T, const VVec3* PA, const VVec3* PB, const VVec3* NA, const VVec3* NB )
+{
+	double K = 1.0 - T;
+	float KNy = (float)(K*NA->y), KNz = (float)(K*NA->z);
+	float TNy = (float)((double)T*NB->y), TNz = (float)((double)T*NB->z);
+	double Nx = K*NA->x + (double)T*NB->x;
+	float Ny = (float)((double)TNy + KNy);
+	double NzH = (double)TNz + KNz;
+	float Nz = (float)NzH;
+	float InvN = (float)(1.0 / AbilFsqrt( (NzH*Nz + (double)Ny*Ny) + Nx*Nx ));
+	double Nxn = Nx*InvN, Nyn = (double)Ny*InvN;
+	float Nzn = (float)((double)Nz*InvN);
+	double Dx = (double)PB->x - PA->x, Dy = (double)PB->y - PA->y, DzH = (double)PB->z - PA->z;
+	float Dz = (float)DzH;
+	float InvD = (float)(1.0 / AbilFsqrt( (DzH*Dz + Dy*Dy) + Dx*Dx ));
+	float Dxn = (float)(Dx*InvD), Dyn = (float)(Dy*InvD);
+	double DznH = (double)Dz*InvD;
+	float Dzn = (float)DznH;
+	double Cx = DznH*Nyn - (double)Dyn*Nzn;
+	float Cy = (float)((double)Nzn*Dxn - (double)Dzn*Nxn);
+	double CzH = (double)Dyn*Nxn - Nyn*Dxn;
+	float Cz = (float)CzH;
+	float InvC = (float)(1.0 / AbilFsqrt( (CzH*Cz + (double)Cy*Cy) + Cx*Cx ));
+	Out->vX.x = (float)(Cx*InvC);
+	Out->vX.y = (float)((double)Cy*InvC);
+	Out->vX.z = (float)((double)Cz*InvC);
+	Out->vY.x = (float)Nxn;
+	Out->vY.y = (float)Nyn;
+	Out->vY.z = Nzn;
+	Out->vZ.x = Dxn;
+	Out->vZ.y = Dyn;
+	Out->vZ.z = Dzn;
+	return Out;
+}
+GLM_HOOK( 0x1015e300, WalkerEdgeFrame )
+
+//
+// The walkers walk and their frames are set (the vertex evaluation must have the points): each walker that is to be
+// placed is put at the start of a random edge of the owner's model (level 0's links); then it walks its distance
+// along its edge, from the edge's end on along another edge from that point (a random one, not the edge back unless
+// there is no other), while there is distance left. Its frame: on its edge, turned on the first half of the edge from
+// the frame at the end of the edge it came from; the walker's own frame (its offset turned, its scale) put in; drawn
+// towards the emit point while the ability blends from it; in the owner's frame (its scale taken off). (Stock
+// 0x1015fd40.)
+//
 void RSurfaceWalkerAttachment::AttachmentVertexUpdate( CEntVertexEval* Eval )
 {
-	GLM_NOT_PORTED( "RSurfaceWalkerAttachment::AttachmentVertexUpdate (stock 0x1015fd40)" );
+	if( !Eval || !(Eval->mPoints.mFlags & 1) )
+		return;
+	REntEntity* Owner = AttachmentGetOwner();
+	if( !Owner )
+		return;
+	IEntModel* Model = Owner->EntityGetModel();
+	if( !Model )
+		return;
+	IEntModelLevel* Level = Model->ModelGetLevel( 0 );
+	if( !Level )
+		return;
+	IEntModelLinks* Links = Level->LevelGetLinks();
+	if( !Links || !Links->LinksGetPointCount() || !Links->LinksGetEdgeCount() )
+		return;
+	for( unsigned long i=0; i<mWalkers.mCount; i++ )
+	{
+		SWalker& W = mWalkers.mData[i];
+		if( W.mEdge==(unsigned long)-1 )
+		{
+			unsigned long Count = Links->LinksGetEdgeCount();
+			unsigned long Random = AbilRand();
+			W.mEdgePos = 0.f;
+			W.mDistance = 0.f;
+			W.mEdge = Random % Count;
+			W.mFirstEdge = Random % Count;
+		}
+		const FWalkerLinkPoint* Points = (const FWalkerLinkPoint*)Links->LinksGetPoints();
+		const FWalkerLinkEdge* Edges = (const FWalkerLinkEdge*)Links->LinksGetEdges();
+		VVec3 PA, PB, NA, NB;
+		if( !WalkerEdgeEnds( Links, &Edges[W.mEdge], Eval, &PA, &PB, &NA, &NB ) )
+			continue;
+		unsigned long NextPoint = Edges[W.mEdge].mPoint1;
+
+		// The walk.
+		while( W.mDistance > 0.f )
+		{
+			float Dist = W.mDistance;
+			double Dx = (double)PB.x - PA.x, Dy = (double)PB.y - PA.y;
+			float Dz = (float)((double)PB.z - PA.z);
+			float Inv = (float)(1.0 / AbilFsqrt( (Dy*Dy + Dx*Dx) + (double)Dz*Dz ));
+			float Ux = (float)(Dx*Inv), Uy = (float)(Dy*Inv);
+			double Uz = (double)Inv*Dz;
+			double Keep = 1.0 - W.mEdgePos;
+			float AyK = (float)((double)PA.y*Keep), AzK = (float)((double)PA.z*Keep);
+			float BxT = (float)((double)PB.x*W.mEdgePos), ByT = (float)((double)PB.y*W.mEdgePos), BzT = (float)((double)PB.z*W.mEdgePos);
+			float Px = (float)((double)BxT + (double)PA.x*Keep);
+			double Py = (double)ByT + AyK;
+			float Pz = (float)((double)BzT + AzK);
+			double Rx = (double)PB.x - Px, Ry = (double)PB.y - Py, Rz = (double)PB.z - Pz;
+			if( AbilFsqrt( (Rx*Rx + Rz*Rz) + Ry*Ry ) > Dist )
+			{
+				// On along this edge: the new place's distance from PA over the edge's length.
+				W.mDistance = 0.f;
+				float Mz = (float)(Uz*Dist);
+				float Mx = (float)((double)Ux*Dist + Px);
+				float Ex = (float)((double)PA.x - Mx);
+				float Ey = (float)((double)PA.y - ((double)Uy*Dist + Py));
+				double Ez = (double)PA.z - ((double)Mz + Pz);
+				double Lx = (double)PA.x - PB.x, Ly = (double)PA.y - PB.y, Lz = (double)PA.z - PB.z;
+				double Length = AbilFsqrt( (Lx*Lx + Lz*Lz) + Ly*Ly );
+				W.mEdgePos = (float)(AbilFsqrt( ((double)Ex*Ex + Ez*Ez) + (double)Ey*Ey ) / Length);
+			}
+			else
+			{
+				// Past the end: the next edge from that point, from a random place in its edges (the random number
+				// masked by the count, as the stock does).
+				const FWalkerLinkPoint& Point = Points[NextPoint];
+				unsigned long k = AbilRand() & Point.mEdgeCount;
+				const unsigned short* Connects = Links->LinksGetConnects() + Point.mFirstEdge;
+				bool Back = false;
+				unsigned long Next;
+				for( ;; )
+				{
+					Next = Connects[k];
+					const FWalkerLinkEdge& E = Edges[Next];
+					if( E.mPoint0==NextPoint )
+					{
+						if( E.mTwin!=W.mEdge || Back )
+							break;
+						Back = true;
+					}
+					k = (k + 1) % Point.mEdgeCount;
+				}
+				if( WalkerEdgeEnds( Links, &Edges[Next], Eval, &PA, &PB, &NA, &NB ) )
+				{
+					W.mDistance = (float)((double)W.mDistance - Dist);
+					W.mFirstEdge = W.mEdge;
+					W.mEdge = Next;
+					W.mEdgePos = 0.f;
+					NextPoint = Edges[Next].mPoint1;
+				}
+			}
+		}
+
+		// The axes on this edge, and at the end of the edge it came from (the same when that one has no ends).
+		VAxes3 Axes, FromAxes, EndAxes;
+		WalkerEdgeFrame( &Axes, W.mEdgePos, &PA, &PB, &NA, &NB );
+		VVec3 QA, QB, QNA, QNB;
+		if( WalkerEdgeEnds( Links, &Edges[W.mFirstEdge], Eval, &QA, &QB, &QNA, &QNB ) )
+			FromAxes = *WalkerEdgeFrame( &EndAxes, 1.f, &QA, &QB, &QNA, &QNB );
+		else
+			FromAxes = Axes;
+
+		// Where it is, drawn towards the emit point (in the owner's frame) while the ability blends from it.
+		VCoords3 Origin = Owner->EntityGetOriginCoords();
+		VCoords3 Out;
+		{
+			double Keep = 1.0 - W.mEdgePos;
+			float AxK = (float)((double)PA.x*Keep), AyK = (float)((double)PA.y*Keep);
+			float BxT = (float)((double)PB.x*W.mEdgePos), ByT = (float)((double)PB.y*W.mEdgePos), BzT = (float)((double)PB.z*W.mEdgePos);
+			Out.t.z = (float)((double)BzT + Keep*PA.z);
+			Out.t.x = (float)((double)BxT + AxK);
+			Out.t.y = (float)((double)ByT + AyK);
+		}
+		if( mEmitBlend < 1.f )
+		{
+			VCoords3 E = Owner->EntityGetOriginCoords();
+			double Ex = (double)E.s.x*mEmitPoint.x, Ey = (double)E.s.y*mEmitPoint.y, Ez = (double)E.s.z*mEmitPoint.z;
+			float Gx = (float)((Ez*E.r.vZ.x + Ey*E.r.vY.x) + Ex*E.r.vX.x);
+			float Gy = (float)((Ez*E.r.vZ.y + Ey*E.r.vY.y) + Ex*E.r.vX.y);
+			float Hy = (float)((double)Gy + E.t.y);
+			float Hz = (float)(((Ez*E.r.vZ.z + Ey*E.r.vY.z) + Ex*E.r.vX.z) + E.t.z);
+			float K = (float)(1.0 - mEmitBlend);
+			float KHy = (float)((double)K*Hy), KHz = (float)((double)K*Hz);
+			float TxB = (float)((double)Out.t.x*mEmitBlend), TyB = (float)((double)Out.t.y*mEmitBlend), TzB = (float)((double)mEmitBlend*Out.t.z);
+			Out.t.z = (float)((double)TzB + KHz);
+			Out.t.x = (float)(((double)Gx + E.t.x)*K + TxB);
+			Out.t.y = (float)((double)TyB + KHy);
+		}
+
+		// The axes: from the edge it came from to this one over the first half of the edge.
+		float Turn = (float)((double)W.mEdgePos + W.mEdgePos);
+		if( Turn > 1.f )
+			Turn = 1.f;
+		FAbilHeldQuat QOn = AbilAxesQuat( Axes, ABILAQ_Sums011|ABILAQ_First );
+		FAbilHeldQuat QFrom = AbilAxesQuat( FromAxes, ABILAQ_Sums011 );
+		FAbilHeldQuat Q = AbilSlerp( QFrom, QOn, (float)(1.0 - Turn), Turn, true );
+		VAxes3 R;
+		AbilQuatAxes( Q.x, Q.y, Q.z, Q.w, R, ABILQ_HeldYW|ABILQ_HeldZW );
+
+		// The walker's offset turned and added, its scale; then in the owner's frame (the identity's zero terms kept as
+		// the stock computes them, the owner's scale taken off). The stock's temporaries are numbered.
+		float f54 = (float)((((double)R.vZ.y * W.mCoords.t.z) + ((double)R.vY.y * W.mCoords.t.y)) + ((double)R.vX.y * W.mCoords.t.x));
+		float f60 = (float)((((double)R.vZ.z * W.mCoords.t.z) + ((double)R.vY.z * W.mCoords.t.y)) + ((double)R.vX.z * W.mCoords.t.x));
+		double t61 = ((((double)R.vZ.x * W.mCoords.t.z) + ((double)R.vY.x * W.mCoords.t.y)) + ((double)R.vX.x * W.mCoords.t.x)) + Out.t.x;
+		float f63 = (float)((double)f54 + Out.t.y);
+		float f65 = (float)((double)f60 + Out.t.z);
+		float f67 = (float)(1.0 / Origin.s.x);
+		float f70 = (float)(1.0 / Origin.s.y);
+		float f72 = (float)((double)W.mCoords.s.y * f70);
+		float f74 = (float)(1.0 / Origin.s.z);
+		float f76 = (float)((double)W.mCoords.s.z * f74);
+		float f77 = (float)(f65);
+		double t78 = (double)f65 * 0.f;
+		float f80 = (float)((double)f63 * 0.f);
+		float f83 = (float)((t61 + f80) + t78);
+		float f85 = (float)(t61 * 0.f);
+		float f88 = (float)(((double)f63 + f85) + t78);
+		float f91 = (float)(((double)f77 + f85) + f80);
+		float f95 = (float)((double)f91 * f74);
+		float f97 = (float)((double)R.vZ.z * 0.f);
+		float f99 = (float)((double)R.vZ.y * 0.f);
+		double t102 = (double)R.vZ.x * 0.f;
+		float f103 = (float)(t102);
+		float f108 = (float)(((double)f103 + f99) + R.vZ.z);
+		float f110 = (float)((double)R.vY.z * 0.f);
+		float f112 = (float)((double)R.vY.y * 0.f);
+		double t115 = (double)R.vY.x * 0.f;
+		float f116 = (float)(t115);
+		float f119 = (float)((t115 + f110) + R.vY.y);
+		float f122 = (float)(((double)f116 + f112) + R.vY.z);
+		float f124 = (float)((double)R.vX.z * 0.f);
+		float f126 = (float)((double)R.vX.y * 0.f);
+		float f129 = (float)(((double)R.vX.x + f126) + f124);
+		double t130 = (double)R.vX.x * 0.f;
+		float f131 = (float)(t130);
+		float f134 = (float)((t130 + f124) + R.vX.y);
+		float f137 = (float)(((double)f131 + f126) + R.vX.z);
+		float f138 = (float)(((double)R.vY.x + f112) + f110);
+		float f139 = (float)(((double)R.vZ.x + f99) + f97);
+		float f140 = (float)((t102 + f97) + R.vZ.y);
+		float f141 = (float)((double)f83 * f67);
+		float f142 = (float)((double)f88 * f70);
+		float f143 = (float)((double)W.mCoords.s.x * f67);
+		Out.r.vX.x = f129;
+		Out.r.vX.y = f134;
+		Out.r.vX.z = f137;
+		Out.r.vY.x = f138;
+		Out.r.vY.y = f119;
+		Out.r.vY.z = f122;
+		Out.r.vZ.x = f139;
+		Out.r.vZ.y = f140;
+		Out.r.vZ.z = f108;
+		Out.t.x = f141;
+		Out.t.y = f142;
+		Out.t.z = f95;
+		Out.s.x = f143;
+		Out.s.y = f72;
+		Out.s.z = f76;
+		AttachmentSetCoords( i, Out );
+	}
 }
+GLM_HOOK_SYM( 0x1015fd40, "?AttachmentVertexUpdate@RSurfaceWalkerAttachment@GLM@@UAEXPAVCEntVertexEval@2@@Z" )
 
 // The walkers' arrays (stock 0x1015e890 count constructor, 0x1015eab0 adder, 0x1015de10 room, 0x1015dda0 fit,
 // 0x1015f240 emptied, 0x1015f3d0 destructor).

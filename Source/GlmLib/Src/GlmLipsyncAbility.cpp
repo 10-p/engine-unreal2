@@ -898,104 +898,6 @@ GLM_HOOK_SYM( 0x1015ce20, "?AbilityEval@AApplyLipsyncCurve@GLM@@UAE_NXZ" )
 -----------------------------------------------------------------------------*/
 
 //
-// The rows of a quaternion's rotation, as the stock code has them inline: the doubled components (the doubled w
-// stored), the products stored but one, then the sums. The copies of a bone frame keep y z in a register; the copy
-// of the result (Final) keeps y w.
-//
-static void LipQuatAxes( double X, double Y, double Z, double W, VAxes3& R, bool Final )
-{
-	double Y2 = Y + Y;
-	double Z2 = Z + Z;
-	double W2 = (float)(W + W);
-	float XX = (float)((X + X) * X);
-	float YY = (float)(Y * Y2);
-	float ZZ = (float)(Z * Z2);
-	float XY = (float)(X * Y2);
-	float XZ = (float)(X * Z2);
-	float XW = (float)(X * W2);
-	float ZW = (float)(Z * W2);
-	double YZ = Y * Z2;
-	double YW = Y * W2;
-	if( Final )
-		YZ = (float)YZ;
-	else
-		YW = (float)YW;
-	R.vX.x = (float)(1.0 - ((double)ZZ + YY));
-	R.vX.y = (float)((double)ZW + XY);
-	R.vX.z = (float)((double)XZ - YW);
-	R.vY.x = (float)((double)XY - ZW);
-	R.vY.y = (float)(1.0 - ((double)ZZ + XX));
-	R.vY.z = (float)(YZ + XW);
-	R.vZ.x = (float)(YW + XZ);
-	R.vZ.y = (float)(YZ - XW);
-	R.vZ.z = (float)(1.0 - ((double)YY + XX));
-}
-
-// A quaternion whose x may still be in an x87 register.
-struct FLipQuat
-{
-	double	x;
-	float	y, z, w;
-};
-
-//
-// The quaternion of a rotation given by rows (Shoemake's; the next-index table 1, 2, 0 of stock 0x1026f164), each row
-// made unit first, as the stock code has it inline. Its two copies here differ: the first (First: frame B's) sums a
-// row's squares (x x + z z) + y y, stores the factor of the positive-trace case and keeps that case's x in a register;
-// the second sums (z z + y y) + x x. Both multiply the first row's x by the inverse length as the x87 holds it, its y
-// and z by the inverse stored.
-//
-static FLipQuat LipAxesQuat( const VAxes3& R, bool First )
-{
-	const VVec3* Rows[3] = { &R.vX, &R.vY, &R.vZ };
-	float M[3][3];
-	for( int Row=0; Row<3; Row++ )
-	{
-		double x = Rows[Row]->x, y = Rows[Row]->y, z = Rows[Row]->z;
-		double Inv = 1.0 / AbilFsqrt( First ? (x*x + z*z) + y*y : (z*z + y*y) + x*x );
-		double InvYZ = Row ? Inv : (double)(float)Inv;
-		M[Row][0] = (float)(Inv * x);
-		M[Row][1] = (float)(InvYZ * y);
-		M[Row][2] = (float)(InvYZ * z);
-	}
-	FLipQuat Q;
-	double Trace = ((double)M[0][0] + M[2][2]) + M[1][1];
-	if( Trace > 0.0 )
-	{
-		double S = AbilFsqrt( Trace + 1.0 );
-		Q.w = (float)(0.5 * S);
-		double F = 0.5 / S;
-		if( First )
-			F = (float)F;
-		Q.x = ((double)M[1][2] - M[2][1]) * F;
-		if( !First )
-			Q.x = (float)Q.x;
-		Q.y = (float)(((double)M[2][0] - M[0][2]) * F);
-		Q.z = (float)(((double)M[0][1] - M[1][0]) * F);
-		return Q;
-	}
-	static const int Next[3] = { 1, 2, 0 };
-	int i = 0;
-	if( M[1][1] > M[0][0] )
-		i = 1;
-	if( M[2][2] > M[i][i] )
-		i = 2;
-	int j = Next[i], k = Next[j];
-	double S = AbilFsqrt( ((double)M[i][i] - ((double)M[k][k] + M[j][j])) + 1.0 );
-	float V[3];
-	V[i] = (float)(0.5 * S);
-	if( !(S==0.0) )
-		S = 0.5 / S;
-	Q.w = (float)(((double)M[j][k] - M[k][j]) * S);
-	V[j] = (float)(((double)M[j][i] + M[i][j]) * S);
-	V[k] = (float)(((double)M[i][k] + M[k][i]) * S);
-	Q.x = V[0];
-	Q.y = V[1];
-	Q.z = V[2];
-	return Q;
-}
-
-//
 // The frame of one bone at one frame of the data, as the stock code builds it: the values the frame has (a bit per
 // bone and kind in the data's masks), each read from the frame's place in the data's arrays; the cursors move past
 // what is read.
@@ -1027,7 +929,7 @@ struct FLipFrameCursor
 		if( mRotateBits[Byte] & Mask )
 		{
 			FAbilQuat Q = AbilUnpackRotation( mRotations );		// (the stock's copy 0x10156da0)
-			LipQuatAxes( Q.x, Q.y, Q.z, Q.w, C.r, false );
+			AbilQuatAxes( Q.x, Q.y, Q.z, Q.w, C.r, ABILQ_HeldYZ );
 			mRotations += 5;
 		}
 		if( mScaleBits[Byte] & Mask )
@@ -1104,78 +1006,13 @@ bool AApplyLipsyncCurve::BoneFramesEval( float Frame, TDatArray<VCoords3>& Coord
 		float Ty = (float)((double)(float)((double)A.t.y*WeightA) + (double)B.t.y*WeightB);
 		float Tz = (float)((double)(float)((double)A.t.z*WeightA) + (double)(float)((double)B.t.z*WeightB));
 
-		// The rotations as quaternions (B's first), blended: A's when every component is within 1e-3; else B turned to
-		// A's side, a slerp, or (when the angle is within 1e-3 of 0 or pi, or not finite) a straight blend made unit.
-		FLipQuat QB = LipAxesQuat( B.r, true );
-		FLipQuat QA = LipAxesQuat( A.r, false );
-		float Ax = (float)QA.x, Ay = QA.y, Az = QA.z, Aw = QA.w;
-		double Bx = QB.x;
-		float By = QB.y, Bz = QB.z, Bw = QB.w;
-		double X, Y, W;
-		float Zq;
-		const double Epsilon = 0.001f;		// (stock 0x1022d158)
-		if( __builtin_fabsf( (float)((double)Aw - Bw) ) <= 0.001f && __builtin_fabsf( (float)((double)Ax - Bx) ) <= 0.001f
-		&&	__builtin_fabsf( (float)((double)Ay - By) ) <= 0.001f && __builtin_fabsf( (float)((double)Az - Bz) ) <= 0.001f )
-		{
-			X = Ax;
-			Y = Ay;
-			Zq = Az;
-			W = Aw;
-		}
-		else
-		{
-			double Cos = (((double)Ax*Bx + (double)Az*Bz) + (double)Ay*By) + (double)Aw*Bw;
-			float CosR = (float)Cos;
-			double CxD = Bx;
-			float Cy = By, Cz = Bz, Cw = Bw;
-			if( Cos < 0.0 )
-			{
-				CosR = -CosR;
-				CxD = -Bx;
-				Cy = -By;
-				Cz = -Bz;
-				Cw = -Bw;
-			}
-			float Cx = (float)CxD;
-			bool Straight = true;
-			if( 1.0 - CosR > Epsilon )
-			{
-				double AngleD = AbilAcos( CosR );
-				float Angle = (float)AngleD;
-				if( AngleD >= Epsilon && (double)0x1.921fb4p+1f - Angle >= Epsilon && _finite( Angle ) )	// (pi: stock 0x1022d154)
-				{
-					double Inv = 1.0 / AbilFsin( Angle );
-					double SA = AbilFsin( (double)Angle * WeightA ) * Inv;
-					double SB = AbilFsin( (double)Angle * WeightB ) * Inv;
-					W = (float)(SA*Aw + (double)Cw*SB);
-					float CxSB = (float)(Cx*SB), CySB = (float)(Cy*SB), CzSB = (float)(SB*Cz);
-					float AxSA = (float)(Ax*SA), AySA = (float)(Ay*SA);
-					X = (double)AxSA + CxSB;
-					Y = (float)((double)AySA + CySB);
-					Zq = (float)(SA*Az + CzSB);
-					Straight = false;
-				}
-			}
-			if( Straight )
-			{
-				float Wb = (float)((double)Cw*WeightB + (double)Aw*WeightA);
-				double CxW = (double)Cx*WeightB, CyW = (double)Cy*WeightB;
-				float CzW = (float)((double)Cz*WeightB);
-				double AxW = (double)Ax*WeightA;
-				float AyW = (float)((double)Ay*WeightA), AzW = (float)((double)Az*WeightA);
-				float Xb = (float)(AxW + CxW);
-				float Yb = (float)((double)AyW + CyW);
-				float Zb = (float)((double)AzW + CzW);
-				float Inv = (float)(1.0 / AbilFsqrt( (((double)Xb*Xb + (double)Zb*Zb) + (double)Yb*Yb) + (double)Wb*Wb ));
-				X = (double)Xb*Inv;
-				Y = (double)Inv*Yb;
-				Zq = (float)((double)Inv*Zb);
-				W = (double)Inv*Wb;
-			}
-		}
+		// The rotations as quaternions (B's first), blended.
+		FAbilHeldQuat QB = AbilAxesQuat( B.r, ABILAQ_Sums000|ABILAQ_Row0YZStored|ABILAQ_First );
+		FAbilHeldQuat QA = AbilAxesQuat( A.r, ABILAQ_Sums111|ABILAQ_Row0YZStored );
+		FAbilHeldQuat Q = AbilSlerp( QA, QB, WeightA, WeightB, false );
 
 		VCoords3& Out = Coords.mData[NodeIndex];
-		LipQuatAxes( X, Y, Zq, W, Out.r, true );
+		AbilQuatAxes( Q.x, Q.y, Q.z, Q.w, Out.r, ABILQ_HeldYW );
 		Out.t.x = Tx;
 		Out.t.y = Ty;
 		Out.t.z = Tz;

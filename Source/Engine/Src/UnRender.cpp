@@ -1355,13 +1355,13 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 		GUglyHackFlags |= 1;
 		if( Viewport->Actor )
 		{
-			FStats*	Stats = Level->Engine->Stats;
+			FStats*	Stats = GRetailStats;
 			DWORD	Before = RETAIL_STAT(Stats,0x13c);
 			DWORD	Cycles = 0;
 			clock(Cycles);
 			Viewport->Actor->eventRenderOverlays(Viewport->Canvas);
 			unclock(Cycles);
-			Stats = Level->Engine->Stats;
+			Stats = GRetailStats;
 			Stats->UI_TotalCycles += Cycles - RETAIL_STAT(Stats,0x13c) + Before;
 		}
 		GUglyHackFlags &= ~1;
@@ -1420,8 +1420,8 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 		Viewport->Console->PostRender(this);
 
 	// Render performance stats.
-	Level->Engine->Stats->Render( Viewport, Level->Engine );
-	Level->Engine->Stats->Update( Level->Engine->bAccumulateStats );
+	GRetailStats->Render( Viewport, Level->Engine );
+	GRetailStats->Update( Level->Engine->bAccumulateStats );
 
 	// Use the stencil buffer to render depth complexity.
 	if(Viewport->Actor->RendMap == REN_DepthComplexity)

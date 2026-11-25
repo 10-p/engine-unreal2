@@ -53,11 +53,14 @@ template<class T> static T* Abil2StaticNew()
 APointGravity* APointGravity::StaticNew()		{ return Abil2StaticNew<APointGravity>(); }
 APointShockwave* APointShockwave::StaticNew()	{ return Abil2StaticNew<APointShockwave>(); }
 APointRippler* APointRippler::StaticNew()		{ return Abil2StaticNew<APointRippler>(); }
-// (Hooked: every virtual function of these three is written here. APointFlattener's and APointPlumper's
-// AbilityVertexEval are not written yet: their StaticNew stay the stock's, 0x1017bdf0 and 0x1017be30.)
+APointFlattener* APointFlattener::StaticNew()	{ return Abil2StaticNew<APointFlattener>(); }
+APointPlumper* APointPlumper::StaticNew()		{ return Abil2StaticNew<APointPlumper>(); }
+// (Hooked: every virtual function of these five is written here.)
 GLM_HOOK( 0x1017bd20, APointGravity::StaticNew )
 GLM_HOOK( 0x1017bd70, APointShockwave::StaticNew )
 GLM_HOOK( 0x1017bdb0, APointRippler::StaticNew )
+GLM_HOOK( 0x1017bdf0, APointFlattener::StaticNew )
+GLM_HOOK( 0x1017be30, APointPlumper::StaticNew )
 
 /*-----------------------------------------------------------------------------
 	What each changes.
@@ -408,5 +411,225 @@ VCoords3 APointGravity::ModifierUpdateCoords( const VCoords3& Coords )
 	return Out;
 }
 GLM_HOOK_SYM( 0x1017c700, "?ModifierUpdateCoords@APointGravity@GLM@@UAE?AVVCoords3@2@ABV32@@Z" )
+
+//
+// The points flattened along the axis VertAxis (PosX, NegX, PosY, ...; with UseRootAdjust in the frame of the
+// entity's first node): over FlattenFrameCount frames (repeating; a negative count runs backwards) a band from
+// VertOffset + VertHeight * share to VertThickness above it sweeps along the axis; points beyond its far side (below it
+// for a positive axis... as the stock: the side the axis's sign gives) are put on it with their other two coordinates
+// 0, points within it have those scaled by their place in it. The math in double as the 53-bit x87 (stores to
+// floats where the stock stores). (Stock 0x1017b020.)
+//
+bool APointFlattener::AbilityVertexEval( CEntVertexEval& Eval )
+{
+	if( !(Eval.mPoints.mFlags & 1) )
+		return false;
+	REntEntity* Entity = Abil2Entity( mThread );
+	if( !Entity )
+		return false;
+	const double Share = (double)mThread->ThreadGetTime() / mFlattenFrameCount;
+	const bool Negative = Share < 0.0;
+	double Place = fmod( (double)Abil2Abs( (float)Share ), 1.0 );	// (_CIfmod)
+	if( !Negative )
+		Place = 1.0 - Place;
+	const double Base = Place * mVertHeight + mVertOffset;
+	const double Lo = (float)Base;
+	const double Hi = (float)(Base + mVertThickness);
+	double R[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };
+	bool Rotated = false;
+	if( mUseRootAdjust && Entity->EntityGetNodeCount() )
+		if( REntNode* Root = Entity->EntityGetNode( 0, false ) )
+		{
+			VCoords3 C = Root->NodeGetCoords( true );
+			const float* F = &C.r.vX.x;
+			for( int i=0; i<9; i++ )
+				R[i] = F[i];
+			Rotated = true;
+		}
+	const unsigned long Axis = (unsigned long)mVertAxis;
+	const unsigned long A = Axis >> 1, B = (A + 1) % 3, C = (A + 2) % 3;
+	float* Points = (float*)Eval.mPoints.mData;
+	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	{
+		float* P = Points + 3*i;
+		if( Rotated )
+		{
+			// Into the root's frame (the copies sum the first row in two orders).
+			const double X = P[0], Y = P[1], Z = P[2];
+			const double V0 = (Axis & 1) ? ((R[2]*Z) + (R[0]*X)) + (R[1]*Y) : ((R[0]*X) + (R[1]*Y)) + (R[2]*Z);
+			const double V1 = ((R[3]*X) + (R[4]*Y)) + (R[5]*Z);
+			const double V2 = ((R[6]*X) + (R[7]*Y)) + (R[8]*Z);
+			P[0] = (float)V0;
+			P[2] = (float)V2;
+			P[1] = (float)V1;
+		}
+		if( Axis & 1 )
+		{
+			if( P[A] < Lo )
+			{
+				P[A] = (float)Lo;
+				P[C] = 0.f;
+				P[B] = 0.f;
+			}
+			else if( P[A] < Hi )
+			{
+				const double K = ((double)P[A] - Lo) / (Hi - Lo);
+				P[B] = (float)(K * P[B]);
+				P[C] = (float)(K * P[C]);
+			}
+		}
+		else
+		{
+			if( P[A] > Hi )
+			{
+				P[A] = (float)Hi;
+				P[C] = 0.f;
+				P[B] = 0.f;
+			}
+			else if( P[A] > Lo )
+			{
+				const double K = 1.0 - ((double)P[A] - Lo) / (Hi - Lo);
+				P[B] = (float)(K * P[B]);
+				P[C] = (float)(K * P[C]);
+			}
+		}
+		if( Rotated )
+		{
+			// Back (the transposed rows).
+			const double X = P[0], Y = P[1], Z = P[2];
+			const double V0 = ((R[0]*X) + (R[3]*Y)) + (R[6]*Z);
+			const double V1 = ((R[1]*X) + (R[4]*Y)) + (R[7]*Z);
+			const double V2 = ((R[2]*X) + (R[5]*Y)) + (R[8]*Z);
+			P[0] = (float)V0;
+			P[2] = (float)V2;
+			P[1] = (float)V1;
+		}
+	}
+	return true;
+}
+GLM_HOOK_SYM( 0x1017b020, "?AbilityVertexEval@APointFlattener@GLM@@UAE_NAAVCEntVertexEval@2@@Z" )
+
+//
+// The normal of a point of the model (Point: its record of the level's links; Points: the points as evaluated now):
+// the sum of the unit normals of the triangles around it, made unit. A record of the links (SEntModelLinksPoint) has
+// its triangle count in the short at 2 and the first of its triangles in the connections at 8; a triangle
+// (SEntModelLinksTri) its three edges, an edge (SEntModelLinksEdge) its first point. (Stock 0x1017b490, cdecl.)
+//
+static void Abil2PointNormal( VVec3* Out, IEntModelLinks* Links, SEntModelLinksPoint* Point, const VVec3* Points )
+{
+	const unsigned short* Connects = Links->LinksGetConnects() + ((unsigned long*)Point)[2];
+	double SX = 0.0, SY = 0.0, SZ = 0.0;
+	const unsigned long Count = ((unsigned short*)Point)[1];
+	if( Count )
+	{
+		unsigned long k = 0;
+		do
+		{
+			const unsigned short* Tri = (const unsigned short*)( Links->LinksGetTris() + Connects[k] );
+			VVec3 V[3];
+			for( unsigned long v=0; v<3; v++ )
+			{
+				const SEntModelLinksEdge* Edges = Links->LinksGetEdges();
+				V[v] = Points[*(const unsigned short*)( Edges + Tri[v] )];
+			}
+			k++;
+			const double A = (double)V[0].x - V[1].x, B = (double)V[0].y - V[1].y, C = (double)V[0].z - V[1].z;
+			const double D = (float)((double)V[2].x - V[1].x);
+			const double F = (float)((double)V[2].y - V[1].y);
+			const double G = (double)V[2].z - V[1].z;
+			const double NX = (float)((G * B) - (F * C));
+			const double NY = (float)((C * D) - (G * A));
+			const double NZ = (A * F) - (B * D);
+			const double Inv = 1.0 / Abil2SqrtD( ((NZ * NZ) + (NY * NY)) + (NX * NX) );
+			const double UX = (float)(NX * Inv);
+			const double UY = (float)(NY * Inv);
+			SX = (float)(UX + SX);
+			SY = (float)(UY + SY);
+			SZ = (float)((NZ * Inv) + SZ);
+		}
+		while( k < Count );
+	}
+	const double Inv = 1.0 / Abil2SqrtD( ((SZ * SZ) + (SY * SY)) + (SX * SX) );
+	const double InvF = (float)Inv;
+	Out->x = (float)(Inv * SX);
+	Out->y = (float)(SY * InvF);
+	Out->z = (float)(SZ * InvF);
+}
+GLM_HOOK( 0x1017b490, Abil2PointNormal )
+
+//
+// The points plumped out along their normals (from the model's first level's links) by Radius over PlumpFrameCount
+// frames (then kept), divided by the mean depth in the node hierarchy of the bones the point's skin weights name
+// (plus one for each weight): points near the root move the most. (Stock 0x1017be70.)
+//
+bool APointPlumper::AbilityVertexEval( CEntVertexEval& Eval )
+{
+	if( !(Eval.mPoints.mFlags & 1) )
+		return false;
+	REntEntity* Entity = Abil2Entity( mThread );
+	if( !Entity )
+		return false;
+	IEntModel* Model = Entity->EntityGetModel();
+	if( !Model )
+		return false;
+	IEntModelLevel* Level = Model->ModelGetLevel( 0 );
+	if( !Level )
+		return false;
+	IEntModelLinks* Links = Level->LevelGetLinks();
+	if( !Links || !Links->LinksGetPointCount() || !Links->LinksGetEdgeCount() )
+		return false;
+	IEntModelSkin* Skin = Model->ModelGetSkin();
+	if( !Skin )
+		return false;
+	SEntModelSkinPoint* SkinPoints = Skin->SkinGetPoints();
+	if( !SkinPoints )
+		return false;
+
+	// The depth of each bone of the skin (its node's number of ancestors).
+	TDatArray<unsigned long> Depths;
+	Depths.AddZeroed( Skin->SkinGetNodeCount() );
+	for( unsigned long i=0; i<Depths.mCount; i++ )
+	{
+		REntNode* Node = Entity->EntityGetNodeNamed( Skin->SkinGetNodeName( i ), false );
+		if( !Node )
+			continue;
+		for( REntNode* Up=Abil2Tree( Node )->mParent; Up; Up=Abil2Tree( Up )->mParent )
+			Depths.mData[i]++;
+	}
+
+	double Share = (double)mThread->ThreadGetTime() / mPlumpFrameCount;
+	if( Share > 1.0 )
+		Share = 1.0;
+	const double Amount = (float)(Share * mRadius);
+	VVec3* Points = (VVec3*)Eval.mPoints.mData;
+	for( unsigned long i=Eval.mPoints.mFirst; i<Eval.mPoints.mFirst+Eval.mPoints.mCount; i++ )
+	{
+		if( i >= Links->LinksGetPointCount() || i >= Skin->SkinGetPointCount() )
+			continue;
+		VVec3 N;
+		Abil2PointNormal( &N, Links, Links->LinksGetPoints() + i, Points );
+		if( !_finite( Abil2SqrtD( (((double)N.z * N.z) + ((double)N.y * N.y)) + ((double)N.x * N.x) ) ) )
+			continue;
+		const TDatArray<SEntModelSkinWeight>& Weights = SkinPoints[i].mWeights;
+		double Depth = 0.0;
+		if( Weights.mCount )
+		{
+			for( unsigned long j=0; j<Weights.mCount; j++ )
+				Depth = (Depth + (double)Depths.mData[Weights.mData[j].mBone]) + 1.0;
+			if( Depth > 0.0 )
+				Depth = Depth / (double)Weights.mCount;
+		}
+		const double Z = (double)N.z * Amount;
+		const double TY = (float)((double)N.y * Amount);
+		const double TX = (float)((double)N.x * Amount);
+		const double Inv = 1.0 / Depth;
+		const double InvF = (float)Inv;
+		Points[i].x = (float)((InvF * TX) + Points[i].x);
+		Points[i].y = (float)((InvF * TY) + Points[i].y);
+		Points[i].z = (float)((Inv * Z) + Points[i].z);
+	}
+	return true;
+}
+GLM_HOOK_SYM( 0x1017be70, "?AbilityVertexEval@APointPlumper@GLM@@UAE_NAAVCEntVertexEval@2@@Z" )
 
 } // namespace GLM

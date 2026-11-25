@@ -1444,7 +1444,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		}
 
 		// Lock the level.
+#if !U2_RETAIL	// (the stock Engine.dll has no such separator line)
 		debugf( NAME_Log, TEXT("|-------------------------------------------------------------------------------") );
+#endif
 		debugf( NAME_Log, TEXT("Bringing %s up for play (%i)..."), GLevel->GetFullName(), appRound(GetMaxTickRate()) );
 		GLevel->TimeSeconds = 0;
 		GLevel->GetLevelInfo()->TimeSeconds = 0;
@@ -1655,6 +1657,12 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		URL.SaveURLConfig( TEXT("DefaultPlayer"), TEXT("Voice" ), TEXT("User") );
 		URL.SaveURLConfig( TEXT("DefaultPlayer"), TEXT("OverrideClass" ), TEXT("User") );
 	}
+
+#if U2_RETAIL
+	// Stock 0x103935f1 (the end of LoadMap, 0x10390f00): the game is told the level change is over (U2's game
+	// infos start the level's DirectMusic script there).
+	GLevel->GetLevelInfo()->Game->eventNotifyLevelChangeEnd();
+#endif
 
 	// Successfully started local level.
 	return GLevel;

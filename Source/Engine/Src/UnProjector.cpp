@@ -1188,7 +1188,7 @@ void AProjector::Attach()
 		}
 	}
 
-	RETAIL_STAT(XLevel->Engine->Stats,0x144) += (appCycles() - attachCycles);
+	RETAIL_STAT(GRetailStats,0x144) += (appCycles() - attachCycles);
 
 	unguard;
 }
