@@ -222,7 +222,11 @@ FLOAT FDynamicLight::SampleIntensity(FVector SamplePosition,FVector SampleNormal
 				RadiusSquared = Square(Radius);
 
 		if((LightVector | SampleNormal) > 0.0f && DistanceSquared < RadiusSquared)
+#if U2_RETAIL
+			return (1.02f - DistanceSquared / RadiusSquared) * 2.0f;	// (stock 0x10404b33)
+#else
 			return RadiusSquared / (8.0f * DistanceSquared);
+#endif
 		else
 			return 0.0f;
 	}
@@ -456,16 +460,23 @@ void MergeLightMap(BYTE* IlluminationMap,INT MinX,INT MinY,INT MaxX,INT MaxY,FDy
 
 	// Build an intensity->color map for the light.
 
+#if U2_RETAIL
+	// (Retail, stock 0x10405240: the palette is built from twice the light's colour - fadd st,st on each
+	// component at 0x10405277 - so a light map texel holds twice UT2003's value.)
+	FVector	LightColor(Light->Color.X * 2.0f,Light->Color.Y * 2.0f,Light->Color.Z * 2.0f);
+#else
+	FVector	LightColor(Light->Color.X,Light->Color.Y,Light->Color.Z);
+#endif
 	FColor	Palette[256];
-	BYTE	LightFactorR = 32 - appCeilLogTwo(Light->Color.X * 256.0f),
-			LightFactorG = 32 - appCeilLogTwo(Light->Color.Y * 256.0f),
-			LightFactorB = 32 - appCeilLogTwo(Light->Color.Z * 256.0f);
+	BYTE	LightFactorR = 32 - appCeilLogTwo(LightColor.X * 256.0f),
+			LightFactorG = 32 - appCeilLogTwo(LightColor.Y * 256.0f),
+			LightFactorB = 32 - appCeilLogTwo(LightColor.Z * 256.0f);
 	DWORD	FixR = 0,
-			FixDR = appFloor(Light->Color.X * (1 << LightFactorR)),
+			FixDR = appFloor(LightColor.X * (1 << LightFactorR)),
 			FixG = 0,
-			FixDG = appFloor(Light->Color.Y * (1 << LightFactorG)),
+			FixDG = appFloor(LightColor.Y * (1 << LightFactorG)),
 			FixB = 0,
-			FixDB = appFloor(Light->Color.Z * (1 << LightFactorB));
+			FixDB = appFloor(LightColor.Z * (1 << LightFactorB));
 
 	for(INT PaletteIndex = 0;PaletteIndex < 256;PaletteIndex++)
 	{
@@ -793,6 +804,68 @@ BYTE* Illuminate(BYTE* ShadowMap,FBspSurf& Surf,FLightMap* LightMap,FLightBitmap
 
 			SPATIAL_END;
 		}
+#if U2_RETAIL
+		else if(Light->Actor->LightEffect == LE_Spotlight2)
+		{
+			// (Legend's non-incident spotlight, stock Illuminate 0x104056c0 at 0x10406b0c: the spot cone of
+			// LE_Spotlight, falling off linearly with distance, without the surface's incidence.)
+			guard(LE_Spotlight2);
+			FVector View      = Light->Actor->GetViewRotation().Vector();
+			FLOAT   Sine      = 1.0f - Light->Actor->LightCone / 256.0f;
+			FLOAT   RSine     = 1.0f / (1.0f - Sine);
+			FLOAT   SineRSine = RSine * Sine;
+			FLOAT   SineSq    = Sine * Sine;
+
+			SPATIAL_BEGIN;
+
+			FLOAT SizeSq = Vertex | Vertex;
+			FLOAT VDotV  = Vertex | View;
+			if( VDotV > 0.0f && Square(VDotV) > SizeSq * SineSq )
+			{
+				FLOAT Dot = Square( DivSqrtApprox(SizeSq) * VDotV * RSine - SineRSine );
+				*Dest = appFloor((1.0f - SqrtApprox(Vertex.SizeSquared()) * RRadius) * *Src * Dot);
+			}
+			else
+				*Dest = 0;
+
+			SPATIAL_END;
+			unguard;
+		}
+		else if(Light->Actor->LightEffect == LE_SquareSpotlight)
+		{
+			// (Legend's square non-incident spotlight, stock at 0x10406d04: lit where the normalised light
+			// vector's Y and Z both stay below LightCone/256; the outer 40% of that fades out linearly.)
+			guard(LE_SquareSpotlight);
+			FVector View   = Light->Actor->GetViewRotation().Vector();
+			FLOAT   Size   = Light->Actor->LightCone / 256.0f,
+					Edge   = Size * 0.4f,
+					Inner  = Size - Edge;
+
+			SPATIAL_BEGIN;
+
+			FVector	Normal = Vertex.SafeNormal();
+			FLOAT	AbsZ = Abs(Normal.Z),
+					AbsY = Abs(Normal.Y);
+
+			if( (View | Vertex) > 0.0f && AbsZ < Size && AbsY < Size )
+			{
+				FLOAT	Scale = 1.0f;
+
+				if(AbsZ - Inner > 0.0f)
+					Scale = (Edge - (AbsZ - Inner)) / Edge;
+
+				if(AbsY - Inner > 0.0f)
+					Scale = (Edge - (AbsY - Inner)) / Edge * Scale;
+
+				*Dest = appFloor((1.0f - SqrtApprox(Vertex.SizeSquared()) * RRadius) * *Src * Scale);
+			}
+			else
+				*Dest = 0;
+
+			SPATIAL_END;
+			unguard;
+		}
+#endif
 		else if(Light->Actor->LightEffect == LE_Shell)
 		{
 			guard(LE_Shell);
@@ -973,7 +1046,12 @@ void FLightMap::GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFo
 		// Clear the texture to the ambient lighting.
 
 		AZoneInfo*	Zone = Level->GetZoneActor(iZone);
+#if U2_RETAIL
+		// (Retail, stock 0x10407e1a: the zone's ambient light times the level's Brightness, not halved.)
+		FColor		AmbientColor = FColor(FGetHSV(Zone->AmbientHue,Zone->AmbientSaturation,Zone->AmbientBrightness) * Zone->Level->Brightness);
+#else
 		FColor		AmbientColor = FColor(FGetHSV(Zone->AmbientHue,Zone->AmbientSaturation,Zone->AmbientBrightness) * 0.5f);
+#endif
 
 		for(INT Y = 0;Y < SizeY;Y++)
 		{

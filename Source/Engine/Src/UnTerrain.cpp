@@ -449,7 +449,12 @@ void UTerrainSector::StaticLight( UBOOL Force )
 
 	// Set ambient color
 	AZoneInfo* ZoneActor = Info->Region.Zone;
-	FPlane	AbmientColor = FGetHSV( ZoneActor->AmbientHue, ZoneActor->AmbientSaturation, ZoneActor->AmbientBrightness ) * ZoneActor->Level->Brightness * 0.5f;	// !!the two factors are XMP's: not read from the stock code
+#if U2_RETAIL
+	// (Stock 0x10458006: the zone's ambient times the level's Brightness, not halved; lights below not halved either.)
+	FPlane	AbmientColor = FGetHSV( ZoneActor->AmbientHue, ZoneActor->AmbientSaturation, ZoneActor->AmbientBrightness ) * ZoneActor->Level->Brightness;
+#else
+	FPlane	AbmientColor = FGetHSV( ZoneActor->AmbientHue, ZoneActor->AmbientSaturation, ZoneActor->AmbientBrightness ) * ZoneActor->Level->Brightness * 0.5f;
+#endif
 
 	for(INT VertexIndex = 0;VertexIndex < LightColorStream.Colors.Num();VertexIndex++)
 		LightColorStream.Colors(VertexIndex) =
@@ -465,7 +470,11 @@ void UTerrainSector::StaticLight( UBOOL Force )
 		for(INT VertexIndex = 0;VertexIndex < LightColorStream.Colors.Num();VertexIndex++)
 		{
 			if(VisibilityBitmap(BitmapIndex) & BitMask)
+#if U2_RETAIL
+				LightColorStream.Colors(VertexIndex) += FColor(Light.Color * Light.SampleIntensity(VertexStream.Vertices(VertexIndex).Position, VertexStream.Vertices(VertexIndex).Normal));	// (stock 0x10458196)
+#else
 				LightColorStream.Colors(VertexIndex) += FColor(Light.Color * Light.SampleIntensity(VertexStream.Vertices(VertexIndex).Position, VertexStream.Vertices(VertexIndex).Normal) * 0.5f);
+#endif
 
 			BitMask <<= 1;
 
