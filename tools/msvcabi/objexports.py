@@ -39,7 +39,8 @@ def defined(objdir):
                 out.add(f[2])
             elif len(f) == 2 and f[0] in 'TtDdBbRrWwVvC':
                 out.add(f[1])
-    return out
+    # (C names have the 32-bit underscore in the object files, not in a DLL's export table.)
+    return out | {n[1:] for n in out if n.startswith('_') and not n.startswith('__')}
 
 
 def undname(names):
