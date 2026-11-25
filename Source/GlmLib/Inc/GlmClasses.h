@@ -370,52 +370,6 @@ private:
 	GLM_DATA static class AClass *sClass;
 };
 
-// RClass: 84 bytes. Stock tables: 1021acbc for itself (5).
-class GLM_API RClass
-{
-public:
-	struct SRefCmd;
-	struct SRefCmdVarType;
-	virtual ~RClass();	// 0: (the table has the deleting destructor here)
-	virtual void RetailSlot1();	// 1: SUB_100701f0 (no exported name: signature unknown)
-	virtual void RetailSlot2();	// 2: SUB_10072760 (no exported name: signature unknown)
-	virtual class RClass * GetClass();	// 3
-	virtual void RetailSlot4();	// 4: GLM::RClass::ClassInit (no exported name: signature unknown)
-	RClass(class RClass const &);
-	RClass();
-	static void * operator new(unsigned int);
-	static void operator delete(void *);
-	class RClass & operator=(class RClass const &);
-	void AddInterface(class RClass *, unsigned long);
-	// (not declared: public: virtual void __thiscall GLM::RClass::ClassInit(char const *, class GLM::RClass *, unsigned long, class GLM::RObject * (__cdecl *)(void)))
-	unsigned long GetCommandCount();
-	// (not declared: public: struct GLM::RClass::SRefCmd * __thiscall GLM::RClass::GetCommandIndexed(unsigned long))
-	// (not declared: public: struct GLM::RClass::SRefCmd * __thiscall GLM::RClass::GetCommandNamed(char const *))
-	unsigned long GetFlags();
-	class RClass * GetInterfaceClass(unsigned long);
-	unsigned long GetInterfaceCount();
-	unsigned long GetInterfaceOffset(unsigned long);
-	char * GetName();
-	unsigned long GetNameHash();
-	class RClass * GetSuper();
-	bool IsDerivedFrom(class RClass *, unsigned long *);
-	class RObject * New();
-	bool RegisterCommand(void *, char const *, char const *, char const *);
-	static void StaticClassInit();
-	static class RClass * StaticGetClass();
-	static unsigned long StaticGetClassCount();
-	static unsigned long StaticGetClassFlags();
-	static class RClass * StaticGetClassIndexed(unsigned long);
-protected:
-	static class TDatArray<class RClass *> * StaticGetClassList();
-public:
-	static class RClass * StaticGetClassNamed(char const *);
-	static class RClass * StaticNew();
-	// (not declared: protected: static bool __cdecl GLM::RClass::StaticParseCommandVarTypes(char const *, char const *, struct GLM::RClass::SRefCmdVarType &, class GLM::TD)
-private:
-	GLM_DATA static class RClass *sClass;
-};
-
 // AClass: 144 bytes. Stock tables: 10225898 for itself (5).
 class GLM_API AClass : public RClass
 {

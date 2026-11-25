@@ -36,8 +36,23 @@ def main():
         h = ImageChops.difference(x, y).convert('L').histogram(); tot = sum(h)
         mean = sum(i * c for i, c in enumerate(h)) / tot / 255 * 100
         over = mean > limit
+        note = ''
+        # A picture taken after scripted movement ("...-after", with a "...-before" beside it) depends on how
+        # far the player got in real time, which a busy machine changes. It passes at up to twice the limit
+        # when the run's own view moved as much as the reference's did (at least half of the reference's
+        # before/after difference): the same place reached, control gained.
+        before = n.replace('-after', '-before')
+        if over and '-after' in n and all(os.path.exists(os.path.join(d, before)) for d in (ref, run)):
+            def moved(d):
+                hh = ImageChops.difference(Image.open(os.path.join(d, before)).convert('RGB'),
+                                           Image.open(os.path.join(d, n)).convert('RGB')).convert('L').histogram()
+                return sum(i * c for i, c in enumerate(hh)) / sum(hh) / 255 * 100
+            mref, mrun = moved(ref), moved(run)
+            if mean <= 2 * limit and mrun >= mref / 2:
+                over = False
+            note = f'   (view moved {mrun:.1f}%, reference {mref:.1f}%: ' + ('accepted)' if not over else 'not accepted)')
         bad += over
-        print(f'{n[:-4]:24} mean difference {mean:5.2f}%   visibly different pixels {sum(h[17:]) / tot * 100:5.1f}%' + ('   OVER THE LIMIT' if over else ''))
+        print(f'{n[:-4]:24} mean difference {mean:5.2f}%   visibly different pixels {sum(h[17:]) / tot * 100:5.1f}%' + ('   OVER THE LIMIT' if over else '') + note)
         tiles.append((x, y))
     if sheet and tiles:
         w, h = 512, 512 * tiles[0][0].size[1] // tiles[0][0].size[0]

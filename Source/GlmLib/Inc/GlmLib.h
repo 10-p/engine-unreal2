@@ -37,7 +37,8 @@
 	#define GLM_DATA
 #endif
 
-#include "GlmClasses.h"		// the classes the running game can make (generated from the stock DLL)
 #include "GlmHook.h"
+#include "GlmCore.h"			// the library core, written (part 1)
+#include "GlmClasses.h"		// the other classes the running game can make (generated from the stock DLL)
 
 #endif

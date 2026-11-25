@@ -44,7 +44,9 @@ PACKAGES = {
         retail_exclude=['UnSVehicle.cpp', 'UnMovie.cpp', 'UnCameraEffects.cpp', 'UnSecurity.cpp', 'AFileLog.cpp',
                         'AGameStats.cpp', 'UnOctree.cpp',
                         # (no stat graphs and no MD5 package checks either: the stock DLL exports neither)
-                        'UnStatGraph.cpp', 'UnPackageCheckInfo.cpp'],
+                        'UnStatGraph.cpp', 'UnPackageCheckInfo.cpp',
+                        # (the retail ScriptedTexture is a script class: the stock DLL has not even the name)
+                        'UnScriptedTexture.cpp'],
         # (Sources of what only the retail game has - render iterators, Golem meshes, the old terrain - are in Src/Retail.)
         retail_src=['Source/Engine/Src/Retail/*.cpp'],
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
@@ -97,7 +99,7 @@ PACKAGES = {
                    # libraries (the stock DLL has these very objects) and FEAST, the script parser. (In the hybrid
                    # build nothing refers to them yet: the stock DLL's own copies run.)
                    droplibs=[f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA] + ['Feast/Lib/feast_mtdll.lib'],
-                   deps=[], syslibs=['user32'], static=[], base='0x11000000'),
+                   deps=[], syslibs=['user32', 'winmm'], static=[], base='0x11000000'),
     'Window': dict(vcproj='Source/Window/Src/Window.vcproj', inc=['Source/Window/Src', 'Source/Window/Inc'] + ENGINE_INC,
                    defines=['_WIN32_IE=0x0200'], rc='Source/Window/Src/Res/WindowRes.rc',
                    deps=['Core', 'Engine'], syslibs=['comctl32', 'comdlg32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32'],
@@ -315,8 +317,9 @@ class Build:
         open(d, 'w').write(f'LIBRARY {as_name or name}.dll\nEXPORTS\n' + ''.join(n + '\n' for n in sorted(exports.PE(dll).exports())))
         subprocess.check_call([self.dlltool, '-m', 'i386', '-k', '-d', d, '-l', lib, '-D', (as_name or name) + '.dll'])
 
-    def vtable_dump(self, name, header, classes, out):
+    def vtable_dump(self, name, header, classes, out, ns=None):
         asked_all = list(classes)
+        q = ns + '::' if ns else ''        # (--namespace: the classes are that namespace's)
         """The virtual function tables the headers give to the named classes, as clang lays them out: a file
         that includes <header> with <name>'s options and calls each class's destructor through its table, compiled
         with -fdump-vtable-layouts (no linking). Classes the header does not declare, or whose destructor is no
@@ -328,7 +331,7 @@ class Build:
         src = out + '.cpp'
         classes = list(classes)
         for attempt in range(12):
-            open(src, 'w').write(f'#include "{header}"\n' + ''.join(f'void RetailVt_{c}( {c}* p ) {{ p->~{c}(); }}\n' for c in classes))
+            open(src, 'w').write(f'#include "{header}"\n' + ''.join(f'void RetailVt_{c}( {q}{c}* p ) {{ p->~{c}(); }}\n' for c in classes))
             cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + d for d in defines]
             cmd += ['-Xclang', '-fdump-vtable-layouts', '-emit-llvm', '-c', src, '-o', os.devnull, '-ferror-limit=0']
             r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
@@ -346,7 +349,7 @@ class Build:
         derived = list(asked_all)		# (also the classes the destructor could not probe: interfaces without a virtual one)
         for attempt in range(12):
             open(src2, 'w').write(f'#include "{header}"\n' + ''.join(
-                f'struct RetailVt_{c} : {c} {{ RetailVt_{c}(); }}; RetailVt_{c}::RetailVt_{c}() {{}}\n' for c in derived))
+                f'struct RetailVt_{c} : {q}{c} {{ RetailVt_{c}(); }}; RetailVt_{c}::RetailVt_{c}() {{}}\n' for c in derived))
             cmd = [self.cxx] + self.common + self.cxxflags + ['-I' + S(i) for i in spec['inc']] + ['-D' + d for d in defines]
             cmd += ['-S', '-emit-llvm', src2, '-o', ll, '-ferror-limit=0', '-O0']
             r = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
@@ -549,6 +552,7 @@ def main():
                          "game (ucc layoutdump), e.g. --retail --layout Engine.h <work>/analysis/layout/layout-retail.txt Fire")
     ap.add_argument('--files', help="compile only these sources of the package (file names or patterns, comma separated, "
                                     "e.g. --files 'UnTerrain*.cpp,UnRender.cpp'); nothing is linked")
+    ap.add_argument('--namespace', help='with --vtables: the classes are in this C++ namespace (Golem: GLM)')
     ap.add_argument('--record', nargs=2, metavar=('HEADER', 'CLASS'),
                     help="no build: where the headers put the members of one class (offsets), with the options of the "
                          "one package named, e.g. --retail --record Engine.h UViewport Fire")
@@ -568,10 +572,11 @@ def main():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import vtables
         header, dll = o.vtables
+        vtables.set_namespace(o.namespace)
         stock = vtables.tables(dll)
         out = os.path.join(o.out, 'vtables', os.path.splitext(os.path.basename(dll))[0] + '.txt')
         asked = sorted({c.split(':')[0] for c in stock})
-        probed = b.vtable_dump(o.packages[0], header, asked, out)
+        probed = b.vtable_dump(o.packages[0], header, asked, out, o.namespace)
         sys.exit(vtables.check(out, stock, probed, asked, o.show))
     for name in o.packages or list(PACKAGES):
         b.package(name)

@@ -21,6 +21,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from exports import PE
 
 
+# Classes of a namespace (Golem's are all in GLM: "??_7RGemModel@GLM@@6BIEntModel@1@@", "?GetClass@RObject@GLM@@...").
+# With a namespace set, the names of that namespace are read as if they were global ones; without, nothing changes.
+NS = None
+def set_namespace(ns):
+    global NS
+    NS = ns or None
+def nsq():
+    """What follows a class name in a mangled name before the closing "@": nothing, or the namespace."""
+    return '(?:' + re.escape(NS) + '@)?' if NS else ''
+def nsbase():
+    """The same inside a table's name, where the namespace of the base may be a back-reference ("@1")."""
+    return '(?:' + re.escape(NS) + r'@|\d)?' if NS else ''
+
+
 def export_rvas(pe):
     rva, _ = pe.dirs[0]
     o = pe.off(rva)
@@ -43,11 +57,11 @@ def tables(path):
     code = [(va, va + max(vs, rs)) for n, vs, va, rs, raw in pe.secs if n.rstrip(b'\0') == b'.text']
     # "??_7AActor@@6B@" is a class's table; a class with several bases has one per base, "??_7UEngine@@6BUObject@@@"
     # (named Class:Base here).
-    vft = {n: r for n, r in exp.items() if re.fullmatch(r'\?\?_7\w+@@6B(\w+@@)?@', n)}
+    vft = {n: r for n, r in exp.items() if re.fullmatch(r'\?\?_7\w+@' + nsq() + r'@6B(\w+@' + nsbase() + r'@)?@', n)}
     starts = set(vft.values())
     out = {}
     for name, rva in vft.items():
-        m = re.fullmatch(r'\?\?_7(\w+)@@6B(?:(\w+)@@)?@', name)
+        m = re.fullmatch(r'\?\?_7(\w+)@' + nsq() + r'@6B(?:(\w+)@' + nsbase() + r'@)?@', name)
         cls = m.group(1) + (':' + m.group(2) if m.group(2) else '')
         slots, r = [], rva
         while True:
@@ -68,7 +82,7 @@ def tables(path):
 
 def short(sym):
     # "?Tick@AActor@@UAEHMW4ELevelTick@@@Z" -> "AActor::Tick" plus the signature code, enough to tell overloads apart.
-    m = re.match(r'\?(\w+)@(\w+)@@(\w+)', sym)
+    m = re.match(r'\?(\w+)@(\w+)@' + nsq() + r'@(\w+)', sym)
     if m:
         return f'{m.group(2)}::{m.group(1)} [{m.group(3)[:14]}]'
     m = re.match(r'\?\?([0-9A-Z_]\w*?)@?(\w+)@@(\w+)', sym)
@@ -79,7 +93,7 @@ def name(slot, cls):
     # One name for a slot: the class's own function if it is among the folded ones, else the first.
     if not slot:
         return '?'
-    own = sorted(n for n in slot if f'@{cls.split(":")[0]}@@' in n)
+    own = sorted(n for n in slot if f'@{cls.split(":")[0]}@@' in n or (NS and f'@{cls.split(":")[0]}@{NS}@@' in n))
     return short((own or sorted(slot))[0]) + (f' (+{len(slot) - 1})' if len(slot) > 1 else '')
 
 
@@ -93,6 +107,8 @@ def clang_tables(dump):
         if m:
             chain = re.findall(r"'([^']+)'", m.group(1))
             cur = []
+            if NS:      # ("GLM::RGemModel" is the class RGemModel here)
+                chain = [c[len(NS) + 2:] if c.startswith(NS + '::') else c for c in chain]
             out.setdefault(chain[-1], []).append((chain, cur))
             continue
         m = re.match(r'\s*(\d+) \| (.*)', line)
@@ -155,7 +171,7 @@ def methods(slot):
     """The function names a stock slot answers to (several when the linker folded functions of the same code)."""
     out = set()
     for n in slot:
-        m = re.match(r'\?(\w+)@(\w+)@@', n)
+        m = re.match(r'\?(\w+)@(\w+)@' + nsq() + '@', n)
         if m:
             out.add(m.group(1))
     return out
@@ -173,7 +189,7 @@ def check(dump, stock, probed, asked, show=None):
     for t in stock.values():
         for sl in t:
             for n in sl:
-                m = re.match(r'\?(\w+)@(\w+)@@', n)
+                m = re.match(r'\?(\w+)@(\w+)@' + nsq() + '@', n)
                 if m:
                     exported.add((m.group(2), m.group(1)))
     for key in sorted(stock):
@@ -187,8 +203,8 @@ def check(dump, stock, probed, asked, show=None):
             # No listing from the destructor probe: the table of the derived probe class serves, names from its
             # mangled entries.
             for tname, names in exact.get(cls, []):
-                if (base and tname.endswith('6B' + base + '@@@')) or (not base and tname.endswith('@@6B@')):
-                    entry = lambda n: (lambda m: (m.group(2), m.group(1)) if m else ('?', n))(re.match(r'\?\??(\w+?)@(\w+)@@', n))
+                if (base and (tname.endswith('6B' + base + '@@@') or (NS and tname.endswith('6B' + base + '@' + NS + '@@@')))) or (not base and tname.endswith('@@6B@')):
+                    entry = lambda n: (lambda m: (m.group(2), m.group(1)) if m else ('?', n))(re.match(r'\?\??(\w+?)@(\w+)@' + nsq() + '@', n))
                     cand = [([cls], [entry(n) for n in names])]
         if not cand:
             unknown.append(key)
@@ -197,7 +213,7 @@ def check(dump, stock, probed, asked, show=None):
         # The same table with full names, when the class could be derived from: slot -> signature.
         full = None
         for tname, names in exact.get(cls, []):
-            if (base and tname.endswith('6B' + base + '@@@')) or (not base and len(exact[cls]) == 1) or (not base and tname.endswith('@@6B@')):
+            if (base and (tname.endswith('6B' + base + '@@@') or (NS and tname.endswith('6B' + base + '@' + NS + '@@@')))) or (not base and len(exact[cls]) == 1) or (not base and tname.endswith('@@6B@')):
                 if len(names) == len(mine):
                     full = names
         if show:
@@ -221,7 +237,7 @@ def check(dump, stock, probed, asked, show=None):
             if not theirs_m or mine[i][1].startswith('~') or mine[i][1] in theirs_m:
                 return False
             ours_exported = (mine[i][0], mine[i][1]) in exported
-            rel = {m.group(1) for n in theirs[i] for m in [re.match(r'\?(\w+)@' + re.escape(cls) + r'@@', n)] if m}
+            rel = {m.group(1) for n in theirs[i] for m in [re.match(r'\?(\w+)@' + re.escape(cls) + '@' + nsq() + '@', n)] if m}
             # (Names of the class itself that our table has in other slots came into this one by folding as well.)
             related = bool(rel) and not rel <= {e[1] for j, e in enumerate(mine) if j != i}
             return ours_exported or related
