@@ -553,7 +553,10 @@ class Build:
             if r.returncode:
                 # (The drop's libraries carry Visual C++ 7 debug sections, which lld only warns about.)
                 errs = '\n'.join(l for l in r.stderr.split('\n') if 'ignoring section .debug$' not in l)
+                # (The whole output goes to <out>/<name>.link.txt; the screen gets its end.)
+                open(os.path.join(self.out, name + '.link.txt'), 'w').write(errs)
                 sys.stderr.write(errs[-20000:])
+                sys.stderr.write(f'\n(the whole linker output: {os.path.join(self.out, name + ".link.txt")})\n')
                 sys.exit(f'build.py: {name}.dll did not link')
         print(f'{os.path.basename(dll)}: {n} files compiled, {os.path.getsize(dll)} bytes')
 
