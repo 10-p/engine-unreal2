@@ -13,7 +13,6 @@ namespace GLM
 {
 
 class REntEntity;
-class IEntMaterialStage;
 enum EEntMaterialBlend : int;
 enum EEntMaterialColor : int;
 
@@ -63,6 +62,67 @@ public:
 	static REntNode* StaticNew();
 private:
 	GLM_DATA static RClass* sClass;
+};
+
+//
+// A texture stage of a material (REntMaterial::MaterialGetStage). Not an object, no destructor in the table. The
+// names are mine, after the controls of the editor's materials dialog (StageTextureName, StageDisabled,
+// StageNoFilter, ColorOp/ColorArg1/ColorArg2, AlphaOp/AlphaArg1/AlphaArg2, TexCoordSrcIndex, TexCoordSrcAutoGen).
+//
+class IEntMaterialStage
+{
+public:
+	virtual bool StageSetTextureName( const char* Name ) = 0;								// 0
+	virtual const char* StageGetTextureName() = 0;											// 1: "" for none
+	virtual bool StageSetFlags( unsigned long Flags ) = 0;									// 2
+	virtual unsigned long StageGetFlags() = 0;												// 3: bit 0 the stage is off (Engine reads it)
+	virtual bool StageSetColorOp( unsigned long Op ) = 0;									// 4 (name?) operation and arguments
+	virtual unsigned long StageGetColorOp() = 0;											// 5 (name?)
+	virtual bool StageSetAlphaOp( unsigned long Op ) = 0;									// 6 (name?)
+	virtual unsigned long StageGetAlphaOp() = 0;											// 7 (name?)
+	virtual bool StageSetTexCoordSrc( unsigned char Index, unsigned char AutoGen ) = 0;		// 8 (name?)
+	virtual bool StageGetTexCoordSrc( unsigned char* Index, unsigned char* AutoGen ) = 0;	// 9 (name?)
+};
+
+//
+// The library's stage (0x18 bytes; table 0x1021f51c, slots stock 0x1009e060, 0x1009e080, 0x1009dfc0-0x1009e040;
+// constructor 0x1009df90, copy constructor 0x1009ec00, destructor 0x1009e1a0). Eight of them in each record of a
+// material (RGemMaterialsMat::SRecord).
+//
+class CGemMaterialStage : public IEntMaterialStage
+{
+public:
+	unsigned long	mFlags;				// 0x04: 1 when made (a record's first stage: 0)
+	CGemRefString	mTextureName;		// 0x08
+	unsigned long	mColorOp;			// 0x0c: 0x10101 when made (name?)
+	unsigned long	mAlphaOp;			// 0x10: 0x10101 when made (name?)
+	unsigned char	mTexCoordIndex;		// 0x14 (name?)
+	unsigned char	mTexCoordAutoGen;	// 0x15 (name?)
+
+	CGemMaterialStage();
+	CGemMaterialStage( const CGemMaterialStage& Other );
+	~CGemMaterialStage();
+	// (Inline in the stock code: everything but the table, RGemMaterialsMat::MaterialClone 0x100a33a0.)
+	CGemMaterialStage& operator=( const CGemMaterialStage& Other )
+	{
+		mFlags = Other.mFlags;
+		mTextureName = Other.mTextureName;
+		mColorOp = Other.mColorOp;
+		mAlphaOp = Other.mAlphaOp;
+		mTexCoordIndex = Other.mTexCoordIndex;
+		mTexCoordAutoGen = Other.mTexCoordAutoGen;
+		return *this;
+	}
+	virtual bool StageSetTextureName( const char* Name );
+	virtual const char* StageGetTextureName();
+	virtual bool StageSetFlags( unsigned long Flags );
+	virtual unsigned long StageGetFlags();
+	virtual bool StageSetColorOp( unsigned long Op );
+	virtual unsigned long StageGetColorOp();
+	virtual bool StageSetAlphaOp( unsigned long Op );
+	virtual unsigned long StageGetAlphaOp();
+	virtual bool StageSetTexCoordSrc( unsigned char Index, unsigned char AutoGen );
+	virtual bool StageGetTexCoordSrc( unsigned char* Index, unsigned char* AutoGen );
 };
 
 // A material of an entity (0x14 bytes: an object). The library's own material is RGemMaterialsMat.
@@ -150,21 +210,41 @@ private:
 };
 
 //
-// A material of a model (0x38 bytes). Its settings are a record of 0xe4 bytes, the first of an array (the record
-// type is the materials data's: its constructor and destructor are not written yet, and with them this class's).
+// A material of a model (0x38 bytes). Its settings are a record of 0xe4 bytes, the first of an array (the materials
+// data reads one or more per material; everything uses the first). (Stock constructor 0x100a32c0, destructor
+// 0x100a36b0.)
 //
 class GLM_API RGemMaterialsMat : public REntMaterial
 {
 public:
+	// (Stock constructor 0x1009f4e0, copy constructor 0x1009f8d0, destructor 0x1009f240.)
 	struct SRecord
 	{
-		unsigned long	mFlags;				// 0x00
-		unsigned short	mSrcBlend;			// 0x04
-		unsigned short	mDstBlend;			// 0x06
-		unsigned long	mColors[5];			// 0x08: by EEntMaterialColor
-		CGemRefString	mVertexShader;		// 0x1c
-		CGemRefString	mPixelShader;		// 0x20
-		unsigned char	mStages[8][0x18];	// 0x24: IEntMaterialStage objects
+		unsigned long		mFlags;				// 0x00
+		unsigned short		mSrcBlend;			// 0x04: 1 when made
+		unsigned short		mDstBlend;			// 0x06
+		unsigned long		mColors[5];			// 0x08: by EEntMaterialColor (0xffffffff, then 0xff000000)
+		CGemRefString		mVertexShader;		// 0x1c
+		CGemRefString		mPixelShader;		// 0x20
+		CGemMaterialStage	mStages[8];			// 0x24
+
+		SRecord();
+		SRecord( const SRecord& Other );
+		~SRecord();
+		// (Inline in the stock code, RGemMaterialsMat::MaterialClone 0x100a33a0.)
+		SRecord& operator=( const SRecord& Other )
+		{
+			mFlags = Other.mFlags;
+			mSrcBlend = Other.mSrcBlend;
+			mDstBlend = Other.mDstBlend;
+			for( int i=0; i<5; i++ )
+				mColors[i] = Other.mColors[i];
+			mVertexShader = Other.mVertexShader;
+			mPixelShader = Other.mPixelShader;
+			for( int i=0; i<8; i++ )
+				mStages[i] = Other.mStages[i];
+			return *this;
+		}
 	};
 
 	CRefPtr				mEntity;			// 0x14
@@ -215,6 +295,8 @@ GLM_LAYOUT( sizeof(VBox3)==0x3c && sizeof(REntNode)==0x34 && sizeof(REntMaterial
 GLM_LAYOUT( sizeof(RGemBoneHierarchyNode)==0xbc && __builtin_offsetof(RGemBoneHierarchyNode,mName)==0x3c );
 GLM_LAYOUT( __builtin_offsetof(RGemBoneHierarchyNode,mCoords)==0x40 && __builtin_offsetof(RGemBoneHierarchyNode,mBox)==0x7c );
 GLM_LAYOUT( __builtin_offsetof(RGemBoneHierarchyNode,mBlend)==0xb8 );
+GLM_LAYOUT( sizeof(CGemMaterialStage)==0x18 && __builtin_offsetof(CGemMaterialStage,mTexCoordAutoGen)==0x15 );
+GLM_LAYOUT( __builtin_offsetof(RGemMaterialsMat::SRecord,mStages)==0x24 );
 GLM_LAYOUT( sizeof(RGemMaterialsMat::SRecord)==0xe4 && sizeof(RGemMaterialsMat)==0x38 );
 GLM_LAYOUT( __builtin_offsetof(RGemMaterialsMat,mPriority)==0x24 && __builtin_offsetof(RGemMaterialsMat,mRecords)==0x28 );
 

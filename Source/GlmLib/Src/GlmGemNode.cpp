@@ -1,14 +1,13 @@
 /*=============================================================================
 	GlmGemNode.cpp: Golem's entity nodes and materials as the library makes
 	them (part 2 of the rewrite): REntNode, RGemBoneHierarchyNode,
-	RGemMaterialsMat. Written from the stock GlmLib.dll; each function names
-	the stock function it is. (Their class registrations are in
-	GlmGemClasses.cpp.)
+	RGemMaterialsMat with its records and texture stages. Written from the
+	stock GlmLib.dll; each function names the stock function it is. (Their
+	class registrations are in GlmGemClasses.cpp.)
 
-	Not written: RGemMaterialsMat's constructor, destructor and MaterialClone
-	(0x100a32c0, 0x100a36b0, 0x100a33a0): they make and destroy the material
-	record, whose type belongs to the materials data (RGemMaterialsData); the
-	class's constructor is not hooked.
+	Not written: RGemMaterialsMat's copy constructor and operator= (0x100a3740,
+	0x100a07f0, with the record array's copy helpers 0x100a0390, 0x100a0450):
+	nothing the game runs calls them; the stock DLL's in the hybrid build.
 =============================================================================*/
 
 #include "GlmGemPrivate.h"
@@ -439,9 +438,221 @@ IEntMaterialStage* RGemMaterialsMat::MaterialGetStage( unsigned long Index )
 {
 	if( Index > 7 )
 		return 0;
-	return (IEntMaterialStage*)mRecords.mData->mStages[Index];
+	return &mRecords.mData->mStages[Index];
 }
 GLM_HOOK_SYM( 0x100951a0, "?MaterialGetStage@RGemMaterialsMat@GLM@@UAEPAVIEntMaterialStage@2@K@Z" )
+
+// One record. (Stock 0x100a32c0: the record array made empty, 0x1009f730, then given one, 0x1009f7d0.)
+RGemMaterialsMat::RGemMaterialsMat()
+:	mEntity( (RObject*)0 )
+,	mIndex( 0 )
+,	mRetailUnknown20( 0 )
+,	mPriority( 0 )
+{
+	mRecords.Add( 1 );
+}
+GLM_HOOK_SYM( 0x100a32c0, "??0RGemMaterialsMat@GLM@@QAE@XZ" )
+
+// (Stock 0x100a36b0: the records, 0x100a2e90, the name, the entity.)
+RGemMaterialsMat::~RGemMaterialsMat()
+{
+}
+GLM_HOOK_SYM( 0x100a36b0, "??1RGemMaterialsMat@GLM@@UAE@XZ" )
+
+// A new material with this one's entity, index, name, settings and records. As in the stock code, the copy has
+// one record and this one's records are copied into it whatever their number. (Stock 0x100a33a0.)
+REntMaterial* RGemMaterialsMat::MaterialClone()
+{
+	RGemMaterialsMat* Clone = new RGemMaterialsMat;
+	Clone->mEntity.Set( mEntity.mLink->mObject );
+	Clone->mIndex = mIndex;
+	Clone->mName = mName;
+	Clone->mRetailUnknown20 = mRetailUnknown20;
+	Clone->mPriority = mPriority;
+	for( unsigned long i=0; i<mRecords.mCount; i++ )
+		Clone->mRecords.mData[i] = mRecords.mData[i];
+	return Clone;
+}
+GLM_HOOK_SYM( 0x100a33a0, "?MaterialClone@RGemMaterialsMat@GLM@@UAEPAVREntMaterial@2@XZ" )
+
+/*-----------------------------------------------------------------------------
+	A material's record and its texture stages.
+-----------------------------------------------------------------------------*/
+
+// The first stage is on, with its operations 0. (Stock 0x1009f4e0.)
+RGemMaterialsMat::SRecord::SRecord()
+:	mFlags( 0 )
+,	mSrcBlend( 1 )
+,	mDstBlend( 0 )
+{
+	mColors[0] = 0xffffffff;
+	mColors[1] = 0xff000000;
+	mColors[2] = 0xff000000;
+	mColors[3] = 0xff000000;
+	mColors[4] = 0xff000000;
+	mStages[0].mFlags = 0;
+	mStages[0].mColorOp = 0;
+	mStages[0].mAlphaOp = 0;
+}
+GLM_HOOK_SYM( 0x1009f4e0, "??0SRecord@RGemMaterialsMat@GLM@@QAE@XZ" )
+
+// (Stock 0x1009f8d0.)
+RGemMaterialsMat::SRecord::SRecord( const SRecord& Other )
+:	mFlags( Other.mFlags )
+,	mSrcBlend( Other.mSrcBlend )
+,	mDstBlend( Other.mDstBlend )
+,	mVertexShader( Other.mVertexShader )
+,	mPixelShader( Other.mPixelShader )
+,	mStages{ Other.mStages[0], Other.mStages[1], Other.mStages[2], Other.mStages[3], Other.mStages[4], Other.mStages[5], Other.mStages[6], Other.mStages[7] }
+{
+	for( int i=0; i<5; i++ )
+		mColors[i] = Other.mColors[i];
+}
+GLM_HOOK_SYM( 0x1009f8d0, "??0SRecord@RGemMaterialsMat@GLM@@QAE@ABU012@@Z" )
+
+// (Stock 0x1009f240: the stages, the shader names.)
+RGemMaterialsMat::SRecord::~SRecord()
+{
+}
+GLM_HOOK_SYM( 0x1009f240, "??1SRecord@RGemMaterialsMat@GLM@@QAE@XZ" )
+
+// The array of records, with the stock's out-of-line pieces of it as members (thiscall).
+class FMaterialRecords : public TDatArray<RGemMaterialsMat::SRecord>
+{
+public:
+	// The constructor with a count of records, made (stock 0x1009f730).
+	FMaterialRecords* Construct( unsigned long Num )
+	{
+		::new( (void*)this, GlmPlacement ) TDatArray<RGemMaterialsMat::SRecord>( Num );
+		return this;
+	}
+	// Num records more, made; the index of the first (stock 0x1009f7d0).
+	unsigned long AddRecords( unsigned long Num )
+	{
+		return Add( Num );
+	}
+	// Num records from Index on destroyed and taken out (stock 0x100a06a0).
+	void RemoveRecords( unsigned long Index, unsigned long Num )
+	{
+		Remove( Index, Num );
+	}
+	// The destructor (stock 0x100a2e90).
+	void Destroy()
+	{
+		this->TDatArray<RGemMaterialsMat::SRecord>::~TDatArray();
+	}
+};
+GLM_HOOK( 0x1009f730, FMaterialRecords::Construct )
+GLM_HOOK( 0x1009f7d0, FMaterialRecords::AddRecords )
+GLM_HOOK( 0x100a06a0, FMaterialRecords::RemoveRecords )
+GLM_HOOK( 0x100a2e90, FMaterialRecords::Destroy )
+
+// Off, no texture, operations 0x10101. (Stock 0x1009df90.)
+CGemMaterialStage::CGemMaterialStage()
+:	mFlags( 1 )
+,	mColorOp( 0x10101 )
+,	mAlphaOp( 0x10101 )
+,	mTexCoordIndex( 0 )
+,	mTexCoordAutoGen( 0 )
+{
+}
+GLM_HOOK_SYM( 0x1009df90, "??0CGemMaterialStage@GLM@@QAE@XZ" )
+
+// (Stock 0x1009ec00.)
+CGemMaterialStage::CGemMaterialStage( const CGemMaterialStage& Other )
+:	mFlags( Other.mFlags )
+,	mTextureName( Other.mTextureName )
+,	mColorOp( Other.mColorOp )
+,	mAlphaOp( Other.mAlphaOp )
+,	mTexCoordIndex( Other.mTexCoordIndex )
+,	mTexCoordAutoGen( Other.mTexCoordAutoGen )
+{
+}
+GLM_HOOK_SYM( 0x1009ec00, "??0CGemMaterialStage@GLM@@QAE@ABV01@@Z" )
+
+// (Stock 0x1009e1a0: the texture name.)
+CGemMaterialStage::~CGemMaterialStage()
+{
+}
+GLM_HOOK_SYM( 0x1009e1a0, "??1CGemMaterialStage@GLM@@QAE@XZ" )
+
+// (Stock 0x1009e060.)
+bool CGemMaterialStage::StageSetTextureName( const char* Name )
+{
+	mTextureName = Name;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e060, "?StageSetTextureName@CGemMaterialStage@GLM@@UAE_NPBD@Z" )
+
+// (Stock 0x1009e080.)
+const char* CGemMaterialStage::StageGetTextureName()
+{
+	return *mTextureName;
+}
+GLM_HOOK_SYM( 0x1009e080, "?StageGetTextureName@CGemMaterialStage@GLM@@UAEPBDXZ" )
+
+// (Stock 0x1009dfc0.)
+bool CGemMaterialStage::StageSetFlags( unsigned long Flags )
+{
+	mFlags = Flags;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009dfc0, "?StageSetFlags@CGemMaterialStage@GLM@@UAE_NK@Z" )
+
+// (Stock 0x1009dfd0.)
+unsigned long CGemMaterialStage::StageGetFlags()
+{
+	return mFlags;
+}
+GLM_HOOK_SYM( 0x1009dfd0, "?StageGetFlags@CGemMaterialStage@GLM@@UAEKXZ" )
+
+// (Stock 0x1009dfe0.)
+bool CGemMaterialStage::StageSetColorOp( unsigned long Op )
+{
+	mColorOp = Op;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009dfe0, "?StageSetColorOp@CGemMaterialStage@GLM@@UAE_NK@Z" )
+
+// (Stock 0x1009dff0.)
+unsigned long CGemMaterialStage::StageGetColorOp()
+{
+	return mColorOp;
+}
+GLM_HOOK_SYM( 0x1009dff0, "?StageGetColorOp@CGemMaterialStage@GLM@@UAEKXZ" )
+
+// (Stock 0x1009e000.)
+bool CGemMaterialStage::StageSetAlphaOp( unsigned long Op )
+{
+	mAlphaOp = Op;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e000, "?StageSetAlphaOp@CGemMaterialStage@GLM@@UAE_NK@Z" )
+
+// (Stock 0x1009e010.)
+unsigned long CGemMaterialStage::StageGetAlphaOp()
+{
+	return mAlphaOp;
+}
+GLM_HOOK_SYM( 0x1009e010, "?StageGetAlphaOp@CGemMaterialStage@GLM@@UAEKXZ" )
+
+// (Stock 0x1009e020.)
+bool CGemMaterialStage::StageSetTexCoordSrc( unsigned char Index, unsigned char AutoGen )
+{
+	mTexCoordIndex = Index;
+	mTexCoordAutoGen = AutoGen;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e020, "?StageSetTexCoordSrc@CGemMaterialStage@GLM@@UAE_NEE@Z" )
+
+// (Stock 0x1009e040.)
+bool CGemMaterialStage::StageGetTexCoordSrc( unsigned char* Index, unsigned char* AutoGen )
+{
+	*Index = mTexCoordIndex;
+	*AutoGen = mTexCoordAutoGen;
+	return true;
+}
+GLM_HOOK_SYM( 0x1009e040, "?StageGetTexCoordSrc@CGemMaterialStage@GLM@@UAE_NPAE0@Z" )
 
 } // namespace GLM
 

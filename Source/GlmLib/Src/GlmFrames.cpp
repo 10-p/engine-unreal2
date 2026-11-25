@@ -10,11 +10,9 @@
 	attribute of the object), each an array of values (TexUVCount,
 	NormalCount); in the file the frames one after the other.
 
-	Not written: the constructors of RGemPointFramesData,
-	RGemQuantPointFramesData and RGemColorFramesData (0x100a0d80, 0x100a0f10,
-	0x100a13c0; each makes its empty array of frames): their
-	GemObjDataLoad/Save are other parts' and not written yet (a class's
-	constructors go live once all its virtuals are written).
+	Also here: the registration of RGemPointFrames and RGemQuantPointFrames
+	(the game makes neither: no model file has point frames; the rest of the
+	two classes is not written).
 =============================================================================*/
 
 #include "GlmModelPrivate.h"
@@ -373,9 +371,32 @@ bool RGemQuantNormalFramesData::GemObjDataSave( IFileWrite* File, IGemFixupTable
 GLM_HOOK_SYM( 0x100d4a00, "?GemObjDataSave@RGemQuantNormalFramesData@GLM@@UAE_NPAVIFileWrite@2@PAVIGemFixupTable@2@@Z" )
 
 /*-----------------------------------------------------------------------------
-	The other frames data: destructors (the constructors are not written:
-	see the top).
+	The other frames data: constructors and destructors (their load and save
+	are parts 5's, GlmScripts.cpp, and 3's, GlmMaterials.cpp).
 -----------------------------------------------------------------------------*/
+
+// The arrays of frames with a count (out of line in part 2's range; the frames data constructors make them empty).
+GLM_HOOK( 0x1009ba00, FModelArrayOf<SGemPointFrame>::Construct )
+GLM_HOOK( 0x1009e240, FModelArrayOf<SGemQuantPointFrame>::Construct )
+GLM_HOOK( 0x1009c160, FModelArrayOf< TDatArray<unsigned long> >::Construct )
+
+// (Stock 0x100a0d80.)
+RGemPointFramesData::RGemPointFramesData()
+{
+}
+GLM_HOOK_SYM( 0x100a0d80, "??0RGemPointFramesData@GLM@@QAE@XZ" )
+
+// (Stock 0x100a0f10.)
+RGemQuantPointFramesData::RGemQuantPointFramesData()
+{
+}
+GLM_HOOK_SYM( 0x100a0f10, "??0RGemQuantPointFramesData@GLM@@QAE@XZ" )
+
+// (Stock 0x100a13c0.)
+RGemColorFramesData::RGemColorFramesData()
+{
+}
+GLM_HOOK_SYM( 0x100a13c0, "??0RGemColorFramesData@GLM@@QAE@XZ" )
 
 // (Stock 0x100a0dd0.)
 RGemPointFramesData::~RGemPointFramesData()
@@ -394,6 +415,87 @@ RGemColorFramesData::~RGemColorFramesData()
 {
 }
 GLM_HOOK_SYM( 0x100a1410, "??1RGemColorFramesData@GLM@@UAE@XZ" )
+
+/*-----------------------------------------------------------------------------
+	RGemPointFrames and RGemQuantPointFrames: registration only.
+-----------------------------------------------------------------------------*/
+
+// The two classes as far as their registration needs them (0x98 bytes each; tables of 24 slots; not made by the
+// game, so the rest of them is the stock's).
+class GLM_API RGemPointFrames : public RGemPointFramesBase
+{
+public:
+	static void StaticClassInit();
+	static RGemObjectClass* StaticGetClass();
+	static RGemPointFrames* StaticNew();
+private:
+	GLM_DATA static RGemObjectClass* sClass;
+};
+class GLM_API RGemQuantPointFrames : public RGemPointFramesBase
+{
+public:
+	static void StaticClassInit();
+	static RGemObjectClass* StaticGetClass();
+	static RGemQuantPointFrames* StaticNew();
+private:
+	GLM_DATA static RGemObjectClass* sClass;
+};
+
+// (Stock 0x100a23a0.)
+RGemObjectClass* RGemPointFrames::StaticGetClass()
+{
+	if( !sClass )
+	{
+		sClass = RGemObjectClass::StaticNew();
+		sClass->ClassInit( "RGemPointFrames", RGemPointFramesBase::StaticGetClass(), 0, (RObject* (*)())StaticNew );
+		sClass->AddInterface( RGemPointFramesBase::StaticGetClass(), 0 );
+		StaticClassInit();
+	}
+	return sClass;
+}
+GLM_HOOK( 0x100a23a0, RGemPointFrames::StaticGetClass )
+
+// (Stock 0x100a24a0.)
+RGemObjectClass* RGemQuantPointFrames::StaticGetClass()
+{
+	if( !sClass )
+	{
+		sClass = RGemObjectClass::StaticNew();
+		sClass->ClassInit( "RGemQuantPointFrames", RGemPointFramesBase::StaticGetClass(), 0, (RObject* (*)())StaticNew );
+		sClass->AddInterface( RGemPointFramesBase::StaticGetClass(), 0 );
+		StaticClassInit();
+	}
+	return sClass;
+}
+GLM_HOOK( 0x100a24a0, RGemQuantPointFrames::StaticGetClass )
+
+// (Stock 0x100eba40, in part 5's range.)
+void RGemPointFrames::StaticClassInit()
+{
+	StaticGetClass()->mTypeName = "GemPointFrames";
+	StaticGetClass()->mDataClass = RGemPointFramesData::StaticGetClass();
+	void* Library = LIB_GetLibraryHandle();
+	RGemObjectClass* Class = StaticGetClass();
+	Class->mImage = 0x8e;
+	Class->mImageData = Library;
+	StaticGetClass()->mLabelText = "Point Position Frames";
+	StaticGetClass()->mDescription = "These objects contain a set of frames with uncompressed point positions,\nused for vertex animation.\n";
+}
+GLM_HOOK( 0x100eba40, RGemPointFrames::StaticClassInit )
+
+// (Stock 0x100ebab0, in part 5's range.)
+void RGemQuantPointFrames::StaticClassInit()
+{
+	StaticGetClass()->mTypeName = "GemQuantPointFrames";
+	StaticGetClass()->mDataClass = RGemQuantPointFramesData::StaticGetClass();
+	void* Library = LIB_GetLibraryHandle();
+	RGemObjectClass* Class = StaticGetClass();
+	Class->mImage = 0x8e;
+	Class->mImageData = Library;
+	StaticGetClass()->mLabelText = "Quantized Point Position Frames";
+	StaticGetClass()->mDescription = "These objects contain a set of frames with quantized (compressed) point\npositions, used for vertex animation.\n";
+}
+GLM_HOOK( 0x100ebab0, RGemQuantPointFrames::StaticClassInit )
 
 } // namespace GLM
 

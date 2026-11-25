@@ -712,8 +712,9 @@ bool RGemBonePointsData::BonePointsBuildRuntimeWeights()
 GLM_HOOK( 0x100ce940, RGemBonePointsData::BonePointsBuildRuntimeWeights )
 
 /*-----------------------------------------------------------------------------
-	Pieces of RGemBonePoints::BonePointsEval (stock 0x100cf7a0; the function
-	itself is not written yet: see PART4-STATE.md).
+	RGemBonePoints::BonePointsEval (the skinning of an entity's vertices, every
+	frame) and its pieces. The sums and products are grouped as the stock's
+	x87 code groups them (read from its disassembly): ((a + b) + c).
 -----------------------------------------------------------------------------*/
 
 //
@@ -793,6 +794,460 @@ struct FModelNodeIterator
 	}
 };
 GLM_HOOK( 0x100ce660, FModelNodeIterator::Init )
+
+// The stock's working memory of BonePointsEval: per node of the entity its frame (constructed once, at the first
+// call), whether the frame is worked out yet, and the 4x4 matrix the points are moved by.
+#if GLM_HYBRID
+GLM_VAR( unsigned long,		GSkinFramesGuard,	0x102b65b8 )
+GLM_VAR( VCoords3[256],		GSkinFrames,		0x102b29b8 )
+#endif
+GLM_VAR( unsigned char[256],	GSkinFrameDone,		0x102b28b8 )
+GLM_VAR( float[256][16],		GSkinMatrices,		0x102ae8b8 )
+
+static VCoords3* GemSkinFrames()
+{
+#if GLM_HYBRID
+	if( !(GSkinFramesGuard() & 1) )
+	{
+		GSkinFramesGuard() |= 1;
+		for( unsigned long i=0; i<256; i++ )
+			GlmConstruct<VCoords3>( &GSkinFrames()[i] );
+	}
+	return GSkinFrames();
+#else
+	static VCoords3 Frames[256];
+	return Frames;
+#endif
+}
+
+// The x87's square root (clang calls the C runtime's sqrtf otherwise).
+static inline float GemSkinSqrt( float X ) { float R; __asm__( "fsqrt" : "=t" (R) : "0" (X) ); return R; }
+
+// A vector of a program (BONEOP_Point's three dwords).
+static inline VVec3 GemSkinOpVector( const unsigned long* Op )
+{
+	VVec3 V;
+	V.x = *(const float*)&Op[1];
+	V.y = *(const float*)&Op[2];
+	V.z = *(const float*)&Op[3];
+	return V;
+}
+
+// A program's first operation for the evaluation's first point (normal): the stock walks the program from the start,
+// counting points; Index ends one before First. (Stock 0x100d0168-0x100d018d, 0x100d037e-0x100d03a0.)
+static unsigned long* GemSkinProgramStart( unsigned long* Op, unsigned long First, long& Index )
+{
+	Index = -1;
+	if( (long)First>-1 )
+	{
+		do
+		{
+			if( *(unsigned char*)Op==RGemBonePointsData::BONEOP_Point )
+			{
+				Op += 3;
+				Index++;
+			}
+			Op++;
+		}
+		while( Index<(long)First );
+	}
+	Index--;
+	return Op-4;
+}
+
+//
+// An entity's points, normals and tangents (those the evaluation asks for, Eval's buffers from mFirst, mCount of
+// them) from the skin: each bone's node frame in the entity (GemModelNodeFrame) put into the entity's origin, then
+// made relative to the node's frame in the model (the inverse of the model's frame and the result inverted again),
+// as a 4x4 matrix for the points. Points and normals run the programs (BonePointsBuildRuntimeWeights): eval style
+// (mEvalStyle) 1 moves each by its heaviest bone alone, otherwise by the sum of its weighted bones; normals of
+// style 2 are the skin's as they are. Tangents are weighted, then made unit length. The stock indexes frames and
+// matrices by node index with the skin's bone numbers and works on a bone without a node (index ~0) at frame -1,
+// which lies over the done-bytes before the frames; kept. (Stock 0x100cf7a0.)
+//
+bool RGemBonePoints::BonePointsEval( REntEntity* Entity, CEntVertexEval& Eval )
+{
+	if( !Entity || ( !(Eval.mPoints.mFlags & 1) && !(Eval.mNormals.mFlags & 1) && !(Eval.mTangents.mFlags & 1) ) )
+		return false;
+	RGemBonePointsData* Data = GlmCast<RGemBonePointsData>( GemObjGetData( false ) );
+	if( !Data || !Data->mBoneNodes.mCount )
+		return false;
+	VCoords3* Frames = GemSkinFrames();
+	unsigned char* Done = GSkinFrameDone();
+	float (*Matrices)[16] = GSkinMatrices();
+	memset( Done, 0, 256 );
+
+	// The nodes' frames in the entity. (Stock 0x100cf85b.)
+	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	{
+		unsigned long Index = Data->mBoneNodes.mData[b];
+		REntNode* Node;
+		if( Index!=~0ul && (Node = Entity->EntityGetNode( Index, false ))!=0 )
+			GemModelNodeFrame( Node, Frames, Done );
+		else
+		{
+			VCoords3& C = Frames[Index];
+			C.r.vX.x = 1.f; C.r.vX.y = 0.f; C.r.vX.z = 0.f;
+			C.r.vY.x = 0.f; C.r.vY.y = 1.f; C.r.vY.z = 0.f;
+			C.r.vZ.x = 0.f; C.r.vZ.y = 0.f; C.r.vZ.z = 1.f;
+			C.t.x = 0.f; C.t.y = 0.f; C.t.z = 0.f;
+			C.s.x = 1.f; C.s.y = 1.f; C.s.z = 1.f;
+		}
+	}
+
+	// Into the entity's origin (asked again for each bone; a bone without a node too). (Stock 0x100cf8d8.)
+	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	{
+		unsigned long Index = Data->mBoneNodes.mData[b];
+		VCoords3 E = Entity->EntityGetOriginCoords();
+		VCoords3& C = Frames[Index];
+		float SX = E.s.x*C.s.x;
+		float SY = C.s.y*E.s.y;
+		float SZ = C.s.z*E.s.z;
+		float A = C.t.x*E.s.x;
+		float B = E.s.y*C.t.y;
+		float Cz = E.s.z*C.t.z;
+		float X = Cz*E.r.vZ.x + B*E.r.vY.x + A*E.r.vX.x;
+		float Y = B*E.r.vY.y + A*E.r.vX.y + Cz*E.r.vZ.y;
+		float Z = B*E.r.vY.z + A*E.r.vX.z + Cz*E.r.vZ.z;
+		float TX = X + E.t.x;
+		float TY = Y + E.t.y;
+		float TZ = Z + E.t.z;
+		float R20 = C.r.vZ.z*E.r.vZ.x + C.r.vZ.y*E.r.vY.x + E.r.vX.x*C.r.vZ.x;
+		float R21 = C.r.vZ.z*E.r.vZ.y + C.r.vZ.x*E.r.vX.y + C.r.vZ.y*E.r.vY.y;
+		float R22 = C.r.vZ.z*E.r.vZ.z + C.r.vZ.x*E.r.vX.z + C.r.vZ.y*E.r.vY.z;
+		float R10 = E.r.vX.x*C.r.vY.x + E.r.vZ.x*C.r.vY.z + E.r.vY.x*C.r.vY.y;
+		float R11 = C.r.vY.x*E.r.vX.y + E.r.vY.y*C.r.vY.y + C.r.vY.z*E.r.vZ.y;
+		float R12 = C.r.vY.x*E.r.vX.z + E.r.vY.z*C.r.vY.y + C.r.vY.z*E.r.vZ.z;
+		float R00 = E.r.vZ.x*C.r.vX.z + E.r.vY.x*C.r.vX.y + E.r.vX.x*C.r.vX.x;
+		float R01 = C.r.vX.x*E.r.vX.y + E.r.vY.y*C.r.vX.y + E.r.vZ.y*C.r.vX.z;
+		float R02 = C.r.vX.x*E.r.vX.z + E.r.vY.z*C.r.vX.y + E.r.vZ.z*C.r.vX.z;
+		C.r.vX.x = R00; C.r.vX.y = R01; C.r.vX.z = R02;
+		C.r.vY.x = R10; C.r.vY.y = R11; C.r.vY.z = R12;
+		C.r.vZ.x = R20; C.r.vZ.y = R21; C.r.vZ.z = R22;
+		C.t.x = TX; C.t.z = TZ; C.t.y = TY;
+		C.s.z = SZ; C.s.x = SX; C.s.y = SY;
+	}
+
+	// Relative to the node's frame in the model: F = inverse( M * inverse( F ) ), and F as a matrix. (Stock
+	// 0x100cfad8.)
+	for( unsigned long b=0; b<Data->mBoneNodes.mCount; b++ )
+	{
+		unsigned long Index = Data->mBoneNodes.mData[b];
+		REntNode* ModelNode;
+		if( Index==~0ul || !Entity->EntityGetNode( Index, false ) || (ModelNode = Entity->EntityGetNode( Index, true ))==0 )
+			continue;
+		VCoords3& F = Frames[Index];
+		VCoords3 M = ModelNode->NodeGetCoords( true );
+		// The inverse of F: scale, translation, axes (the stock transposes by a product with zeros).
+		float ISX = 1.f/F.s.x;
+		float ISY = 1.f/F.s.y;
+		float ISZ = 1.f/F.s.z;
+		float NX = -F.t.x, NY = -F.t.y, NZ = -F.t.z;
+		float IT0 = (NX*F.r.vX.x + NZ*F.r.vX.z + NY*F.r.vX.y)/F.s.x;
+		float IT1 = (NZ*F.r.vY.z + NY*F.r.vY.y + NX*F.r.vY.x)/F.s.y;
+		float IT2 = (NZ*F.r.vZ.z + NY*F.r.vZ.y + NX*F.r.vZ.x)/F.s.z;
+		float Z0 = F.r.vX.x*0.f;
+		float Z1 = F.r.vX.y*0.f;
+		float IR2x = Z0 + Z1 + F.r.vX.z;
+		float IR2y = (F.r.vY.y + F.r.vY.x)*0.f + F.r.vY.z;
+		float IR2z = (F.r.vZ.y + F.r.vZ.x)*0.f + F.r.vZ.z;
+		float Z2 = F.r.vX.z*0.f;
+		float IR1x = Z2 + Z0 + F.r.vX.y;
+		float IR1y = (F.r.vY.z + F.r.vY.x)*0.f + F.r.vY.y;
+		float IR1z = (F.r.vZ.z + F.r.vZ.x)*0.f + F.r.vZ.y;
+		float IR0x = Z2 + Z1 + F.r.vX.x;
+		float IR0y = (F.r.vY.z + F.r.vY.y)*0.f + F.r.vY.x;
+		float IR0z = (F.r.vZ.z + F.r.vZ.y)*0.f + F.r.vZ.x;
+		// G = M * inverse( F ).
+		float GSX = ISX*M.s.x;
+		float GSY = ISY*M.s.y;
+		float GSZ = ISZ*M.s.z;
+		float U2 = IT2*M.s.z, U1 = IT1*M.s.y, U0 = IT0*M.s.x;
+		float GTX = (U2*M.r.vZ.x + U1*M.r.vY.x + U0*M.r.vX.x) + M.t.x;
+		float GTY = (U2*M.r.vZ.y + U1*M.r.vY.y + U0*M.r.vX.y) + M.t.y;
+		float GTZ = U2*M.r.vZ.z + U1*M.r.vY.z + U0*M.r.vX.z + M.t.z;
+		float G2x = IR2z*M.r.vZ.x + IR2y*M.r.vY.x + IR2x*M.r.vX.x;
+		float G2y = IR2z*M.r.vZ.y + IR2y*M.r.vY.y + IR2x*M.r.vX.y;
+		float G2z = IR2z*M.r.vZ.z + IR2y*M.r.vY.z + IR2x*M.r.vX.z;
+		float G1x = IR1z*M.r.vZ.x + IR1y*M.r.vY.x + IR1x*M.r.vX.x;
+		float G1y = IR1z*M.r.vZ.y + IR1y*M.r.vY.y + IR1x*M.r.vX.y;
+		float G1z = IR1z*M.r.vZ.z + IR1y*M.r.vY.z + IR1x*M.r.vX.z;
+		float G0x = IR0z*M.r.vZ.x + IR0y*M.r.vY.x + IR0x*M.r.vX.x;
+		float G0y = IR0z*M.r.vZ.y + IR0y*M.r.vY.y + IR0x*M.r.vX.y;
+		float G0z = IR0z*M.r.vZ.z + IR0y*M.r.vY.z + IR0x*M.r.vX.z;
+		// Its inverse.
+		float SX = 1.f/GSX;
+		float SY = 1.f/GSY;
+		float SZ = 1.f/GSZ;
+		float NGX = -GTX, NGY = -GTY, NGZ = -GTZ;
+		float H0 = G0z*NGZ + NGY*G0y + NGX*G0x;
+		float H1 = G1z*NGZ + NGY*G1y + NGX*G1x;
+		float H2 = NGZ*G2z + NGY*G2y + NGX*G2x;
+		float W0x = G0x*0.f, W0y = G0y*0.f, W0z = G0z*0.f;
+		float W1x = G1x*0.f, W1y = G1y*0.f, W1z = G1z*0.f;
+		float W2x = G2x*0.f, W2y = G2y*0.f, W2z = G2z*0.f;
+		F.r.vX.x = G0x + W0z + W0y;
+		F.r.vX.y = G1x + W1z + W1y;
+		F.r.vX.z = G2x + W2z + W2y;
+		F.r.vY.x = W0z + W0x + G0y;
+		F.r.vY.z = W2z + W2x + G2y;
+		F.r.vY.y = W1z + W1x + G1y;
+		F.r.vZ.x = W0x + W0y + G0z;
+		F.r.vZ.y = W1x + W1y + G1z;
+		F.r.vZ.z = W2x + W2y + G2z;
+		F.t.x = H0*SX;
+		F.t.z = H2*SZ;
+		F.t.y = H1*SY;
+		F.s.z = SZ;
+		F.s.x = SX;
+		F.s.y = SY;
+		float* Matrix = Matrices[Index];
+		Matrix[3] = 0.f;
+		Matrix[0] = F.s.x*F.r.vX.x;
+		Matrix[1] = F.r.vX.y*F.s.x;
+		Matrix[2] = F.r.vX.z*F.s.x;
+		Matrix[4] = F.r.vY.x*F.s.y;
+		Matrix[5] = F.r.vY.y*F.s.y;
+		Matrix[6] = F.r.vY.z*F.s.y;
+		Matrix[7] = 0.f;
+		Matrix[11] = 0.f;
+		Matrix[12] = F.t.x;
+		Matrix[8] = F.r.vZ.x*F.s.z;
+		Matrix[13] = F.t.y;
+		Matrix[14] = F.t.z;
+		Matrix[15] = 1.f;
+		Matrix[9] = F.r.vZ.y*F.s.z;
+		Matrix[10] = F.r.vZ.z*F.s.z;
+	}
+
+	// Points. (Stock 0x100d0111.)
+	if( Eval.mPoints.mFlags & 1 )
+	{
+		unsigned long First = Eval.mPoints.mFirst;
+		long Last = (long)( Eval.mPoints.mCount-1+First );
+		VVec3* Out = (VVec3*)Eval.mPoints.mData + First;
+		memset( Out, 0, Eval.mPoints.mCount*sizeof(VVec3) );
+		if( Data->mPointProgram.mCount )
+		{
+			long i;
+			unsigned long* Op = GemSkinProgramStart( Data->mPointProgram.mData, First, i );
+			Out--;
+			VVec3 P;
+			if( Eval.mPoints.mEvalStyle==1 )
+			{
+				while( i<=Last )
+				{
+					unsigned long Code = *Op;
+					switch( Code & 0xff )
+					{
+						case RGemBonePointsData::BONEOP_End:
+							i = Last+1;
+							Op++;
+							break;
+						case RGemBonePointsData::BONEOP_Weight:
+							Op++;
+							break;
+						case RGemBonePointsData::BONEOP_Point:
+						{
+							P = GemSkinOpVector( Op );
+							i++;
+							Out++;
+							VVec3 R;
+							*Out = *GemModelTransformPoint( &R, &P, Matrices[(Code >> 8) & 0xff] );
+							Op += 4;
+							break;
+						}
+					}
+				}
+			}
+			else
+			{
+				while( i<=Last )
+				{
+					unsigned long Code = *Op;
+					switch( Code & 0xff )
+					{
+						case RGemBonePointsData::BONEOP_End:
+							i = Last+1;
+							Op++;
+							break;
+						case RGemBonePointsData::BONEOP_Weight:
+						{
+							float Weight = (float)(long)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
+							VVec3 R;
+							GemModelTransformPoint( &R, &P, Matrices[(Code >> 8) & 0xff] );
+							float WZ = Weight*R.z;
+							Out->x = Weight*R.x + Out->x;
+							Out->y = Weight*R.y + Out->y;
+							Out->z = WZ + Out->z;
+							Op++;
+							break;
+						}
+						case RGemBonePointsData::BONEOP_Point:
+							P = GemSkinOpVector( Op );
+							i++;
+							Out++;
+							Op += 4;
+							break;
+					}
+				}
+			}
+		}
+	}
+
+	// Normals: rotated by the frames. (Stock 0x100d02ce.)
+	if( Eval.mNormals.mFlags & 1 )
+	{
+		unsigned long First = Eval.mNormals.mFirst;
+		unsigned long Count = Eval.mNormals.mCount;
+		long Last = (long)( Count-1+First );
+		if( Eval.mNormals.mEvalStyle==2 )
+		{
+			VVec3* Out = (VVec3*)Eval.mNormals.mData + First;
+			SEntModelSkinNormal* Normal = &Data->mNormals.mData[First];
+			if( Count )
+			{
+				do
+					*Out++ = (Normal++)->mNormal;
+				while( --Count );
+			}
+		}
+		else
+		{
+			VVec3* Out = (VVec3*)Eval.mNormals.mData + First;
+			memset( Out, 0, Count*sizeof(VVec3) );
+			if( Data->mNormalProgram.mCount )
+			{
+				long i;
+				unsigned long* Op = GemSkinProgramStart( Data->mNormalProgram.mData, First, i );
+				Out--;
+				VVec3 N;
+				if( Eval.mNormals.mEvalStyle==1 )
+				{
+					while( i<=Last )
+					{
+						unsigned long Code = *Op;
+						switch( Code & 0xff )
+						{
+							case RGemBonePointsData::BONEOP_End:
+								i = Last+1;
+								Op++;
+								break;
+							case RGemBonePointsData::BONEOP_Weight:
+								Op++;
+								break;
+							case RGemBonePointsData::BONEOP_Point:
+							{
+								N = GemSkinOpVector( Op );
+								VAxes3& R = Frames[(Code >> 8) & 0xff].r;
+								Out++;
+								i++;
+								Op += 4;
+								float X = N.z*R.vZ.x + N.y*R.vY.x + N.x*R.vX.x;
+								float Y = N.x*R.vX.y + N.z*R.vZ.y + N.y*R.vY.y;
+								float Z = N.x*R.vX.z + N.z*R.vZ.z + N.y*R.vY.z;
+								Out->x = X;
+								Out->z = Z;
+								Out->y = Y;
+								break;
+							}
+						}
+					}
+				}
+				else
+				{
+					while( i<=Last )
+					{
+						unsigned long Code = *Op;
+						switch( Code & 0xff )
+						{
+							case RGemBonePointsData::BONEOP_End:
+								i = Last+1;
+								Op++;
+								break;
+							case RGemBonePointsData::BONEOP_Weight:
+							{
+								VAxes3& R = Frames[(Code >> 8) & 0xff].r;
+								float X = N.z*R.vZ.x + N.y*R.vY.x + N.x*R.vX.x;
+								float Y = N.x*R.vX.y + N.z*R.vZ.y + N.y*R.vY.y;
+								float Z = N.x*R.vX.z + N.z*R.vZ.z + N.y*R.vY.z;
+								float Weight = (float)(long)( Code >> 16 ) * 0x1.0001p-16f;	// (1/65535)
+								float WX = X*Weight;
+								float WY = Weight*Y;
+								float WZ = Weight*Z;
+								Out->x = WX + Out->x;
+								Out->y = WY + Out->y;
+								Out->z = WZ + Out->z;
+								Op++;
+								break;
+							}
+							case RGemBonePointsData::BONEOP_Point:
+								N = GemSkinOpVector( Op );
+								i++;
+								Out++;
+								Op += 4;
+								break;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Tangents: the two vectors weighted by the bones of the tangent's point, then made unit length. (Stock
+	// 0x100d056b; the stock's loop over the weights is unrolled by four, in the same order.)
+	if( (Eval.mTangents.mFlags & 1) && Data->mTangents.mCount )
+	{
+		unsigned long First = Eval.mTangents.mFirst;
+		unsigned long Last = Eval.mTangents.mCount-1+First;
+		float* Out = (float*)Eval.mTangents.mData + First*6;
+		if( First<=Last )
+		{
+			RGemBonePointsData::STangent* Tangent = &Data->mTangents.mData[First];
+			unsigned long Left = Last-First+1;
+			do
+			{
+				Out[0] = 0.f; Out[1] = 0.f; Out[2] = 0.f;
+				Out[3] = 0.f; Out[4] = 0.f; Out[5] = 0.f;
+				SEntModelSkinPoint& Point = Data->mPoints.mData[Tangent->mPoint];
+				unsigned long Count = Point.mWeights.mCount;
+				for( unsigned long j=0; j<Count; j++ )
+				{
+					VAxes3& R = Frames[Point.mWeights.mData[j].mBone].r;
+					const float* V = (const float*)&Tangent->mLocal.mData[j];
+					float Weight = Point.mWeights.mData[j].mWeight;
+					float Z = R.vZ.z*V[2] + R.vX.z*V[0] + R.vY.z*V[1];
+					float WX = (R.vZ.x*V[2] + R.vY.x*V[1] + V[0]*R.vX.x)*Weight;
+					Out[0] = WX + Out[0];
+					Out[1] = (R.vZ.y*V[2] + R.vX.y*V[0] + R.vY.y*V[1])*Weight + Out[1];
+					Out[2] = Z*Weight + Out[2];
+					Z = R.vZ.z*V[5] + R.vX.z*V[3] + R.vY.z*V[4];
+					WX = (R.vZ.x*V[5] + R.vY.x*V[4] + R.vX.x*V[3])*Weight;
+					Out[3] = WX + Out[3];
+					Out[4] = (R.vZ.y*V[5] + R.vX.y*V[3] + R.vY.y*V[4])*Weight + Out[4];
+					Out[5] = Z*Weight + Out[5];
+				}
+				if( Count )
+				{
+					float Scale = 1.f/GemSkinSqrt( Out[2]*Out[2] + Out[1]*Out[1] + Out[0]*Out[0] );
+					Out[0] = Scale*Out[0];
+					Out[1] = Scale*Out[1];
+					Out[2] = Scale*Out[2];
+					Scale = 1.f/GemSkinSqrt( Out[4]*Out[4] + Out[5]*Out[5] + Out[3]*Out[3] );
+					Out[3] = Scale*Out[3];
+					Out[4] = Scale*Out[4];
+					Out[5] = Scale*Out[5];
+				}
+				Tangent++;
+				Out += 6;
+			}
+			while( --Left );
+		}
+	}
+	return true;
+}
+GLM_HOOK_SYM( 0x100cf7a0, "?BonePointsEval@RGemBonePoints@GLM@@QAE_NPAVREntEntity@2@AAVCEntVertexEval@2@@Z" )
 
 /*-----------------------------------------------------------------------------
 	RGemBoneFrames.

@@ -738,12 +738,12 @@ bool RGemEntity::EntityVertexEval( CEntVertexEval& Eval )
 			unsigned long S = GlmRotl( (unsigned long)C.mProcess[0] ^ A, 5 );
 			A = C.mProcess[0] ? (unsigned long)C.mProcess[0]->ProcessGetScript() : 0x87654321;
 			S = GlmRotl( A ^ S, 7 );
-			float F = C.mProcess[0] ? C.mProcess[0]->ProcessGetFrame() : 3.14159274f;	// (stock 0x10222824)
+			float F = C.mProcess[0] ? C.mProcess[0]->ProcessGetFrame() : 3.1415925f;	// (stock 0x10222824: 0x40490fda)
 			A = GlmRotl( GlmFloatBits( F ) ^ S, 11 );
 			S = GlmRotl( (unsigned long)C.mProcess[1] ^ A, 13 );
 			A = C.mProcess[1] ? (unsigned long)C.mProcess[1]->ProcessGetScript() : 0xfedcba9;
 			S = GlmRotl( A ^ S, 17 );
-			F = C.mProcess[1] ? C.mProcess[1]->ProcessGetFrame() : 2.71828175f;		// (stock 0x10222828)
+			F = C.mProcess[1] ? C.mProcess[1]->ProcessGetFrame() : 2.71828f;		// (stock 0x10222828: 0x402df84d)
 			Hash = GlmRotl( GlmFloatBits( F ) ^ S, 19 );
 		}
 		Hash ^= GlmFloatBits( mOrigin.t.x ) ^ GlmFloatBits( mOrigin.t.y ) ^ GlmFloatBits( mOrigin.t.z );
@@ -1215,11 +1215,7 @@ RObject* RGemEntityAttachment::StaticNew()
 	memset( Memory, 0, sizeof(RGemEntityAttachment) );
 	if( !Memory )
 		return 0;
-#if GLM_HYBRID
-	return (RGemEntityAttachment*)GLM_STOCK_FN( void* (__thiscall*)( void* ), 0x100be3c0 )( Memory );
-#else
 	return GlmConstruct<RGemEntityAttachment>( Memory );
-#endif
 }
 GLM_HOOK( 0x100bf400, RGemEntityAttachment::StaticNew )
 
@@ -1232,6 +1228,7 @@ RGemEntityAttachment::RGemEntityAttachment()
 ,	mFlags( 0 )
 {
 }
+GLM_HOOK_SYM( 0x100be3c0, "??0RGemEntityAttachment@GLM@@QAE@XZ" )
 
 // The attached entity is deleted with it. (Stock 0x100c2390.)
 RGemEntityAttachment::~RGemEntityAttachment()
@@ -1400,17 +1397,211 @@ VCoords3 RGemEntityAttachment::AttachmentModifiersUpdateCoords( const VCoords3& 
 }
 GLM_HOOK_SYM( 0x100be6c0, "?AttachmentModifiersUpdateCoords@RGemEntityAttachment@GLM@@UAE?AVVCoords3@2@ABV32@@Z" )
 
-// !!NOT PORTED yet (stock 0x100c0b80, 4.5 KB: the frame from the Attach* attributes, the attached entity made
-// from AttachBlueprint): the stock function in the hybrid build, and the class's constructor is not hooked.
-bool RGemEntityAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attributes, unsigned long Index )
+//
+// The attachment from a blueprint's Attach* attributes of index Index (the attached entity, its frame, its flags).
+// Attached: an entity made by AttachBlueprint, given AttachScript on channel 0. Its frame: AttachAxes ("XYZ", "-ZX-Y"
+// ...: which axis each row is; anything else the identity) transposed; moved so that the attached entity's node
+// AttachChildNode lies at the origin; then scaled by AttachScale, rotated by AttachRotateRoll (about Z), Pitch (X),
+// Yaw (Y), in degrees, and moved by AttachTranslateX/Y/Z. (Stock 0x100c0b80. The float code is the stock's
+// operation by operation, read from its disassembly: the sums are grouped as it groups them, and K is its 0.f
+// (0x1021a4e4), by which its inline vector code multiplies where an operand is the identity.)
+//
+bool RGemEntityAttachment::AttachmentInit( REntEntity* Entity, IGemAttrTable* Attrs, unsigned long Index )
 {
-#if GLM_HYBRID
-	return GLM_STOCK_FN( bool (__thiscall*)( RGemEntityAttachment*, REntEntity*, IGemAttrTable*, unsigned long ), 0x100c0b80 )( this, Entity, Attributes, Index );
-#else
-	GLM_NOT_PORTED( "RGemEntityAttachment::AttachmentInit (stock 0x100c0b80)" );
-	return false;
-#endif
+	const float K = 0.f;
+	RGemBlueprintBase* Blueprint = GlmCast<RGemBlueprintBase>( Attrs->AttrGetObject( Attrs->AttrFind( "AttachBlueprint", Index ), 0 ) );
+	if( !Blueprint )
+		return false;
+	const char* Name = Attrs->AttrGetString( Attrs->AttrFind( "AttachName", Index ), "" );
+	REntNode* Node = Entity->EntityGetNodeNamed( Attrs->AttrGetString( Attrs->AttrFind( "AttachNode", Index ), "" ), false );
+	REntEntity* Attached = static_cast<IEntEntityFactory*>( Blueprint )->EntityFactoryNew( 0 );
+	if( !Attached )
+		return false;
+	if( const char* Script = Attrs->AttrGetString( Attrs->AttrFind( "AttachScript", Index ), 0 ) )
+		if( IEntScript* Anim = Attached->EntityGetAnimNamed( Script ) )
+			Attached->EntitySetChannelProcess( 0, Anim->EntScriptSpawnProcess( Attached ), false );
+
+	// The axes.
+	VCoords3 C;
+	GlmCoordsIdentity( C );
+	if( const char* Axes = Attrs->AttrGetString( Attrs->AttrFind( "AttachAxes", Index ), 0 ) )
+	{
+		for( unsigned long i=0; i<3; i++ )
+		{
+			VVec3& Row = (&C.r.vX)[i];
+			bool Negative = false;
+			if( *Axes=='-' )
+			{
+				Negative = true;
+				Axes++;
+			}
+			if( *Axes=='X' || *Axes=='x' )
+			{
+				Row.x = 1.f; Row.y = 0.f; Row.z = 0.f;
+			}
+			else if( *Axes=='Y' || *Axes=='y' )
+			{
+				Row.x = 0.f; Row.y = 1.f; Row.z = 0.f;
+			}
+			else if( *Axes=='Z' || *Axes=='z' )
+			{
+				Row.x = 0.f; Row.y = 0.f; Row.z = 1.f;
+			}
+			else
+			{
+				GlmCoordsIdentity( C );
+				break;
+			}
+			if( Negative )
+			{
+				float Z = -Row.z;
+				Row.x = -Row.x;
+				Row.z = Z;
+				Row.y = -Row.y;
+			}
+			Axes++;
+		}
+	}
+	{
+		// Transposed (stock 0x100c0ea6-0x100c1017).
+		VAxes3& R = C.r;
+		float XyK = R.vX.y*K, XxK = R.vX.x*K;
+		float ZX = (R.vX.z + XxK) + XyK;
+		float YyK = R.vY.y*K, YxK = R.vY.x*K;
+		float ZY = (YxK + YyK) + R.vY.z;
+		float ZyK = R.vZ.y*K, ZxK = R.vZ.x*K;
+		float ZZ = (ZxK + ZyK) + R.vZ.z;
+		float XzK = R.vX.z*K;
+		float YX = (XzK + XxK) + R.vX.y;
+		float YzK = R.vY.z*K;
+		float YY = (YzK + YxK) + R.vY.y;
+		float ZzK = R.vZ.z*K;
+		float YZ = (ZxK + ZzK) + R.vZ.y;
+		float XX = (XzK + XyK) + R.vX.x;
+		float XY = (YzK + YyK) + R.vY.x;
+		float XZ = (ZzK + ZyK) + R.vZ.x;
+		R.vX.x = XX; R.vX.z = XZ; R.vX.y = XY;
+		R.vY.x = YX; R.vY.y = YY;
+		R.vZ.x = ZX; R.vY.z = YZ; R.vZ.y = ZY; R.vZ.z = ZZ;
+	}
+
+	// The attached entity's node at the origin.
+	if( REntNode* Child = Attached->EntityGetNodeNamed( Attrs->AttrGetString( Attrs->AttrFind( "AttachChildNode", Index ), "" ), true ) )
+	{
+		VCoords3 N = Child->NodeGetCoords( true );
+		float NZ = -N.t.z;
+		float X = -N.t.x * C.s.x;
+		float Y = C.s.y * -N.t.y;
+		float Z = C.s.z * NZ;
+		float TX = (X*C.r.vX.x + C.r.vZ.x*Z) + C.r.vY.x*Y;
+		float TY = (C.r.vZ.y*Z + C.r.vY.y*Y) + C.r.vX.y*X;
+		float TZ = C.t.z + ((C.r.vX.z*X + C.r.vZ.z*Z) + C.r.vY.z*Y);
+		C.t.x = TX + C.t.x;
+		C.t.z = TZ;
+		C.t.y = C.t.y + TY;
+	}
+
+	// Translation and rotations.
+	float TranslateX = Attrs->AttrGetFloat( Attrs->AttrFind( "AttachTranslateX", Index ), 0.f );
+	float TranslateY = Attrs->AttrGetFloat( Attrs->AttrFind( "AttachTranslateY", Index ), 0.f );
+	float TranslateZ = Attrs->AttrGetFloat( Attrs->AttrFind( "AttachTranslateZ", Index ), 0.f );
+	float Roll = GlmRadians( Attrs->AttrGetFloat( Attrs->AttrFind( "AttachRotateRoll", Index ), 0.f ) );
+	float Pitch = GlmRadians( Attrs->AttrGetFloat( Attrs->AttrFind( "AttachRotatePitch", Index ), 0.f ) );
+	float Yaw = GlmRadians( Attrs->AttrGetFloat( Attrs->AttrFind( "AttachRotateYaw", Index ), 0.f ) );
+	// (The axes' length, 1/sqrt(1.0): what is left of the inline normalisation of a constant axis.)
+	float Inv = 1.f / (float)__builtin_sqrt( 1.0 );
+	float KInv = K*Inv;
+	// Roll, about Z; the identity times it (stock 0x100c121b-0x100c1441).
+	float S = GlmFsin( Roll*0.5f );
+	VAxes3 R1 = GlmQuatAxes( S*KInv, KInv*S, S*Inv, GlmFcos( Roll*0.5f ) );
+	VAxes3 P;
+	{
+		float R10K = R1.vY.x*K, R00K = R1.vX.x*K, R11K = R1.vY.y*K, R01K = R1.vX.y*K, R12K = R1.vY.z*K, R02K = R1.vX.z*K;
+		float R20K = R1.vZ.x*K, R21K = R1.vZ.y*K, R22K = R1.vZ.z*K;
+		P.vZ.x = (R00K + R1.vZ.x) + R10K;
+		P.vZ.y = (R1.vZ.y + R01K) + R11K;
+		P.vZ.z = (R1.vZ.z + R02K) + R12K;
+		P.vY.x = (R1.vY.x + R20K) + R00K;
+		P.vY.y = (R21K + R1.vY.y) + R01K;
+		P.vY.z = (R22K + R1.vY.z) + R02K;
+		P.vX.x = (R1.vX.x + R20K) + R10K;
+		P.vX.y = (R21K + R1.vX.y) + R11K;
+		P.vX.z = (R22K + R1.vX.z) + R12K;
+	}
+	// Pitch, about X (stock 0x100c1445-0x100c16e7).
+	S = GlmFsin( Pitch*0.5f );
+	VAxes3 R2 = GlmQuatAxes( S*Inv, S*KInv, S*KInv, GlmFcos( Pitch*0.5f ) );
+	VAxes3 Q;
+	{
+		const VVec3* PRows[3] = { &P.vZ, &P.vY, &P.vX };
+		VVec3* QRows[3] = { &Q.vZ, &Q.vY, &Q.vX };
+		for( int i=0; i<3; i++ )
+		{
+			const VVec3& A = *PRows[i];
+			VVec3& B = *QRows[i];
+			B.x = (R2.vY.x*A.y + R2.vX.x*A.x) + R2.vZ.x*A.z;
+			B.y = (A.x*R2.vX.y + R2.vZ.y*A.z) + R2.vY.y*A.y;
+			B.z = (A.x*R2.vX.z + R2.vZ.z*A.z) + R2.vY.z*A.y;
+		}
+	}
+	// Yaw, about Y (stock 0x100c16ef-0x100c1990).
+	float YawHalf = Yaw*0.5f;
+	S = GlmFsin( YawHalf );
+	VAxes3 R3 = GlmQuatAxes( KInv*S, Inv*S, KInv*S, GlmFcos( YawHalf ) );
+	VAxes3 U;
+	{
+		const VVec3* QRows[3] = { &Q.vZ, &Q.vY, &Q.vX };
+		VVec3* URows[3] = { &U.vZ, &U.vY, &U.vX };
+		for( int i=0; i<3; i++ )
+		{
+			const VVec3& A = *QRows[i];
+			VVec3& B = *URows[i];
+			B.x = (A.z*R3.vZ.x + R3.vY.x*A.y) + R3.vX.x*A.x;
+			B.y = (R3.vZ.y*A.z + R3.vY.y*A.y) + A.x*R3.vX.y;
+			B.z = (R3.vZ.z*A.z + R3.vY.z*A.y) + A.x*R3.vX.z;
+		}
+	}
+
+	// Scaled, then put through the rotations and moved (stock 0x100c1994-0x100c1c86).
+	float Scale = Attrs->AttrGetFloat( Attrs->AttrFind( "AttachScale", Index ), 1.f );
+	{
+		float SZ = C.s.z*Scale;
+		float X = C.t.x*Scale, Y = C.t.y*Scale, Z = C.t.z*Scale;
+		float TX = (X*U.vX.x + U.vY.x*Y) + U.vZ.x*Z;
+		float TY = (Y*U.vY.y + Z*U.vZ.y) + X*U.vX.y;
+		float TZ = ((Y*U.vY.z + Z*U.vZ.z) + X*U.vX.z) + TranslateZ;
+		VAxes3& R = C.r;
+		float ZZ = (U.vX.z*R.vZ.x + U.vY.z*R.vZ.y) + U.vZ.z*R.vZ.z;
+		float YX = (U.vX.x*R.vY.x + U.vY.x*R.vY.y) + U.vZ.x*R.vY.z;
+		float YY = (U.vX.y*R.vY.x + U.vY.y*R.vY.y) + U.vZ.y*R.vY.z;
+		float YZ = (U.vX.z*R.vY.x + U.vY.z*R.vY.y) + U.vZ.z*R.vY.z;
+		float XX = (U.vY.x*R.vX.y + R.vX.z*U.vZ.x) + U.vX.x*R.vX.x;
+		float XY = (R.vX.y*U.vY.y + U.vX.y*R.vX.x) + R.vX.z*U.vZ.y;
+		float XZ = (R.vX.y*U.vY.z + U.vX.z*R.vX.x) + R.vX.z*U.vZ.z;
+		float ZX = (U.vX.x*R.vZ.x + U.vY.x*R.vZ.y) + U.vZ.x*R.vZ.z;
+		float ZY = (U.vX.y*R.vZ.x + U.vY.y*R.vZ.y) + U.vZ.y*R.vZ.z;
+		R.vX.x = XX; R.vX.y = XY; R.vX.z = XZ;
+		R.vY.x = YX; R.vY.y = YY; R.vY.z = YZ;
+		R.vZ.x = ZX; R.vZ.y = ZY; R.vZ.z = ZZ;
+		C.t.x = TX + TranslateX;
+		C.t.y = TY + TranslateY;
+		C.t.z = TZ;
+		C.s.z = SZ;
+		C.s.x = C.s.x*Scale;
+		C.s.y = C.s.y*Scale;
+	}
+
+	AttachmentSetName( Name );
+	AttachmentSetNode( Node );
+	AttachmentSetAttached( Attached );
+	AttachmentSetCoords( 0, C );
+	if( Attrs->AttrGetInt( Attrs->AttrFind( "AttachScriptMimic", Index ), 0 ) )
+		AttachmentSetFlags( 1 );
+	if( Attrs->AttrGetInt( Attrs->AttrFind( "AttachScriptProxy", Index ), 0 ) )
+		AttachmentSetFlags( 4 );
+	return true;
 }
+GLM_HOOK_SYM( 0x100c0b80, "?AttachmentInit@RGemEntityAttachment@GLM@@UAE_NPAVREntEntity@2@PAVIGemAttrTable@2@K@Z" )
 
 } // namespace GLM
 

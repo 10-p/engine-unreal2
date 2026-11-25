@@ -48,8 +48,10 @@
 #include "GlmBlueprint.h"		// blueprints, the makers of entities (part 3)
 #include "GlmAgent.h"			// agents (part 3)
 #include "GlmMaterials.h"		// materials and colour frames objects (part 3)
+#include "GlmAbilities1.h"		// abilities of 10158000-10162800: lip sync, child scripts, hide, sound, material fade, surface walkers (part 6a)
 #include "GlmClasses.h"		// the other classes the running game can make (generated from the stock DLL)
 #include "GlmLipsync.h"		// lip sync curves (part 5)
 #include "GlmRagdoll.h"		// Karma ragdolls: setup and impulse properties, ragdoll state, driver and impulse abilities (part 5)
+#include "GlmAbilities2.h"		// abilities of 10162800-1017de60: bone frames, bones, nodes, points (part 6b)
 
 #endif

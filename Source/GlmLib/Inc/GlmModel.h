@@ -174,7 +174,7 @@ struct CEntVertexEvalBuffer
 	void*			mData2;				// 0x08 (name?)
 	unsigned long	mFirst;				// 0x0c
 	unsigned long	mCount;				// 0x10
-	unsigned long	mRetailUnknown14;	// 0x14
+	unsigned long	mEvalStyle;			// 0x14: points, normals: 1 by the heaviest bone alone, 2 (normals) the skin's as they are, else weighted (the engine leaves 0)
 };
 class CEntVertexEval
 {

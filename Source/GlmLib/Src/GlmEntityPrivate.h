@@ -65,8 +65,36 @@ inline unsigned long GlmRandom() { return GlmSlot<unsigned long>( GMathRandGen()
 inline unsigned long GlmRandom() { return (unsigned long)rand(); }
 #endif
 
-// Degrees to radians as the stock code has it (its float constants pi, 0x10222824, and 1/180, 0x1021a700).
-inline float GlmRadians( float Degrees ) { return Degrees * 3.14159274f * 0.0055555557f; }
+// Degrees to radians as the stock code has it (its float constants pi, 0x10222824: 0x40490fda, one unit in the last
+// place below the float nearest pi; and 1/180, 0x1021a700).
+inline float GlmRadians( float Degrees ) { return Degrees * 3.1415925f * 0.0055555557f; }
+
+// The stock code's inline fsin/fcos (the x87 instructions, not the C runtime's).
+inline float GlmFsin( float X ) { float R; __asm__( "fsin" : "=t" (R) : "0" (X) ); return R; }
+inline float GlmFcos( float X ) { float R; __asm__( "fcos" : "=t" (R) : "0" (X) ); return R; }
+
+// The identity frame, as the stock code's inline constructor writes it.
+inline void GlmCoordsIdentity( VCoords3& C )
+{
+	C.r.vX.x = 1.f; C.r.vX.y = 0.f; C.r.vX.z = 0.f;
+	C.r.vY.x = 0.f; C.r.vY.y = 1.f; C.r.vY.z = 0.f;
+	C.r.vZ.x = 0.f; C.r.vZ.y = 0.f; C.r.vZ.z = 1.f;
+	C.t.x = 0.f; C.t.y = 0.f; C.t.z = 0.f;
+	C.s.x = 1.f; C.s.y = 1.f; C.s.z = 1.f;
+}
+
+// The rows of the rotation of the quaternion (X, Y, Z, W), summed as the stock code's inline conversion sums them
+// (GlmAxisRotation's second half; the attachment's frame, 0x100c0b80).
+inline VAxes3 GlmQuatAxes( float X, float Y, float Z, float W )
+{
+	float X2 = X+X, Y2 = Y+Y, Z2 = Z+Z, W2 = W+W;
+	float XX = X2*X, YY = Y2*Y, ZZ = Z2*Z, XY = Y2*X, XZ = Z2*X, YZ = Z2*Y, WX = W2*X, WY = W2*Y, WZ = W2*Z;
+	VAxes3 R;
+	R.vX.x = 1.f - (ZZ + YY);	R.vX.y = WZ + XY;			R.vX.z = XZ - WY;
+	R.vY.x = XY - WZ;			R.vY.y = 1.f - (ZZ + XX);	R.vY.z = YZ + WX;
+	R.vZ.x = WY + XZ;			R.vZ.y = YZ - WX;			R.vZ.z = 1.f - (YY + XX);
+	return R;
+}
 
 //
 // A rotation by Radians about the unit axis (AX, AY, AZ), as rows: the quaternion of the half angle made into

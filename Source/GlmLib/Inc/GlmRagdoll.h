@@ -112,40 +112,45 @@ public:
 	// A part of the ragdoll (0x6c bytes): a node with its body and its collision model.
 	struct SPart
 	{
-		VCoords3		mCoords;				// 0x00 (identity)
-		unsigned char	mRetailUnknown3c[0xc];	// 0x3c
+		VCoords3		mCoords;				// 0x00 (identity): the solid's frame in its node (axes turned for
+												// cylinders and capsules)
+		VVec3			mScale;					// 0x3c: the node's scale in the world times the solid's
 		float			mMass;					// 0x48: an impulse's velocity is scaled by it (AdjustForMass)
 		bool			mHasBody;				// 0x4c
 		void*			mBody;					// 0x50: MdtBodyID
 		bool			mHasModel;				// 0x54
 		void*			mModel;					// 0x58: McdModelID
 		void*			mGeometry;				// 0x5c: McdGeometryID
-		unsigned char	mRetailUnknown60[0xc];	// 0x60
+		// The collision model's user data (the McdModel's at +0x74 points here; for the engine's contacts).
+		REntNode*		mUserNode;				// 0x60
+		float			mUserMass;				// 0x64
+		void*			mUserOwner;				// 0x68: the setup's mOwner (0: Golem's own world)
 		SPart() {}								// (only the frame: the array's constructor 0x1014e920)
 	};
 
-	unsigned long			mRetailUnknown18;	// 0x18
+	void*					mFramework;			// 0x18: McdFrameworkID
 	void*					mSpace;				// 0x1c: McdSpaceID
 	void*					mBridge;			// 0x20: MstBridgeID
 	void*					mWorld;				// 0x24: MdtWorldID
 	REntEntity*				mEntity;			// 0x28
-	unsigned long			mRetailUnknown2c;	// 0x2c
-	TDatArray<SPart>		mParts;				// 0x30
+	RGemRagdoll*			mRagdoll;			// 0x2c: the ragdoll object the driver's attribute names
+	TDatArray<SPart>		mParts;				// 0x30: by node index
 	TDatArray<void*>		mConstraints;		// 0x40: MdtConstraintIDs
 	void*					mGroundGeometry;	// 0x50: (Golem's own world) McdGeometryID of the ground plane
 	void*					mGroundModel;		// 0x54: its McdModelID
-	unsigned char			mRetailUnknown58[0x40];	// 0x58
-	VCoords3				mWorldCoords;		// 0x98: the setup's, copied after the engine's events 0 and 2 (identity)
-	VCoords3				mRetailUnknownD4;	// 0xd4 (identity)
-	bool					mRetailUnknown110;	// 0x110
+	float					mGroundTransform[16];	// 0x58: its transform (Karma's 4x4)
+	VCoords3				mWorldCoords;		// 0x98: the Karma world in the entity's: the setup's (copied after
+												// the engine's events 0 and 2), or y up scaled by 50
+	VCoords3				mSetupWorldCoords;	// 0xd4: mWorldCoords at the set-up (the node update's base)
+	bool					mFlip;				// 0x110: mWorldCoords mirrors (its rows' determinant is negative)
 	bool					mOwnWorld;			// 0x111: Golem's own Karma world (no "KarmaSetup")
 	unsigned char			mRetailUnknown112[2];	// 0x112
-	VCoords3				mRetailUnknown114;	// 0x114 (identity)
+	VCoords3				mRootCoords;		// 0x114: the model's root node in the entity's root node, at the set-up
 	FKarmaEventCallback		mCallback;			// 0x150: the setup's
 	void*					mCallbackOwner;		// 0x154: the setup's
 	bool					mHasRootMotion;		// 0x158: the driver's "HasRootMotion"
 	unsigned char			mRetailUnknown159[3];	// 0x159
-	float					mRetailUnknown15c[3];	// 0x15c: a vector the step hands to the node update
+	unsigned long			mBlendModes[3];		// 0x15c: the driver's RotationBlendMode, TranslationBlendMode, ScaleBlendMode
 
 	RKarmaEntityState();						// (stock 0x101512f0)
 	virtual ~RKarmaEntityState();				// (stock 0x10151590)
@@ -157,6 +162,8 @@ public:
 	void* EventGetConstraint( unsigned long Index );
 	unsigned long EventGetBodyCount();
 	void* EventGetBody( unsigned long Index );
+	bool StateSetup( REntEntity* Entity, const VCoords3& Ground, const char* RagdollAttribute, bool HasRootMotion,
+		unsigned long RotationMode, unsigned long TranslationMode, unsigned long ScaleMode );	// (stock 0x101522b0)
 	bool StateTeardown();						// (stock 0x1014e3a0)
 	bool StateStep( float Delta, float Blend );	// (stock 0x10154f00)
 	static RClass* StaticGetClass();			// (stock 0x10152150)
@@ -172,9 +179,9 @@ class GLM_API AKarmaDriver : public AAbility
 {
 public:
 	RKarmaEntityState*		mState;				// 0x1c
-	unsigned long			mMadeImpulses;		// 0x20 (name?) the driver gave the entity "KarmaImpulse"
-	float					mStartTime;			// 0x24: the thread's time at AbilityInit
-	bool					mRetailUnknown28;	// 0x28
+	RKarmaImpulseProp*		mImpulseProp;		// 0x20: the "KarmaImpulse" the driver gave the entity (0: it had one)
+	float					mStartTime;			// 0x24: the thread's time at AbilityInit, then at the last step
+	bool					mSetUp;				// 0x28: the ragdoll was set up (or tried) at the first AbilityEval
 
 	AKarmaDriver( const AKarmaDriver& );
 	AKarmaDriver();
