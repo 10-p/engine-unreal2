@@ -1,0 +1,23 @@
+Subject: CxSmallSort::Remove: the second loop reads mRepList[i].mModel, typed
+
+The second loop over the pairs of the removed model with the models after it reads each one's model as
+*(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30) with local_30 += 0x98: i386 arithmetic
+(lab/out14/CxSmallSort.o.c:680), where CxSmallSortRep is 152 bytes with mModel 20 bytes before
+mAABBMarkers. At LP64 the record is 296 bytes with mModel at 24 and the markers at 56, so the loop handed
+McdModelPairManagerDeactivate a word that is no model (a Golem ragdoll's teardown faulted). The first loop
+is already typed (this->mRepList[inID].mModel); this one reads this->mRepList[iVar10].mModel.
+Width: LP64 (at 32 bits the two expressions are the same address). Generator: the LP64 passes (pointer
+arithmetic over a record kept at its i386 stride).
+Drop when the generator types the access (configure then reports the patch as applied already).
+diff --git a/metoolkit_decomp/src/McdCommon/CxSmallSort.c b/metoolkit_decomp/src/McdCommon/CxSmallSort.c
+--- a/metoolkit_decomp/src/McdCommon/CxSmallSort.c
++++ b/metoolkit_decomp/src/McdCommon/CxSmallSort.c
+@@ -688,7 +688,7 @@ bool __thiscall kd_CxSmallSort__Remove(CxSmallSort *this,MeI32 inID)
+         if (this->mNAxes == ((byte)((int)(uint)pMVar6[iVar9] >> (sbyte)(uVar5 << 2)) & 0xf)) {
+           McdModelPairManagerDeactivate
+                     (this->mManager,this->mRepList[inID].mModel,
+-                     *(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30));
++                     this->mRepList[iVar10].mModel);
+           pMVar6 = (this->mPairState).mArray;
+         }
+                     

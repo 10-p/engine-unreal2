@@ -2333,6 +2333,46 @@ static INT NativePlaceholderSize( const FNativePlaceholder& P )
 		appErrorf( TEXT("Native placeholder %s.%s.%s: no native class %s"), P.Package, P.Struct, P.Property, P.SizeOf );
 	return Size;
 }
+// The stand-ins in script structs (not classes) that are wider than their property: CopyNativePlaceholders copies them.
+struct FWideStructPlaceholder
+{
+	UStruct* Struct;
+	UProperty* Property;
+	INT Size;
+};
+enum { MAX_WIDE_STRUCT_PLACEHOLDERS = 64 };
+static FWideStructPlaceholder GWideStructPlaceholders[MAX_WIDE_STRUCT_PLACEHOLDERS];
+INT GWideStructPlaceholderCount = 0;
+static void RecordWideStructPlaceholder( UStruct* Owner, UProperty* Property, INT Size )
+{
+	if( Owner->GetClass()!=UStruct::StaticClass() || Size<=Property->GetSize() )
+		return;
+	for( INT i=0; i<GWideStructPlaceholderCount; i++ )
+		if( GWideStructPlaceholders[i].Property==Property )
+		{
+			GWideStructPlaceholders[i].Size = Size;
+			return;
+		}
+	if( GWideStructPlaceholderCount>=MAX_WIDE_STRUCT_PLACEHOLDERS )
+		appErrorf( TEXT("More than %i wide native placeholders in script structs"), (INT)MAX_WIDE_STRUCT_PLACEHOLDERS );
+	FWideStructPlaceholder& W = GWideStructPlaceholders[GWideStructPlaceholderCount++];
+	W.Struct = Owner;
+	W.Property = Property;
+	W.Size = Size;
+}
+void CopyNativePlaceholders( UStruct* Struct, void* Dest, void* Src )
+{
+	for( INT i=0; i<GWideStructPlaceholderCount; i++ )
+	{
+		const FWideStructPlaceholder& W = GWideStructPlaceholders[i];
+		for( UStruct* S=Struct; S; S=S->GetSuperStruct() )
+			if( S==W.Struct )
+			{
+				appMemcpy( (BYTE*)Dest + W.Property->Offset, (BYTE*)Src + W.Property->Offset, W.Size );
+				break;
+			}
+	}
+}
 INT LinkedPropertySize( UStruct* Owner, UProperty* Property )
 {
 	const FNativePlaceholder* P = Owner->GetOuter() ? FindNativePlaceholder( Owner, Property ) : NULL;
@@ -2343,7 +2383,9 @@ INT LinkedPropertySize( UStruct* Owner, UProperty* Property )
 		((UArrayProperty*)Property)->Inner->ElementSize = P->Size;
 		return Property->GetSize();
 	}
-	return NativePlaceholderSize( *P );
+	INT Size = NativePlaceholderSize( *P );
+	RecordWideStructPlaceholder( Owner, Property, Size );
+	return Size;
 }
 UBOOL IsNativePlaceholder( UProperty* Property )
 {

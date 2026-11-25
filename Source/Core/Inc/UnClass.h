@@ -818,11 +818,14 @@ private:
 // lists them all. The stock-ABI build is 32-bit Visual C++, where every stand-in already has its C++ size.
 // NATIVE_STRUCT_SIZE is the C++ size of a native class, 0 for any other struct: the size its static constructor was
 // given (natively recorded there; the stock code reads PropertiesSize, which a loaded native class has lost by then).
+// A script struct is copied member by member, and a stand-in's property copies 4 bytes of a wider stand-in:
+// COPY_NATIVE_PLACEHOLDERS copies the whole of each one the struct has.
 #if U2_STOCK_ABI
 #define NATIVE_STRUCT_REGISTER(Struct,Size)
 #define NATIVE_STRUCT_SIZE(Struct) ((((Struct)->GetFlags() & RF_Native) && (Struct)->GetClass()==UClass::StaticClass()) ? (Struct)->PropertiesSize : 0)
 #define LINKED_PROPERTY_SIZE(Owner,Property) (Property)->GetSize()
 #define NATIVE_LAYOUT_MISMATCH(Struct,ScriptSize,NativeSize) debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), (Struct)->GetFullName(), ScriptSize, NativeSize )
+#define COPY_NATIVE_PLACEHOLDERS(Struct,Dest,Src)
 #else
 enum ENativePlaceholderKind { PH_Member, PH_ArrayElement };
 CORE_API void RegisterNativeStructSize( UStruct* Struct, INT Size );
@@ -838,6 +841,9 @@ extern CORE_API UBOOL GLayoutWarnOnly;
 extern CORE_API INT GLayoutMismatches;
 #define LINKED_PROPERTY_SIZE(Owner,Property) LinkedPropertySize( Owner, Property )
 #define NATIVE_LAYOUT_MISMATCH(Struct,ScriptSize,NativeSize) NativeLayoutMismatch( Struct, ScriptSize, NativeSize )
+extern CORE_API INT GWideStructPlaceholderCount;
+CORE_API void CopyNativePlaceholders( UStruct* Struct, void* Dest, void* Src );
+#define COPY_NATIVE_PLACEHOLDERS(Struct,Dest,Src) { if( GWideStructPlaceholderCount ) CopyNativePlaceholders( Struct, Dest, Src ); }
 #endif
 
 /*-----------------------------------------------------------------------------

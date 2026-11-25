@@ -1,0 +1,51 @@
+Subject: CxSmallSort: the complete-object destructor in slot 0 of its table
+
+The recovered CxSmallSort.c has only the deleting destructor (_ZN11CxSmallSortD0Ev, which ends with
+operator delete(this)) and puts it in both destructor slots of _ZTV11CxSmallSort; the gcc 3.2 library
+(metoolkit/lib.rel/linux_single_gcc3.2/libMcdCommon.a) defines D0, D1 and D2 and has D1 first.
+CxSmallSort::Delete calls slot 0 and then frees the object with MeMemoryAPI.destroy, so every
+McdSpaceDestroy freed the space twice. This adds D1 (D0 without the operator delete) and puts it in slot 0.
+Width: all. Generator: tools/gen_vtables.py (the table's slot contents) and the function recovery (D1 missing).
+Drop when the generator emits D1 and the table names it (configure then reports the patch as applied already).
+diff --git a/metoolkit_decomp/src/McdCommon/CxSmallSort.c b/metoolkit_decomp/src/McdCommon/CxSmallSort.c
+--- a/metoolkit_decomp/src/McdCommon/CxSmallSort.c
++++ b/metoolkit_decomp/src/McdCommon/CxSmallSort.c
+@@ -32,6 +32,7 @@ extern void operator_delete(void *)
+ static void __thiscall CxSmallSort__lsda_exception_table_00010000(CxSmallSort *this,int inNObjects,int inNPairs);
+ void __thiscall kd_CxSmallSort__CxSmallSort(CxSmallSort *this,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSortC1Eii");
+ void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD0Ev");
++void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSortD1Ev");
+ void __thiscall kd_CxSmallSort__Delete(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSort6DeleteEv");
+ CxSmallSort * kd_CxSmallSort__New(McdFramework *fwk,MeU8 inAxes,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSort3NewEP13_McdFrameworkhii");
+ MeI32 __thiscall kd_CxSmallSort__Insert(CxSmallSort *this,McdModelID inData,McdCullingTable *cullingTable, MeU32 cullingIndex,MeU32 cullingID) KD_MANGLED("_ZN11CxSmallSort6InsertEP9_McdModelPK15McdCullingTablejj");
+@@ -78,7 +79,7 @@ KD_WEAK_DATA const void *kd_ZTV11CxSmallSort[4]
+     KD_MANGLED("_ZTV11CxSmallSort") = {
+         (const void *)0,
+         (const void *)kd_ZTI11CxSmallSort,
+-        (const void *)&kd_CxSmallSort__dtor_CxSmallSort,
++        (const void *)&kd_CxSmallSort__dtor_complete_CxSmallSort,
+         (const void *)&kd_CxSmallSort__dtor_CxSmallSort
+     };
+ 
+@@ -261,6 +262,21 @@ LAB_00010206:
+   return;
+ }
+ 
++/* ---- ~CxSmallSort, complete object (_ZN11CxSmallSortD1Ev, slot 0 of the table): the deleting destructor below
++ * without its operator delete. CxSmallSort::Delete calls slot 0 and then frees the object itself. ---- */
++void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this)
++
++{
++  MeU8 *pMVar1;
++
++  pMVar1 = (this->mPairState).mArray;
++  this->_vptr_CxSmallSort = (_func_int_varargs **)&PTR__CxSmallSort_00011f20;
++  if (pMVar1 != (MeU8 *)0x0) {
++    (MeMemoryAPI.destroy)(pMVar1);
++  }
++  return;
++}
++
+ /* ---- ~CxSmallSort (exported as kd_CxSmallSort__dtor_CxSmallSort, asm label "kd_CxSmallSort__dtor_CxSmallSort") ---- */
+ void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg)
+ 

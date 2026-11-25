@@ -1,0 +1,6 @@
+# Patches to the recovered Karma (10-p/metoolkit-karma-decomp at KARMA_DECOMP_GIT_TAG), applied in this order at
+# configure time to a copy of its source (cmake/U2PatchedSource.cmake; patches/README.md). One file name per line.
+0001-cxsmallsort-complete-object-destructor.patch
+0002-mdtpartition-added-constraint-index.patch
+0003-cxsmallsort-remove-lp64-model.patch
+0004-mstutils-contact-group-pointer-store.patch

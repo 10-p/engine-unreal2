@@ -231,12 +231,15 @@ if(KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
 else()
   set(_karma_shallow TRUE)
 endif()
+# The source is only populated here (SOURCE_SUBDIR names no folder); the build adds a patched copy of it (below).
 FetchContent_Declare(
   MetoolkitKarmaDecomp
   GIT_REPOSITORY ${KARMA_DECOMP_GIT_REPOSITORY}
   GIT_TAG        ${KARMA_DECOMP_GIT_TAG}
   GIT_SHALLOW    ${_karma_shallow}
+  SOURCE_SUBDIR  populate-only
 )
+option(U2_KARMA_PATCHES "Build the recovered Karma with patches/metoolkit-karma-decomp applied (patches/README.md); OFF builds the source as it is" ON)
 if(FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP AND KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
   find_package(Git QUIET)
   if(GIT_FOUND)
@@ -421,13 +424,27 @@ endif()
 set_property(DIRECTORY "${gl4es_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
 # ---------------------------------------------------------------------------
-# Karma, made available last, with the global options above.
+# Karma, made available last, with the global options above. With U2_KARMA_PATCHES the build compiles a copy in
+# <build>/_deps/metoolkitkarmadecomp-patched with the repository's patches applied (fixes that belong in the recovered
+# Karma's generator, carried until it has them); the fetched source or the local checkout is never written to.
 FetchContent_MakeAvailable(MetoolkitKarmaDecomp)
+if(U2_KARMA_PATCHES)
+  include(cmake/U2PatchedSource.cmake)
+  u2_patched_source(U2_KARMA_SOURCE_DIR
+    SOURCE  "${metoolkitkarmadecomp_SOURCE_DIR}"
+    DEST    "${CMAKE_BINARY_DIR}/_deps/metoolkitkarmadecomp-patched"
+    PATCHES "${CMAKE_SOURCE_DIR}/patches/metoolkit-karma-decomp"
+    PATHS   CMakeLists.txt metoolkit_decomp metoolkit/include)
+else()
+  set(U2_KARMA_SOURCE_DIR "${metoolkitkarmadecomp_SOURCE_DIR}")
+  message(STATUS "Karma decomp: U2_KARMA_PATCHES is OFF, the source as it is")
+endif()
+add_subdirectory("${U2_KARMA_SOURCE_DIR}" "${metoolkitkarmadecomp_BINARY_DIR}")
 # The recovered Karma C is compiled at -O0 natively (engine-ut2004): at -O2 GCC's value-range propagation cuts the
 # 3x3 matrix loops the decompiler flattened (MdtKea's keaCalcIworldandNonInertialForceandVhmf_vanilla.c, MdtBcl.c),
 # leaving the world inertia tensor partly unwritten. The code was decompiled from an optimised build, so -O0 costs
 # less than it looks. (PRIVATE target options come after the configuration's -O2; the last -O wins.)
-get_property(_md_targets DIRECTORY "${metoolkitkarmadecomp_SOURCE_DIR}/metoolkit_decomp" PROPERTY BUILDSYSTEM_TARGETS)
+get_property(_md_targets DIRECTORY "${U2_KARMA_SOURCE_DIR}/metoolkit_decomp" PROPERTY BUILDSYSTEM_TARGETS)
 foreach(_md_t IN LISTS _md_targets)
   target_compile_options(${_md_t} PRIVATE -O0)
 endforeach()
@@ -440,7 +457,7 @@ endif()
 # The SDK's public headers, global as in Epic's makefile-header (a module that misses them disagrees about the
 # engine classes' Karma members). These replace the source drop's copy in Thirdparty/metoolkit/include, which only
 # the wine build uses: the recovered Karma is compiled with these.
-set(METOOLKIT_DIR "${metoolkitkarmadecomp_SOURCE_DIR}/metoolkit" CACHE PATH "metoolkit (Karma SDK) root: include/")
+set(METOOLKIT_DIR "${U2_KARMA_SOURCE_DIR}/metoolkit" CACHE PATH "metoolkit (Karma SDK) root: include/")
 include_directories(${METOOLKIT_DIR}/include)
 
 #-----------------------------------------------------------------------------

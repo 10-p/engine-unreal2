@@ -78,7 +78,8 @@ and a package is found by its `GLoaded<Package>` symbol.
 | `UE_BUNDLED_OPENAL` | ON | Linux: build OpenAL Soft (EAX on) and put `libopenal.so` and `libopenal.so.1` beside the programs; OFF loads the system's. |
 | `UE_ANDROID_ARM64_NOSIMD` | OFF (ON from Gradle) | Android arm64-v8a: `-march=armv8-a+nosimd` for every module ("Android"). |
 | `U2_DEPS_DIR` | `<repo>/../deps` | local checkouts of the fetched libraries (below). |
-| `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, `main` | the recovered Karma. |
+| `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, a pinned commit | the recovered Karma (a branch name follows that branch). |
+| `U2_KARMA_PATCHES` | ON | build the recovered Karma with `patches/metoolkit-karma-decomp` applied ("Karma"); OFF builds its source as it is. |
 | `OPENALSOFT_GIT_REPOSITORY`, `OPENALSOFT_GIT_TAG` | `10-p/openal-soft-web`, `ufront/web` | OpenAL Soft. |
 | `GL4ES_GIT_REPOSITORY`, `GL4ES_GIT_TAG` | `10-p/gl4es`, `ufront` | gl4es. |
 
@@ -98,6 +99,13 @@ links the recovered portable C (`10-p/metoolkit-karma-decomp`), with `WITH_KARMA
 module and the fetched repository's `metoolkit/include` as the SDK headers; the recovered C is compiled at `-O0`
 natively (GCC's `-O2` miscompiles two of its matrix loops). Engine and Golem share one copy. The stock-ABI build links
 the SDK's Visual C++ libraries from `Thirdparty/metoolkit`.
+
+The recovered sources are generated, and four of their defects are fixed by patches this repository carries until
+that repository's generator has the fixes ([patches/README.md](patches/README.md)): at configure time
+`cmake/U2PatchedSource.cmake` copies the parts the build compiles (`CMakeLists.txt`, `metoolkit_decomp/`,
+`metoolkit/include/`) from the fetched source or the `U2_DEPS_DIR` checkout into `<build>/_deps/metoolkitkarmadecomp-patched`,
+applies `patches/metoolkit-karma-decomp/series` there with `git apply`, and builds the copy; the source itself is never
+written to. A patch the source already has is skipped with a warning to drop it.
 
 ### Audio and music
 
@@ -270,7 +278,8 @@ choose GL4ES in the launcher, or start without that `Unreal2.ini` (the engine th
 | `Engine/Config/` | the default inis: the native set and `android/` ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `Engine/UIScripts/` | the source drop's UI scripts |
 | `Android/` | the Gradle/NDK project |
-| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
+| `patches/` | fixes to fetched libraries, applied at configure time to a copy of their source ([patches/README.md](patches/README.md)) |
+| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `U2PatchedSource.cmake` (a fetched source with patches), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
 | `tools/msvcabi/` | the stock-ABI build and its checks |
 | `tools/re/` | Ghidra and the stock binaries |
 | `tools/test/` | the run checks and scenarios |

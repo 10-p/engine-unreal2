@@ -586,6 +586,27 @@ section of their area as they go; the newest entry of a section goes last.
   taking the models out of the space; `MstBridgeUpdateTransitions` then resets the pair's dead group and faults
   (`MdtContactGroupReset` -> `MdtConstraintIsEnabled`). The store should be pointer-wide. Not changed here (the
   generator's narrow-store handling). XMP: the same at 64 bits.
+- S6: the four defects above are fixed in the build by patches this repository carries until the recovered Karma's
+  generator has the fixes: `patches/metoolkit-karma-decomp/` (`series` and one `git apply` diff per defect, each with a
+  header saying what it fixes, at which widths, which part of the generator has the defect, and when to drop it;
+  `patches/README.md`): 0001 `CxSmallSort.c` gets the complete-object destructor `_ZN11CxSmallSortD1Ev` (the deleting one
+  without its `operator delete`; the gcc 3.2 `libMcdCommon.a` of the SDK defines D0, D1 and D2) in slot 0 of its table;
+  0002 `MdtPartition.c:264` `ppMVar2 = addedConstraints + iVar16`; 0003 `CxSmallSort.c:691`
+  `this->mRepList[iVar10].mModel`; 0004 `MstUtils.c:697` the pointer-wide store. How: the root `CMakeLists.txt` only
+  populates the fetched source (`SOURCE_SUBDIR populate-only`), and `cmake/U2PatchedSource.cmake` copies what the build
+  compiles (`CMakeLists.txt`, `metoolkit_decomp/`, `metoolkit/include/`) into `<build>/_deps/metoolkitkarmadecomp-patched`,
+  applies the series with `git apply` (outside any repository: `GIT_CEILING_DIRECTORIES`, since a build folder sits
+  inside this work tree), brings the copy up to date file by file (only changed files are written, so a reconfigure
+  recompiles nothing and dropping a patch recompiles its file), and the build adds that copy; the same for a
+  `FetchContent` download, a `U2_DEPS_DIR` checkout or `FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP` (Android's
+  `-PkarmaDir`), none of which is written to. A patch whose reverse applies is already in the source: skipped with a
+  warning to drop it; one that does neither stops the configure. `U2_KARMA_PATCHES=OFF` builds the source as it is.
+  Why patches and not an edit: the sources are generated and the fixes belong in the generator (that repository's
+  rule), but the game needs working ragdolls now. XMP: the same patches when it links the recovered Karma.
+- S6: with 0001 the engine's `KSpaceDestroy` (S4's workaround for the double free) is gone: `KTermLevelKarma` calls
+  `McdSpaceDestroy` again, and `KarmaSupport.h`, `KarmaSupport.cpp` and `KUtils.cpp` are as before S4 (the stock-ABI
+  build compiled `McdSpaceDestroy` there all along). Golem's own world (`KarmaWorldRemoveUser`), which the workaround
+  did not cover, is fixed by the same patch. XMP: no.
 
 ## Launcher and platform layer (SDL2)
 
@@ -1059,6 +1080,29 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   see 4 bytes of 8): the only ones are Object.uc's `~ComponentHandle`/`~ParticleHandle` (`buffer!=0`), which test the
   pointer's low 4 bytes against 0 (wrong only for an object at an address whose low 32 bits are all 0): listed, not
   counted. `DUMP=` marks placeholders for `tools/dev/layout-check.py`. XMP: yes.
+- S6: `Core/Inc/UnCorObj.h` whole under `#pragma pack(push,4)` natively (`#if !U2_STOCK_ABI`, as S5a's Engine headers
+  and engine-uc2's `UnCorObj.h`): `UCommandlet` was 656 bytes at 64 bits, its script 652 (an `INT` bitfield after
+  36 `FString`s, and GCC rounds a class with pointers up to 8), so S5b's `unreal2-bin` stopped at start on the size
+  check (the `ucc-bin verifyclasses` log of that build has no such line; why was not looked into). Packed, it is 652; the other classes of the header keep their offsets
+  (`USystem`'s two `INT`s before its strings, `UTextBuffer`, `UPackage`, `USubsystem` end on 8 anyway), and
+  `UCommandlet_eventMain_Parms` is the script's 20 bytes. XMP: yes.
+- S6: `Core/Src/UnObj.cpp` `FArchiveTagUsed::operator<<(UObject*&)` copied the object pointer in and out with
+  `appMemcpy(..., sizeof(INT))` (a guard against misaligned pointers): 4 of 8 bytes, so the garbage collector followed
+  a truncated pointer (S5b found it in `CollectGarbage` at m01a's load). `sizeof(UObject*)` now: the same 4 in the
+  stock-ABI build. No census sees such a copy; a search of the engine for `memcpy`/`appMemcpy` with `sizeof(INT)` or
+  `sizeof(DWORD)` finds no other pointer. XMP: yes.
+- S6: a script struct whose member is a native placeholder (`ComponentHandle.buffer`, `ParticleHandle.buffer`,
+  `NotifyInfo.Target`/`NotifyFunc`, the four render-data `Ptr`s, `Orientation.MA`, `ActorBuffer.Padding`) is linked at
+  the C++ size, but copied member by member (`UStructProperty::CopySingleValue`, as the stock Core does), and the
+  member's `UIntProperty` copies 4 bytes: every script copy of such a struct (a local, a parameter, `P_GET_STRUCT`'s
+  read into an uninitialised C++ local) kept the destination's high half. That was S5b's "stale high half" of a
+  `FComponentHandle` (`UUIConsole::execAddComponent`, `execSetOwner`: a UI component pointer 0x7fff5aef0688 over a
+  0x5555... heap). Now `LinkedPropertySize` records each such placeholder of a script struct whose C++ size exceeds
+  its property (none at 32 bits), and `UStructProperty::CopySingleValue` ends with `COPY_NATIVE_PLACEHOLDERS`
+  (`UnClass.h`; `CopyNativePlaceholders`, `UnClass.cpp`), which copies those bytes whole for the struct and its
+  super structs; in the stock-ABI build the macro is empty. Not changed: `UStructProperty::Identical` still compares
+  the low 4 bytes (two handles 4 GB apart would compare equal), and `SerializeItem` writes 4 bytes (pointers in a save
+  mean nothing, and the file stays the same at both widths). XMP: yes, for its own structs that hold pointers.
 
 ## Android (Gradle project, JNI bridge, emulator)
 
@@ -1423,3 +1467,66 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   `exports.py --list` of every DLL and EXE against `retail/System`: the same text before and after (Core, Fire,
   Legend, U2, U2AI, U2Dialog, UCC.exe, Unreal2.exe 0 missing; Engine 10, ParticleSystems 34, UI 58 missing in both:
   function-local statics and their guards, `__FUNC_NAME__`s).
+- S6 (owner goal 1: the 64-bit build validated), 2026-11-25. Builds with GCC 15 of the worktree with S6's changes
+  (Karma patches, Core fixes; "Karma" and "64-bit" above): `native64` (`build-native64-s6`), `native` (`build-native-s6`),
+  `native-sse` (`build-native-sse-s6`), each configure applying the four Karma patches to its own copy; run trees made
+  by `tools/dev/mkrun-u2.sh --link`, one game per run tree at a time (two games sharing a tree share `Unreal2.log`, the
+  pictures and the inis: a first goals run that shared one with an A/B read the other game's log). Displays on the GPU
+  (rootful Xwayland) unless "soft" (Xvfb, llvmpipe). `ucc-bin verifyclasses` at 64 bits: 433 classes, 0 mismatches;
+  43 placeholders, 0 problems (gdb: `sizeof(UCommandlet)` 652).
+  Golem ragdoll with the product's Karma (S5b's test: m01a, a `U2SkaarjLight` summoned at tick 1200, killed, its
+  position every 10 ticks to 1620): native64 and native32 both fall about 47 units and rest, no fault, both end on the
+  random number 3732 (S5b's measurement builds' number); the rest positions part by x87 against SSE (-13536,3326,914
+  and -13520,3310,913). Before the patches native32 faulted at the ragdoll's first step and native64 at its end.
+  Deterministic A/B, native64 against native-sse (`tools/test/ab.py`, `-TESTRUN`, 1805 ticks, pictures at ticks 150,
+  450, 900, 1800, compared reduced four times): TutA random 6876 both, pictures 0.23, 0.01, 0.00, 0.03 % (the 5 s
+  picture is the sea, which moves by real time); m01a 27828 both (the stock game's number in the maps A/B), 0.00 %;
+  M08A2 9310 both (the stock's), 0.00 %; M03A1 17009 both, at most 0.02 %; M01d 25357 both, 0.00 %. Combat and a
+  ragdoll (m01a, cheats on: a `U2SkaarjMedium` summoned at 1200 fights the player, who fires every 2 s, killed at
+  1810, its position every 20 ticks to 2380; pictures at 1230, 1500, 1790, 1830, 1900, 2390): random 10832 both, every
+  picture 0.00 %, the position lines identical. So the 64-bit build simulates tick for tick what the 32-bit SSE build
+  does; what remains between native64 and native32 (x87) is the float rounding the S5a exports showed.
+  Five goals, GPU display, against the software-GL reference `run/stock/goals-ref` (limit 8 %): native64 without
+  sound goal1 1.08 %, goal2 1.75 and 1.81 %, goal3 5.34 %, goal4 5.93 and 6.19 %, goal5 5.92 % before the movement,
+  after it 20.20 % (the view turned 18.3 % against the reference's 21.1 %: not accepted); with sound 1.07, 1.76,
+  1.81, 4.50, 5.90, 6.18, 5.98 %, after 21.00 % (17.1 %). native32 on the same display: 1.21, 1.76, 1.80, 5.30, 6.03,
+  6.15, 5.98 %, after 20.16 % (17.6 %): the last picture fails the same way at both widths (the turn's mouse motion on
+  the rootful Xwayland, not the build). native64 against native32, both on the GPU: 0.34, 0.01, 0.03, 0.79, 0.30, 0.30,
+  0.42 % (with sound 0.32, 0.00, 0.02, 1.74, 0.43, 0.26, 0.15 %), after the movement 16.6 % (view 18.3 against 17.6 %)
+  and 15.9 % (17.1 %, accepted). No "Critical" in any log; with sound ALAudio and the music stream run.
+  Saves (`tools/test/save-native-ab.sh --save 1800 native32-s6sv native64-s6sv m01a`): both builds' runs end on
+  31756; all four loads (32 by 32, 32 by 64, 64 by 32, 64 by 64) load m01a, save again and end on 10518 (the stock's
+  number there), the four re-saved files 8894648 bytes each, pictures after loading within 0.01 % of the save's own
+  build. The fresh saves are 8894352 bytes (native32; native-sse too) and 8894355 (native64; the stock's and S5b's
+  size): `Light6.PrimaryStaticLight` (`SunLight1`) is set in the 64-bit save only. It is set when the actor is drawn
+  (`UnRender.cpp`, Legend's primary lights), from the lights `GetRelevantLights` (`UnRenderVisibility.cpp`, stock code)
+  keeps for it, whose static-light visibility is traced every 0.35 s of the viewport's real time and sorted by
+  `SortKey` with a comparison that overflows for sun lights; which light wins depends on the heap: native32 with
+  `GLIBC_TUNABLES=glibc.malloc.tcache_count=0` saves 8894355 bytes too (with another `mmap_threshold`, 8894352), and
+  the soft display gives the same sizes as the GPU. Not changed (stock behaviour). The other differences between the
+  native64 and native-sse saves are what a pointer in an integer becomes (`SpoolNode`: the mesh-node handle 2 against
+  a 32-bit address; the script never uses it after `PreBeginPlay`, its use is commented out), the `MA` stand-in of
+  `CamOrientation` (a pointer either way), the save date, and the lazy arrays' file positions moved by those 3 bytes.
+  Stock-ABI build: `build.py --retail --llvm <prefix-mapping clang> --jobs 4 Core Engine` from a copy of HEAD and a
+  copy of the worktree (`SOURCE_DATE_EPOCH` set), into `build-retail-s6-before` and `-after`: both link; the 158
+  objects identical but the COFF time stamp; `Core.dll` and `Engine.dll` byte for byte the same; `exports.py` against
+  `retail/System` prints the same report from both (Core 0 missing; Engine 10, the function-local statics).
+  Five goals under Xvfb (software GL, as the reference was made; `-LOGTICKRATE`): native64 without sound goal1
+  1.06 %, goal2 1.74 and 1.78 %, goal3 4.95 %, goal4 5.84 and 6.52 %, goal5 6.45 % before and 12.50 % after the
+  movement (view 22.0 % against 21.1 %: accepted), all under the limit; with sound 1.09, 1.74, 1.80, 4.77, 5.91,
+  6.18, 5.99 and 12.48 % (22.2 %, accepted), no buffer underrun; no "Critical" in either. A first run without sound,
+  made while the AddressSanitizer build compiled (load 16), failed goal3 and goal4 (11.3, 18.5, 18.4 %): TutA's cutscene
+  fell behind the clock (ten seconds under 2.5 ticks a second), as S4's loaded run did; the reruns had two and one.
+  AddressSanitizer at 64 bits (`cmake --preset native64 -B build-native64-asan-s6` with `CMAKE_C_FLAGS` and
+  `CMAKE_CXX_FLAGS` `-fsanitize=address -fno-omit-frame-pointer` and the linker flags `-fsanitize=address`; the engine's
+  allocator is `FMallocAnsi`, so every engine allocation goes through the sanitizer's malloc; `ASAN_OPTIONS=
+  detect_leaks=0:halt_on_error=1`): `ucc-bin verifyclasses` (every game package loaded) clean; a long test run of
+  m01a, 9000 ticks (five minutes of game time, 283 s), god mode, eight waves of enemies summoned in front of the player
+  (`U2SkaarjLight`, `U2MercJapLight`, `U2SkaarjMedium`, `U2AraknidLight`), the player firing every 2 s, six waves killed
+  into Golem ragdolls after 15 s (the last two, named otherwise after the load, fought to the end), a quick save at
+  tick 4500 and a quick load at 4650 (Entry, then m01a again), then the
+  game leaving by itself: no error, the same final random number as the run without the sanitizer (10764), a clean
+  exit; the five-goals scenario with sound on the GPU (menus, the UI console, the cutscene, the dialogue choice,
+  control): no error (its goal3 picture is late by the sanitizer's slowness). The only sanitizer output, once per run:
+  "unexpected format specifier in printf interceptor: %hs" (Karma's message handlers in `KUtils.cpp` format the
+  library's text with `%hs`, which reaches glibc's `vsnprintf`, where `h` is ignored for `%s`: the text is right).

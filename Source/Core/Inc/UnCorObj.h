@@ -2,6 +2,9 @@
 	UnCorObj.h: Standard core object definitions.
 	Copyright 1997-1999 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// script mirrors: laid out as the script (and Visual C++'s /Zp4) lays them out, 8-byte members on 4
+#endif
 
 /*-----------------------------------------------------------------------------
 	UPackage.
@@ -149,6 +152,9 @@ class CORE_API USystem : public USubsystem
 	UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 };
 
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif
 /*----------------------------------------------------------------------------
 	The End.
 ----------------------------------------------------------------------------*/

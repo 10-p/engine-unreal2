@@ -2430,6 +2430,7 @@ void UStructProperty::CopySingleValue( void* Dest, void* Src, UObject* SuperObje
 	guardSlow(UStructProperty::CopySingleValue);
 	for( TFieldIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
 		It->CopyCompleteValue( (BYTE*)Dest + It->Offset, (BYTE*)Src + It->Offset, SuperObject );
+	COPY_NATIVE_PLACEHOLDERS( Struct, Dest, Src );
 	//could just do memcpy + ReinstanceCompleteValue
 	unguardobjSlow;
 }
