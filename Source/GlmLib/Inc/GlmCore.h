@@ -260,7 +260,8 @@ public:
 	// One element more, a copy of Item (stock 0x1007c2c0).
 	void AddItem( const T& Item )
 	{
-		mData[AddUninitialized( 1 )] = Item;
+		unsigned long Index = AddUninitialized( 1 );	// (first: the array may move; see GlmScripts.cpp)
+		mData[Index] = Item;
 	}
 	// Num elements more, cleared to zero bytes; the index of the first (stock 0x1007c2e0).
 	unsigned long AddZeroed( unsigned long Num )

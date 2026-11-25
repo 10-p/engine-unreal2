@@ -514,7 +514,8 @@ bool RClass::StaticParseCommandVarTypes( const char* ReturnType, const char* Par
 	}
 	if( Lexer->LexGetToken( &Token, false )==CMDTOK_RightParen )
 		return true;
-	SRefCmdVarType* Parm = &ParmTypes.mData[ParmTypes.Add( 1 )];
+	unsigned long ParmIndex = ParmTypes.Add( 1 );	// (first: the array may move)
+	SRefCmdVarType* Parm = &ParmTypes.mData[ParmIndex];
 	if( !Lexer->LexGetToken( &Token, true ) )
 	{
 		LOG_Logf( (char*)"Expecting token during parameter type" );
@@ -561,7 +562,8 @@ bool RClass::StaticParseCommandVarTypes( const char* ReturnType, const char* Par
 				LOG_Logf( (char*)"Expecting ',' or ')'" );
 				return false;
 			}
-			Parm = &ParmTypes.mData[ParmTypes.Add( 1 )];
+			unsigned long ParmIndex2 = ParmTypes.Add( 1 );	// (first: the array may move)
+			Parm = &ParmTypes.mData[ParmIndex2];
 		}
 		if( !Lexer->LexGetToken( &Token, true ) )
 		{
@@ -598,7 +600,8 @@ bool RClass::RegisterCommand( void* Function, const char* ReturnType, const char
 			LOG_Logf( (char*)"Unable to register command %s %s%s: Parameter %d type is an invalid size", ReturnType, Name, Parms, i );
 			return false;
 		}
-	SRefCmd* Cmd = &mCommands.mData[mCommands.Add( 1 )];
+	unsigned long CmdIndex = mCommands.Add( 1 );	// (first: the array may move)
+	SRefCmd* Cmd = &mCommands.mData[CmdIndex];
 	Cmd->mName = Name;
 	Cmd->mNameHash = STR_Hashi( Name );
 	Cmd->mFunction = Function;

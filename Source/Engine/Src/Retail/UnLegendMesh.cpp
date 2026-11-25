@@ -629,7 +629,7 @@ FLOAT ULegendMeshInstance::AnimGetRate(HMeshAnim InAnim)
 // What an animation's properties say under a name. (The stock functions each do this inline.)
 static GLM::IEntProps* LegendAnimProps( HMeshAnim InAnim )
 {
-	return *((GLM::IEntAnim*)InAnim)->AnimGetProps();
+	return ((GLM::IEntAnim*)InAnim)->AnimGetProps();	// (no further dereference: stock 0x1039a8d0)
 }
 
 // (Stock 0x1039a8d0, 0x1039a910.)

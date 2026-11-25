@@ -701,10 +701,12 @@ bool RGemBonePointsData::BonePointsBuildRuntimeWeights()
 	mNormalProgram.Shrink();
 	for( unsigned long i=0; i<mPoints.mCount; i++ )
 		GemModelBuildProgram( mPointProgram, mPoints.mData[i].mPoint, mPoints.mData[i] );
-	((unsigned char*)&mPointProgram.mData[mPointProgram.AddUninitialized( 1 )])[0] = BONEOP_End;
+	unsigned long PointEnd = mPointProgram.AddUninitialized( 1 );	// (first: the array may move)
+	((unsigned char*)&mPointProgram.mData[PointEnd])[0] = BONEOP_End;
 	for( unsigned long i=0; i<mNormals.mCount; i++ )
 		GemModelBuildProgram( mNormalProgram, mNormals.mData[i].mNormal, mPoints.mData[mNormals.mData[i].mPoint] );
-	((unsigned char*)&mNormalProgram.mData[mNormalProgram.AddUninitialized( 1 )])[0] = BONEOP_End;
+	unsigned long NormalEnd = mNormalProgram.AddUninitialized( 1 );	// (first: the array may move)
+	((unsigned char*)&mNormalProgram.mData[NormalEnd])[0] = BONEOP_End;
 	return true;
 }
 GLM_HOOK( 0x100ce940, RGemBonePointsData::BonePointsBuildRuntimeWeights )

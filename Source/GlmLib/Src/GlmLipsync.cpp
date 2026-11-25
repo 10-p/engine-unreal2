@@ -248,7 +248,8 @@ public:
 		this->mData = Other.mCount ? (FScriptBytes<N>*)MEM_GetAlloc()->MemMalloc( this->mAlloc*this->mElemSize ) : 0;
 		this->mCount = 0;
 		for( unsigned long i=0; i<Other.mCount; i++ )
-			this->mData[this->AddUninitialized( 1 )] = Other.mData[i];
+			unsigned long CopyIndex = this->AddUninitialized( 1 );	// (first: the array may move)
+			this->mData[CopyIndex] = Other.mData[i];
 		return this;
 	}
 };

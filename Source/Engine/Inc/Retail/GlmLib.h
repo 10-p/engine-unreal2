@@ -381,7 +381,7 @@ namespace GLM
 		// RGemScriptsData::CScript's exports: EntScriptGetName, EntScriptGetFrameCount, EntScriptGetFrameRate,
 		// EntScriptSpawnProcess, EntScriptGetAttributes, EntScriptGetGroup; the class is IEntScript there.)
 		virtual class IEntScriptProcess* EntScriptSpawnProcess( REntEntity* Entity )=0;
-		virtual IEntProps** AnimGetProps()=0;		// +0x10 (name?) (the stock code reads the table through one more pointer)
+		virtual IEntProps* AnimGetProps()=0;		// +0x10 (name?) the table itself: stock 0x1039a8e1 calls slot 0x10 and uses the result as the object
 	};
 
 	// An animation running on an entity (IEntScript::EntScriptSpawnProcess makes it; the entity keeps two for each

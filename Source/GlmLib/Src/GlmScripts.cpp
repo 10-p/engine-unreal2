@@ -12,6 +12,20 @@
 namespace GLM
 {
 
+//
+// Adding to an array: the index first, in a statement of its own, then the element (`Index = A.Add( 1 );
+// A.mData[Index] = X;`), never `A.mData[A.Add( 1 )] = X`. We build as C++14, where the order of the two
+// operands of [] is unspecified, and clang loads A.mData before it calls Add: the element is then written into
+// the memory as it was before Add grew it, which for an empty array is address 0. The stock compiler calls Add
+// first (e.g. BuildThreadInfo, stock 0x100f1fbd-0x100f1fc6: the call, then `movl 0x20(%esp),%edx` reloads the
+// data, then the store). This was the start-up crash of our RGemScriptsData::GemObjDataLoad (and of our
+// RGemScriptsData::StaticNew, whose objects have our table and so our GemObjDataLoad): our build of
+// BuildThreadInfo kept the temporary item list's data in -0x28(%ebp) across the growth and stored the first
+// item at 0 (0x1103c450-0x1103c45a in build-retail-gs before the fix), AddParam (from CopyParams, for every
+// item with an ability class) kept mData in %ebx across AddUninitialized (0x1103a2bf-0x1103a2ca), and
+// ProcessAddNotify wrote the first notify's time and text through the old (null) data.
+//
+
 // Texts the stock code formats into variables of the DLL and returns.
 GLM_VAR( char[256], GScriptIntText, 0x102b6790 )		// "%d"
 GLM_VAR( char[256], GScriptFloatText, 0x102b6890 )	// "%f"
@@ -262,7 +276,8 @@ static void ScriptSetTexts( TDatArray<CDatString>& List, unsigned long Num, va_l
 	{
 		CDatString Text;
 		Text = va_arg( Texts, const char* );
-		List.mData[List.Add( 1 )] = *Text;
+		unsigned long Index = List.Add( 1 );	// (before the data is read: see the top of the file)
+		List.mData[Index] = *Text;
 	}
 }
 // (Stock 0x100f22d0.)
@@ -408,7 +423,10 @@ AClass::IParam* AClass::CParamList::AddParam( const char* Name, IParam::EParamTy
 	Param->mName = Name;
 	Param->mCount = Count;
 	Param->mIndex = mCount;
-	mData[AddUninitialized( 1 )] = Param;
+	// The index, then the data (stock 0x100f3696-0x100f369d: the call of 0x100edd20, then `movl (%edi),%ecx`
+	// reads mData, then the store): see the top of the file.
+	unsigned long Index = AddUninitialized( 1 );
+	mData[Index] = Param;
 	Shrink();
 	return Param;
 }
@@ -537,7 +555,8 @@ template<class F> static AClass::IParam* ScriptAddParam( AClass* Class, const ch
 		Init( Param->ParamGetValue( i, true ) );
 	CDatString Text;
 	Text = Desc;
-	Class->mParamDescs.mData[Class->mParamDescs.Add( 1 )] = *Text;
+	unsigned long Index = Class->mParamDescs.Add( 1 );	// (before the data is read: see the top of the file)
+	Class->mParamDescs.mData[Index] = *Text;
 	return Param;
 }
 
@@ -597,7 +616,8 @@ void AClass::AbilityClassSetCategoryName( const char* Name )
 		Category = &sCategories.mData[Index];
 		Category->mName = Name;
 	}
-	Category->mClasses.mData[Category->mClasses.AddUninitialized( 1 )] = this;
+	unsigned long Slot = Category->mClasses.AddUninitialized( 1 );	// (before the data is read: see the top of the file)
+	Category->mClasses.mData[Slot] = this;
 	mCategory = Index;
 }
 GLM_HOOK( 0x100f1240, AClass::AbilityClassSetCategoryName )
@@ -816,7 +836,11 @@ void RGemScriptsData::CScript::BuildThreadInfo()
 		{
 			SItem* Item = &mItems.mData[i];
 			if( !(Item->mFlags & 1) && Item->mThread==Thread )
-				Items.mData[Items.AddUninitialized( 1 )] = Item;
+			{
+				// The index, then the data (stock 0x100f1fbd-0x100f1fc6): see the top of the file.
+				unsigned long Index = Items.AddUninitialized( 1 );
+				Items.mData[Index] = Item;
+			}
 		}
 		if( !Items.mCount )
 			continue;
@@ -1062,7 +1086,10 @@ void RGemScriptsData::CScriptProcess::ProcessClearNotifies()
 // (Stock 0x100f1d20.)
 void RGemScriptsData::CScriptProcess::ProcessAddNotify( float Time, const char* Text )
 {
-	SNotify& Notify = mNotifies.mData[mNotifies.Add( 1 )];
+	// The index, then the data (stock 0x100f1d28-0x100f1d2d: the call of 0x100f1c00, then `movl (%esi),%ecx`
+	// reads mData): see the top of the file.
+	unsigned long Index = mNotifies.Add( 1 );
+	SNotify& Notify = mNotifies.mData[Index];
 	Notify.mTime = Time;
 	Notify.mText = Text;
 }
@@ -1452,6 +1479,19 @@ WDialogClass* RGemScripts::GemObjGetEditDialogClass( unsigned long Index )
 // items' parameters (16 bytes: name, type, index or value count, first value, a dword), the values (4 bytes
 // each). The object's attributes ScriptCount, ItemCount, ParamCount (records) and ValueCount give the counts.
 // (Stock 0x100f6f30.)
+//
+// Compared with the stock code instruction by instruction (2026-11-25), every read, seek, call and argument
+// count is the stock's; the stock frame's slots (esp after the pushes, 0x6c bytes below the entry): +0x20
+// ScriptCount, +0x2c ItemCount, +0x30 ParamCount (ValueCount is read and dropped, 0x100f6fdf), +0x1c/+0x4c
+// the script's item count and first item (0x100f7066, 0x100f7088), +0x74/+0x38 its attribute count and first
+// record (0x100f7128, 0x100f7145); records at (ScriptCount*3 + ItemCount*2 + first)*16 (0x100f719c-0x100f71aa,
+// 0x100f7803-0x100f781d), values at ((that + ParamCount)*4 + value)*4 (0x100f71bd-0x100f71c6, 0x100f728a,
+// 0x100f7985-0x100f79a8); the type switches 0x100f7ca0 (attributes: slots 0x3c/0x44/0x4c/0x54 of the table
+// after AttrAdd 0x14) and 0x100f7cb0 (values: slots 0/2/4/6 after ParamGetValue( v, true ) 0x14). Checked
+// against all 232 scripts objects of retail/Meshes: (records + ParamCount)*4 + ValueCount dwords is each data
+// block's size exactly. The start-up crash this function caused was not here but in callees (AddParam through
+// CopyParams, BuildThreadInfo), which wrote the first element of an empty array at address 0: see the top of
+// the file.
 bool RGemScriptsData::GemObjDataLoad( IFileRead* File, unsigned long Version )
 {
 	if( !File || Version!=GemObjDataGetVersion() )

@@ -672,7 +672,8 @@ bool AKarmaImpulse::AbilityInit()
 	float ZValue = Z->ValueGetFloat();
 	float YValue = Y->ValueGetFloat();
 	float XValue = X->ValueGetFloat();
-	RKarmaImpulseProp::SImpulse& Impulse = Impulses->mImpulses.mData[Impulses->mImpulses.Add( 1 )];
+	unsigned long ImpulseIndex = Impulses->mImpulses.Add( 1 );	// (first: the array may move)
+	RKarmaImpulseProp::SImpulse& Impulse = Impulses->mImpulses.mData[ImpulseIndex];
 	Impulse.mNode = mParams->FindParam( "NodeName" )->ParamGetValue( 0, true )->ValueGetString();
 	Impulse.mImpulse[0] = XValue;
 	Impulse.mImpulse[1] = YValue;
