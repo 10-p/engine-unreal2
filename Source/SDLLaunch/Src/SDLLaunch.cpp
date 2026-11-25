@@ -1,11 +1,25 @@
 /*=============================================================================
-	SDLLaunch.cpp: the game on SDL2. Launch.cpp's role where there is no Win32:
-	the engine's startup and main loop over SDL2Drv, OpenGLDrv and ALAudio.
+	SDLLaunch.cpp: the game on SDL2 (unreal2-bin): Launch.cpp's role where
+	there is no Win32, the engine's startup and main loop over SDL2Drv,
+	OpenGLDrv and ALAudio.
+
+	For the retail Unreal II (U2_RETAIL) it does what the Windows launcher of
+	the wine build does (Source/Launch/Src/LaunchRetail.cpp): -FLUSHLOG, the
+	test run of UnLaunchTest.h with its seed before the first map, no Window.dll.
+	On top, as engine-ut2004's SDLLaunch: the Windows devices the game's inis
+	name are replaced by this build's (WinDrv -> SDL2Drv, D3DDrv -> OpenGLDrv;
+	-NoReplaceViewport, -NoReplaceRenderDevice keep them), and
+	-ini:<File>:[<Section>]:<Key>=<Value> sets an ini value for the run.
+
+	The program is named after the game: unreal2-bin reads Unreal2.ini and
+	writes Unreal2.log in its folder (System), as Unreal2.exe does
+	(tools/test/scenario.py watches <stem>.log).
 =============================================================================*/
 
 #include <time.h>	// before the engine headers: UnFile.h's clock(Timer) macro
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <locale.h>
 
 #include "Engine.h"
@@ -23,9 +37,21 @@ extern "C" {TCHAR GPackage[64]=TEXT("SDLLaunch");}
 #include "FMallocAnsi.h"
 FMallocAnsi Malloc;
 
-// Log file.
+// Log file. With -FLUSHLOG every line reaches the file at once, so a crash leaves the whole log behind and a test
+// script sees each line when it is logged (LaunchRetail.cpp's).
 #include "FOutputDeviceFile.h"
-FOutputDeviceFile Log;
+static UBOOL GFlushLog = 0;
+class FOutputDeviceFileFlushed : public FOutputDeviceFile
+{
+public:
+	void Serialize( const TCHAR* Data, enum EName Event )
+	{
+		FOutputDeviceFile::Serialize( Data, Event );
+		if( GFlushLog && LogAr )
+			LogAr->Flush();
+	}
+};
+FOutputDeviceFileFlushed Log;
 
 // Error handler.
 #include "FOutputDeviceAnsiError.h"
@@ -45,6 +71,111 @@ FFileManagerLinux FileManager;
 static FLaunchTestRun GTestRun;
 
 /*-----------------------------------------------------------------------------
+	The command line's ini values and the device replacement.
+-----------------------------------------------------------------------------*/
+
+//
+// Every -ini:<File>:[<Section>]:<Key>=<Value> of the command line (engine-ut2004's appApplyIniOverrides, here so
+// that Core keeps the stock exports): <File> is a file name or the config cache's generic System or User. Applied
+// right after appInit, before any class reads its configuration.
+//
+static void ApplyIniOverrides()
+{
+	guard(ApplyIniOverrides);
+	const TCHAR* Stream = appCmdLine();
+	TCHAR Token[1024];
+	while( ParseToken( Stream, Token, ARRAY_COUNT(Token), 0 ) )
+	{
+		if( appStrnicmp( Token, TEXT("-ini:"), 5 )!=0 )
+			continue;
+		TCHAR* File = Token + 5;
+		TCHAR* Open = appStrstr( File, TEXT(":[") );
+		if( !Open )
+			continue;
+		TCHAR* Section = Open + 2;
+		TCHAR* Close = appStrstr( Section, TEXT("]:") );
+		if( !Close )
+			continue;
+		TCHAR* Key = Close + 2;
+		TCHAR* Eq = appStrstr( Key, TEXT("=") );
+		if( !Eq || Eq==Key )
+			continue;
+		TCHAR* Value = Eq + 1;
+		*Open = 0; *Close = 0; *Eq = 0;
+		if( !*File || !*Section )
+			continue;
+		GConfig->SetString( Section, Key, Value, File );
+		debugf( NAME_Init, TEXT("Ini override: [%s] %s=%s (%s)"), Section, Key, Value, File );
+	}
+	unguard;
+}
+
+#if U2_RETAIL
+//
+// Whether an ini's device names a package only the Windows game has.
+//
+static UBOOL IsWindowsDevice( const TCHAR* Device, const TCHAR* Package )
+{
+	INT Len = appStrlen( Package );
+	return appStrnicmp( Device, Package, Len )==0 && Device[Len]=='.';
+}
+
+//
+// The retail inis name Windows devices ([Engine.Engine] ViewportManager=WinDrv.WindowsClient,
+// RenderDevice=D3DDrv.D3DRenderDevice, ...): this build's take their place, and the client's settings of
+// [WinDrv.WindowsClient] carry over to [SDL2Drv.SDL2Client] where that section does not set them.
+// (ALAudio.ALAudioSubsystem is this build's too.)
+//
+static void ReplaceWindowsDevices()
+{
+	guard(ReplaceWindowsDevices);
+
+	if( !ParseParam(appCmdLine(),TEXT("NoReplaceViewport")) )
+	{
+		FString Viewport = GConfig->GetStr( TEXT("Engine.Engine"), TEXT("ViewportManager"), TEXT("System") );
+		if( IsWindowsDevice( *Viewport, TEXT("WinDrv") ) )
+		{
+			debugf( NAME_Init, TEXT("ViewportManager=%s is not in this build -> SDL2Drv.SDL2Client"), *Viewport );
+			GConfig->SetString( TEXT("Engine.Engine"), TEXT("ViewportManager"), TEXT("SDL2Drv.SDL2Client"), TEXT("System") );
+
+			TMultiMap<FString,FString>* WinSection = GConfig->GetSectionPrivate( TEXT("WinDrv.WindowsClient"), 0, 1, TEXT("System") );
+			if( WinSection )
+			{
+				INT Copied = 0;
+				for( TMultiMap<FString,FString>::TIterator It(*WinSection); It; ++It )
+				{
+					FString Existing;
+					if( !GConfig->GetString( TEXT("SDL2Drv.SDL2Client"), *It.Key(), Existing, TEXT("System") ) )
+					{
+						GConfig->SetString( TEXT("SDL2Drv.SDL2Client"), *It.Key(), *It.Value(), TEXT("System") );
+						Copied++;
+					}
+				}
+				if( Copied )
+					debugf( NAME_Init, TEXT("[WinDrv.WindowsClient] -> [SDL2Drv.SDL2Client]: %i settings"), Copied );
+			}
+		}
+	}
+
+	if( !ParseParam(appCmdLine(),TEXT("NoReplaceRenderDevice")) )
+	{
+		static const TCHAR* const Keys[] = { TEXT("RenderDevice"), TEXT("GameRenderDevice"), TEXT("WindowedRenderDevice") };
+		for( INT i=0; i<ARRAY_COUNT(Keys); i++ )
+		{
+			FString Device = GConfig->GetStr( TEXT("Engine.Engine"), Keys[i], TEXT("System") );
+			if( IsWindowsDevice( *Device, TEXT("D3DDrv") ) )
+			{
+				debugf( NAME_Init, TEXT("%s=%s is not in this build -> OpenGLDrv.OpenGLRenderDevice"), Keys[i], *Device );
+				GConfig->SetString( TEXT("Engine.Engine"), Keys[i], TEXT("OpenGLDrv.OpenGLRenderDevice"), TEXT("System") );
+			}
+		}
+	}
+
+	unguard;
+}
+#endif
+
+/*-----------------------------------------------------------------------------
 	Engine startup (UnEngineWin.h's InitEngine without its Win32 dialogs).
 -----------------------------------------------------------------------------*/
 
@@ -53,6 +184,7 @@ static UEngine* InitEngine()
 	guard(InitEngine);
 	DOUBLE LoadTime = appSeconds();
 
+#if !U2_RETAIL	// (XMP's launcher; the retail Unreal2.exe has neither)
 	// A console command from the command line, then exit.
 	FString Command;
 	if( Parse(appCmdLine(),TEXT("consolecommand="), Command) )
@@ -67,6 +199,11 @@ static UEngine* InitEngine()
 	FArchive* Ar = GFileManager->CreateFileWriter(TEXT("Running.ini"),0);
 	if( Ar )
 		delete Ar;
+#endif
+
+#if U2_RETAIL
+	ReplaceWindowsDevices();
+#endif
 
 	// Update first-run.
 	INT FirstRun=0;
@@ -99,21 +236,33 @@ static void MainLoop( UEngine* Engine )
 	DOUBLE	OldTime			= appSeconds();
 	DOUBLE	SecondStartTime	= OldTime;
 	INT		TickCount		= 0;
+#if !U2_RETAIL
 	DWORD	LastFrameCycles	= appCycles();
 
 	// Benchmarking: fixed ticks, as the Windows loop (it writes no result files here).
 	if( GIsBenchmarking )
 		appRandInit( 0 );
+#else
+	// The test run starts here, as in LaunchRetail.cpp: the engine's own startup seeds the random numbers again.
+	GTestRun.Init();
+#endif
 
 	while( GIsRunning && !GIsRequestingExit )
 	{
+#if !U2_RETAIL
 		// Clear stats (will also update old stats).
 		GStats.Clear();
+#endif
 
 		// Update the world.
 		guard(UpdateWorld);
 		DOUBLE	NewTime		= appSeconds();
+#if U2_RETAIL
+		FLOAT	DeltaTime	= GTestRun.DeltaTime( NewTime - OldTime );
+		GTestRun.PreTick( Engine );
+#else
 		FLOAT	DeltaTime	= GIsBenchmarking ? 1.f/30.f : GTestRun.DeltaTime( NewTime - OldTime );
+#endif
 		Engine->Tick( DeltaTime );
 		GTestRun.Tick( Engine );
 		TickCount++;
@@ -139,10 +288,12 @@ static void MainLoop( UEngine* Engine )
 		}
 		unguard;
 
+#if !U2_RETAIL	// (the retail engine's statistics are UEngine::Stats; the retail launcher sets none)
 		GStats.DWORDStats( GEngineStats.STATS_Frame_TotalCycles ) = appCycles() - LastFrameCycles;
 		GStats.DWORDStats( GEngineStats.STATS_Game_ScriptCycles ) = GScriptCycles;
 		GScriptCycles = 0;
 		LastFrameCycles = appCycles();
+#endif
 	}
 	GIsRunning = 0;
 
@@ -158,19 +309,24 @@ int main( int argc, char* argv[] )
 	INT ErrorLevel = 0;
 	GIsStarted     = 1;
 
-	// The program's name without its extension: the ini and log names (appPackage).
+	// The program's name without its extension or "-bin": the ini and log names (appPackage).
 	{
 		const char* Base = argv[0];
 		for( const char* P=argv[0]; *P; P++ )
 			if( *P=='/' || *P=='\\' )
 				Base = P+1;
 		strncpy( GModule, Base, sizeof(GModule)-1 );
-		char* Dash = strrchr( GModule, '-' );	// u2xmp-bin
+		char* Dash = strrchr( GModule, '-' );	// unreal2-bin
 		if( Dash && !strcmp( Dash, "-bin" ) )
 			*Dash = 0;
 		char* Dot = strrchr( GModule, '.' );
 		if( Dot )
 			*Dot = 0;
+#if U2_RETAIL
+		// The game's own spelling, as Unreal2.exe has it: Unreal2.ini, Unreal2.log, the files the game ships.
+		if( !strcasecmp( GModule, "unreal2" ) )
+			strcpy( GModule, "Unreal2" );
+#endif
 	}
 	appStrcpy( GPackage, appPackage() );
 
@@ -190,10 +346,20 @@ int main( int argc, char* argv[] )
 			if( appStrlen(CmdLine) + strlen(argv[i]) + 2 < ARRAY_COUNT(CmdLine) )
 				appStrcat( CmdLine, ANSI_TO_TCHAR(argv[i]) );
 		}
+		GFlushLog = appStrfind( CmdLine, TEXT("FLUSHLOG") ) != NULL;
 
 		// Init core.
 		GIsClient = 1;
 		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
+		ApplyIniOverrides();
+
+#if U2_RETAIL
+		// A test run (UnLaunchTest.h) starts the random numbers from the fixed seed before the first map loads
+		// as well (appInit seeds them from the clock), so the actors a map sets up at random are the same in
+		// every run; the main loop seeds again at its first tick. (LaunchRetail.cpp's.)
+		if( ParseParam(appCmdLine(),TEXT("TESTRUN")) )
+			appRandInit( 0 );
+#endif
 
 		// Init mode.
 		GIsServer		= 1;
@@ -202,6 +368,7 @@ int main( int argc, char* argv[] )
 		GIsScriptable	= 1;
 		GLazyLoad		= !GIsClient || ParseParam(appCmdLine(),TEXT("LAZY"));
 
+#if !U2_RETAIL
 		// Benchmarking.
 		GIsBenchmarking	= ParseParam(appCmdLine(),TEXT("BENCHMARK"));
 		if( GIsBenchmarking )
@@ -209,6 +376,8 @@ int main( int argc, char* argv[] )
 			GConfig->Detach( GIni );
 			GConfig->Detach( GUserIni );
 		}
+#endif
+
 		// Init engine.
 		UEngine* Engine = InitEngine();
 		if( Engine )
@@ -222,9 +391,11 @@ int main( int argc, char* argv[] )
 					Engine->Client->Viewports(0)->Exec( *Temp, *GLog );
 			}
 
+#if !U2_RETAIL
 			// The test run starts here, as in the Windows loop: the engine's own startup seeds the random number
 			// generator from the clock.
 			GTestRun.Init();
+#endif
 
 			// Start main engine loop.
 			if( !GIsRequestingExit )
@@ -232,7 +403,9 @@ int main( int argc, char* argv[] )
 		}
 
 		// Clean shutdown.
+#if !U2_RETAIL
 		GFileManager->Delete(TEXT("Running.ini"),0,0);
+#endif
 		appPreExit();
 		GIsGuarded = 0;
 	}

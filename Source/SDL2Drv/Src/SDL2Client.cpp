@@ -36,6 +36,53 @@ void USDL2Client::StaticConstructor()
     // The web's WebGL context version (USDL2Viewport::ResizeViewport); read by nothing natively.
     new(GetClass(),TEXT("WebGLVersion"),      RF_Public)UIntProperty (CPP_PROPERTY(WebGLVersion),      TEXT("Display"), CPF_Config );
 
+#if U2_RETAIL
+    // The retail WinDrv's settings (stock UWindowsClient::StaticConstructor 0x11101090) that mean something here:
+    // StartupFullscreen (above) and RemapMouseEvents. Its joystick settings (UseJoystick, DeadZoneXYZ, DeadZoneRUV,
+    // InvertVertical, ScaleXYZ, ScaleRUV) are DirectInput's and have no SDL counterpart yet.
+    new(GetClass(),TEXT("RemapMouseEvents"),  RF_Public)UBoolProperty(CPP_PROPERTY(RemapMouseEvents),  TEXT("Display"), CPF_Config );
+
+    // Compiled defaults: the retail Default.ini's [WinDrv.WindowsClient] (the launcher also copies that section of
+    // the game's ini into [SDL2Drv.SDL2Client] when it replaces WinDrv, so the player's settings carry over).
+    CaptureMouse            = 1;
+    ScreenFlashes           = 1;
+    NoLighting              = 0;
+    Decals                  = 1;
+    NoDynamicLights         = 0;
+    BlurShadows             = 1;
+    StartupFullscreen       = 1;
+    RemapMouseEvents        = 0;
+    BorderlessFullscreen    = 1;
+    WebGLVersion            = 1;
+
+    WindowedViewportX       = 800;
+    WindowedViewportY       = 600;
+    WindowedOffsetX         = -1;
+    WindowedOffsetY         = -1;
+    FullscreenViewportX     = 1024;
+    FullscreenViewportY     = 768;
+
+    Brightness              = 0.8f;
+    Contrast                = 0.7f;
+    Gamma                   = 0.8f;
+    MipFactor               = 1.0f;
+    MouseSpeed              = 1.5f;
+
+    MinDesiredFrameRate     = 25.0f;
+    ParticleDensity         = 255;
+    ParticleSafeMode        = 0;
+    StatsOffsetX            = 0;
+    StatsOffsetY            = 96;
+    MasterShadowDetail      = 255;
+    MaxShadowsStatic        = 1;
+    MaxShadowsDynamic       = 0;
+    ShadowResolution        = 128;
+    ShadowCullDistance      = 1024.f;
+    ShadowTraceDistance     = 512;
+    GoreDetailLevel         = 3;
+    MaxDetailLevel          = 2;
+    FluidSurfaceDetail      = 1;
+#else
     // Compiled defaults for the inherited UClient settings: UClient::StaticConstructor registers its config
     // properties without values, and an ini written for WinDrv has no [SDL2Drv.SDL2Client] section. The values
     // are the ones U2XMP.ini ships for [WinDrv.WindowsClient]; the ini wins wherever it sets a value.
@@ -75,6 +122,7 @@ void USDL2Client::StaticConstructor()
     for( INT i=0; i<LODSET_MAX; i++ )
         TextureLODSet[i] = 4;
     TextureLODSet[LODSET_Lightmap] = 0;
+#endif
 
     unguard;
 }

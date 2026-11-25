@@ -1,20 +1,27 @@
 #=============================================================================
-# SDLLaunch - the game on SDL2 (u2xmp-bin): the engine loop over SDL2Drv, OpenGLDrv and ALAudio.
+# SDLLaunch - the game, unreal2-bin: the engine loop over SDL2Drv, OpenGLDrv and ALAudio.
+# Sources: tools/msvcabi/build.py --list SDLLaunch.
 #=============================================================================
 
-project(SDLLaunch CXX)
+u2_sources(SDLLaunch SDLLAUNCH_SRC SDLLAUNCH_INC)
+add_executable(SDLLaunch ${SDLLAUNCH_SRC})
+set_target_properties(SDLLaunch PROPERTIES OUTPUT_NAME unreal2-bin)
+target_include_directories(SDLLaunch PRIVATE ${SDLLAUNCH_INC})
 
-add_executable(${PROJECT_NAME} Src/SDLLaunch.cpp)
-set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME u2xmp-bin)
-
-target_include_directories(${PROJECT_NAME} PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/Src
-  ${CMAKE_SOURCE_DIR}/Source/Engine/Src
-)
-
-# Static link: every package whole, so the class and native registrants survive.
-target_link_libraries(${PROJECT_NAME} PRIVATE
+# Every package whole (the registration: root CMakeLists).
+target_link_libraries(SDLLaunch PRIVATE
   -Wl,--whole-archive ${U2_CLIENT_PACKAGES} -Wl,--no-whole-archive
-  roq zlib vorbis ogg ${U2_EXPAT_LIBRARY} u2_sdl2 ${U2_OPENAL_LIBRARY} dl pthread m)
-# appGetDllHandle finds a linked-in package by looking up its G<Package>Package symbol in the program.
-target_link_options(${PROJECT_NAME} PRIVATE -Wl,-export-dynamic)
+  ${U2_LINK_LIBRARIES} SDL2::SDL2-static dl pthread m)
+# appGetDllHandle finds a linked-in package by looking up its GLoaded<Package> symbol in the program; '.' finds
+# libopenal.so beside the program when it runs from System/.
+target_link_options(SDLLaunch PRIVATE -Wl,-export-dynamic -Wl,-rpath,.)
+
+# The bundled openal-soft beside the binary, copied, never linked (DT_NEEDED would load it before the engine's
+# allocator exists): libopenal.so (engine-ut2004's name) and libopenal.so.1 (the name ALAudio's AL_DLL asks for).
+if(UE_LINUX_OPENALSOFT)
+  add_dependencies(SDLLaunch OpenAL)
+  add_custom_command(TARGET SDLLaunch POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:SDLLaunch>/libopenal.so
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:OpenAL> $<TARGET_FILE_DIR:SDLLaunch>/libopenal.so.1
+    COMMENT "Copying libopenal.so (openal-soft, EAX) beside unreal2-bin; ALAudio loads it")
+endif()

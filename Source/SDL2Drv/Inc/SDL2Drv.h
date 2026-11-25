@@ -55,6 +55,9 @@ class USDL2Client : public UClient, public FNotifyHook
     BITFIELD            StartupFullscreen;
     BITFIELD            BorderlessFullscreen; // fullscreen is the display's own mode at its size; off: a mode change to FullscreenViewportX/Y
     INT                 WebGLVersion;       // the web's WebGL context: 1 (default) or 2; -WEBGL=<n> overrides it
+#if U2_RETAIL
+    BITFIELD            RemapMouseEvents;   // the retail WinDrv's: Shift/Ctrl/Alt + a mouse button is a key of its own (IK_UnknownB1..B9)
+#endif
 
     // Variables.
     UBOOL               InMenuLoop;
@@ -100,6 +103,9 @@ class USDL2Viewport : public UViewport
     SDL_GLContext       GLContext;
     DWORD               BlitFlags;
     DWORD               ViewportButtonFlags;
+#if U2_RETAIL
+    UBOOL               MouseCaptured;      // (the stock WinDrv's 0x188: SetMouseCapture's last Capture)
+#endif
 
     // SDL2 scancode to EInputKey translation map (static, shared across all viewports).
     static BYTE         KeyMap[SDL2DRV_MAX_SCANCODES];
@@ -134,7 +140,15 @@ class USDL2Viewport : public UViewport
 
     UBOOL CauseInputEvent( INT iKey, EInputAction Action, FLOAT Delta=0.0 );
     void TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen );
+#if U2_RETAIL
+    // The retail WinDrv's key and mouse remapping (Legend's), and its typed characters.
+    void MaybeRemapFunctionKey( EInputKey& Key );
+    UBOOL RemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta );
+    void CauseMaybeRemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta );
+    void TypeKey( INT Char );
+#else
     TCHAR* GetLocalizedKeyName( EInputKey Key );
+#endif
 };
 
 

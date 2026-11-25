@@ -3365,12 +3365,12 @@ void appPlatformExit()
 
 
         char *cmd = new char[args(0).Len() + 1];
-        appToAnsi(*(args(0)), cmd);
+        strcpy(cmd, appToAnsi(*(args(0))));	// (the retail appToAnsi takes no caller's buffer)
         char **ansiargs = new char *[args.Num() + 1];
         for (int i = 0; i < args.Num(); i++)
         {
             ansiargs[i] = new char[args(i).Len() + 1];
-            appToAnsi(*args(i), ansiargs[i]);
+            strcpy(ansiargs[i], appToAnsi(*args(i)));
         }
         ansiargs[args.Num()] = NULL;
 
@@ -3750,8 +3750,16 @@ FScopeCriticalSection::~FScopeCriticalSection()
 }
 
 /*-----------------------------------------------------------------------------
-	File Streaming (UnVcWin32.cpp's PC version on stdio; the Ogg cases are #if 0 there too).
+	File Streaming (UnVcWin32.cpp's PC version on stdio). The retail game streams its music and speech as Ogg
+	(ALAudio: ST_Ogg, ST_OggLooping; the stock Core.dll imports vorbisfile), so U2_RETAIL has those cases too.
 -----------------------------------------------------------------------------*/
+
+#if U2_RETAIL
+#pragma pack (push,8)
+#include "vorbis/codec.h"
+#include "vorbis/vorbisfile.h"
+#pragma pack (pop)
+#endif
 
 static pthread_t FileStreamingThreadId;
 
@@ -3818,6 +3826,39 @@ UBOOL FFileStream::Read( INT StreamId, INT Bytes )
 					Streams[StreamId].EndOfFile = 1;
 				return RetVal;
 			}
+#if U2_RETAIL
+			case ST_Ogg:
+			case ST_OggLooping:
+			{
+				// (UnVcWin32.cpp's: 16-bit little-endian signed PCM; a looping stream rewinds at its end, another
+				// one ends with silence.)
+				long Count = 0;
+				while ( Count < Bytes )
+				{
+					long Read = ov_read( (OggVorbis_File*) Streams[StreamId].TDD, ((char*) Streams[StreamId].Data) + Count,
+						Bytes - Count, 0, 2, 1, &Streams[StreamId].FileSeek );
+					if ( Read == 0 )
+					{
+						if( Streams[StreamId].Type == ST_OggLooping )
+							ov_time_seek( (OggVorbis_File*) Streams[StreamId].TDD, 0.0 );
+						else
+						{
+							memset( ((char*) Streams[StreamId].Data) + Count, 0 , Bytes - Count );
+							Streams[StreamId].EndOfFile = 1;
+							return false;
+						}
+					}
+					else if ( Read < 0 )
+					{
+						memset( ((char*) Streams[StreamId].Data) + Count, 0 , Bytes - Count );
+						return false;
+					}
+					else
+						Count += Read;
+				}
+				return true;
+			}
+#endif
 			default:
 				return false;
 		}
@@ -3846,6 +3887,22 @@ UBOOL FFileStream::Create( INT StreamId, const TCHAR* Filename )
 				return true;
 			}
 		}
+#if U2_RETAIL
+		case ST_Ogg:
+		case ST_OggLooping:
+		{
+			FILE* Handle = fopen( appUnixPath(TCHAR_TO_ANSI(Filename)), "rb" );
+			if ( Handle == NULL )
+				return false;
+			if ( ov_open( Handle, (OggVorbis_File*) Streams[StreamId].TDD, NULL, 0 ) < 0 )
+			{
+				fclose( Handle );	// (UnVcWin32.cpp keeps it open)
+				return false;
+			}
+			Streams[StreamId].Handle = Handle;
+			return true;
+		}
+#endif
 		default:
 			return false;
 	}
@@ -3864,6 +3921,19 @@ UBOOL FFileStream::Destroy( INT StreamId )
 			Streams[StreamId].Used		= 0;
 			return true;
 		}
+#if U2_RETAIL
+		case ST_Ogg:
+		case ST_OggLooping:
+		{
+			// (ov_clear closes the file.)
+			if ( Streams[StreamId].TDD )
+				ov_clear( (OggVorbis_File*) Streams[StreamId].TDD );
+			Streams[StreamId].TDD		= NULL;
+			Streams[StreamId].Handle	= NULL;
+			Streams[StreamId].Used		= 0;
+			return true;
+		}
+#endif
 		default:
 			return false;
 	}

@@ -35,6 +35,25 @@ enum EFadeMode
 	FADE_Out
 };
 
+#if U2_RETAIL && !U2_STOCK_ABI
+//
+// A stream of PCM that the audio subsystem pulls (native builds only: the stock ALAudio.dll has no such hook). The
+// portable DirectMusic replacement (Thirdparty/U2Music; glue in Retail/UnMusicScript.cpp) plays the game's
+// DirectMusic music through it. Called from UAudioSubsystem::Update, on the game thread.
+//
+class FAudioStreamSource
+{
+public:
+	virtual ~FAudioStreamSource() {}
+	// Frames per second of the PCM (interleaved stereo, 16 bit).
+	virtual INT StreamRate()=0;
+	// Fills the next Frames frames, in order, ahead of what is heard.
+	virtual void StreamRender( SWORD* Out, INT Frames )=0;
+	// The frames heard so far (rendered and played out), once per update.
+	virtual void StreamHeard( QWORD Frames ) {}
+};
+#endif
+
 //
 // UAudioSubsystem is the abstract base class of
 // the game's audio subsystem.
@@ -72,6 +91,11 @@ class ENGINE_API UAudioSubsystem : public USubsystem
 	virtual UViewport* GetViewport()=0;
 	virtual void CleanUp();
 	virtual void PrintStats();		// (called by FStats::Render when the audio statistics are on)
+#if !U2_STOCK_ABI
+	// (Native builds only, after the stock interface.) The music stream to play, NULL to stop it; it plays at
+	// unity gain beside the sounds (the source applies the music volume, as DirectMusic did).
+	virtual void SetMusicStream( FAudioStreamSource* Source ) {}
+#endif
 #else
 	// UAudioSubsystem interface.
 	virtual UBOOL Init()=0;

@@ -5,13 +5,17 @@
 Revision history:
 	* Created by Daniel Vogel.
 	* Ported to Linux by Ryan C. Gordon.
+
+	XMP's audio subsystem. The retail game's (U2_RETAIL) is ALAudioRetail.cpp.
 =============================================================================*/
+
+#include "ALAudioPrivate.h"
+#if !U2_RETAIL
 
 /*------------------------------------------------------------------------------------
 	Audio includes.
 ------------------------------------------------------------------------------------*/
 
-#include "ALAudioPrivate.h"
 #if SUPPORTS_PRAGMA_PACK
 #pragma pack (push,8)
 #endif
@@ -1817,6 +1821,8 @@ void UALAudioSubsystem::FindProcs( UBOOL AllowExt )
 	#undef AL_PROC
 	unguard;
 }
+
+#endif // !U2_RETAIL
 
 /*-----------------------------------------------------------------------------
 	The End.

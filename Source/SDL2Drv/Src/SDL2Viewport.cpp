@@ -97,11 +97,20 @@ void USDL2Viewport::InitKeyMap()
 
     appMemset( KeyMap, 0, sizeof( KeyMap ) );
 
+#if U2_RETAIL
+    // Modifiers -- the retail WinDrv passes Windows' virtual keys: VK_SHIFT, VK_CONTROL, VK_MENU for either side, so
+    // the game's bindings name Shift (Walking), Ctrl (Duck) and Alt.
+    KeyMap[SDL_SCANCODE_LSHIFT] = IK_Shift;
+    KeyMap[SDL_SCANCODE_RSHIFT] = IK_Shift;
+    KeyMap[SDL_SCANCODE_LCTRL]  = IK_Ctrl;
+    KeyMap[SDL_SCANCODE_RCTRL]  = IK_Ctrl;
+#else
     // Modifiers -- UE2 has distinct IK_LShift/IK_RShift/IK_LControl/IK_RControl.
     KeyMap[SDL_SCANCODE_LSHIFT] = IK_LShift;
     KeyMap[SDL_SCANCODE_RSHIFT] = IK_RShift;
     KeyMap[SDL_SCANCODE_LCTRL]  = IK_LControl;
     KeyMap[SDL_SCANCODE_RCTRL]  = IK_RControl;
+#endif
     KeyMap[SDL_SCANCODE_LALT]   = IK_Alt;
     KeyMap[SDL_SCANCODE_RALT]   = IK_Alt;
 
@@ -184,6 +193,9 @@ USDL2Viewport::USDL2Viewport()
     GLContext           = NULL;
     BlitFlags           = 0;
     ViewportButtonFlags = 0;
+#if U2_RETAIL
+    MouseCaptured       = 0;
+#endif
     unguard;
 }
 
@@ -541,11 +553,15 @@ void USDL2Viewport::TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY,
         if( RenDev->SetRes( this, NewX, NewY, Fullscreen | FullscreenOnly, ColorBytes ) )
         {
             if( GIsRunning )
+#if U2_RETAIL	// (stock WinDrv TryRenderDevice 0x111049b0: the retail level has two detail modes)
+                Actor->GetLevel()->DetailChange( RenDev->HighDetailActors );
+#else
                 Actor->GetLevel()->DetailChange(
                     RenDev->SuperHighDetailActors ? DM_SuperHigh :
                     RenDev->HighDetailActors ? DM_High :
                     DM_Low
                     );
+#endif
         }
         else
         {
@@ -647,12 +663,14 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
     SizeX              = NewX;
     SizeY              = NewY;
 
+#if !U2_RETAIL	// (the retail WinDrv sets it in SetMouseCapture only: available while the mouse is not captured)
     // Enable the engine's absolute Windows-mouse path (as WinViewport does:
     // bWindowsMouseAvailable = !(NewBlitFlags & BLIT_Fullscreen)). The browser canvas is
     // always "windowed", so this is on there. The GUI then drives bShowWindowsMouse on menu
     // open/close (GUIController::SetControllerStatus), which releases pointer-lock and
     // makes the GUI hit-test WindowsMouseX/Y as an absolute position (Scale==1.0).
     bWindowsMouseAvailable = !(NewBlitFlags & BLIT_Fullscreen);
+#endif
 
     // SDL2 window creation.
     if( !Window )
@@ -937,6 +955,287 @@ UBOOL USDL2Viewport::CauseInputEvent( INT iKey, EInputAction Action, FLOAT Delta
     unguard;
 }
 
+#if U2_RETAIL
+/*-----------------------------------------------------------------------------
+    Input of the retail game: the stock WinDrv.dll's (analysis/ghidra/WinDrv.dll.c) on SDL2.
+
+    The stock viewport reads the mouse through DirectInput, so the game always gets
+    relative IK_MouseX/IK_MouseY axis events (the menu's own cursor moves by
+    them, times MouseSpeed, while the mouse is captured), and keys as Windows'
+    virtual keys from WM_KEYDOWN/WM_KEYUP, typed characters from WM_CHAR. SDL's
+    relative motion and text input stand in for them.
+-----------------------------------------------------------------------------*/
+
+//
+// Shift, Ctrl or Alt with F1..F12 are keys of their own: F13..F24, IK_Unknown92..9D, IK_UnknownA4..AF
+// (stock UWindowsViewport::MaybeRemapFunctionKey 0x11102bf0; the game binds them in User.ini).
+//
+void USDL2Viewport::MaybeRemapFunctionKey( EInputKey& Key )
+{
+    if( Key < IK_F1 || Key > IK_F12 )
+        return;
+    if( Input->KeyDown(IK_Shift) )
+        Key = (EInputKey)(Key + 0x0c);
+    else if( Input->KeyDown(IK_Ctrl) )
+        Key = (EInputKey)(Key + 0x22);
+    else if( Input->KeyDown(IK_Alt) )
+        Key = (EInputKey)(Key + 0x34);
+}
+
+//
+// With RemapMouseEvents, Shift/Ctrl/Alt with the left, middle or right button are IK_UnknownB1..B9; returns whether
+// the event was remapped (and sent). (Stock UWindowsViewport::RemappedMouseEvent 0x11104310: Delta is not passed on.)
+//
+UBOOL USDL2Viewport::RemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta )
+{
+    guard(USDL2Viewport::RemappedMouseEvent);
+    if( GIsEditor || !GetOuterUSDL2Client()->RemapMouseEvents )
+        return 0;
+    INT Base;
+    if( Input->KeyDown(IK_Shift) )
+        Base = IK_UnknownB1;
+    else if( Input->KeyDown(IK_Ctrl) )
+        Base = IK_UnknownB4;
+    else if( Input->KeyDown(IK_Alt) )
+        Base = IK_UnknownB7;
+    else
+        return 0;
+    INT NewKey;
+    if( Key == IK_LeftMouse )
+        NewKey = Base;
+    else if( Key == IK_MiddleMouse )
+        NewKey = Base + 1;
+    else if( Key == IK_RightMouse )
+        NewKey = Base + 2;
+    else
+        return 0;
+    CauseInputEvent( NewKey, Action, Delta );
+    return 1;
+    unguard;
+}
+
+//
+// Stock UWindowsViewport::CauseMaybeRemappedMouseEvent 0x11104400.
+//
+void USDL2Viewport::CauseMaybeRemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta )
+{
+    if( !RemappedMouseEvent( Key, Action, 0.f ) )
+        CauseInputEvent( Key, Action, Delta );
+}
+
+//
+// A typed character for the console and the text fields, as WM_CHAR gives it to UEngine::Key (Enter is not one:
+// the stock WndProc skips it).
+//
+void USDL2Viewport::TypeKey( INT Char )
+{
+    guard(USDL2Viewport::TypeKey);
+    if( Char > 0 && Char < 0x100 && Char != 0x0d )
+        GetOuterUSDL2Client()->Engine->Key( this, (EInputKey)Char );
+    unguard;
+}
+
+//
+// Update input: SDL's events (stock UWindowsViewport::UpdateInput 0x11104430 reads DirectInput's mouse; the keys
+// come through the window procedure, 0x11105c60).
+//
+void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
+{
+    guard(USDL2Viewport::UpdateInput);
+
+    SDL_Event Ev;
+    while( SDL_PollEvent(&Ev) )
+    {
+        switch( Ev.type )
+        {
+        case SDL_QUIT:
+            GIsRequestingExit = 1;
+            break;
+
+        case SDL_WINDOWEVENT:
+            switch( Ev.window.event )
+            {
+            case SDL_WINDOWEVENT_RESIZED:
+                SizeX = Ev.window.data1;
+                SizeY = Ev.window.data2;
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+                // The canvas's device-pixel size, not the CSS size SDL reports.
+                ufrontCanvasDevicePixelSize( SizeX, SizeY );
+#endif
+                if( RenDev && SizeX > 0 && SizeY > 0 )
+                    RenDev->SetRes( this, SizeX, SizeY, BlitFlags & BLIT_Fullscreen );
+                break;
+            case SDL_WINDOWEVENT_FOCUS_LOST:
+                // (WM_ACTIVATE, inactive.)
+                SetMouseCapture( 0, 0, 0 );
+                break;
+            }
+            break;
+
+        case SDL_TEXTINPUT:
+        {
+            // The characters, UTF-8 decoded; those of Latin-1 reach the game, as WM_CHAR's code units did.
+            const BYTE* p = (const BYTE*)Ev.text.text;
+            const BYTE* End = p + sizeof(Ev.text.text);
+            while( p < End && *p )
+            {
+                INT Char = *p++;
+                if( Char >= 0xc0 && Char < 0xe0 && p < End && (*p & 0xc0) == 0x80 )
+                    Char = ((Char & 0x1f) << 6) | (*p++ & 0x3f);
+                else if( Char >= 0x80 )
+                {
+                    // Outside Latin-1 (or malformed): skip the sequence.
+                    while( p < End && (*p & 0xc0) == 0x80 )
+                        p++;
+                    continue;
+                }
+                TypeKey( Char );
+            }
+            break;
+        }
+
+        case SDL_KEYDOWN:
+        {
+            if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
+                break;
+            EInputKey Key = (EInputKey)KeyMap[Ev.key.keysym.scancode];
+            if( Key == IK_None )
+                break;
+
+            // A key press captures the mouse (stock WM_KEYDOWN: SetMouseCapture(1,1,0) while it is not).
+            if( !GIsEditor && !MouseCaptured )
+                SetMouseCapture( 1, 1, 0 );
+
+            // Alt+Enter toggles fullscreen, once per press: the key's auto-repeat while it is held toggles nothing.
+            if( (Ev.key.keysym.mod & KMOD_ALT) && Key == IK_Enter )
+            {
+                if( !Ev.key.repeat )
+                {
+                    GToggleEnterHeld = 1;
+                    ToggleFullscreen();
+                }
+                break;
+            }
+            if( Key == IK_Enter && GToggleEnterHeld )
+            {
+                if( Ev.key.repeat )
+                    break;
+                GToggleEnterHeld = 0;
+            }
+
+            MaybeRemapFunctionKey( Key );
+            CauseInputEvent( Key, IST_Press );
+
+            // The control characters WM_CHAR follows these keys with (SDL's text input has only printable ones).
+            if( Key == IK_Backspace || Key == IK_Tab || Key == IK_Escape )
+                TypeKey( Key );
+            break;
+        }
+
+        case SDL_KEYUP:
+        {
+            if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
+                break;
+            EInputKey Key = (EInputKey)KeyMap[Ev.key.keysym.scancode];
+            if( Key == IK_None )
+                break;
+            if( Key == IK_Enter && GToggleEnterHeld )
+            {
+                GToggleEnterHeld = 0;
+                break;
+            }
+            MaybeRemapFunctionKey( Key );
+            CauseInputEvent( Key, IST_Release );
+            break;
+        }
+
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+        {
+            // The left, right and middle buttons (DirectInput's first three: the stock code reads no other).
+            EInputKey Key;
+            DWORD Flag;
+            if( Ev.button.button == SDL_BUTTON_LEFT )			{ Key = IK_LeftMouse;   Flag = MOUSE_Left;   }
+            else if( Ev.button.button == SDL_BUTTON_RIGHT )		{ Key = IK_RightMouse;  Flag = MOUSE_Right;  }
+            else if( Ev.button.button == SDL_BUTTON_MIDDLE )	{ Key = IK_MiddleMouse; Flag = MOUSE_Middle; }
+            else
+                break;
+            if( Ev.type == SDL_MOUSEBUTTONDOWN )
+            {
+                // A click captures the mouse (stock WM_LBUTTONDOWN/WM_RBUTTONDOWN/WM_MBUTTONDOWN).
+                if( !GIsEditor && !MouseCaptured )
+                    SetMouseCapture( 1, 1, 0 );
+                ViewportButtonFlags |= Flag;
+                CauseMaybeRemappedMouseEvent( Key, IST_Press, 0.f );
+            }
+            else
+            {
+                ViewportButtonFlags &= ~Flag;
+                CauseMaybeRemappedMouseEvent( Key, IST_Release, 0.f );
+            }
+            break;
+        }
+
+        case SDL_MOUSEWHEEL:
+        {
+            // DirectInput's Z: an IK_MouseW axis event in its units (120 a notch), then a wheel key.
+            INT Notches = Ev.wheel.y;
+            if( Ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED )
+                Notches = -Notches;
+            if( Notches )
+            {
+                CauseMaybeRemappedMouseEvent( IK_MouseW, IST_Axis, Notches * 120 );
+                EInputKey WheelKey = Notches > 0 ? IK_MouseWheelUp : IK_MouseWheelDown;
+                CauseMaybeRemappedMouseEvent( WheelKey, IST_Press, 0.f );
+                CauseMaybeRemappedMouseEvent( WheelKey, IST_Release, 0.f );
+            }
+            break;
+        }
+
+        case SDL_MOUSEMOTION:
+        {
+            // The pointer within the window (WM_MOUSEMOVE sets the first viewport's WindowsMouseX/Y) while it is
+            // not captured; and always the relative motion, as DirectInput's X and Y axes.
+            if( !SDL_GetRelativeMouseMode() )
+            {
+                WindowsMouseX = Ev.motion.x;
+                WindowsMouseY = Ev.motion.y;
+            }
+            if( Ev.motion.xrel )
+                CauseMaybeRemappedMouseEvent( IK_MouseX, IST_Axis, +Ev.motion.xrel );
+            if( Ev.motion.yrel )
+                CauseMaybeRemappedMouseEvent( IK_MouseY, IST_Axis, -Ev.motion.yrel );
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+
+    unguard;
+}
+
+//
+// Mouse capture (stock UWindowsViewport::SetMouseCapture 0x11103fd0): the engine's Windows mouse is available
+// exactly while the mouse is not captured; capturing hides the pointer and keeps it in the window (SDL's relative
+// mode). With FocusOnly nothing but that flag changes unless the window has the focus.
+//
+void USDL2Viewport::SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly )
+{
+    guard(USDL2Viewport::SetMouseCapture);
+
+    bWindowsMouseAvailable = !Capture;
+    if( FocusOnly && !(Window && (SDL_GetWindowFlags(Window) & (SDL_WINDOW_INPUT_FOCUS|SDL_WINDOW_MOUSE_FOCUS))) )
+        return;
+
+    SDL_SetRelativeMouseMode( Capture ? SDL_TRUE : SDL_FALSE );
+    MouseCaptured = Capture;
+
+    unguard;
+}
+
+#else
 //
 // Update input -- full SDL2 event loop.
 // Handles keyboard (scancode-based), mouse (relative + absolute),
@@ -1209,6 +1508,7 @@ TCHAR* USDL2Viewport::GetLocalizedKeyName( EInputKey Key )
 
     unguard;
 }
+#endif // U2_RETAIL
 
 /*-----------------------------------------------------------------------------
     The End.
