@@ -227,7 +227,7 @@ void AActor::RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* R
 	unguard;
 }
 
-#ifdef WITH_KARMA
+#if defined(WITH_KARMA) && !U2_RETAIL	// (the retail one, stock 0x104030f0, is in KConstraint.cpp)
 // (Retail, stock 0x104030f0: lines to the two constrained actors; the retail constraint names no bones.)
 void AKConstraint::RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA)
 {

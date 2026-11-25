@@ -26,6 +26,8 @@
 #pragma pack(pop)
 #endif
 
+// (windows.h names DrawText DrawTextW, which would rename UCanvas::DrawText in this file.)
+#undef DrawText
 #include "EnginePrivate.h"
 
 #if U2_RETAIL
@@ -545,7 +547,7 @@ void AMusicScriptEvent::execSetMasterVolume( FFrame& Stack, RESULT_DECL )
 
 	unguardexec;
 }
-IMPLEMENT_FUNCTION( AMusicScriptEvent, INDEX_NONE, execSetMasterVolume );
+// (Registered by the class header: AUTOGENERATE_FUNCTION in Retail/EngineClasses.h, expanded in UnEngine.cpp.)
 
 // (Stock 0x104811b0.)
 void AMusicScriptEvent::execGetMasterVolume( FFrame& Stack, RESULT_DECL )
@@ -560,7 +562,7 @@ void AMusicScriptEvent::execGetMasterVolume( FFrame& Stack, RESULT_DECL )
 
 	unguardexec;
 }
-IMPLEMENT_FUNCTION( AMusicScriptEvent, INDEX_NONE, execGetMasterVolume );
+// (Registered by the class header: AUTOGENERATE_FUNCTION in Retail/EngineClasses.h, expanded in UnEngine.cpp.)
 
 // (Stock 0x104815d0.)
 void AMusicScriptEvent::execCallRoutine( FFrame& Stack, RESULT_DECL )
@@ -575,7 +577,7 @@ void AMusicScriptEvent::execCallRoutine( FFrame& Stack, RESULT_DECL )
 
 	unguardexec;
 }
-IMPLEMENT_FUNCTION( AMusicScriptEvent, INDEX_NONE, execCallRoutine );
+// (Registered by the class header: AUTOGENERATE_FUNCTION in Retail/EngineClasses.h, expanded in UnEngine.cpp.)
 
 IMPLEMENT_CLASS(AMusicScriptEvent);
 

@@ -52,6 +52,8 @@ PACKAGES = {
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
              'Thirdparty/nvDXT/Inc', 'Thirdparty/zlib'],
         deps=['Core'], syslibs=['wsock32', 'winmm', 'user32', 'gdi32', 'advapi32', 'ole32'],
+        # (The retail Engine.dll imports Golem: GlmLib.dll, ours (the hybrid) or the stock one, same exports.)
+        retail_deps=['GlmLib'],
         droplibs=['nvTriStrip/Lib/NvTriStrip.lib'] + [f'metoolkit/lib.rel/win32_single_msvcrt/{k}.lib' for k in KARMA]
                  + ['nvDXT/Lib/nvDXTlib.lib', 'RoQ/Lib/roq.lib', 'IFC/Release/IFC23.lib'],
         static=[], base='0x10300000'),
@@ -483,7 +485,7 @@ class Build:
             exe = spec.get('retail_exe', exe)       # the retail game's launcher is Unreal2.exe
         dll = os.path.join(self.out, exe or name + '.dll')
         libs = [self.static(s) for s in spec['static']] + [self.static('msvcrt0exe' if exe else 'msvcrt0')] + self.import_libs()
-        for d in spec['deps']:
+        for d in spec['deps'] + (spec.get('retail_deps', []) if self.retail else []):
             lib = os.path.join(self.out, d + '.lib')
             if self.retail and not os.path.exists(os.path.join(self.out, d + '.dll')):
                 self.stock_import_lib(d, lib)
@@ -528,7 +530,7 @@ class Build:
                 kind = ['/dll', '/entry:_DllMainCRTStartup@12', '/implib:' + os.path.join(self.out, name + '.lib')]
             cmd = [self.link, '/nologo', '/machine:x86', '/base:' + spec['base'], '/out:' + dll, '/opt:ref'] + kind + [
                    '/nodefaultlib',  # the drop's libraries name Visual C++'s own (msvcrt.lib, msvcprt.lib, uuid.lib, ...)
-                   '/safeseh:no', '/map:' + os.path.join(self.out, name + '.map')]    # (no SEH table: the import libraries are GNU-made, and Visual C++ 7 wrote none either)
+                   '/safeseh:no', '/errorlimit:0', '/map:' + os.path.join(self.out, name + '.map')]    # (no SEH table: the import libraries are GNU-made, and Visual C++ 7 wrote none either)
             cmd += objs + libs
             r = subprocess.run(cmd, capture_output=True, text=True)
             if not r.returncode:
