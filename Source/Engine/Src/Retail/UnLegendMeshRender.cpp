@@ -547,7 +547,7 @@ UTexture* ULegendMeshInstance::ResolveTexture( const TCHAR* Name )
 		{
 			if( !It->IsChildOf( UTexture::StaticClass() ) )
 				continue;
-			for( GLM::RGemTreeItem::FTreeLink* Link=ULegendMesh::StaticWorkspace ? ULegendMesh::StaticWorkspace->mChildren.mNext : NULL; Link && Link->mOwner; Link=Link->mNext )
+			for( GLM::RGemTreeItem::FTreeLink* Link=ULegendMesh::StaticWorkspace ? ULegendMesh::StaticWorkspace->mChildren.mNext : NULL; GLM_TREE_CHILD( Link, ULegendMesh::StaticWorkspace ); Link=Link->mNext )
 			{
 				if( Link->mOwner->Cast( GLM::RGemFolder::StaticGetClass() ) )
 				{
@@ -1095,8 +1095,15 @@ static void LegendDatStringPrintf( GLM::CDatString& Str, char* Format, ... )
 {
 	va_list Args;
 	va_start( Args, Format );
+#if defined(__i386__) || defined(_M_IX86)
 	char*& FormatPlace = *(char**)((char*)Args - sizeof(char*));
 	LegendDatStringSet( Str, GLM::STR_Va( FormatPlace, NULL ) );
+#else
+	// (Only 32-bit x86 passes the arguments on the stack behind Format, where STR_Va reads them: formatted here.)
+	char Text[5120];
+	vsnprintf( Text, sizeof(Text), Format, Args );
+	LegendDatStringSet( Str, Text );
+#endif
 	va_end( Args );
 }
 
@@ -1106,12 +1113,12 @@ static void LegendDatStringPrintf( GLM::CDatString& Str, char* Format, ... )
 //
 static void LegendBuildMeshes( UObject* Package, GLM::RGemFolder* Folder )
 {
-	for( GLM::RGemTreeItem::FTreeLink* Link=Folder ? Folder->mChildren.mNext : NULL; Link && Link->mOwner; Link=Link->mNext )
+	for( GLM::RGemTreeItem::FTreeLink* Link=Folder ? Folder->mChildren.mNext : NULL; GLM_TREE_CHILD( Link, Folder ); Link=Link->mNext )
 	{
 		GLM::RGemTreeItem* Item = Link->mOwner;
 		if( Item->Cast( GLM::RGemFile::StaticGetClass() ) )
 		{
-			for( GLM::RGemTreeItem::FTreeLink* FileLink=Item->mChildren.mNext; FileLink && FileLink->mOwner; FileLink=FileLink->mNext )
+			for( GLM::RGemTreeItem::FTreeLink* FileLink=Item->mChildren.mNext; GLM_TREE_CHILD( FileLink, Item ); FileLink=FileLink->mNext )
 				if( FileLink->mOwner->Cast( GLM::RGemBlueprintBase::StaticGetClass() ) )
 					UObject::StaticConstructObject( ULegendMesh::StaticClass(), Package, FName( appFromAnsi(FileLink->mOwner->GemItemGetName()), FNAME_Add ), RF_Public|RF_Standalone, NULL, GError, 0 );
 		}
@@ -1135,7 +1142,7 @@ INT ULegendMesh::StaticBuildPackages( const TCHAR* Prefix, INT bQuiet )
 		return 0;
 	if( !Prefix || !*Prefix )
 		Prefix = TEXT("Glm");
-	for( GLM::RGemTreeItem::FTreeLink* Link=StaticWorkspace->mChildren.mNext; Link && Link->mOwner; Link=Link->mNext )
+	for( GLM::RGemTreeItem::FTreeLink* Link=StaticWorkspace->mChildren.mNext; GLM_TREE_CHILD( Link, StaticWorkspace ); Link=Link->mNext )
 	{
 		if( !Link->mOwner->Cast( GLM::RGemFolder::StaticGetClass() ) )
 			continue;

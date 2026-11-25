@@ -171,9 +171,9 @@ inline UObject* FFrame::ReadObject()
 	UObject* Result;
 
 #if SERIAL_POINTER_INDEX
-	INT idx = *(INT*)Code;
-	check(idx < GTotalSerializedPointers);
-	Result = (UObject*) GSerializedPointers[idx];
+	INT Slot = *(INT*)Code;
+	// (a bytecode object slot holds the object's index: UnObjBas.h)
+	Result = SerialIndexPointer( Slot );
 #else
 	Result = *(UObject**)Code;
 #endif
@@ -203,7 +203,11 @@ inline FName FFrame::ReadNamePassive() const
 }
 inline UObject* FFrame::ReadObjectPassive() const
 {
+#if SERIAL_POINTER_INDEX
+	return SerialIndexPointer( *(INT*)Code );
+#else
 	return *(UObject**)Code;
+#endif
 }
 #endif
 inline FName FFrame::ReadName()

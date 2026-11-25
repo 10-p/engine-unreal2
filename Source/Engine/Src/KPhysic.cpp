@@ -35,7 +35,7 @@ McdModelID AActor::getKModel()	// (not const in the retail table; stock 0x103524
     if(!this->KParams)
         return 0;
 
-    return ((McdModelID)this->KParams->KarmaData);
+    return ((McdModelID)(PTRINT)this->KParams->KarmaData);
 }
 
 // Ensure this actor is awake (ie being simulated).
@@ -53,7 +53,7 @@ void UKarmaParams::PostEditChange()
 	guard(UKarmaParams::PostEditChange);
 
 	// (The retail game's, stock 0x10353de0: build 829's form, one scale, no stay-upright stiffness or damping.)
-	McdModelID model = (McdModelID)this->KarmaData;
+	McdModelID model = (McdModelID)(PTRINT)this->KarmaData;
 	if(!model)
 		return;
 
@@ -112,7 +112,7 @@ void UKarmaParams::PostEditChange()
 	// Stay upright stuff: an Angular3 constraint keeps this thing upright.
 	if(this->KStayUpright)
 	{
-		MdtAngular3ID ang3 = (MdtAngular3ID)this->KAng3;
+		MdtAngular3ID ang3 = (MdtAngular3ID)(PTRINT)this->KAng3;
 
 		if(!ang3) // need to create it
 		{
@@ -131,7 +131,7 @@ void UKarmaParams::PostEditChange()
 
 			MdtAngular3Enable(ang3);
 
-			this->KAng3 = (INT)ang3;
+			this->KAng3 = (PTRINT)ang3;
 		}
 
 		if(MdtAngular3RotationIsEnabled(ang3) && !this->KAllowRotate)
@@ -144,7 +144,7 @@ void UKarmaParams::PostEditChange()
 		// need to destroy it
 		if(this->KAng3)
 		{		
-			MdtAngular3ID ang3 = (MdtAngular3ID)this->KAng3;
+			MdtAngular3ID ang3 = (MdtAngular3ID)(PTRINT)this->KAng3;
 
 			MdtAngular3Disable(ang3);
 			MdtAngular3Destroy(ang3);

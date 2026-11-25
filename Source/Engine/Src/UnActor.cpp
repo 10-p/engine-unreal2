@@ -1212,12 +1212,12 @@ void AActor::Destroy()
 	// nothing in this tree stores pointers there.)
 	if( LightingTag )
 	{
-		appFree( (void*)LightingTag );
+		appFree( (void*)(PTRINT)LightingTag );
 		LightingTag = 0;
 	}
 	if( ActorTag )
 	{
-		appFree( (void*)ActorTag );
+		appFree( (void*)(PTRINT)ActorTag );
 		ActorTag = 0;
 	}
 

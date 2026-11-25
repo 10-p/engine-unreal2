@@ -212,6 +212,17 @@ RGemNormalFramesBase* RGemNormalFramesBase::StaticNew()			{ return 0; }	// (the 
 RGemNormalFrames* RGemNormalFrames::StaticNew()					{ GLM_NATIVE_NOT_PORTED( "RGemNormalFrames::StaticNew" ); return 0; }
 RGemQuantNormalFrames* RGemQuantNormalFrames::StaticNew()		{ GLM_NATIVE_NOT_PORTED( "RGemQuantNormalFrames::StaticNew" ); return 0; }
 
+/*-----------------------------------------------------------------------------
+	For the engine, whose view of the library's classes (Engine/Inc/Retail/
+	GlmLib.h) does not declare these members: where the stock engine read
+	them at Visual C++'s offsets (+0x90, +0x6c).
+-----------------------------------------------------------------------------*/
+
+// A blueprint as the maker of its entities.
+void* GemBlueprintGetFactory( RGemBlueprintBase* Blueprint )	{ return static_cast<IEntEntityFactory*>( Blueprint ); }
+// A model's own attributes.
+void* GemModelGetAttributes( RGemModel* Model )					{ return Model->mAttributes; }
+
 } // namespace GLM
 
 #endif

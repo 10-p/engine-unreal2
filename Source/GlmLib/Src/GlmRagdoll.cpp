@@ -526,8 +526,16 @@ bool RKarmaEntityState::StateSetup( REntEntity* Entity, const VCoords3& Ground, 
 		mWorld = *(void**)Setup->mWorld;
 		mCallback = Setup->mCallback;
 		mCallbackOwner = Setup->mCallbackOwner;
+#if U2_STOCK_ABI
 		memcpy( KarmaMemoryApi(), Setup->mMemoryApi, 6*sizeof(void*) );
 		memcpy( KarmaPoolApi(), Setup->mPoolApi, 7*sizeof(void*) );
+#else
+		// (One Karma for the engine and the library natively: the engine's interfaces are already this module's.)
+		if( KarmaMemoryApi() != Setup->mMemoryApi )
+			memcpy( KarmaMemoryApi(), Setup->mMemoryApi, 6*sizeof(void*) );
+		if( KarmaPoolApi() != Setup->mPoolApi )
+			memcpy( KarmaPoolApi(), Setup->mPoolApi, 7*sizeof(void*) );
+#endif
 		if( mCallback )
 			mCallback( 0, this );
 		Owner = Setup->mOwner;

@@ -862,7 +862,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 		if( GLevel && GLevel->GetLevelInfo()->HubStackLevel>0 )
 		{
 			TCHAR Filename[256], SavedPortal[256];
-			appSprintf( Filename, TEXT("%s") PATH_SEPARATOR TEXT("Game%i.usa"), *GSys->SavePath, GLevel->GetLevelInfo()->HubStackLevel-1 );
+			appSprintf( Filename, TEXT("%s\\Game%i.usa"), *GSys->SavePath, GLevel->GetLevelInfo()->HubStackLevel-1 );	// (a URL: a '/' would start its portal)
 			appStrcpy( SavedPortal, *URL.Portal );
 			URL = FURL( &URL, Filename, TRAVEL_Partial );
 			URL.Portal = SavedPortal;
@@ -883,7 +883,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 	{
 		// Handle loadgame.
 		guard(LoadURL);
-		FString Error, Temp=FString::Printf( TEXT("%s") PATH_SEPARATOR TEXT("Save%i.usa?load"), *GSys->SavePath, appAtoi(Option) );
+		FString Error, Temp=FString::Printf( TEXT("%s\\Save%i.usa?load"), *GSys->SavePath, appAtoi(Option) );	// (a URL: a '/' would start its portal)
 		if( LoadMap(FURL(&LastURL,*Temp,TRAVEL_Partial),NULL,NULL,Error) )
 		{
 			// Copy the hub stack.

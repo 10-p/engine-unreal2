@@ -3386,7 +3386,7 @@ void AActor::execMeshGetNodeIndexed( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(InDefault,0);
 	P_FINISH;
 	if( Mesh )
-		*(INT*)Result = (INT)Mesh->MeshGetInstance(this)->GetNodeIndexed( InIndex, InDefault );
+		*(INT*)Result = ScriptIntFromPointer( Mesh->MeshGetInstance(this)->GetNodeIndexed( InIndex, InDefault ) );
 	unguardexecSlow;
 }
 

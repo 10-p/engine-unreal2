@@ -107,6 +107,16 @@ typedef unsigned long       SIZE_T;     // Corresponds to C SIZE_T.
 // Bitfield type.
 typedef unsigned long       BITFIELD;	// For bitfields.
 
+// An integer as wide as a pointer. The stock DLLs (32-bit Visual C++) declared INT what holds a pointer (script
+// variables, alignment math): the stock-ABI build keeps that type.
+#if U2_STOCK_ABI
+typedef INT                 PTRINT;
+#elif defined(_WIN64)
+typedef unsigned __int64    PTRINT;
+#else
+typedef unsigned long       PTRINT;
+#endif
+
 // Unwanted VC++ level 4 warnings to disable.
 #pragma warning(disable : 4244) /* conversion to float, possible loss of data							*/
 #pragma warning(disable : 4699) /* creating precompiled header											*/

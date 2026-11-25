@@ -46,6 +46,10 @@ extern INT 	TotalFrames;
 
 INT CycleCount();
 
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// script mirrors: laid out as the script (and Visual C++'s /Zp4) lays them out, 8-byte members on 4
+#endif
+
 /*----------------------------------------------------------------------------
 	UFractalTexture.
 ----------------------------------------------------------------------------*/
@@ -542,6 +546,10 @@ private:
 	void BlitTexIce();
 	void BlitIceTex();
 };
+
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif
 
 /*-----------------------------------------------------------------------------
     The End.

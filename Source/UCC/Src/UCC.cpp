@@ -469,7 +469,7 @@ static INT U2SDump( const TCHAR* Parms, FFeedbackContext& Warn )
 		for( INT c=0; c<Array->Num(); c++ )
 		{
 			BYTE* Command = (BYTE*)Array->GetData() + c*Commands->Inner->ElementSize;
-			LayoutDumpLine( Ar, FString::Printf( TEXT("%d %d: "), c, *(INT*)(Command+12) ) + *(FString*)Command );
+			LayoutDumpLine( Ar, FString::Printf( TEXT("%d %d: "), c, *(INT*)(Command+sizeof(FString)) ) + *(FString*)Command );
 		}
 		Total += Array->Num();
 	}

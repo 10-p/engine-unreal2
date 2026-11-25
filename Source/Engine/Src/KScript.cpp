@@ -573,7 +573,7 @@ void AActor::execKAddImpulse( FFrame& Stack, RESULT_DECL )
 	if( !Nearest )
 		Nearest = Entity->EntityGetNode( 0, 0 );
 
-	FGlmKarmaImpulseArray* Impulses = (FGlmKarmaImpulseArray*)(ImpulseProp + 0x14);
+	FGlmKarmaImpulseArray* Impulses = (FGlmKarmaImpulseArray*)&((GLM::RKarmaImpulseProp*)ImpulseProp)->mImpulses;
 	INT ImpulseIndex = Impulses->Add(1);	// (before reading Data: Add may move it, and clang reads Data[] left to right)
 	FGlmKarmaImpulse* Item = &Impulses->Data[ ImpulseIndex ];
 	Item->Node = Nearest->NodeGetName();

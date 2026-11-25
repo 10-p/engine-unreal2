@@ -5,6 +5,9 @@
 	Revision history:
 		* Created by Andrew Scheidecker
 =============================================================================*/
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// script mirrors: laid out as the script (and Visual C++'s /Zp4) lays them out, 8-byte members on 4
+#endif
 
 /*
 	UCanvas
@@ -125,3 +128,6 @@ private:
 #endif
 };
 
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif

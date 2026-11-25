@@ -185,6 +185,9 @@ enum ECamOrientation
 
 // Struct for storing Matinee camera orientations (this is mirrored in MatObject.uc and SceneManager.uc - keep all definitions in sync!)
 class UMatSubAction;
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// a script mirror: laid out as the script (and Visual C++'s /Zp4) lays it out, 8-byte members on 4
+#endif
 struct ENGINE_API FOrientation
 {
 	// Exposed in editor
@@ -225,6 +228,9 @@ struct ENGINE_API FOrientation
 		return (MA != Other.MA);
 	}
 };
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif
 
 // Ease In and Ease Out Interpolation is done by calculating the 
 // acceleration which will cover exactly half the distance in half 
@@ -650,6 +656,7 @@ struct FBatchReference
 #include "UnStats.h"			// Performance stat gathering.
 #endif
 #include "UnObj.h"				// Standard object definitions.
+#include "UnPointerWords.h"		// C++ pointers handed to script as ints.
 #include "UnPrim.h"				// Primitive class.
 #include "UnConvexVolume.h"		// Convex volume primitive.
 #include "UnRenderResource.h"	// Render resource objects.

@@ -1127,7 +1127,7 @@ void UObjectProperty::Link( FArchive& Ar, UProperty* Prev )
 	guard(UObjectProperty::Link);
 	Super::Link( Ar, Prev );
 	ElementSize = sizeof(UObject*);
-	Offset      = Align( GetOuterUField()->GetPropertiesSize(), sizeof(UObject*) );
+	Offset      = Align( GetOuterUField()->GetPropertiesSize(), 4 );	// (also at 64 bits: the C++ mirrors are #pragma pack(4))
 	if( ((PropertyFlags & CPF_EditInline) && (PropertyFlags & CPF_ExportObject)) || (PropertyClass->ClassFlags & CLASS_AutoInstancedProps) )
 		PropertyFlags |= CPF_NeedCtorLink;
 	unguardobj;

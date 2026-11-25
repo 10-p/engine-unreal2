@@ -10,6 +10,9 @@
 	stock constructors; the functions are the stock Engine.dll's exports
 	(Src/Retail/UnRetailClasses.cpp).
 =============================================================================*/
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// script mirrors: laid out as the script (and Visual C++'s /Zp4) lays them out, 8-byte members on 4
+#endif
 
 class ENGINE_API AMeshEditProps : public UObject
 {
@@ -162,3 +165,6 @@ public:
 	virtual void GetTextureData(INT MipIndex,void* Dest,INT DestStride,ETextureFormat DestFormat,UBOOL ColoredMips=0);
 	// (no GetUTexture: the stock table ends with GetTextureData, slot 15)
 };
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif

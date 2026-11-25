@@ -511,9 +511,9 @@ void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 	UBoolProperty* Property;
 
 #if SERIAL_POINTER_INDEX
-	INT idx = *(INT*)Stack.Code;
-	checkSlow(idx < GTotalSerializedPointers);
-	Property = (UBoolProperty*) GSerializedPointers[idx];
+	INT Slot = *(INT*)Stack.Code;
+	// (a bytecode object slot holds the object's index: UnObjBas.h)
+	Property = (UBoolProperty*)SerialIndexPointer( Slot );
 #else
 	Property = *(UBoolProperty**)Stack.Code;
 #endif

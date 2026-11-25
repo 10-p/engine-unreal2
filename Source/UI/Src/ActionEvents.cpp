@@ -5,7 +5,7 @@
 // ActionEvent serialization support.
 FArchive& operator<<( FArchive &Ar, ActionEvent* &A )
 {
-	Ar << *(DWORD*)&A;
+	AR_POINTER_WORD( Ar, A );
 	if( A )
 	{
 		INT Tag;

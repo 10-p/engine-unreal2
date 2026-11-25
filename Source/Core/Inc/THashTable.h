@@ -49,7 +49,7 @@ protected:
 		friend FArchive& operator<<( FArchive& Ar, THashPair* &P )
 		{
 			guard(THashTable::THashPair*<<);
-			Ar << *(DWORD*)&P;
+			AR_POINTER_WORD( Ar, P );
 			if( P )
 			{
 				if( Ar.IsLoading() )

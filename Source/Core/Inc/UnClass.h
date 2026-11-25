@@ -810,6 +810,37 @@ private:
 };
 
 /*-----------------------------------------------------------------------------
+	Native placeholders (UnClass.cpp).
+-----------------------------------------------------------------------------*/
+
+// UStruct::Link gives a script variable that stands in for C++ data (a pointer, a table, a map) its C++ size, and
+// reports a native class whose script size is not its C++ size: fatal at 64 bits, but while `ucc-bin verifyclasses`
+// lists them all. The stock-ABI build is 32-bit Visual C++, where every stand-in already has its C++ size.
+// NATIVE_STRUCT_SIZE is the C++ size of a native class, 0 for any other struct: the size its static constructor was
+// given (natively recorded there; the stock code reads PropertiesSize, which a loaded native class has lost by then).
+#if U2_STOCK_ABI
+#define NATIVE_STRUCT_REGISTER(Struct,Size)
+#define NATIVE_STRUCT_SIZE(Struct) ((((Struct)->GetFlags() & RF_Native) && (Struct)->GetClass()==UClass::StaticClass()) ? (Struct)->PropertiesSize : 0)
+#define LINKED_PROPERTY_SIZE(Owner,Property) (Property)->GetSize()
+#define NATIVE_LAYOUT_MISMATCH(Struct,ScriptSize,NativeSize) debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), (Struct)->GetFullName(), ScriptSize, NativeSize )
+#else
+enum ENativePlaceholderKind { PH_Member, PH_ArrayElement };
+CORE_API void RegisterNativeStructSize( UStruct* Struct, INT Size );
+CORE_API INT GetNativeStructSize( UStruct* Struct );
+#define NATIVE_STRUCT_REGISTER(Struct,Size) RegisterNativeStructSize( Struct, Size )
+#define NATIVE_STRUCT_SIZE(Struct) GetNativeStructSize( Struct )
+CORE_API INT LinkedPropertySize( UStruct* Owner, UProperty* Property );
+CORE_API void NativeLayoutMismatch( UStruct* Struct, INT ScriptSize, INT NativeSize );
+CORE_API UBOOL IsNativePlaceholder( UProperty* Property );
+CORE_API INT GetNativePlaceholderCount();
+CORE_API void GetNativePlaceholder( INT i, const TCHAR*& Package, const TCHAR*& Struct, const TCHAR*& Property, INT& Size, INT& Kind, const TCHAR*& CppType );
+extern CORE_API UBOOL GLayoutWarnOnly;
+extern CORE_API INT GLayoutMismatches;
+#define LINKED_PROPERTY_SIZE(Owner,Property) LinkedPropertySize( Owner, Property )
+#define NATIVE_LAYOUT_MISMATCH(Struct,ScriptSize,NativeSize) NativeLayoutMismatch( Struct, ScriptSize, NativeSize )
+#endif
+
+/*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
 

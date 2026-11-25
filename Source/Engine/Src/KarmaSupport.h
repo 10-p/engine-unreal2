@@ -181,6 +181,11 @@ void*   MEAPI KMemCreate(size_t bytes);
 void    MEAPI KMemDestroy(void *const block);
 void*   MEAPI KMemResize(void *const block, size_t bytes);
 void*   MEAPI KMemCreateZeroed(size_t bytes);
+#if U2_STOCK_ABI
+#define KSpaceDestroy McdSpaceDestroy
+#else
+void    MEAPI KSpaceDestroy(McdSpaceID space);
+#endif
 
 void	MEAPI KPoolMallocInit(MePool* pool, int poolSize, int structSize, int alignment);
 void	MEAPI KPoolMallocDestroy(MePool* pool);

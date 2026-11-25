@@ -199,8 +199,10 @@ enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 #define __forceinline inline
 
 // Variable arguments. UC2's MSVC build routes these through appGetVarArgs(), which reads the stack
-// directly; here they are the plain va_list forms.
-#define VSNPRINTF vsnprintf
+// directly; here they are the plain va_list forms, formatted by appFormatMsvc (UnUnix.cpp): vsnprintf with the
+// stock game's (Visual C++'s) printing of floating point numbers, so exported text reads as the stock game's.
+int appFormatMsvc( char* Dest, size_t Count, const char* Fmt, va_list Args );
+#define VSNPRINTF appFormatMsvc
 
 #define GET_VARARGS(msg,len,lastarg,fmt)	\
 {	\
@@ -214,7 +216,7 @@ enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 {	\
 	va_list ArgPtr;	\
 	va_start( ArgPtr, lastarg );	\
-	vsnprintf( msg, len, fmt, ArgPtr );	\
+	VSNPRINTF( msg, len, fmt, ArgPtr );	\
 	va_end( ArgPtr );	\
 }
 

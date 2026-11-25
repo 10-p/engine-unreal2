@@ -6,18 +6,18 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
-// This is a hack, but MUST be defined for 64-bit platforms right now! --ryan.
-#ifdef __x86_64__
+// Every 64-bit target (PLATFORM_64BITS, Core.h): an object reference in bytecode keeps its 4-byte slot (the
+// packages were compiled for 32-bit pointers) and holds the object's index, INDEX_NONE for None. A native object
+// waiting for registration keeps its name and the next one in members of a pointer's size (UnObj.cpp).
+#if PLATFORM_64BITS
 #define SERIAL_POINTER_INDEX 1
-#endif
-
-#if SERIAL_POINTER_INDEX
-#define MAX_SERIALIZED_POINTERS (1024 * 64)
-extern "C" {
-    extern void *GSerializedPointers[MAX_SERIALIZED_POINTERS];
-    extern INT GTotalSerializedPointers;
-    INT SerialPointerIndex(void *ptr);
-}
+#define SerialPointerIndex(Ptr) ((Ptr) ? (INT)((UObject*)(Ptr))->GetIndex() : (INT)INDEX_NONE)
+#define SerialIndexPointer(Idx) UObject::GetIndexedObject( Idx )
+#define AUTOREGISTER_NAME StateFrame
+#define AUTOREGISTER_NEXT _Linker
+#else
+#define AUTOREGISTER_NAME Name
+#define AUTOREGISTER_NEXT _LinkerIndex
 #endif
 
 /*-----------------------------------------------------------------------------

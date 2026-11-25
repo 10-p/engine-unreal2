@@ -310,7 +310,7 @@ UStruct::UStruct( EStaticConstructor, INT InSize, const TCHAR* InName, const TCH
 ,	ConfigLink	    ( NULL )
 ,	ConstructorLink	( NULL )
 ,	FriendlyName	( /*Uninitialized*/ )
-{}
+{ NATIVE_STRUCT_REGISTER( this, InSize ); }
 UStruct::UStruct( UStruct* InSuperStruct )
 :	UField( InSuperStruct )
 ,	PropertiesSize( InSuperStruct ? InSuperStruct->GetPropertiesSize() : 0 )
@@ -354,9 +354,9 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 	guard(LinkProperties);
 	if( Props )
 	{
-		// A native class arrives here holding sizeof() of its C++ class (the UClass constructor); the script
-		// layout computed below must come out the same, or script and C++ disagree about where members are.
-		INT NativeSize = ((GetFlags() & RF_Native) && GetClass()==UClass::StaticClass()) ? PropertiesSize : 0;
+		// The sizeof() of a native class's C++ class (NATIVE_STRUCT_SIZE, UnClass.h); the script layout computed
+		// below must come out the same, or script and C++ disagree about where members are.
+		INT NativeSize = NATIVE_STRUCT_SIZE( this );
 		PropertiesSize = 0;
 		if( GetInheritanceSuper() )
 		{
@@ -375,13 +375,13 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 				if( Prev && (Prev->PropertyFlags & CPF_NoExport) && !(Property->PropertyFlags & CPF_NoExport) )
 					appThrowf( TEXT("NoExport variables must be defined last: %s"), Property->GetName() );
 				Property->Link( Ar, Prev );
-				PropertiesSize = Property->Offset + Property->GetSize();
+				PropertiesSize = Property->Offset + LINKED_PROPERTY_SIZE( this, Property );
 				Prev = Property;
 			}
 		}
 		PropertiesSize = Align(PropertiesSize,4);
 		if( NativeSize && NativeSize!=PropertiesSize )
-			debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), GetFullName(), PropertiesSize, NativeSize );
+			NATIVE_LAYOUT_MISMATCH( this, PropertiesSize, NativeSize );
 	}
 	else
 	{
@@ -1296,24 +1296,24 @@ CORE_API FArchive& operator<<( FArchive& Ar, FLabelEntry &Label )
 -----------------------------------------------------------------------------*/
 
 #if SERIAL_POINTER_INDEX
-void *GSerializedPointers[MAX_SERIALIZED_POINTERS];
-INT GTotalSerializedPointers = 0;
-
-// !!! FIXME: This has GOT to be a mad performance hit.  --ryan.
-INT SerialPointerIndex(void *ptr)
-{
-    for (INT i = 0; i < GTotalSerializedPointers; i++)
-    {
-        if (GSerializedPointers[i] == (void *) ptr)
-            return(i);
+// A bytecode object slot holds the object's index (UnObjBas.h): the disassembler below reads and writes it as
+// SerializeExpr does.
+#define SCRIPT_OBJECT(iCode) SerialIndexPointer( *(INT*)&Script(iCode) )
+#define DXFERPTR(T) \
+    { \
+        T x = NULL; \
+        if (!Ar.IsLoading()) \
+            x = (T) SCRIPT_OBJECT(iCode); \
+        Ar << x; \
+        *(INT*)&Script(iCode) = SerialPointerIndex(x); \
+        iCode += sizeof (INT); \
     }
-
-    check(GTotalSerializedPointers < MAX_SERIALIZED_POINTERS);
-    GSerializedPointers[GTotalSerializedPointers] = ptr;
-    //printf("Added new serialized pointer: number (%d) at (%p).\n", GTotalSerializedPointers, ptr);
-    return(GTotalSerializedPointers++);
-}
+#else
+#define SCRIPT_OBJECT(iCode) (*(UObject**)&Script(iCode))
+#define DXFERPTR(T) DXFER(T)
 #endif
+
+
 
 
 //
@@ -1436,20 +1436,20 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_LocalVariable:
 		{
-			Info.Logf( iCode, TEXT("LocalVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UProperty*);
+			Info.Logf( iCode, TEXT("LocalVariable %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UProperty*);
 			break;
 		}
 		case EX_InstanceVariable:
 		{
-			Info.Logf( iCode, TEXT("InstanceVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UProperty*);
+			Info.Logf( iCode, TEXT("InstanceVariable %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UProperty*);
 			break;
 		}
 		case EX_DefaultVariable:
 		{
-			Info.Logf( iCode, TEXT("DefaultVariable %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UProperty*);
+			Info.Logf( iCode, TEXT("DefaultVariable %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UProperty*);
 			break;
 		}
 		case EX_BoolVariable:		Info.Logf( iCode, TEXT("BoolVariable") );		break;
@@ -1478,8 +1478,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_FinalFunction:
 		{
-			Info.Logf( iCode, TEXT("FinalFunction %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UStruct*); // Stack node.
+			Info.Logf( iCode, TEXT("FinalFunction %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UStruct*); // Stack node.
 			while( DSUB() != EX_EndFunctionParms ); // Parms.
 			break;
 		}
@@ -1499,8 +1499,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_NativeParm:
 		{
-			Info.Logf( iCode, TEXT("NativeParm %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UProperty*);
+			Info.Logf( iCode, TEXT("NativeParm %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UProperty*);
 			break;
 		}
 		case EX_ClassContext:
@@ -1598,8 +1598,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_ObjectConst:
 		{
-			Info.Logf( iCode, TEXT("ObjectConst %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UObject*);
+			Info.Logf( iCode, TEXT("ObjectConst %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UObject*);
 			break;
 		}
 		case EX_NameConst:
@@ -1640,15 +1640,15 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_MetaCast:
 		{
-			Info.Logf( iCode, TEXT("Metacast %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UClass*);
+			Info.Logf( iCode, TEXT("Metacast %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UClass*);
 			DSUB();
 			break;
 		}
 		case EX_DynamicCast:
 		{
-			Info.Logf( iCode, TEXT("DynamicCast %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UClass*);
+			Info.Logf( iCode, TEXT("DynamicCast %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UClass*);
 			DSUB();
 			break;
 		}
@@ -1727,8 +1727,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_StructCmpEq:
 		{
-			Info.Logf( iCode, TEXT("StructCmpEq %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UStruct*); // Struct.
+			Info.Logf( iCode, TEXT("StructCmpEq %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UStruct*); // Struct.
 			Info.Logf( iCode, TEXT("StructCmpEq LeftExpression") );
 			DSUB(); // Left expr.
 			Info.Logf( iCode, TEXT("StructCmpEq RightExpression") );
@@ -1737,8 +1737,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_StructCmpNe:
 		{
-			Info.Logf( iCode, TEXT("StructCmpNe %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UStruct*); // Struct.
+			Info.Logf( iCode, TEXT("StructCmpNe %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UStruct*); // Struct.
 			Info.Logf( iCode, TEXT("StructCmpNe LeftExpression") );
 			DSUB(); // Left expr.
 			Info.Logf( iCode, TEXT("StructCmpNe RightExpression") );
@@ -1747,8 +1747,8 @@ EExprToken UStruct::SerializeExprDisasm( INT& iCode, FArchive& Ar, FDisasmInfo I
 		}
 		case EX_StructMember:
 		{
-			Info.Logf( iCode, TEXT("StructMember %s"), (*(UObject**)&Script(iCode))->GetFullName() );
-			DXFER(UProperty*); // Property.
+			Info.Logf( iCode, TEXT("StructMember %s"), SCRIPT_OBJECT(iCode)->GetFullName() );
+			DXFERPTR(UProperty*); // Property.
 			DSUB(); // Inner expr.
 			break;
 		}
@@ -1778,7 +1778,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
     { \
         T x = NULL; \
         if (!Ar.IsLoading()) \
-            x = (T) GSerializedPointers[*(INT*)&Script(iCode)]; \
+            x = (T) SCRIPT_OBJECT(iCode); \
         Ar << x; \
         *(INT*)&Script(iCode) = SerialPointerIndex(x); \
         iCode += sizeof (INT); \
@@ -2224,6 +2224,182 @@ void UConst::Serialize( FArchive& Ar )
 	unguard;
 }
 IMPLEMENT_CLASS(UConst);
+
+/*-----------------------------------------------------------------------------
+	Native placeholders.
+-----------------------------------------------------------------------------*/
+
+#if !U2_STOCK_ABI
+//
+// The game's packages were compiled for 32-bit pointers and declare as `int` the script variables that stand in for
+// C++ data script never touches: the object header, the tables of secondary C++ bases, pointers, maps. Where a
+// pointer is 8 bytes the C++ data is bigger than its stand-in, so UStruct::Link gives each one the size of its C++
+// counterpart (the property itself stays a 4-byte int). PH_Member advances the layout by Size; PH_ArrayElement makes
+// Size the element stride of an array<int> that C++ fills with pointers. CppType is the C++ spelling of one element
+// that tools/msvcabi/retail-ptrint.py writes for INT in the generated class headers (`PTRINT KarmaData`), NULL where
+// the C++ declaration is written by hand. At 32 bits every Size is the stand-in's own. Matched by name (property,
+// struct, package); checked by `ucc-bin verifyclasses` and tools/dev/layout-check.py.
+//
+struct FNativePlaceholder
+{
+	const TCHAR* Package;
+	const TCHAR* Struct;
+	const TCHAR* Property;
+	INT Size;
+	INT Kind;
+	const TCHAR* CppType;
+	const TCHAR* SizeOf;	// a native class whose C++ size the stand-in has (a byte array), Size unused
+};
+static const FNativePlaceholder GNativePlaceholders[] =
+{
+	// vtable, Index, HashNext, StateFrame, _Linker, _LinkerIndex: everything before Outer.
+	{ TEXT("Core"),   TEXT("Object"),    TEXT("ObjectInternal"), (INT)(sizeof(UObject) - sizeof(UObject*) - sizeof(DWORD) - sizeof(FName) - sizeof(UClass*)), PH_Member, NULL },
+	{ TEXT("Core"),   TEXT("Subsystem"), TEXT("ExecVtbl"),       (INT)sizeof(FExec),         PH_Member, NULL },
+	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfOut"),          (INT)sizeof(FOutputDevice), PH_Member, NULL },
+	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfExec"),         (INT)sizeof(FExec),         PH_Member, NULL },
+	{ TEXT("Engine"), TEXT("Console"),   TEXT("vtblOut"),        (INT)sizeof(FOutputDevice), PH_Member, NULL },
+	// Pointers kept in members of the generated headers.
+	{ TEXT("Engine"), TEXT("Actor"),          TEXT("CollisionTag"),    (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },
+	{ TEXT("Engine"), TEXT("Actor"),          TEXT("LightingTag"),     (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// appMalloc'd block
+	{ TEXT("Engine"), TEXT("Actor"),          TEXT("ActorTag"),        (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// appMalloc'd block
+	{ TEXT("Engine"), TEXT("KarmaParams"),    TEXT("KarmaData"),       (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// McdModelID
+	{ TEXT("Engine"), TEXT("KarmaParams"),    TEXT("KAng3"),           (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// MdtConstraintID
+	{ TEXT("Engine"), TEXT("KConstraint"),    TEXT("KConstraintData"), (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// MdtConstraintID
+	{ TEXT("Engine"), TEXT("StatLog"),        TEXT("Context"),         (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// FMD5Context*
+	{ TEXT("Engine"), TEXT("StatLogFile"),    TEXT("LogAr"),           (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// FArchive*
+	{ TEXT("Engine"), TEXT("ShadowBitmapMaterial"), TEXT("TextureInterfaces"), (INT)(2*sizeof(void*)), PH_Member, TEXT("PTRINT") },	// FAuxRenderTarget*[2]
+	{ TEXT("IpDrv"),  TEXT("InternetLink"),   TEXT("PrivateResolveInfo"), (INT)sizeof(void*), PH_Member, TEXT("PTRINT") },	// FResolveInfo*
+	// Pointers and maps in hand-written declarations (noexport classes and members, typedef'd structs).
+	{ TEXT("Core"),   TEXT("ComponentHandle"), TEXT("buffer"),         (INT)sizeof(void*), PH_Member, NULL },	// FComponentHandle: UComponent*
+	{ TEXT("Core"),   TEXT("ParticleHandle"),  TEXT("buffer"),         (INT)sizeof(void*), PH_Member, NULL },	// FParticleHandle: UParticle*
+	{ TEXT("Core"),   TEXT("NotifyInfo"),      TEXT("Target"),         (INT)sizeof(void*), PH_Member, NULL },	// FNotifyInfo: UObject*
+	{ TEXT("Core"),   TEXT("NotifyInfo"),      TEXT("NotifyFunc"),     (INT)sizeof(void*), PH_Member, NULL },	// UFunction*
+	{ TEXT("Engine"), TEXT("ActorRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member, NULL },	// FDynamicActor*
+	{ TEXT("Engine"), TEXT("LightRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member, NULL },	// FDynamicLight*
+	{ TEXT("Engine"), TEXT("ProjectorRenderInfoPtr"),           TEXT("Ptr"), (INT)sizeof(void*), PH_Member, NULL },	// FProjectorRenderInfo*
+	{ TEXT("Engine"), TEXT("StaticMeshProjectorRenderInfoPtr"), TEXT("Ptr"), (INT)sizeof(void*), PH_Member, NULL },	// FStaticProjectorInfo*
+	{ TEXT("Engine"), TEXT("Orientation"),    TEXT("MA"),              (INT)sizeof(void*), PH_Member, NULL },	// UMatSubAction* (FOrientation, Engine.h)
+	{ TEXT("Fire"),   TEXT("WaterTexture"),   TEXT("SourceFields"),    (INT)sizeof(void*), PH_Member, NULL },	// BYTE* (UnFractal.h)
+	{ TEXT("Fire"),   TEXT("WetTexture"),     TEXT("LocalSourceBitmap"), (INT)sizeof(void*), PH_Member, NULL },	// BYTE*
+	{ TEXT("Fire"),   TEXT("IceTexture"),     TEXT("LocalSource"),     (INT)sizeof(void*), PH_Member, NULL },	// BYTE* LocalSourceBitmap
+	// Room for a copy of an actor (RenderIterator.uc: byte Padding[sizeof(Actor)], 32-bit), FActorBuffer.
+	{ TEXT("Engine"), TEXT("ActorBuffer"),    TEXT("Padding"),         0, PH_Member, NULL, TEXT("Engine.Actor") },
+	{ TEXT("Engine"), TEXT("Engine"),         TEXT("Stats"),           (INT)sizeof(void*), PH_Member, NULL },	// FStats*
+	{ TEXT("Engine"), TEXT("Texture"),        TEXT("RenderInterface"), (INT)sizeof(void*), PH_Member, NULL },	// FStaticTexture*
+	{ TEXT("Engine"), TEXT("Cubemap"),        TEXT("CubemapRenderInterface"), (INT)sizeof(void*), PH_Member, NULL },	// FStaticCubemap*
+	{ TEXT("UWeb"),   TEXT("WebResponse"),    TEXT("ReplacementMap"),  (INT)sizeof(TMap<FString,FString>),      PH_Member, NULL },
+	{ TEXT("UWeb"),   TEXT("WebRequest"),     TEXT("VariableMap"),     (INT)sizeof(TMultiMap<FString,FString>), PH_Member, NULL },
+	{ TEXT("ParticleSystems"), TEXT("ParticleTemplate"), TEXT("ParticleClass"), (INT)sizeof(void*), PH_Member, NULL },	// particleClass*
+	{ TEXT("U2Dialog"), TEXT("DialogNode"), TEXT("Condition"),                   (INT)sizeof(void*), PH_Member, NULL },	// DialogCondition*
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("InputActionListenerTable"),  (INT)sizeof(void*), PH_Member, NULL },	// TMap<...>*
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("MessageAreas"),        (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<UTextArea*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("Incinerator"),         (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<UComponent*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("TickListeners"),       (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<UComponent*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("HelperTickListeners"), (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<UUIHelper*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("ActionTickListeners"), (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<ActionEvent*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("KeyListeners"),        (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<ActionEvent*>
+	{ TEXT("UI"),     TEXT("UIConsole"),      TEXT("KeyEventListeners"),   (INT)sizeof(void*), PH_ArrayElement, NULL },	// TArray<ActionEvent*>
+};
+static const FNativePlaceholder* FindNativePlaceholder( UStruct* Owner, UProperty* Property )
+{
+	UIntProperty* Int = Cast<UIntProperty>( Property );
+	UByteProperty* Byte = Int ? NULL : Cast<UByteProperty>( Property );
+	UArrayProperty* Array = Int || Byte ? NULL : Cast<UArrayProperty>( Property );
+	if( !Int && !Byte && !(Array && Cast<UIntProperty>(Array->Inner)) )
+		return NULL;
+	// Script structs are outered to their class; the package is the outermost object.
+	UObject* Package = Owner;
+	while( Package->GetOuter() )
+		Package = Package->GetOuter();
+	for( INT i=0; i<ARRAY_COUNT(GNativePlaceholders); i++ )
+	{
+		const FNativePlaceholder& P = GNativePlaceholders[i];
+		if
+		(	(P.Kind==PH_ArrayElement ? Array!=NULL : P.SizeOf ? Byte!=NULL : Int!=NULL)
+		&&	appStricmp( Property->GetName(), P.Property )==0
+		&&	appStricmp( Owner->GetName(), P.Struct )==0
+		&&	appStricmp( Package->GetName(), P.Package )==0 )
+			return &P;
+	}
+	return NULL;
+}
+static INT NativePlaceholderSize( const FNativePlaceholder& P )
+{
+	if( !P.SizeOf )
+		return P.Size;
+	UClass* Class = FindObject<UClass>( NULL, P.SizeOf );
+	INT Size = Class ? GetNativeStructSize( Class ) : 0;
+	if( !Size )
+		appErrorf( TEXT("Native placeholder %s.%s.%s: no native class %s"), P.Package, P.Struct, P.Property, P.SizeOf );
+	return Size;
+}
+INT LinkedPropertySize( UStruct* Owner, UProperty* Property )
+{
+	const FNativePlaceholder* P = Owner->GetOuter() ? FindNativePlaceholder( Owner, Property ) : NULL;
+	if( !P )
+		return Property->GetSize();
+	if( P->Kind==PH_ArrayElement )
+	{
+		((UArrayProperty*)Property)->Inner->ElementSize = P->Size;
+		return Property->GetSize();
+	}
+	return NativePlaceholderSize( *P );
+}
+UBOOL IsNativePlaceholder( UProperty* Property )
+{
+	UStruct* Owner = Cast<UStruct>( Property->GetOuter() );
+	return Owner && Owner->GetOuter() && FindNativePlaceholder( Owner, Property )!=NULL;
+}
+INT GetNativePlaceholderCount()
+{
+	return ARRAY_COUNT(GNativePlaceholders);
+}
+void GetNativePlaceholder( INT i, const TCHAR*& Package, const TCHAR*& Struct, const TCHAR*& Property, INT& Size, INT& Kind, const TCHAR*& CppType )
+{
+	const FNativePlaceholder& P = GNativePlaceholders[i];
+	Package = P.Package; Struct = P.Struct; Property = P.Property; Size = NativePlaceholderSize( P ); Kind = P.Kind; CppType = P.CppType;
+}
+
+// The C++ size of each native class, as its static constructor was given it (a loaded class's PropertiesSize no
+// longer holds it when UStruct::Link compares). Plain storage: static constructors run before any other.
+enum { MAX_NATIVE_STRUCTS = 4096 };
+static UStruct* GNativeStructs[MAX_NATIVE_STRUCTS];
+static INT GNativeStructSizes[MAX_NATIVE_STRUCTS];
+static INT GNativeStructCount;
+void RegisterNativeStructSize( UStruct* Struct, INT Size )
+{
+	if( GNativeStructCount<MAX_NATIVE_STRUCTS )
+	{
+		GNativeStructs[GNativeStructCount] = Struct;
+		GNativeStructSizes[GNativeStructCount] = Size;
+		GNativeStructCount++;
+	}
+}
+INT GetNativeStructSize( UStruct* Struct )
+{
+	if( !(Struct->GetFlags() & RF_Native) || Struct->GetClass()!=UClass::StaticClass() )
+		return 0;
+	for( INT i=GNativeStructCount-1; i>=0; i-- )
+		if( GNativeStructs[i]==Struct )
+			return GNativeStructSizes[i];
+	return 0;
+}
+
+// A native class whose script layout is not its C++ layout is read through two layouts: every member after the first
+// difference is silent corruption, and its objects are allocated at the script size. At 64 bits that stops the
+// program, but while `ucc-bin verifyclasses` lists every mismatch.
+UBOOL GLayoutWarnOnly = 0;
+INT GLayoutMismatches = 0;
+void NativeLayoutMismatch( UStruct* Struct, INT ScriptSize, INT NativeSize )
+{
+	GLayoutMismatches++;
+	debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), Struct->GetFullName(), ScriptSize, NativeSize );
+#if PLATFORM_64BITS
+	if( !GLayoutWarnOnly )
+		appErrorf( TEXT("Native class %s is %i bytes in script, %i in C++ (ucc-bin verifyclasses lists every such class)"), Struct->GetPathName(), ScriptSize, NativeSize );
+#endif
+}
+#endif
 
 /*-----------------------------------------------------------------------------
 	The End.

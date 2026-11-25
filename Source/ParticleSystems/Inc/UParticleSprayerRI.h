@@ -9,6 +9,9 @@
 	from that script and from the stock ParticleSystems.dll.
 =============================================================================*/
 
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// a script mirror: laid out as the script (and Visual C++'s /Zp4) lays it out, 8-byte members on 4
+#endif
 class PARTICLESYSTEMS_API UParticleSprayerRI : public URenderIterator
 {
 	DECLARE_CLASS(UParticleSprayerRI,URenderIterator,0,ParticleSystems)
@@ -63,3 +66,6 @@ class PARTICLESYSTEMS_API UParticleSprayerRI : public URenderIterator
 
 	AActor* GetActor( INT i ) { return (AActor*)&Actors[i]; }
 };
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif

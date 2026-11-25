@@ -58,7 +58,7 @@ public:
     INT Socket;
     INT Port;
     INT RemoteSocket;
-    INT PrivateResolveInfo;
+    PTRINT PrivateResolveInfo;
     INT DataPending;
     BYTE ReceiveMode;
     DECLARE_FUNCTION(execGetLocalIP);

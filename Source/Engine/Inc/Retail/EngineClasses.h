@@ -684,9 +684,9 @@ public:
     FLOAT LatentFloat;
     TArrayNoInit<class AActor*> Touching;
     class AActor* Deleted;
-    INT CollisionTag;
-    INT LightingTag;
-    INT ActorTag;
+    PTRINT CollisionTag;
+    PTRINT LightingTag;
+    PTRINT ActorTag;
     class APhysicsVolume* PhysicsVolume;
     FVector Location;
     FRotator Rotation;
@@ -1567,7 +1567,7 @@ struct AStatLog_eventGetLocalLogFileName_Parms
 class ENGINE_API AStatLog : public AInfo
 {
 public:
-    INT Context;
+    PTRINT Context;
     BITFIELD bWorld:1 GCC_PACK(4);
     FLOAT TimeStamp GCC_PACK(4);
     FStringNoInit LocalStandard;
@@ -1629,7 +1629,7 @@ class ENGINE_API AStatLogFile : public AStatLog
 {
 public:
     BITFIELD bWatermark:1 GCC_PACK(4);
-    INT LogAr GCC_PACK(4);
+    PTRINT LogAr GCC_PACK(4);
     FStringNoInit StatLogFile;
     FStringNoInit StatLogFinal;
     DECLARE_FUNCTION(execFileLog);
@@ -4716,7 +4716,7 @@ struct AKConstraint_eventKForceExceed_Parms
 class ENGINE_API AKConstraint : public AKActor
 {
 public:
-    INT KConstraintData;
+    PTRINT KConstraintData;
     class AActor* KConstraintActor1;
     class AActor* KConstraintActor2;
     BITFIELD bKDisableCollision:1 GCC_PACK(4);
@@ -4945,7 +4945,7 @@ public:
 class ENGINE_API UShadowBitmapMaterial : public UBitmapMaterial
 {
 public:
-    INT TextureInterfaces[2];
+    PTRINT TextureInterfaces[2];
     class AActor* ShadowActor;
     FVector LightDirection;
     FVector FrustumOrigin;
@@ -6051,8 +6051,8 @@ public:
 class ENGINE_API UKarmaParams : public UObject
 {
 public:
-    INT KarmaData;
-    INT KAng3;
+    PTRINT KarmaData;
+    PTRINT KAng3;
     FLOAT KScale;
     FLOAT KMass;
     FLOAT KLinearDamping;

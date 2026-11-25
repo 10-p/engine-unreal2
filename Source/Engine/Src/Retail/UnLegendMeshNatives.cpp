@@ -36,7 +36,7 @@ void AActor::execMeshGetNodeNamed( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX(InDefault,0);
 	P_FINISH;
 	if( Mesh )
-		*(INT*)Result = (INT)Mesh->MeshGetInstance(this)->GetNodeNamed( *InNameStr, InDefault );
+		*(INT*)Result = ScriptIntFromPointer( Mesh->MeshGetInstance(this)->GetNodeNamed( *InNameStr, InDefault ) );
 	else
 		*(INT*)Result = 0;
 	unguardexecSlow;
@@ -75,7 +75,7 @@ void AActor::execMeshNodeGetIndex( FFrame& Stack, RESULT_DECL )
 	P_GET_INT(InNode);
 	P_FINISH;
 	if( Mesh )
-		*(INT*)Result = Mesh->MeshGetInstance(this)->NodeGetIndex( (HMeshNode)InNode );
+		*(INT*)Result = Mesh->MeshGetInstance(this)->NodeGetIndex( (HMeshNode)ScriptIntToPointer( InNode ) );
 	else
 		*(INT*)Result = 0;
 	unguardexecSlow;
@@ -89,7 +89,7 @@ void AActor::execMeshNodeGetTranslation( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		*(FVector*)Result = Mesh->MeshGetInstance(this)->NodeGetTranslation( (HMeshNode)InNode, (EMeshNodeRelType)InRelType );
+		*(FVector*)Result = Mesh->MeshGetInstance(this)->NodeGetTranslation( (HMeshNode)ScriptIntToPointer( InNode ), (EMeshNodeRelType)InRelType );
 	else
 		*(FVector*)Result = FVector(0,0,0);
 	unguardexecSlow;
@@ -104,7 +104,7 @@ void AActor::execMeshNodeSetTranslation( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		Mesh->MeshGetInstance(this)->NodeSetTranslation( (HMeshNode)InNode, InTranslation, (EMeshNodeRelType)InRelType );
+		Mesh->MeshGetInstance(this)->NodeSetTranslation( (HMeshNode)ScriptIntToPointer( InNode ), InTranslation, (EMeshNodeRelType)InRelType );
 	unguardexecSlow;
 }
 
@@ -116,7 +116,7 @@ void AActor::execMeshNodeGetRotation( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		*(FRotator*)Result = Mesh->MeshGetInstance(this)->NodeGetRotation( (HMeshNode)InNode, (EMeshNodeRelType)InRelType );
+		*(FRotator*)Result = Mesh->MeshGetInstance(this)->NodeGetRotation( (HMeshNode)ScriptIntToPointer( InNode ), (EMeshNodeRelType)InRelType );
 	else
 		*(FRotator*)Result = FRotator(0,0,0);
 	unguardexecSlow;
@@ -131,7 +131,7 @@ void AActor::execMeshNodeSetRotation( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		Mesh->MeshGetInstance(this)->NodeSetRotation( (HMeshNode)InNode, InRotation, (EMeshNodeRelType)InRelType );
+		Mesh->MeshGetInstance(this)->NodeSetRotation( (HMeshNode)ScriptIntToPointer( InNode ), InRotation, (EMeshNodeRelType)InRelType );
 	unguardexecSlow;
 }
 
@@ -143,7 +143,7 @@ void AActor::execMeshNodeGetScale( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		*(FVector*)Result = Mesh->MeshGetInstance(this)->NodeGetScale( (HMeshNode)InNode, (EMeshNodeRelType)InRelType );
+		*(FVector*)Result = Mesh->MeshGetInstance(this)->NodeGetScale( (HMeshNode)ScriptIntToPointer( InNode ), (EMeshNodeRelType)InRelType );
 	else
 		*(FVector*)Result = FVector(1,1,1);
 	unguardexecSlow;
@@ -158,7 +158,7 @@ void AActor::execMeshNodeSetScale( FFrame& Stack, RESULT_DECL )
 	P_GET_BYTE_OPTX(InRelType,0);
 	P_FINISH;
 	if( Mesh )
-		Mesh->MeshGetInstance(this)->NodeSetScale( (HMeshNode)InNode, InScale, (EMeshNodeRelType)InRelType );
+		Mesh->MeshGetInstance(this)->NodeSetScale( (HMeshNode)ScriptIntToPointer( InNode ), InScale, (EMeshNodeRelType)InRelType );
 	unguardexecSlow;
 }
 

@@ -50,7 +50,7 @@ void FTimerManager::Serialize( FArchive& Ar )
 		// (mdf) hack to fix timer garbage in some levels (including some effects packages)
 		// always write out NULL data
 		FTimerManager* Dummy = NULL;
-		Ar << *(DWORD*)&Dummy;
+		AR_POINTER_WORD( Ar, Dummy );
 
 		if( Dummy )
 		{
@@ -69,7 +69,7 @@ void FTimerManager::Serialize( FArchive& Ar )
 		if( Ar.IsSaving() )
 		{
 			// saving when not in editor should be fine (saved game)
-			Ar << *(DWORD*)&_Instance;
+			AR_POINTER_WORD( Ar, _Instance );
 
 		   	if( _Instance )
 				Ar << *_Instance;
@@ -77,7 +77,7 @@ void FTimerManager::Serialize( FArchive& Ar )
 		else if( Ar.IsLoading() )
 		{
 			FTimerManager* Dummy = NULL;
-			Ar << *(DWORD*)&Dummy;
+			AR_POINTER_WORD( Ar, Dummy );
 
 			// NOTE #1: (mdf) we should never write a NULL timer into _Instance (e.g.
 			// if you load a level and associated particle effects (levels) are 
@@ -93,7 +93,7 @@ void FTimerManager::Serialize( FArchive& Ar )
 		}
 		else
 		{
-			Ar << *(DWORD*)&_Instance;
+			AR_POINTER_WORD( Ar, _Instance );
 
 			//debugf( TEXT("FTimerManager (trans) _Instance: %08x"), _Instance ); //!!mdf - tbr:
 

@@ -216,6 +216,119 @@ CORE_API FLOAT appFrand()
 {
 	return appRand() / (FLOAT)0x7fff;
 }
+
+// The Microsoft C runtime's qsort (MSVCR70.dll 0x7c00317f), under the C library's name so that every statically
+// linked caller has it: elements that compare equal come out in its order, which the game's behaviour follows.
+static inline void MsvcQsortSwap( char* A, char* B, size_t Width )
+{
+	if( A != B )
+		while( Width-- )
+		{
+			char T = *A;
+			*A++ = *B;
+			*B++ = T;
+		}
+}
+static void MsvcQsortShort( char* Lo, char* Hi, size_t Width, int (*Compare)(const void*, const void*) )
+{
+	while( Hi > Lo )
+	{
+		char* Max = Lo;
+		for( char* P=Lo+Width; P<=Hi; P+=Width )
+			if( Compare( P, Max ) > 0 )
+				Max = P;
+		MsvcQsortSwap( Max, Hi, Width );
+		Hi -= Width;
+	}
+}
+extern "C" void qsort( void* Base, size_t Num, size_t Width, int (*Compare)(const void*, const void*) )
+{
+	enum { STACK_SIZE = 8*sizeof(void*) - 2 };
+	char*	LoStack[STACK_SIZE];
+	char*	HiStack[STACK_SIZE];
+	INT		StackPtr = 0;
+	if( Num < 2 || Width == 0 )
+		return;
+	char*	Lo = (char*)Base;
+	char*	Hi = (char*)Base + Width*(Num - 1);
+	for( ;; )
+	{
+		size_t Size = (Hi - Lo)/Width + 1;
+		if( Size <= 8 )
+			MsvcQsortShort( Lo, Hi, Width, Compare );
+		else
+		{
+			char* Mid = Lo + (Size/2)*Width;
+			if( Compare( Lo, Mid ) > 0 )
+				MsvcQsortSwap( Lo, Mid, Width );
+			if( Compare( Lo, Hi ) > 0 )
+				MsvcQsortSwap( Lo, Hi, Width );
+			if( Compare( Mid, Hi ) > 0 )
+				MsvcQsortSwap( Mid, Hi, Width );
+			char*	LoGuy = Lo;
+			char*	HiGuy = Hi;
+			for( ;; )
+			{
+				if( Mid > LoGuy )
+				{
+					do LoGuy += Width; while( LoGuy < Mid && Compare( LoGuy, Mid ) <= 0 );
+				}
+				if( Mid <= LoGuy )
+				{
+					do LoGuy += Width; while( LoGuy <= Hi && Compare( LoGuy, Mid ) <= 0 );
+				}
+				do HiGuy -= Width; while( HiGuy > Mid && Compare( HiGuy, Mid ) > 0 );
+				if( HiGuy < LoGuy )
+					break;
+				MsvcQsortSwap( LoGuy, HiGuy, Width );
+				if( Mid == HiGuy )
+					Mid = LoGuy;
+			}
+			HiGuy += Width;
+			if( Mid < HiGuy )
+			{
+				do HiGuy -= Width; while( HiGuy > Mid && Compare( HiGuy, Mid ) == 0 );
+			}
+			if( Mid >= HiGuy )
+			{
+				do HiGuy -= Width; while( HiGuy > Lo && Compare( HiGuy, Mid ) == 0 );
+			}
+			// The smaller part next, the larger one onto the stack.
+			if( HiGuy - Lo >= Hi - LoGuy )
+			{
+				if( Lo < HiGuy )
+				{
+					LoStack[StackPtr] = Lo;
+					HiStack[StackPtr] = HiGuy;
+					StackPtr++;
+				}
+				if( LoGuy < Hi )
+				{
+					Lo = LoGuy;
+					continue;
+				}
+			}
+			else
+			{
+				if( LoGuy < Hi )
+				{
+					LoStack[StackPtr] = LoGuy;
+					HiStack[StackPtr] = Hi;
+					StackPtr++;
+				}
+				if( Lo < HiGuy )
+				{
+					Hi = HiGuy;
+					continue;
+				}
+			}
+		}
+		if( --StackPtr < 0 )
+			return;
+		Lo = LoStack[StackPtr];
+		Hi = HiStack[StackPtr];
+	}
+}
 #endif
 static INT		SRandSeed = 0;
 static FLOAT	SRandTemp = 1.f;

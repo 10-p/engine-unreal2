@@ -1,3 +1,6 @@
+#if !U2_STOCK_ABI
+#pragma pack (push,4)	// script mirrors: laid out as the script (and Visual C++'s /Zp4) lays them out, 8-byte members on 4
+#endif
 class AFluidSurfaceInfo;
 
 class ENGINE_API UFluidSurfacePrimitive : public UPrimitive
@@ -234,3 +237,6 @@ public:
 	virtual INT GetSize();
 	virtual void GetContents(INDEXDATA* Data);
 };
+#if !U2_STOCK_ABI
+#pragma pack (pop)
+#endif

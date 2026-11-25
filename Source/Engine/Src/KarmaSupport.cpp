@@ -490,7 +490,7 @@ void MEAPI KTermLevelKarma( ULevel* level )
 		}
 		if( level->KSpace )
 		{
-			McdSpaceDestroy( level->KSpace );
+			KSpaceDestroy( level->KSpace );
 			level->KSpace = NULL;
 		}
 		if( level->KWorld )

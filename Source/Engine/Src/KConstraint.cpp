@@ -45,7 +45,7 @@ McdModelID AKConstraint::getKModel()
 
 MdtConstraintID AKConstraint::getKConstraint()
 {
-    return ((MdtConstraintID)this->KConstraintData);
+    return ((MdtConstraintID)(PTRINT)this->KConstraintData);
 }
 
 void AKConstraint::KUpdateConstraintParams() {}; // nothing to do for base class

@@ -456,7 +456,7 @@ GLM::REntEntity* ULegendMeshInstance::GetEntity( INT bNoCreate )
 				return NULL;
 			}
 			Blueprint = LegendFindBlueprint( Mesh->GetName(), ULegendMesh::StaticWorkspace );
-			Mesh->Factory = Blueprint ? (GLM::IEntFactory*)((BYTE*)Blueprint + 0x90) : NULL;
+			Mesh->Factory = Blueprint ? GLM_BLUEPRINT_FACTORY( Blueprint ) : NULL;
 			if( !Mesh->Factory )
 			{
 				GLog->Logf( NAME_Warning, TEXT("ULegendMeshInstance::GetEntity: Cannot construct entity (no factory)") );
@@ -476,8 +476,8 @@ GLM::REntEntity* ULegendMeshInstance::GetEntity( INT bNoCreate )
 			BYTE* Model = ModelObject ? (BYTE*)ModelObject->Cast( GLM::RGemModel::StaticGetClass() ) : NULL;
 			if( Model )
 			{
-				// (The model's own values are at 0x6c of it.)
-				GLM::IEntProps* ModelProps = *(GLM::IEntProps**)(Model + 0x6c);
+				// (The model's own values: at 0x6c of it in the stock library.)
+				GLM::IEntProps* ModelProps = GLM_MODEL_PROPS( Model );
 				GLM::REntNode* Node = Entity->EntityGetNodeNamed( ModelProps->PropGetString( ModelProps->PropFind( "WeaponNode", 0 ), "handpointr02" ), false );
 				Mesh->NodeWeapon = Node ? Node->NodeGetIndex() : (DWORD)-1;
 			}
@@ -1419,7 +1419,7 @@ INT ULegendMesh::StaticLoadPackages( const TCHAR* Prefix, INT bQuiet )
 		return 0;
 	if( !Prefix || !*Prefix )
 		Prefix = TEXT("Glm");
-	for( GLM::RGemTreeItem::FTreeLink* Link=StaticWorkspace->mChildren.mNext; Link && Link->mOwner; Link=Link->mNext )
+	for( GLM::RGemTreeItem::FTreeLink* Link=StaticWorkspace->mChildren.mNext; GLM_TREE_CHILD( Link, StaticWorkspace ); Link=Link->mNext )
 	{
 		if( Link->mOwner->Cast( GLM::RGemFolder::StaticGetClass() ) )
 		{
@@ -1446,12 +1446,12 @@ static GLM::RGemBlueprintBase* LegendFindBlueprint( const TCHAR* Name, GLM::RGem
 {
 	if( !Folder )
 		return NULL;
-	for( GLM::RGemTreeItem::FTreeLink* Link=Folder->mChildren.mNext; Link && Link->mOwner; Link=Link->mNext )
+	for( GLM::RGemTreeItem::FTreeLink* Link=Folder->mChildren.mNext; GLM_TREE_CHILD( Link, Folder ); Link=Link->mNext )
 	{
 		GLM::RGemTreeItem* Item = Link->mOwner;
 		if( Item->Cast( GLM::RGemFile::StaticGetClass() ) )
 		{
-			for( GLM::RGemTreeItem::FTreeLink* In=Item->mChildren.mNext; In && In->mOwner; In=In->mNext )
+			for( GLM::RGemTreeItem::FTreeLink* In=Item->mChildren.mNext; GLM_TREE_CHILD( In, Item ); In=In->mNext )
 				if( In->mOwner->Cast( GLM::RGemBlueprintBase::StaticGetClass() ) )
 					if( appStricmp( Name, appFromAnsi(In->mOwner->GemItemGetName()) )==0 )
 						return (GLM::RGemBlueprintBase*)In->mOwner->Cast( GLM::RGemBlueprintBase::StaticGetClass() );

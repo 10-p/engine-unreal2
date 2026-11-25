@@ -121,7 +121,7 @@ template< class T > inline T Clamp( const T X, const T Min, const T Max )
 }
 template< class T > inline T Align( const T Ptr, INT Alignment )
 {
-	return (T)(((DWORD)Ptr + Alignment - 1) & ~(Alignment-1));
+	return (T)(((PTRINT)Ptr + Alignment - 1) & ~(Alignment-1));
 }
 template< class T > inline void Exchange( T& A, T& B )
 {
@@ -181,7 +181,7 @@ inline DWORD GetTypeHash( const TCHAR* S )
 
 // Offset of a struct member.
 #define STRUCT_OFFSET( struc, member ) \
-	( (INT)&((struc*)NULL)->member )
+	( (INT)(PTRINT)&((struc*)NULL)->member )
 
 /*-----------------------------------------------------------------------------
 	Allocators.
@@ -2116,7 +2116,7 @@ public:
 		for( INT i=Hash[(GetTypeHash(Key) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
 			if( Pairs(i).Key==Key )
 				return Pairs(i).Value;
-		return (TI) NULL;
+		return (TI) 0;	// (Visual C++'s NULL: an FString value is FString(INT) "0")
 		unguardSlow;
 	}
 	const TI* Find( const TK& Key ) const

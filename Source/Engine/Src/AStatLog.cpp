@@ -257,11 +257,11 @@ void AStatLogFile::execOpenLog( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	GFileManager->MakeDirectory( TEXT("..") PATH_SEPARATOR TEXT("Logs") );
-	LogAr = (INT) GFileManager->CreateFileWriter( *StatLogFile, FILEWRITE_EvenIfReadOnly );
+	LogAr = (PTRINT) GFileManager->CreateFileWriter( *StatLogFile, FILEWRITE_EvenIfReadOnly );
 	if( bWorld )
 	{
-		Context = (INT) new FMD5Context;
-		appMD5Init((FMD5Context*) Context);
+		Context = (PTRINT) new FMD5Context;
+		appMD5Init((FMD5Context*)(PTRINT) Context);
 	}
 
 	unguardexec;
@@ -274,11 +274,11 @@ void AStatLogFile::execCloseLog( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	if( Context )
-		delete (FMD5Context*)Context;
+		delete (FMD5Context*)(PTRINT)Context;
 	Context = 0;
 
 	if( LogAr )
-		delete (FArchive*)LogAr;
+		delete (FArchive*)(PTRINT)LogAr;
 	LogAr = 0;
 
 	GFileManager->Move( *StatLogFinal, *StatLogFile, 1, 1, 1 );
@@ -295,7 +295,7 @@ void AStatLogFile::execWatermark( FFrame& Stack, RESULT_DECL )
 
 	// Update the context...
 	EventString += TEXT("\r\n");
-	appMD5Update( (FMD5Context*) Context, (BYTE*)*EventString, EventString.Len()*sizeof(TCHAR) );
+	appMD5Update( (FMD5Context*)(PTRINT) Context, (BYTE*)*EventString, EventString.Len()*sizeof(TCHAR) );
 
 	unguardexec;
 }
@@ -327,8 +327,8 @@ void AStatLogFile::execGetChecksum( FFrame& Stack, RESULT_DECL )
 
 	BYTE Digest[16];
 
-	appMD5Update( (FMD5Context*) Context, Secret, 16 );
-	appMD5Final( Digest, (FMD5Context*) Context ); // Outputs a 16 byte digest.
+	appMD5Update( (FMD5Context*)(PTRINT) Context, Secret, 16 );
+	appMD5Final( Digest, (FMD5Context*)(PTRINT) Context ); // Outputs a 16 byte digest.
 
 	// Copy each byte into a string of arbitrary character size. (UNICODE safe.)
 	for( INT i=0; i<16; i++ )
@@ -344,7 +344,7 @@ void AStatLogFile::execFileFlush( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	if( LogAr )
-		((FArchive*)LogAr)->Flush();
+		((FArchive*)(PTRINT)LogAr)->Flush();
 
 	unguardexec;
 }
@@ -370,12 +370,12 @@ void AStatLogFile::execFileLog( FFrame& Stack, RESULT_DECL )
 			EncodedString += FString::Printf(TEXT("%c"), c);
 		}
 		if ( LogAr )
-			((FArchive*)LogAr)->Serialize( const_cast<TCHAR*>(*EncodedString), EncodedString.Len()*sizeof(TCHAR) );
+			((FArchive*)(PTRINT)LogAr)->Serialize( const_cast<TCHAR*>(*EncodedString), EncodedString.Len()*sizeof(TCHAR) );
 	}
 	else
 	{
 		if( LogAr )
-			((FArchive*)LogAr)->Serialize( const_cast<TCHAR*>(*LogString), LogString.Len()*sizeof(TCHAR) );
+			((FArchive*)(PTRINT)LogAr)->Serialize( const_cast<TCHAR*>(*LogString), LogString.Len()*sizeof(TCHAR) );
 	}
 
 	unguardexec;

@@ -1063,6 +1063,370 @@ CORE_API FLOAT _wtof( const TCHAR* Str )
 
 #endif
 
+/*-----------------------------------------------------------------------------
+	Formatted text with Visual C++'s printing of floating point numbers.
+-----------------------------------------------------------------------------*/
+
+#include <stddef.h>
+#include <wchar.h>
+
+// The digits Visual C++ 7's runtime (msvcr70, the stock game's) prints a double from: the exact decimal digits of
+// its value (at least Needed of them, fewer where they end), DecPt the place of the decimal point after the first
+// digit; infinities and NaNs are the digit strings 1#INF, 1#IND (the negative quiet NaN of invalid operations), 1#QNAN
+// and 1#SNAN with DecPt 1. The C library gives correctly rounded digits: they are exact when asked for at least as many
+// as the value has (M * 2^B with M odd has at most digits(M) + -B*log10(5) + 1 of them when B < 0); otherwise the first
+// Needed are exact unless a carry reached them, which leaves only zeros after them, and then all are taken (a double
+// has at most 767 significant digits).
+static void MsvcFloatDigits( double Value, int Needed, char* Digits, int& DecPt, UBOOL& Negative )
+{
+	QWORD Bits;
+	appMemcpy( &Bits, &Value, sizeof(Bits) );
+	Negative = (Bits >> 63) != 0;
+	QWORD Fraction = Bits & ((((QWORD)1)<<52)-1);
+	if( ((Bits >> 52) & 0x7ff)==0x7ff )
+	{
+		strcpy( Digits, Fraction==0 ? "1#INF" : (Negative && Fraction==(((QWORD)1)<<51)) ? "1#IND" : (Fraction & (((QWORD)1)<<51)) ? "1#QNAN" : "1#SNAN" );
+		DecPt = 1;
+		return;
+	}
+	if( Value==0.0 )
+	{
+		strcpy( Digits, "0" );
+		DecPt = 0;
+		return;
+	}
+	if( Negative )
+		Value = -Value;
+	int Exp2;
+	QWORD M = (QWORD)ldexp( frexp( Value, &Exp2 ), 53 );
+	int B = Exp2 - 53;
+	while( M && !(M & 1) )
+	{
+		M >>= 1;
+		B++;
+	}
+	int Significant = B>=0 ? (int)log10( Value ) + 2 : (int)log10( (double)M ) + 2 + (int)(-B * 0.69897000433601880479);
+	char Temp[900];
+	Needed = Clamp( Needed, 1, 780 );
+	int Asked = Min( Clamp( Significant, Needed, Needed+24 ), 800 );
+	for( ;; )
+	{
+		snprintf( Temp, sizeof(Temp), "%.*e", Asked-1, Value );
+		UBOOL Carried = Significant>Asked;
+		for( int i=Needed; i<Asked && Carried; i++ )
+			Carried = Temp[i<1 ? 0 : i+1]=='0';
+		if( !Carried || Asked>=800 )
+			break;
+		Asked = 800;
+	}
+	// "d.ddd...e+XX": the first digit, the others after the point, the exponent after them.
+	Digits[0] = Temp[0];
+	int Count = 1;
+	const char* T = Temp + (Temp[1]=='.' ? 2 : 1);
+	while( *T>='0' && *T<='9' && Count<Needed )
+		Digits[Count++] = *T++;
+	Digits[Count] = 0;
+	const char* E = strchr( Temp, 'e' );
+	DecPt = (E ? atoi( E+1 ) : 0) + 1;
+}
+
+// Count digits of Digits (zeros after its end), the last rounded half up by the next one as characters (so a NaN's
+// letters round too); a carry into a new first digit moves DecPt. Out holds Count digits, or Count+1 after a carry.
+static void MsvcRoundDigits( const char* Digits, int Count, int& DecPt, char* Out )
+{
+	char* P = Out;
+	*P++ = '0';
+	const char* M = Digits;
+	for( int i=0; i<Count; i++ )
+		*P++ = *M ? *M++ : '0';
+	*P = 0;
+	if( Count>=0 && *M>='5' )
+	{
+		P--;
+		while( *P=='9' )
+			*P-- = '0';
+		*P += 1;
+	}
+	if( *Out=='1' )
+		DecPt++;
+	else
+		memmove( Out, Out+1, strlen(Out+1)+1 );
+}
+
+// One %e %f %g conversion as Visual C++'s printf makes it (sign apart): Out gets the text, Negative the sign.
+static void MsvcFormatFloat( double Value, char Conv, int Precision, UBOOL Alternate, char* Out, UBOOL& Negative )
+{
+	char Digits[800], Rounded[1200];
+	int DecPt;
+	char Kind = (char)(Conv | 0x20);
+	// The exact digits as far as the rounding digit; for %f that depends on the decimal exponent, here an upper bound
+	// from the binary one (Value < 2^Exp2).
+	int Needed = Precision + 2;
+	if( Kind=='f' && Value==Value && Value-Value==0.0 && Value!=0.0 )
+	{
+		int Exp2;
+		frexp( Value, &Exp2 );
+		Needed = Precision + Max( (int)floor( Exp2 * 0.30102999566398119521 ), -400 ) + 3;
+	}
+	MsvcFloatDigits( Value, Needed, Digits, DecPt, Negative );
+	UBOOL Caps = Conv=='E' || Conv=='G';
+	if( Kind=='g' )
+	{
+		int Magnitude = DecPt - 1;
+		MsvcRoundDigits( Digits, Precision, DecPt, Rounded );
+		UBOOL Expanded = DecPt-1 > Magnitude;
+		if( Expanded )
+			Rounded[Precision] = 0;
+		Magnitude = DecPt - 1;
+		Kind = (Magnitude < -4 || Magnitude >= Precision) ? 'e' : 'f';
+		Precision = Kind=='e' ? Precision-1 : Precision-DecPt;
+	}
+	else
+	{
+		MsvcRoundDigits( Digits, Kind=='e' ? Precision+1 : Precision+DecPt, DecPt, Rounded );
+		if( Kind=='e' )
+			Rounded[Precision+1] = 0;
+	}
+	char* P = Out;
+	if( Kind=='e' )
+	{
+		*P++ = Rounded[0];
+		if( Precision>0 )
+		{
+			*P++ = '.';
+			for( int i=0; i<Precision; i++ )
+				*P++ = Rounded[1+i] ? Rounded[1+i] : '0';
+		}
+		int Exponent = Digits[0]!='0' ? DecPt-1 : 0;
+		P += sprintf( P, "%c%c%03d", Caps ? 'E' : 'e', Exponent<0 ? '-' : '+', Exponent<0 ? -Exponent : Exponent );
+	}
+	else
+	{
+		const char* R = Rounded;
+		if( DecPt<=0 )
+			*P++ = '0';
+		else
+			for( int i=0; i<DecPt; i++ )
+				*P++ = *R ? *R++ : '0';
+		if( Precision>0 )
+		{
+			*P++ = '.';
+			int Zeros = DecPt<0 ? Min( Precision, -DecPt ) : 0;
+			for( int i=0; i<Precision; i++ )
+				*P++ = i<Zeros ? '0' : *R ? *R++ : '0';
+		}
+	}
+	*P = 0;
+	if( Alternate && Precision==0 && !strchr( Out, '.' ) )
+	{
+		// A decimal point before the exponent, or at the end.
+		char* E = Out;
+		while( *E && *E!='e' && *E!='E' )
+			E++;
+		memmove( E+1, E, strlen(E)+1 );
+		*E = '.';
+	}
+	if( (Conv|0x20)=='g' && !Alternate )
+	{
+		// Trailing zeros of the fraction go, and a decimal point left alone.
+		char* Dot = strchr( Out, '.' );
+		if( Dot )
+		{
+			char* Stop = Dot;
+			while( *Stop && *Stop!='e' && *Stop!='E' )
+				Stop++;
+			char* Last = Stop - 1;
+			while( *Last=='0' )
+				Last--;
+			if( Last==Dot )
+				Last--;
+			memmove( Last+1, Stop, strlen(Stop)+1 );
+		}
+	}
+}
+
+// vsnprintf with Visual C++'s %e %E %f %F %g %G (VSNPRINTF, UnGnuG.h: every formatted text of the engine). The other
+// conversions are the C library's, one at a time; a format without floating point conversions goes to vsnprintf
+// whole. Returns the length of the whole text, as vsnprintf.
+int appFormatMsvc( char* Dest, size_t Count, const char* Fmt, va_list Args )
+{
+	UBOOL HasFloat = 0;
+	for( const char* F=Fmt; *F && !HasFloat; F++ )
+	{
+		if( *F!='%' )
+			continue;
+		F++;
+		while( *F && strchr( "-+ #0123456789.*hlLqjztI", *F ) )
+			F++;
+		if( !*F )
+			break;
+		HasFloat = strchr( "eEfFgG", *F )!=NULL;
+	}
+	if( !HasFloat )
+		return vsnprintf( Dest, Count, Fmt, Args );
+
+	size_t Len = 0;
+	#define MSVC_OUT_CHAR(c) { if( Len+1<Count ) Dest[Len] = (c); Len++; }
+	char Spec[64], Text[720];
+	for( const char* F=Fmt; *F; )
+	{
+		if( *F!='%' )
+		{
+			MSVC_OUT_CHAR( *F );
+			F++;
+			continue;
+		}
+		const char* Start = F++;
+		if( *F=='%' )
+		{
+			MSVC_OUT_CHAR( '%' );
+			F++;
+			continue;
+		}
+		// Flags, width, precision ('*' taken from the arguments), length.
+		UBOOL Left=0, Plus=0, Space=0, Alternate=0, Zero=0;
+		for( ; *F && strchr( "-+ #0", *F ); F++ )
+			switch( *F ) { case '-': Left=1; break; case '+': Plus=1; break; case ' ': Space=1; break; case '#': Alternate=1; break; default: Zero=1; }
+		int Width = 0, Precision = -1;
+		if( *F=='*' )
+		{
+			Width = va_arg( Args, int );
+			if( Width<0 ) { Left = 1; Width = -Width; }
+			F++;
+		}
+		else
+			while( *F>='0' && *F<='9' )
+				Width = Width*10 + (*F++ - '0');
+		if( *F=='.' )
+		{
+			F++;
+			Precision = 0;
+			if( *F=='*' )
+			{
+				Precision = va_arg( Args, int );
+				F++;
+			}
+			else
+				while( *F>='0' && *F<='9' )
+					Precision = Precision*10 + (*F++ - '0');
+		}
+		const char* LengthStart = F;
+		while( *F && strchr( "hlLqjztI", *F ) )
+		{
+			if( *F=='I' && F[1]=='6' && F[2]=='4' )
+				F += 3;
+			else if( *F=='I' && F[1]=='3' && F[2]=='2' )
+				F += 3;
+			else
+				F++;
+		}
+		char Length[8];
+		int LengthLen = Min<int>( (int)(F-LengthStart), 7 );
+		appMemcpy( Length, LengthStart, LengthLen );
+		Length[LengthLen] = 0;
+		char Conv = *F;
+		if( !Conv )
+			break;
+		F++;
+		if( strchr( "eEfFgG", Conv ) )
+		{
+			double Value = strchr( Length, 'L' ) ? (double)va_arg( Args, long double ) : va_arg( Args, double );
+			if( Precision<0 )
+				Precision = 6;
+			else if( Precision==0 && (Conv|0x20)=='g' )
+				Precision = 1;
+			Precision = Min( Precision, 340 );
+			UBOOL Negative;
+			MsvcFormatFloat( Value, Conv, Precision, Alternate, Text, Negative );
+			const char* Prefix = Negative ? "-" : Plus ? "+" : Space ? " " : "";
+			int TextLen = (int)strlen(Text), PrefixLen = (int)strlen(Prefix);
+			int Padding = Width - TextLen - PrefixLen;
+			if( !Left && !Zero )
+				for( int i=0; i<Padding; i++ ) MSVC_OUT_CHAR( ' ' );
+			for( int i=0; i<PrefixLen; i++ ) MSVC_OUT_CHAR( Prefix[i] );
+			if( Zero && !Left )
+				for( int i=0; i<Padding; i++ ) MSVC_OUT_CHAR( '0' );
+			for( int i=0; i<TextLen; i++ ) MSVC_OUT_CHAR( Text[i] );
+			if( Left )
+				for( int i=0; i<Padding; i++ ) MSVC_OUT_CHAR( ' ' );
+			continue;
+		}
+		// Any other conversion: the C library's, given this one argument.
+		char* S = Spec;
+		S += sprintf( S, "%%%s%s%s%s%s", Left ? "-" : "", Plus ? "+" : "", Space ? " " : "", Alternate ? "#" : "", Zero ? "0" : "" );
+		if( Width>0 )
+			S += sprintf( S, "%d", Width );
+		if( Precision>=0 )
+			S += sprintf( S, ".%d", Precision );
+		UBOOL Long = strchr( Length, 'l' )!=NULL, LongLong = strstr( Length, "ll" ) || strstr( Length, "I64" ) || strchr( Length, 'q' ) || strchr( Length, 'j' );
+		UBOOL Size = strchr( Length, 'z' ) || strchr( Length, 't' );
+		UBOOL Short = strchr( Length, 'h' )!=NULL;
+		char* Out = Text;
+		int Needed;
+		switch( Conv )
+		{
+			case 'd': case 'i':
+				S += sprintf( S, "ll%c", Conv );
+				Needed = snprintf( Out, sizeof(Text), Spec, LongLong ? va_arg( Args, long long ) : Size ? (long long)va_arg( Args, ptrdiff_t ) : Long ? (long long)va_arg( Args, long ) : Short ? (long long)(short)va_arg( Args, int ) : (long long)va_arg( Args, int ) );
+				break;
+			case 'o': case 'u': case 'x': case 'X':
+				S += sprintf( S, "ll%c", Conv );
+				Needed = snprintf( Out, sizeof(Text), Spec, LongLong ? va_arg( Args, unsigned long long ) : Size ? (unsigned long long)va_arg( Args, size_t ) : Long ? (unsigned long long)va_arg( Args, unsigned long ) : Short ? (unsigned long long)(unsigned short)va_arg( Args, unsigned int ) : (unsigned long long)va_arg( Args, unsigned int ) );
+				break;
+			case 'c':
+				S += sprintf( S, Long ? "lc" : "c" );
+				Needed = Long ? snprintf( Out, sizeof(Text), Spec, va_arg( Args, wint_t ) ) : snprintf( Out, sizeof(Text), Spec, va_arg( Args, int ) );
+				break;
+			case 's':
+			{
+				// Strings may be longer than the buffer: printed into a buffer of their own size.
+				S += sprintf( S, Long ? "ls" : "s" );
+				void* Str = va_arg( Args, void* );
+				Needed = Long ? snprintf( NULL, 0, Spec, (const wchar_t*)Str ) : snprintf( NULL, 0, Spec, (const char*)Str );
+				if( Needed>=(int)sizeof(Text) )
+					Out = (char*)malloc( Needed+1 );
+				if( Long )
+					snprintf( Out, Needed+1, Spec, (const wchar_t*)Str );
+				else
+					snprintf( Out, Needed+1, Spec, (const char*)Str );
+				break;
+			}
+			case 'p':
+				S += sprintf( S, "p" );
+				Needed = snprintf( Out, sizeof(Text), Spec, va_arg( Args, void* ) );
+				break;
+			case 'a': case 'A':
+				S += sprintf( S, "%s%c", strchr( Length, 'L' ) ? "L" : "", Conv );
+				Needed = strchr( Length, 'L' ) ? snprintf( Out, sizeof(Text), Spec, va_arg( Args, long double ) ) : snprintf( Out, sizeof(Text), Spec, va_arg( Args, double ) );
+				break;
+			case 'n':
+			{
+				void* Where = va_arg( Args, void* );
+				if( LongLong ) *(long long*)Where = (long long)Len; else if( Long ) *(long*)Where = (long)Len; else if( Short ) *(short*)Where = (short)Len; else *(int*)Where = (int)Len;
+				Needed = 0;
+				Text[0] = 0;
+				break;
+			}
+			default:
+				// Not a conversion: the text as it stands.
+				Needed = (int)(F-Start);
+				appMemcpy( Text, Start, Needed );
+				Text[Needed] = 0;
+				break;
+		}
+		if( Out==Text )
+			Needed = Clamp<int>( Needed, 0, (int)sizeof(Text)-1 );
+		for( int i=0; i<Needed; i++ )
+			MSVC_OUT_CHAR( Out[i] );
+		if( Out!=Text )
+			free( Out );
+	}
+	#undef MSVC_OUT_CHAR
+	if( Count>0 )
+		Dest[Min( Len, Count-1 )] = 0;
+	return (int)Len;
+}
+
 
 /* visual C++ compatibility. --ryan. */
 char *strlwr(char *str)

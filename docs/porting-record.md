@@ -178,6 +178,29 @@ section of their area as they go; the newest entry of a section goes last.
   `.164063` there, `.164062` here). Every text the engine writes with `%f` differs so (T3D exports, `SaveConfig`
   floats, logs): see Validation (level exports). Doing it as the stock: Core's `appGetVarArgs` natively formatting
   `%e/%f/%g` itself in Visual C++'s way. XMP: yes (its Linux build has the same difference).
+- S5a: done. Natively every formatted text of the engine (`VSNPRINTF` and the `GET_VARARGS*` macros of
+  `Core/Inc/UnGnuG.h`: `appSprintf`, `FString::Printf`, `Logf`, the T3D and property exporters) goes through
+  `appFormatMsvc` (`Core/Src/UnUnix.cpp`): the C library's `vsnprintf`, but `%e %E %f %F %g %G` print as Visual C++ 7's
+  runtime (msvcr70) of the stock game does: from the value's exact decimal digits, rounded half up at the precision
+  (glibc rounds ties to even); infinities and NaNs are the digit strings `1#INF`, `1#IND` (the negative quiet NaN of
+  invalid operations), `1#QNAN`, `1#SNAN`, rounded and padded as digits are (`-1.#IND00`; `%.2f` gives `-1.#J`;
+  `%013.6f` gives `-00001.#IND00`); exponents have three digits (`1e+006`); `%g` drops trailing zeros as msvcr70 does.
+  Exact digits, not 17 and zeros: the stock export prints `1e24f` as `1000000013848427855085568.000000` (PA_Acheron,
+  PA_Hell, PD_Hell). Written from the runtime's observed behaviour, not from its code; the exact digits come from glibc's
+  correctly rounded `%.Ne`, asked for more digits than the value has, or for 24 more than needed, or for all 800 where
+  a carry may have reached the needed ones. A format without a float conversion goes to `vsnprintf` whole. The
+  stock-ABI build keeps msvcr70's own. XMP: yes (its Linux build prints floats the glibc way too).
+- BRIGHT: `qsort` as the Visual C++ runtime sorts. Every stock module (Core, Engine, GlmLib, U2Dialog, UI) calls
+  msvcr70's `qsort`, which is not stable: elements that compare equal come out in an order of its own, and the game's
+  behaviour follows that order (Golem sorts a script thread's items by their start frame, `GlmScripts.cpp`; the line
+  check sorts its hits by time, `UnLevAct.cpp`; the recovered Karma's `MdtLOD` sorts too). glibc's and bionic's `qsort`
+  order ties otherwise. Natively `Core/Src/UnAnsi.cpp` defines `qsort` itself (next to the Visual C++ `rand`): a
+  quicksort on the median of the first, middle and last elements, the two-sided partition that skips the middle
+  element, the elements equal to it gathered, the smaller part done first and the larger one stacked, a selection sort
+  (largest to the end, the first of equals) for 8 elements or fewer. The algorithm is the one the runtime's published
+  `qsort.c` has; checked step by step against msvcr70.dll's `qsort` (0x7c00317f). Defined under the C library's name,
+  every statically linked caller binds to it (the 16 call sites of `unreal2-bin`, Karma's included; none goes through
+  the PLT). The stock-ABI build keeps msvcr70's (the definition is in the `!_MSC_VER` branch). XMP: no.
 
 ## The stock binary ABI switch (`U2_STOCK_ABI`) vs the retail game (`U2_RETAIL`)
 
@@ -258,6 +281,54 @@ section of their area as they go; the newest entry of a section goes last.
   `MEM_CreateMemoryFile`, `RClass::AddInterface`, `NodeSetIndex`/`NodeGetIndex`, `GemItemGetImageListIndex`,
   `GemWorkspaceFlush`): at 64 bits Golem's functions have `unsigned int` there, another Itanium name, and the link
   stopped on them. The same type as before at 32 bits and under `U2_STOCK_ABI`. XMP: no.
+- S5b: Engine's view of Golem's classes (`Retail/GlmLib.h`) has Golem's layouts at every width. It wrote the 32-bit
+  stock layouts as byte blocks (`BYTE mRefPtrOwner[0x10]`, `mUnknown14[0xbc-0x14]`, ...), so at 64 bits every class
+  the engine allocates, derives from or reads into was too small or read at the wrong offsets (`RObject` 0x18 against
+  Golem's 0x28; the workspace 0xf8 against 0x168, with `mTime` at 0xf0 against 0x160; the ragdoll's `KarmaSetup`
+  members 0x10 early). Now the members are declared with Golem's types: `RObject`'s and `REntNode`'s reference list as
+  four pointers, `CGemRefString` a 32-bit index (Golem's; was `void*`), `RGemFolder`'s, `RGemWorkspaceFolder`'s and
+  `RGemBoneHierarchyNode`'s members as `Inc/GlmGem.h`/`GlmGemNode.h` have them, `RKarmaImpulseProp::mImpulses`.
+  Checked by a probe that prints `sizeof`/`offsetof` of every member the engine uses from Golem's own headers and from
+  the engine's view, at 32 and 64 bits (all equal; Validation, S5b). Same layouts at 32 bits, so the stock-ABI objects
+  are unchanged. XMP: no (Golem is retail).
+- S5b: three reads at Visual C++ offsets into Golem objects (S5c's list): `(BYTE*)Blueprint + 0x90` (a blueprint as
+  its maker of entities) and `Model + 0x6c` (a model's attributes) in `Retail/UnLegendMesh.cpp` are
+  `GLM_BLUEPRINT_FACTORY`/`GLM_MODEL_PROPS` (`Retail/GlmLib.h`): the offsets under `U2_STOCK_ABI`, natively the two
+  accessors `GLM::GemBlueprintGetFactory`/`GemModelGetAttributes`, which Golem defines with its own declarations
+  (`GlmNative.cpp`: a `static_cast` and `mAttributes`); `ImpulseProp + 0x14` (`KScript.cpp`) is the declared
+  `RKarmaImpulseProp::mImpulses`. XMP: no.
+- S5b: the engine walks a workspace folder's children (5 loops, 7 tests: `Retail/UnLegendMesh.cpp`,
+  `UnLegendMeshRender.cpp`) until a link without an owner, which is the ring's head, `mChildren`, whose third word
+  Golem leaves 0. That word is 32 bits (`mRetailUnknown18`) followed by padding at 64 bits, so the 64-bit read of the
+  "owner" was not reliably 0: `GLM_TREE_CHILD( Link, Item )` stops at the head by its address natively, by the owner
+  under `U2_STOCK_ABI` (the stock test, the same tokens). XMP: no.
+- S5b: script ints that carry C++ pointers returned by natives and taken back: at 64 bits a pointer does not fit. New
+  `Inc/UnPointerWords.h` (included by `Engine.h`) and `Src/Retail/UnPointerWords.cpp`: `ScriptIntFromPointer`,
+  `ScriptIntToPointer`, `ScriptIntForget`; casts where pointers are 32 bits (the stock values; the wine objects are
+  unchanged), at 64 bits a number from 1 on per pointer, the same for the same pointer, never reused (a forgotten
+  one maps to NULL), 0 for NULL; a number no pointer has (a 32-bit build's saved pointer) gives NULL. Used for the
+  mesh-node handles `HMeshNode` (`MeshGetNodeNamed`, `MeshGetNodeIndexed`, the seven `MeshNode*` natives:
+  `Retail/UnLegendMeshNatives.cpp`, `UnScript.cpp`; the scripts keep them in ints, e.g. U2Weapons'
+  `weaponInvGrenadeLauncher.SpoolNode`), the UI's key listeners and the spring's stiffness (UI and game packages).
+  XMP: yes, for its own pointer-carrying natives (the same Actor natives).
+- S5b: pointer-to-integer casts the 64-bit build warned about (Validation, S5b: the census), through `PTRINT`:
+  `UnActor.cpp` (`LightingTag`/`ActorTag` freed), `UnAudio.cpp` (a RIFF chunk's end), `UnIn.cpp` (a member offset),
+  `UnSkeletalMesh.cpp` (two 16-byte alignments), `KPhysic.cpp`/`KConstraint.cpp` (`KarmaData`, `KAng3`,
+  `KConstraintData`), `AStatLog.cpp` (`Context`, `LogAr`). The script members among them are 8 bytes at 64 bits by
+  Core's placeholder table and `PTRINT` in the generated headers (S5a); `PTRINT` is `INT` under `U2_STOCK_ABI`, so the
+  stock-ABI code is the same. XMP: yes (the same files).
+- S5b: loading a saved game natively. `UGameEngine::Browse` makes the URL of `?load=<n>` as `SavePath + PATH_SEPARATOR
+  + "Save<n>.usa?load"`; natively the separator is `/`, which a URL takes for the start of its portal, so
+  `..\Save/Save0.usa` became the map `..\Save` with the portal `Save0.usa` ("LoadMap: ..\Save?load#Save0.usa"), the
+  load failed and the game went on to its intro map: no saved game could be loaded natively. The URL now has a
+  backslash (`UnGame.cpp`, `?load=` and the hub's `?pop`; the file manager turns it into `/`). The same string as
+  before under Visual C++ (the wine object is unchanged). Saving was not affected. XMP: yes (its Linux build).
+- S5b: `UInput::StaticInitInput` (`UnIn.cpp`) describes the key aliases (`FAlias`: an FName and an FString) to the
+  config loader as a struct of `sizeof(FName) + sizeof(FString)` bytes with the command at `sizeof(FName)`: 16 and 4
+  at 32 bits, which is `FAlias`; at 64 bits FAlias is 24 with the command at 8 (the FString is 8-aligned), so the ini's
+  aliases were written 4 bytes early and 4 bytes short each, into the FStrings' pointers: the 64-bit game's aliases
+  were broken and its exit aborted in `UInput::~UInput` (`free` of a bad pointer). Now `sizeof(FAlias)` and
+  `STRUCT_OFFSET(FAlias,Command)`: the same constants at 32 bits (the wine object is unchanged). XMP: yes (same code).
 
 ## Golem (GlmLib) and FEAST
 
@@ -406,6 +477,10 @@ section of their area as they go; the newest entry of a section goes last.
   another's for this one's count, reading past a shorter one's array, as the stock library does (heap bookkeeping
   there, never a rule, so the answer is "not equal"; AddressSanitizer stops on it at 64 bits). Natively it answers
   that without reading past; the stock-ABI build keeps the stock read. XMP: yes, if its UI links `Source/Feast`.
+- S5b/S5d: `Src/GlmNative.cpp` (native only) defines `GemBlueprintGetFactory` and `GemModelGetAttributes` for the
+  engine, which read a blueprint's entity factory and a model's attributes at Visual C++ offsets (Engine, S5b).
+  `Src/GlmRagdoll.cpp`: natively the engine's Karma memory and pool tables are not copied over Golem's when they are
+  the same tables (Karma, S5d). XMP: no.
 
 ## U2AI, U2Dialog and the game packages
 
@@ -421,6 +496,30 @@ section of their area as they go; the newest entry of a section goes last.
   has its own `GetGFilename()` beside the UI's (`ImportUI.h`): natively renamed `GetGDialogFilename` by a macro (also
   inside ImportUI.h's `NEXT_TOKEN_LOCALIZED` expansions there), line numbers kept. XMP: the same if its UI and
   another package share FEAST's DataType.h in one binary.
+- S5b: the particle systems' archives (`ParticleSystems/Src/SerializeParticles.cpp`, used by
+  `UParticleTemplate::Serialize`, so in packages and saved games) write each particle and force-variables object as a
+  32-bit key, then, the first time, its class and data; loading tells objects apart by the key. The stock key is the
+  object's address (`*this << *(DWORD*)&P`): at 64 bits a save wrote the low half (keys of two objects could be
+  equal) and a load filled the low half of a pointer whose high half was left as it was. Natively the loader reads
+  the key into a `DWORD` and the saver numbers the objects of an archive from 1 (`SaveParticles::KeyOf`, a map of
+  addresses in `Inc/SerializeParticles.h`), so native saves no longer depend on where objects lie; the stock code is
+  kept under `U2_STOCK_ABI`, and files of either kind load in either build. XMP: yes (its particle systems).
+- S5b: UI. The key listeners `UIConsole.AddKeyListener`/`AddKeyEventListener` return to script (`U2Weapon.MagicKey`)
+  and `Remove*` take back the `ActionEvent*`: through `ScriptIntFromPointer`/`ScriptIntToPointer`, the number
+  forgotten when the listener is deleted (`UUIConsole.cpp`). Hashes of pointers keep their low 32 bits through
+  `PTRINT` (`UIComponents.h`, `UnUIRenderTypes.h`). Pointers archived as a 32-bit "there is one" word
+  (`ActionEvents.h`, `ActionEvents.cpp`, `SerializeUI.cpp` x4, `UComponent.cpp`, `UIComponents.cpp`,
+  `UMouseCursor.cpp`: `Ar << *(DWORD*)&P`) use Core's `AR_POINTER_WORD` (S5a, `UnArc.h`: the stock expression under
+  `U2_STOCK_ABI`). XMP: yes (its UI).
+- S5b: U2Dialog. `DialogCondition.cpp` archived a node's condition pointer with `Ar.ByteOrderSerialize( &C,
+  sizeof(C) )`: 8 bytes at 64 bits where every map's and save's dialog node has 4, so at 64 bits each dialog node read
+  4 bytes too many. Now `AR_POINTER_WORD` (4 bytes at every width; the stock expression under `U2_STOCK_ABI`). The
+  member `DialogNode.Condition` (`DialogCondition*`, a script int) is one of Core's placeholders (S5a). XMP: no.
+- S5b: ParticleSystems' `SpringForce.StiffnessPtr`, a script int holding the address of another object's float
+  (`USpringForce::SetStiffnessRef`, from the tarp builder) and, unlike the other pointer ints, saved: through
+  `ScriptIntFromPointer`/`ScriptIntToPointer` (`UnForces.cpp`); a value a 32-bit build saved reads as no reference at
+  64 bits, where the stock code read a stale address. No retail map has a spring or a tarp (`grep -a` of the maps).
+  XMP: yes.
 
 ## Karma
 
@@ -434,6 +533,59 @@ section of their area as they go; the newest entry of a section goes last.
   `KSpaceDestroy` (`KUtils.cpp`, native only; `U2_STOCK_ABI` maps it to `McdSpaceDestroy`): while the table's two
   slots are the same function, `MeMemoryAPI.destroy` skips that one block during the call; with a fixed table it is
   `McdSpaceDestroy` itself. XMP: only if it destroys McdSpaces.
+- S5d: the recovered Karma is pinned: root `CMakeLists.txt` `KARMA_DECOMP_GIT_TAG` defaults to
+  69ec365c7752ef40cec3f75634b8ebc5b5dea444 (the repository's `main` when pinned; `-DKARMA_DECOMP_GIT_TAG=main`
+  follows the branch; a full clone for a commit, since a shallow one needs a name), and a local checkout
+  (`U2_DEPS_DIR`) at another revision is reported at configure time. Why: the LP64 defect the STUDY names
+  (`IxSphylLineSegment` read a capsule's radius and half-height at the i386 offsets +0x10/+0x14, the low halves of
+  two pointers at 64 bits, so every line check against a ragdoll capsule, shooting a ragdoll, tested an address as
+  the radius) is fixed in that repository by 7ff6a73 ("the line-segment registry types IxSphylLineSegment's capsule",
+  tested by its `lineseg_lp64.sh`), an ancestor of the pin, as are its earlier LP64 repairs and 08e51c0 (float
+  sentinels: a missed ragdoll bone is a miss again). `deps/metoolkit-karma-decomp` is at the pin. The CxSmallSort
+  defect above is still in it. XMP: the same pin when it links Karma.
+- S5d: one Karma for the engine and Golem. The stock `Engine.dll` and `GlmLib.dll` each link their own copy; the
+  game's ragdolls live in the engine's world: `ULegendMeshInstance` gives each entity a "KarmaSetup" with the
+  engine's framework, level space, bridge, world and its `MeMemoryAPI`/`MePoolAPI`, which Golem's copy then took as
+  its own by copying the two tables over its own (`GlmRagdoll.cpp`). In the one native binary both are the same
+  object: the copy was a `memcpy` onto itself (overlapping: undefined); natively it is skipped when the tables are
+  the same (`U2_STOCK_ABI` unchanged). What the copies used to keep apart and is now shared, checked: the memory and
+  pool tables (above: now the engine's for both, as the stock Golem made them), the message handlers (`MeSet*Handler`:
+  only the engine sets them, so Golem's Karma messages reach the engine's log), the solver's scratch (`MdtKea`'s
+  pool stack, the partitioner's buffers: used within a world's step, and worlds are stepped one at a time); frameworks,
+  spaces, bridges and worlds are objects (Golem's own world, made only for an entity without "KarmaSetup", is a
+  second framework beside the engine's, which `McdInit` allows). Left: Golem's own world destroys its space with
+  `McdSpaceDestroy` (`KarmaWorldRemoveUser`), so the CxSmallSort double free above would hit it too; the game never
+  makes that world (every level entity gets "KarmaSetup"), the standalone test may. XMP: no (no Golem).
+- S5d check: a second defect of the recovered Karma, at every width and in every revision on this machine (69ec365,
+  ef0d77d, a46ee42), to be fixed in that repository's generator: `MdtUpdatePartitions`
+  (`metoolkit_decomp/src/Mdt/MdtPartition.c:264`). After partitioning it clears the "added" flag of the constraints
+  it added, in a loop unrolled by four; the first iteration of the remainder reads `ppMVar2 = addedConstraints +
+  iVar16` in Ghidra's dump (`lab/out14/MdtPartition.o.c:233`), but the product has `ppMVar2 = (kd_alloca_iVar16 =
+  alloca(po->maxBodies * sizeof(MdtBaseConstraint*)))`: `ghidra_clean.py`'s `materialise_alloca_frame` took the
+  index `iVar16` (the same variable held the negative size of the first alloca at the function's start) for an
+  alloca site. So in every step with a constraint count that is not a multiple of four the code clears a bit through
+  an uninitialised stack word, and that constraint keeps its flag and is left out of the next steps' partitions.
+  Found by the first native ragdoll: native32, m01a, a Skaarj killed in the test run, SIGSEGV in
+  `MdtUpdatePartitions` from `MdtWorldStep` (`KTickLevelKarma`) at the first step of the ragdoll. Not changed here
+  (generated sources are never edited); until the generator gives the index, native ragdolls fault or corrupt. XMP:
+  the same for any Karma constraint (UT2004's vehicles and ragdolls run the same code).
+- S5d check: a third, LP64 only, in the same revisions: `CxSmallSort::Remove`
+  (`metoolkit_decomp/src/McdCommon/CxSmallSort.c:691`), the second loop over the pairs of the removed model with the
+  models after it, reads each one's model as `*(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30)`
+  with `local_30 += 0x98`: i386 arithmetic (Ghidra's dump has it so, `lab/out14/CxSmallSort.o.c:680`), where
+  `CxSmallSortRep` is 152 bytes with `mModel` 20 bytes before `mAABBMarkers`; at LP64 it is 296 bytes with `mModel`
+  at 24 and the markers at 56, so the loop hands `McdModelPairManagerDeactivate` a word that is no model (0x2 in
+  the run) and it faults. The first loop is typed (`this->mRepList[inID].mModel`); the second should read
+  `this->mRepList[iVar10].mModel`. Found by the first 64-bit ragdoll: when its ability ends, Golem's
+  `RKarmaEntityState::StateTeardown` takes its parts out of the level's space (`McdSpaceRemoveModel`) while they
+  touch each other. Not changed here; to be fixed in the generator's LP64 passes. XMP: the same at 64 bits.
+- S5d check: a fourth, LP64 only: `DestroyContactGroupReferences` (`metoolkit_decomp/src/Mst/MstUtils.c:697`, the
+  world handler `MstSetWorldHandlers` installs for a destroyed contact group) clears the model pair's `responseData`
+  with `*(undefined4 *)(...) = 0`: a 4-byte store into an 8-byte pointer, whose high half stays, so the pair still
+  "has" a contact group. Golem's ragdoll teardown destroys its bodies (and with them their contact groups) before
+  taking the models out of the space; `MstBridgeUpdateTransitions` then resets the pair's dead group and faults
+  (`MdtContactGroupReset` -> `MdtConstraintIsEnabled`). The store should be pointer-wide. Not changed here (the
+  generator's narrow-store handling). XMP: the same at 64 bits.
 
 ## Launcher and platform layer (SDL2)
 
@@ -515,6 +667,9 @@ Reference: the stock retail `WinDrv.dll`, decompiled whole into `analysis/ghidra
   reference runs: under wine without a window manager the stock window has wine's own frame, so its client area starts
   at (4,22) of the display; `-ini:System:[SDL2Drv.SDL2Client]:WindowedOffsetX=4 ...WindowedOffsetY=22` places the
   native one there. XMP: no (it never read these).
+- S4 check, for Android (S7's request; not run there yet): the device replacement gives `GL4ESDrv.GL4ESRenderDevice`
+  on `__ANDROID__`, for an ini naming D3DDrv or the desktop `OpenGLDrv`; ALAudio opens `libopenal.so` there (the APK's
+  name; `libopenal.so.1` elsewhere). XMP: the same for its Android build.
 - S4 check: `-LOGTICKRATE` (launcher, U2_RETAIL): the engine's ticks per second, once a second, in the log (to see
   whether a software-GL run stays above the 2.5 ticks a second under which the level's time falls behind the clock).
   XMP: no.
@@ -624,6 +779,38 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   no emission), as the stock driver has it before every Golem draw (SetRes's, put back after each Golem draw). With
   `GL_COLOR_MATERIAL` turned off, GL's emission kept the last vertex colour the colour material tracked for the draw
   before (the static lighting of a mesh), so a batch of the Unreal-material path was lit by it. XMP: no.
+- S4 check: vertex colours. The retail engine writes `FColor` as Direct3D reads it (B, G, R, A): its
+  `FColor::RenderColor` swaps nothing (the retail Core has no `GIsOpenGL`), so the driver's conversion of static
+  streams and the engine's own for dynamic ones do nothing, and `glColorPointer( 4, GL_UNSIGNED_BYTE, ... )` read red
+  and blue exchanged (the static meshes' vertex lighting came out bluer: the consoles of TutA had red 0.83, blue 1.23
+  of the stock's). Natively the colour array is `glColorPointer( GL_BGRA, ... )` where `ARB_vertex_array_bgra` or
+  `EXT_vertex_array_bgra` is there (new `GL_EXT` entries in `Inc/OpenGLFuncs.h`; llvmpipe and desktop drivers have
+  it); without it a warning says the colours are exchanged (gl4es: to check on Android). XMP: no (its engine swaps).
+- S4 check: `GL_NORMALIZE` is off (retail; XMP's driver turns it on): Direct3D lights the normals as the transform
+  leaves them (the stock D3DDrv never sets `D3DRS_NORMALIZENORMALS`), so a mesh drawn with a scale is lit as in the
+  stock game. (No measurable change in TutA's pictures; the Golem characters' 0.7 is not this.) XMP: no.
+- Golem brightness (the characters at about 0.7 of the stock's): the dynamic lights were half as strong as the stock
+  driver's. The stock retail D3DDrv's `UnrealAttenuation` (0x10010800, called by SetLight 0x100127c0 for the
+  near and far distance of the lit sphere) multiplies by 4 (`fmuls` of the float 4.0 at 0x1001f494), UT2003's and
+  XMP's (and this driver's) by 2; the constant and linear attenuation fitted from it are therefore half, and every
+  point and spot light is twice as bright at the vertex. Under the device material's diffuse 0.5 (stock SetRes) this
+  makes a dynamically lit character as bright as the light, not half of it; the ambient and the sunlight (directional,
+  unattenuated) are not affected, which is why the shadowed side of a face matched and the lit side did not.
+  `UnrealAttenuation` multiplies by 4 in the retail build. XMP: 2, as its D3DDrv.
+- Spot lights as the stock driver makes them (SetLight 0x100127c0): Direct3D gets the light's `Direction` as it is
+  (the way the light shines; the engine's own spot sampling, `FDynamicLight::SampleIntensity`, uses it so), an outer
+  cone `Phi = 1.15 acos((1 - LightCone/256)^2)` (full angle), an inner cone of 0.05 Phi and falloff 1. OpenGLDrv
+  (UT2004's code) pointed GL's spot the other way (`-Direction`) with a cutoff of `LightCone/256 * 90` degrees and
+  exponent 2. Now `GL_SPOT_DIRECTION` is `Direction`, `GL_SPOT_CUTOFF` the outer half-angle and `GL_SPOT_EXPONENT`
+  the power that gives the cone as much light as Direct3D's linear falloff (`D3DSpotExponent`: both integrated over
+  the cone's solid angle). Fixed function cannot copy two things: Direct3D's factor falls to 0 at the outer edge (the
+  power leaves about 0.2 there), and Direct3D drops a light beyond its Range. XMP: its own (`#else`).
+- `GL_NORMALIZE` is on in the retail build again: the stock SetRes sets `D3DRS_NORMALIZENORMALS` right after
+  CreateDevice (`SetRenderState(143, TRUE)`, D3DDrv.dll.c near SetRes's "Creating device"); the S4 entry above read it
+  wrong. XMP: on, as before.
+- `-GLGOLEMDEBUG` also logs the lit sphere and each enabled light (position, direction, spot cutoff and exponent,
+  attenuation, colour), and for the Unreal-material path every pass's stages (texture, coordinates, GL combiner,
+  scale).
 
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
@@ -795,6 +982,83 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   `STR_Va` the place of its format on the stack (32-bit x86 only). The planned switch to Golem's own headers
   (Engine, S2 "not done") settles the declarations and layouts; the offsets become casts and members, and
   `LegendDatStringPrintf` must format with its own `va_list`. XMP: no.
+- S5b (the pointers the engine and the game packages keep in integers; the changes: "Engine", "U2AI, U2Dialog and
+  the game packages", "Golem", "Karma"). What a pointer in a 32-bit word became, by kind: a script int a native
+  hands out and takes back (mesh nodes, the UI's key listeners, a spring's stiffness) holds a number given to the
+  pointer (`Engine/Inc/UnPointerWords.h`); a script member that holds a C++ pointer (`KarmaData`, `KAng3`,
+  `KConstraintData`, the actor tags, the stat log's archive and MD5 context, a dialog node's condition) is 8 bytes by
+  Core's placeholder table, `PTRINT` in the generated headers (S5a); a pointer in an archive that only says "there is
+  one" is Core's `AR_POINTER_WORD`, 4 bytes at every width; the particle archives' address keys are numbers; hashes
+  and alignment keep using the low bits through `PTRINT`. Engine's view of Golem takes Golem's layouts and asks Golem
+  for the two members it read at offsets. `LegendDatStringPrintf` (above) was settled by S7 (`vsnprintf` off 32-bit
+  x86). The census tool: new `tools/dev/cast-census.py <build dir> <out> [gcc|clang]` (Validation, S5b). XMP: the
+  same kinds of sites in its own packages.
+- S5a: `Core/Inc/Core.h` defines `PLATFORM_64BITS` (x86_64, arm64, any LP64 or Win64 target: engine-uc2's test) or
+  `PLATFORM_32BITS`. Before, `UnObjBas.h` tested `__x86_64__` alone, so arm64 would have written 8-byte pointers into
+  the 4-byte bytecode slots. XMP: yes.
+- S5a: object references in bytecode at 64 bits (`SERIAL_POINTER_INDEX`, every `PLATFORM_64BITS` target): the slots stay
+  4 bytes (jump offsets count them) and hold the object's index in the object table, INDEX_NONE for None
+  (`SerialPointerIndex`/`SerialIndexPointer`, `Core/Inc/UnObjBas.h`), as engine-uc2 and engine-ut2004 do. This replaces
+  XMP's Linux table of serialized pointers (`GSerializedPointers`: 64K entries, searched linearly for every reference
+  loaded). Readers: `FFrame::ReadObject`, the retail `ReadObjectPassive` (`UnScript.h`), `execBoolVariable`
+  (`UnCorSc.cpp`), `SerializeExpr`'s `XFERPTR` and the retail disassembler (`UnClass.cpp`: `SCRIPT_OBJECT`,
+  `DXFERPTR`). A native object waiting for registration keeps its name and the next object to register in
+  `StateFrame`/`_Linker` (pointer-sized; `FName` and `_LinkerIndex` are 4 bytes), cleared by `Register`
+  (`AUTOREGISTER_NAME`/`AUTOREGISTER_NEXT`, `UnObj.cpp`); at 32 bits the old members. XMP: yes.
+- S5a: `UObjectProperty::Link` (`Core/Src/UnProp.cpp`) aligns an object reference to 4, not `sizeof(UObject*)`: the C++
+  mirrors are `#pragma pack(4)`, so an 8-byte pointer sits on 4 there too (both references do the same). XMP: yes.
+- S5a: native placeholders (engine-uc2's mechanism; `GNativePlaceholders`, end of `Core/Src/UnClass.cpp`, `#if
+  !U2_STOCK_ABI`): a script `int` that stands in for C++ data of a pointer's size gets its C++ size when `UStruct::Link`
+  links it (`LINKED_PROPERTY_SIZE`, `UnClass.h`): `PH_Member` advances the layout by that size, `PH_ArrayElement` makes
+  it the element stride of an `array<int>` C++ fills with pointers; the property itself stays a 4-byte int. Entries
+  (43): `Object.ObjectInternal` (the object header), `Subsystem.ExecVtbl`, `Player.vfOut`/`vfExec`, `Console.vtblOut`
+  (secondary C++ bases); `Actor.CollisionTag`/`LightingTag`/`ActorTag`, `KarmaParams.KarmaData`/`KAng3`,
+  `KConstraint.KConstraintData`, `StatLog.Context`, `StatLogFile.LogAr`, `ShadowBitmapMaterial.TextureInterfaces[2]`,
+  `InternetLink.PrivateResolveInfo` (pointers in generated-header members: `PTRINT`, below); `Engine.Stats`,
+  `Texture.RenderInterface`, `Cubemap.CubemapRenderInterface`, `Orientation.MA`, the `Ptr` of `ActorRenderDataPtr`,
+  `LightRenderDataPtr`, `ProjectorRenderInfoPtr`, `StaticMeshProjectorRenderInfoPtr`, the `buffer` of `ComponentHandle`
+  and `ParticleHandle`, `NotifyInfo.Target`/`NotifyFunc`, `ParticleTemplate.ParticleClass`, `DialogNode.Condition`,
+  `UIConsole.InputActionListenerTable`, `WaterTexture.SourceFields`, `WetTexture.LocalSourceBitmap`,
+  `IceTexture.LocalSource`, the UWeb maps `WebResponse.ReplacementMap[5]` and `WebRequest.VariableMap[5]` (sizeof the
+  `TMap`) (pointers in hand-written declarations and typedef'd pointer structs); the seven `UIConsole` listener arrays
+  (`PH_ArrayElement`); and `ActorBuffer.Padding`, a `byte` array of the 32-bit `sizeof(Actor)` that takes the C++ size
+  of `AActor` (the stand-in copies of ParticleSprayerRI and Legend's render iterators). At 32 bits every size is the
+  stand-in's own. XMP: yes, with its own entries (engine-uc2's list is a start).
+- S5a: `PTRINT` in the generated headers: `tools/msvcabi/retail-ptrint.py`, a post-pass that `retail-dump.sh` runs after
+  `retail-gccpack.py`, reads the table's C++ spellings (`CppType`) and writes `PTRINT` for `INT` in the members they
+  name; run once on the current headers (11 members in `Retail/EngineClasses.h`, `PrivateResolveInfo` in
+  `Retail/IpDrvClasses.h`; `--check` tells whether a header needs it). In the stock-ABI build `PTRINT` is `INT`
+  (`Core/Inc/UnVcWin32.h`), so the code compiled against those members is the stock's; natively `unsigned long`. XMP:
+  its exporter should read the table, as engine-uc2's does.
+- S5a: the hand-written script mirrors were not `pack(4)` natively; at 32 bits that changes nothing, at 64 their 8-byte
+  members (pointers, `DOUBLE`, `TArray`) moved off the script's offsets and their sizes got tail padding (`UPlayer`,
+  `UCanvas`, `UConsole`, `UEngine`, `UGameEngine`, `FURL`, `FOrientation`, `AFluidSurfaceInfo`, `ATerrainInfo` and its
+  layer structs, the mesh browser's property objects, the Fire textures, `UParticleSprayerRI`, the UWeb objects; found by
+  `verifyclasses` and the DWARF check). Now `#pragma pack(push,4)`/`(pop)` under `#if !U2_STOCK_ABI` (Visual C++'s
+  `/Zp4` already packs them) around the whole of `Engine/Inc/UnPlayer.h`, `UnCanvas.h`, `UnCon.h`, `UnEngine.h`,
+  `UnGame.h`, `UnURL.h`, `UnFluidSurface.h`, `UnTerrain.h`, `Retail/UnRetailClasses.h`, `Fire/Inc/UnFractal.h`,
+  `ParticleSystems/Inc/UParticleSprayerRI.h`, `UWeb/Inc/UWeb.h`, and around `FOrientation` in `Engine/Inc/Engine.h`, as
+  engine-uc2 does; none of these headers has a `check()`, so no line number of a stock object moves. XMP: yes, for its
+  own hand-written mirrors.
+- S5a: the class-size check. `UStruct::Link` compared a native class's script size with the `PropertiesSize` the class
+  arrived with, which was meant to be its C++ size; but a loaded native class has lost it by then (2,375 of 2,378 arrive
+  with 0), so the check never fired, at 32 bits either. Natively the static constructor of `UStruct` records the C++
+  size (`NATIVE_STRUCT_REGISTER`/`NATIVE_STRUCT_SIZE`, `UnClass.h`; under `U2_STOCK_ABI` the stock expression), and a
+  mismatch stops the program at 64 bits (`NativeLayoutMismatch`, `appErrorf`) but under `ucc-bin verifyclasses`, which
+  lists them all (`GLayoutWarnOnly`) and counts them; at 32 bits it stays a warning. XMP: yes.
+- S5a: Core's own pointer-width code. `FMemStack::PushBytes` (`UnMem.h`) aligned a truncated pointer, `Align`
+  (`UnTemplate.h`) cast a pointer to `DWORD`, `STRUCT_OFFSET` an address to `INT`: now through `PTRINT`. `TMap::FindRef`
+  returned `(TI)NULL`, ambiguous for an `FString` value where `NULL` is a 64-bit `__null`: `(TI)0`, what Visual C++'s
+  `NULL` gave (the `FString` "0"). A pointer archived as a 32-bit word that only says whether an object follows (`Ar <<
+  *(DWORD*)&P` in `THashTable.h` and `FTimerManager.cpp`; S5b's UI and U2Dialog sites use it too) is `AR_POINTER_WORD`
+  (`UnArc.h`): natively the word is the pointer's low 32 bits, 1 where those are 0, and a loaded word becomes the whole
+  pointer, which the callers only test and replace; under `U2_STOCK_ABI` the stock statement. XMP: yes.
+- S5a, the check: `ucc-bin verifyclasses` (`UCC/Src/UCCNative.h`) also compares every native class's recorded C++ size
+  with its linked size, checks every placeholder entry (found in a loaded package, linked at its size, its `PTRINT`
+  spelling the same size) and reads the bytecode of every loaded struct for references to a placeholder (script would
+  see 4 bytes of 8): the only ones are Object.uc's `~ComponentHandle`/`~ParticleHandle` (`buffer!=0`), which test the
+  pointer's low 4 bytes against 0 (wrong only for an object at an address whose low 32 bits are all 0): listed, not
+  counted. `DUMP=` marks placeholders for `tools/dev/layout-check.py`. XMP: yes.
 
 ## Android (Gradle project, JNI bridge, emulator)
 
@@ -972,3 +1236,190 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   classes not built, `Editor.TransBuffer` 80 bytes natively against the stock 84 (XMP's `UTransBuffer`). Wine build
   after `UnObj.cpp`: Core links, `exports.py --list` as S1's, `UnObj.cpp.obj` identical to the before-copy but the
   time stamp.
+- S4 check (the first native run of the game, 32 bits), 2026-11-25. `cmake --preset native -B build-native-s4`, target
+  `SDLLaunch` (`unreal2-bin`); run tree `tools/dev/mkrun-u2.sh build-native-s4 native-s4`; Xvfb 1024x768, Mesa
+  llvmpipe (OpenGL 4.5 compatibility profile: every extension OpenGLDrv asks for is there; no multisample visual,
+  so no antialiasing, which the run turns off anyway). The first run stopped four times, each fixed above: loading
+  CS_Intro (`AFluidSurfaceInfo::Init`: GCC tail padding), starting the UI console (FEAST instances shared by UI and
+  U2Dialog), leaving CS_Intro (the recovered Karma's McdSpace double free), and the TutA cutscene drew its characters
+  in the letterbox's lower band (the viewport flip after a shadow). Then `tools/test/scenario.py run/native-s4/System
+  unreal2-bin <out> tools/test/scenarios/u2-goals.scn -- -windowed -nosound -FLUSHLOG
+  -ini:System:[SDL2Drv.SDL2Client]:WindowedOffsetX=4 -ini:System:[SDL2Drv.SDL2Client]:WindowedOffsetY=22` against
+  `run/stock/goals-ref` (`tools/test/goals-compare.py`, limit 8 %): goal1 1.74 %, goal2 1.73 % and 1.81 %, goal3
+  4.93 %, goal4 6.12 % and 6.31 %, goal5 6.05 % and 12.38 % (the picture after the scripted movement: accepted, the
+  view moved 21.5 % against the reference's 21.1 %); no "Critical" in the log. The window offset puts the picture
+  where wine's frame puts the stock one (best alignment of goal2's menu with the reference: 4,22); without it the
+  same build gives goal1 1.27, goal2 2.90 and 3.20, goal3 7.49, goal4 14.0 and 13.8, goal5 13.5 and 13.6 % (and
+  before the Golem material fix the characters were lit by a stale emission). The menu cursor follows the mouse as
+  the stock one does (both clicks of the scenario hit New Game and the difficulty). The music: "Initializing
+  DirectMusic (U2Music)", "Loading DirectMusic Script: Intro.Script1" in the attract mode, shut down for CS_Titles, as
+  the stock log. Speed on llvmpipe with the machine loaded: 4 to 9 ticks a second in TutA's cutscene
+  (`-LOGTICKRATE`), above the 2.5 under which the level's time would fall behind.
+  TutA in the test run (`TutA.un2 -TESTRUN -TESTSHOTS=150,450,900,1800 -TESTEXIT=1805`, pictures by the game's own
+  `shot`) against the stock game's under wine (`tools/test/map-ab.sh`'s stock arm, `run/maps-ab/TutA/stock`, copied
+  to `run/native-s4-out/tuta-stock-ref`): 5 s 0.67 %, 15 s 0.96 %, 30 s 1.09 %, 60 s 2.32 %. What differs: the Golem
+  characters are darker natively (faces about 0.7 of the stock brightness), static meshes are a little cooler (red
+  0.83, blue 1.23 of the stock in the consoles), light-mapped BSP is the same; the animation pose differs slightly
+  (the exit's random number: stock 9509, native 6876, so the random draws parted somewhere: Golem's generator now
+  draws from the engine's, the stock one from MSVCR70's, and GCC's x87 code rounds differently from Visual C++'s).
+  Wine build: every object the shared edits touch, compiled from copies before and after them with
+  `-fno-file-reproducible -fmacro-prefix-map` (KarmaSupport.cpp, KUtils.cpp, UnFluidSurface.cpp, UnActor.cpp,
+  UnLegendMesh.cpp, UnLegendMeshRender.cpp, ActionEvents.cpp, UIComponents.cpp, DialogCondition.cpp, U2AI.cpp,
+  UnForces.cpp): identical but the COFF time stamp.
+- S7 (repository layout, the Android project), 2026-11-25. Docs: every repository path the new docs name exists (a
+  script over their backticked paths; the rest are work-folder, device or game-folder paths);
+  `tools/dev/sync-android-ini.py --check` passes. Android, NDK r28c, no emulator run: (1) x86_64 straight from the tree (CMake
+  with the NDK toolchain, `ninja -k 0`, `-ferror-limit=0`): every error is one of the 32 pointer-to-integer
+  truncation sites listed under "64-bit" (Golem compiled). (2) A measurement copy of the tree (outside the
+  repository's files, `build-android-s7-measure/`) with those 32 sites cast through `PTRINT` and Engine's five
+  Golem declarations given Golem's 32-bit type at LP64: `./gradlew :app:assembleRelease -PabiOnly=x86_64`, then all
+  three ABIs, BUILD SUCCESSFUL (17 MB, signed with the ports' key); `libUnreal2.so` of each ABI exports `SDL_main`
+  (`llvm-nm -D`); the APK holds `assets/system/Default.ini`/`DefUser.ini`. arm64-v8a with `UE_ANDROID_ARM64_NOSIMD`:
+  `llvm-objdump -d` of every `.so` in the APK (libUnreal2, libSDL2, libopenal, libc++_shared, the bridge) finds 0
+  AdvSIMD scalar float-to-integer conversions (`fcvt[zmnpa][su] [sd]N, [sd]N`) and 0 vector ones (libUnreal2.so has
+  1,487 general-register conversions, so the search sees the code); 43 integer vector instructions remain, all in the
+  NDK's prebuilt compiler-rt (`__init_cpu_features_constructor`, `__addtf3`) and libunwind. The measurement found the
+  NEON includes of astc-encoder and pffft, the ARM `va_list` in UnLegendMeshRender.cpp and bionic's `socklen_t`, all
+  fixed in the tree (above). (3) The tree itself, `./gradlew :app:assembleRelease -PabiOnly=armeabi-v7a`: BUILD
+  SUCCESSFUL (5.8 MB, signed with the ports' key, `SDL_main` exported, the Android inis in its assets; two earlier
+  runs stopped on other workers' files caught mid-edit). Wine build (`build.py --retail --files`, copies before and after S7's hunks with
+  `-fno-file-reproducible -fmacro-prefix-map`): Core `UnCorSc.cpp`, `UnObj.cpp`, `FTimerManager.cpp`, `UnAnsi.cpp`,
+  Engine `AUtil.cpp`, `UnActor.cpp`, `UnLegendMesh.cpp`, `UnLegendMeshRender.cpp` identical but the COFF time stamp
+  (`IpDrv` and `FOutputDeviceFile.h`'s Android part are not in the stock-ABI build).
+  Later the same day, after the BGRA vertex colours and `GL_NORMALIZE`: TutA test run 0.82 / 0.75 / 0.97 / 2.26 %,
+  the static meshes now the stock's colour (consoles 0.98 of the stock in red, green and blue; before: 0.83, 1.01,
+  1.23); the Golem characters still about 0.65-0.7 of the stock brightness (cause not found: every Golem batch of
+  TutA takes the Unreal-material path, `...Final` FinalBlend/Shader skins, lit with lighting on, ambient 17 or 50,
+  no 2x; the light-map BSP around them is the same). A second five-goals run made while the machine was loaded
+  (load 38 on 14 cores: TutA ran below 2.5 ticks a second for 61 of 119 seconds, so the cutscene fell behind the
+  clock) failed goal3/goal4 (11.2, 18.3, 16.1 %; goal1 1.23, goal2 1.74/1.81, goal5 6.01/12.10 accepted): the
+  scenario's fixed waits need the game to keep up with real time, which software GL on a busy machine does not
+  always do. Wine build after all the edits: `build.py --retail --out build-retail-s4 Engine UI U2Dialog U2AI
+  ParticleSystems Fire Legend U2` links; `exports.py` of each DLL against `retail/System` gives the same counts as S1's
+  `build-retail-s1`.
+  With sound (the same scenario without `-nosound`; OpenAL Soft's null backend under scenario.py), on the final build:
+  goal1 1.06 %, goal2 1.74 and 1.80 %, goal3 5.93 %, goal4 6.05 and 6.58 %, goal5 6.07 and 12.18 % (accepted), all
+  under the limit; no "Critical"; "ALAudio: subsystem initialized", "ALAudio: music stream at 44100 Hz" (U2Music's
+  Intro.Script1 through ALAudio's stream), four "audio buffer underrun" lines (the stream is refilled on the game
+  thread, which runs at 3-9 ticks a second on llvmpipe and stops while a level loads).
+- BRIGHT (Golem brightness; the random numbers against the stock), 2026-11-25. Build `build-native-bright` (preset
+  `native`), run trees `run/native-bright*` (`tools/dev/mkrun-u2.sh`), Xvfb, `TutA.un2 -TESTRUN
+  -TESTSHOTS=150,450,900,1800 -TESTEXIT=1805`, against the stock game's run of the same (`run/native-s4-out/
+  tuta-stock-ref`). Brightness, measured on the characters: in the 60 s picture (the cutscene's Sector Commander and
+  Dalton) the skin pixels of each face, the native picture aligned to the stock one by correlation, mean luminance
+  native/stock: before 0.600 and 0.735; with the spot lights and `GL_NORMALIZE` 0.662 and 0.719; with the attenuation's
+  factor 4 1.013 and 0.997 (red, green, blue 1.004/1.018/1.032 and 0.998/0.997/1.000). Before, the ratio fell from
+  0.87 on the faces' shadowed pixels to 0.62 on the lit ones: the ambient was right and the dynamic light half.
+  `-GLGOLEMDEBUG` at the shot: both characters take the Unreal-material path (one-stage and five-stage `...Final`
+  skins, MODULATE x1 under lighting without 2x), lit by up to four point lights (one within 100 units) and three spot
+  lights that point down past them, with ambient 17 and 50. `goals-compare.py` of the four pictures: 0.63, 0.73, 0.97, 2.09 %
+  (before 0.82, 0.75, 0.97, 2.26 %; the 5 s picture is the sea, whose texture moves by real time). What is left in the 15 and 30 s pictures are dashed lines along every edge: the
+  whole stock picture sits a fraction of a pixel off (Direct3D's pixel centres, which wined3d keeps), a renderer
+  matter, not the simulation.
+- S5b/S5d (pointers in integers at 64 bits; Karma at LP64), 2026-11-25. Builds of the worktree at 19:00 with GCC 15:
+  `cmake --preset native64 -B build-native64-s5b` and `--preset native -B build-native-s5b`, `make -k -j4`: both link
+  `unreal2-bin` and `ucc-bin` (S5a's Core work in progress at the time). Engine's view of Golem: a probe printing
+  `sizeof`/`offsetof` of every Golem member the engine uses (37 values: the classes it allocates, derives from or reads
+  into, `CEntVertexEval`, `CGemRefString`, the tree links, the workspace's clock, the ragdoll's setup and impulses), from
+  Golem's own headers and from `Retail/GlmLib.h`, compiled at -m32 and -m64: before, every value equal at 32 bits and 30
+  different at 64; after (43 values), all equal at both but the two the engine now asks Golem for (the blueprint's
+  factory and the model's attributes). Wine build: `tools/msvcabi/build.py --retail` of Core Engine Fire Legend ParticleSystems UI U2 U2AI
+  U2Dialog UCC Launch GlmLib GlmLibSA from two copies of the worktree taken at one moment, one with these edits undone,
+  both with `-fno-file-reproducible -fmacro-prefix-map` (and `SOURCE_DATE_EPOCH` for `UnCamera.cpp`'s `__TIME__`): all
+  13 images link; the 346 objects both have are identical; the one new object (`Retail/UnPointerWords.cpp`) is empty
+  there; every image is identical, or identical but for its PE time stamp and `__TIME__` strings; `exports.py` of each
+  DLL against `retail/System` prints the same report from both (the later `UnGame.cpp` and `UnIn.cpp` edits compiled
+  into the same comparison: Engine.dll still identical). The first native ragdoll (m01a in the test run,
+  `-ini:User:[Engine.PlayerController]:bCheatsEnabled=True`, `Summon U2Pawns.U2SkaarjLight`, `SetHealth 1`,
+  `Damage 10`, `Where` every 10 ticks): native32 faults in the recovered Karma's `MdtUpdatePartitions` (Karma, S5d
+  check). A measurement build only (not the product; scratch): the same `unreal2-bin` relinked with that one line of
+  `MdtPartition.c` as Ghidra's dump has it: the Skaarj's ragdoll falls about 45 units down the slope and comes to rest
+  (the level's triangle-list model, the engine's contact callbacks and Golem's joints in one world), no fault.
+  Cast census (`tools/dev/cast-census.py`, syntax-only over `build-native64-s5b`'s compile commands, every engine source
+  under `Source/`): before these edits GCC reported pointer-width casts on 50 source lines (4 in Core's headers, S5a's;
+  46 in Engine, ParticleSystems and UI; the drivers could not be checked yet); after them and S5a's, GCC 0 sites in 275
+  files, and clang (which refuses a pointer cast to a narrower integer) 0 errors in the same 275 files, the client
+  drivers, `SDLLaunch` and `UCC` included. Control: clang on the old `UnScript.cpp` stops at line 3389 ("cast from
+  pointer to smaller type 'INT'").
+  The ragdoll at 32 and 64 bits (the check "a ragdoll plus a KActor in one map"): no retail map has a KActor (`grep
+  -a` of `Maps/*.un2`) and the build-829 engine runs no `PHYS_Karma` ("This physics type is obsolete in U2 829"); the
+  engine's Karma in the game is the level's world, space, bridge and triangle-list model with its contact callbacks,
+  which Golem's ragdolls are put into, so the scene is a Golem ragdoll on the level's geometry. Measurement builds
+  only (scratch `kfix.sh`: the product's `unreal2-bin` relinked with the three recovered-Karma lines above as they
+  should read; at 64 bits also with Core's `FArchiveTagUsed` copying the whole pointer and the layout check as a
+  warning, S5a's then): m01a, the Skaarj's position every 10 ticks for 400 ticks: 32 and 64 bits agree to 0.001 and
+  0.008 units in the first two samples, then part by the float arithmetic (x87 against SSE) by at most 24.5 units;
+  both fall about 46 units and come to rest, both ragdolls end without fault, and both runs end with the same random
+  number (3732): the game around the ragdoll ran the same. With the product's Karma native32 faults at the ragdoll's
+  first step (the second defect); at 64 bits, with that line fixed, the ragdoll's end faulted on the third defect,
+  then, with it fixed too, on the fourth.
+  Saved games across widths (`tools/test/save-native-ab.sh`, new: the native form of `save-ab.sh`; m01a, QuickSave at
+  tick 1800; each save loaded by each build, saved again at tick 90 after the load, left at 160), the same measurement
+  builds plus the load URL fix above: both builds save 8894355 bytes with the run's last random number 31756 (as the
+  wine runs of `analysis/engine-work/maps/STATE.md`); all four loads (32 by 32, 32 by 64, 64 by 32, 64 by 64) load
+  m01a, save again and end with the random number 10518 (the stock and wine loads' number there); pictures after
+  loading within 0.58 % of the save's own build (the 32/64 rendering difference: the pictures before saving differ by
+  as much). `pkg-diff.py` of the two fresh saves and of each save's two re-saved files: the same names, imports and
+  exports in another order, so the byte comparison shows the indexes that moved (and float last places); nothing
+  missing or extra. Before the URL fix no build loaded a save (all four "loads" were the intro map). Each 64-bit run
+  then aborted at exit in `UInput::~UInput` (the alias struct above; with it fixed the 64-bit game exits cleanly).
+- BRIGHT, the random numbers against the stock (TutA in the test run: stock 9509, native 6876). The native number is
+  the same in every run (S4's three and those here, with and without the changes tried), so nothing real-time decides
+  it; and the 32-bit SSE build (`native-sse`, same sources) gives the same state at every 10-tick mark and the same
+  6876, also under `-TESTRANDCHECK` (4753 both): TutA's draws do not depend on how the floats are rounded. The
+  exit number depends only on how many numbers were drawn (one MSVC LCG from the seed 0): native draws 205,611 up to
+  the exit; the nearest place in that sequence whose number is 9509 is 358 draws earlier (the next ones are more than
+  15,000 away), so the stock most likely draws about 358 fewer. With `-TESTRANDCHECK` and `-TESTRANDTRACE` (every
+  draw's callers, symbolized with addr2line, the run under `setarch -R`) ticks 1-10 draw as the stock does (the wine
+  relay trace of the stock from the maps work: 5134 draws; Golem 2133, the fluid surface 936, particles 2044, script
+  10, ShowControllers 10); for later ticks no stock trace of TutA exists. Ruled out, each by runs whose every 10-tick
+  state equals the old one's: the main tree's uncommitted stock-matching fixes made after this branch's base (maps
+  fixes 15-18: PSRound, the scene manager, VRand at 53 bits; copied in for the test and taken out again, they come
+  with the next merge of main), the Visual C++ `qsort` (kept, see Core), libm (glibc against the x87 instructions on
+  a million float arguments: equal after rounding to float), the order of evaluation (GCC evaluates call and
+  constructor arguments right to left at 32 bits, as Visual C++; the statements with two draws are the beam
+  templates, PlaySound's arguments, `FVector( X.GetRand(), ... )`, none of them drawing in TutA). Where TutA's draws
+  come from natively: particles 135,000 (some 65,000 from generators attached to Golem meshes, ticked inside
+  `ULegendMeshInstance::Render`: what is drawn decides them too), the fluid surface 37,000, the AI's sight checks
+  25,000, Golem's agents 5,000; at 800x600 instead of 1024x768 every 10-tick state is the same (6876). M01d, which has stock and wine-build `-TESTRANDCHECK` logs: native = the wine build's
+  run in every 10-tick interval to tick 960 (both differ from the stock from 641-650, the maps work's open case), then
+  961-970 native 143 draws against 145; there the SSE build has 145 and stays with the wine build to 1050. The first
+  differing draw (both native runs traced and compared draw by draw): at tick 961 the x87 game calls `FDecision` in an `&&`, then
+  `RandRange` for a latent `Sleep`, and the SSE one does not: `U2AI.U2NPCControllerBase`'s `WanderingState` after
+  `MoveToPoint` (maybe turn away, `ShouldWanderPause`), i.e. an NPC's move ends on another tick: a float-dependent
+  branch of movement, where GCC's x87 code keeps precision in other places than Visual C++'s and clang's (all three
+  at 53 bits; the stock rounds where it stores). Not fixed: it is one of many such branches in movement, and TutA,
+  the aim, does not depend on rounding at all. What TutA needs next is the stock's draws by 10-tick interval
+  (`-TESTRANDCHECK` on the stock run, with the maps work's snoop of who calls the generator), to put the ~358 draws.
+  Wine build for these BRIGHT edits: OpenGLDrv is not in it; `Core/Src/UnAnsi.cpp` (the qsort, in the `!_MSC_VER`
+  branch) compiled by `build.py --retail` from two copies of the worktree, before and after, through a prefix-mapping
+  clang: the objects are identical but the COFF time stamp; `build.py --retail --out build-retail-bright Core` links,
+  and `exports.py --list` of its Core.dll against `retail/System` prints the same as S3's `build-retail-s3`.
+- S5a (Core at 64 bits), 2026-11-25. Builds with GCC 15 of the worktree at 20:30: `native64` (`build-native64-s5a`),
+  `native` (`build-native-s5a`), `native-sse` (`build-native-sse-s5a`, the control), each in a run tree of its own
+  (`tools/dev/mkrun-u2.sh`: `run/u2-native64-s5a`, `u2-native32-s5a`, `u2-nativesse-s5a`). `ucc-bin verifyclasses` at 64
+  bits: 3138 checks of the generated headers' classes, 0 mismatches; the new native size check 433 classes, 0
+  mismatches (7 before the Fire and ParticleSprayerRI fixes, 111 before the Engine ones, a crash loading U2 before
+  those: AActor read through two layouts); 43 placeholders found and linked at their size, 8269 scripts' bytecode
+  read, 0 references but the two explained `~` operators; the same at 32 bits. DWARF check at 64 bits
+  (`verifyclasses DUMP=`, `tools/dev/dwarf-layouts.py`, `tools/dev/layout-check.py`): 1 line, `Core.Object.Alignment`
+  4 bytes in script and 2 in C++, the line it has at 32 bits and in the stock DLLs. `ucc-bin u2sdump` at 64 bits:
+  equal to `analysis/u2ai/u2s-ours.txt` and `u2s-stock.txt` (once the dump itself read a command's index at
+  `sizeof(FString)`, not at the 32-bit 12: `UCC/Src/UCC.cpp`, the same line and code in the stock-ABI UCC.exe).
+  `ucc-bin nativedump` at 64 bits against the stock: 4096 numbers, 3 differ (67-69, the delegate tokens), the same text
+  as S3's 32-bit dump. Level export of all 47 maps (`tools/test/maps-export-native.sh`, `t3d-compare.py`) against the
+  stock exports: native32 47 of 47 byte for byte (S3: 1 of 47, the other 46 differing in float printing only);
+  native64 43 byte for byte, and 4 (M08B 2 lines, m06_acheron 12, m06_obolus 6, mm_marsh 5) differing in the terrain
+  layers' `TerrainMatrix` (`WPlane` X/Y/Z in the last printed places, computed at load by `ATerrainInfo::UpdateLayers`
+  from rotations and matrix products): the native-sse exports of those 4 maps are byte for byte the native64 ones, so
+  it is x87 against SSE arithmetic, not the pointer width. The formatter: a scratch harness of `appFormatMsvc` against
+  glibc on 200,000 random floats with `%f` differs on 1,737, all exact halfway values; NaN, infinity, padding, `%e`,
+  `%g` cases as in the Core entry.
+  Stock-ABI build: `build.py --retail` of Core Engine Fire Legend ParticleSystems UI U2 U2AI U2Dialog UCC Launch from two
+  copies of the worktree at 20:30, after (into `build-retail-s5a`; every target links) and before (S5a's edits taken
+  out, but `PTRINT` and `AR_POINTER_WORD`, which other workers' edits already use), through a clang that maps each copy's
+  path to one prefix: 249 of 251 objects identical but the COFF time stamp, the other two `UnMisc.cpp` and
+  `UnCamera.cpp` (their `__TIME__`); the DLLs and EXEs differ in the PE time stamp and those texts only;
+  `exports.py --list` of every DLL and EXE against `retail/System`: the same text before and after (Core, Fire,
+  Legend, U2, U2AI, U2Dialog, UCC.exe, Unreal2.exe 0 missing; Engine 10, ParticleSystems 34, UI 58 missing in both:
+  function-local statics and their guards, `__FUNC_NAME__`s).

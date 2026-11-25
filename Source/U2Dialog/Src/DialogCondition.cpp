@@ -82,12 +82,12 @@ static FArchive& operator<<( FArchive& Ar, DialogCondition& C )
 	unguard;
 }
 
-// A node's condition. The pointer itself goes into the archive: all that is read back from it is whether
+// A node's condition. The pointer's 32-bit word goes into the archive: all that is read back from it is whether
 // there is a condition.
 static FArchive& operator<<( FArchive& Ar, DialogCondition*& C )
 {
 	guard(operator<<DialogCondition*);
-	Ar.ByteOrderSerialize( &C, sizeof(C) );
+	AR_POINTER_WORD( Ar, C );
 	if( C )
 	{
 		if( Ar.IsLoading() )

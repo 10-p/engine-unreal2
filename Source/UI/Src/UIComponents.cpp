@@ -3224,7 +3224,7 @@ void USelector::Serialize( FArchive &Ar )
 
 	// Fix ARL: We can assume that this component - Group - has already been serialized (search up instead of down from the root to be a lot faster).
 	// Remember though that our uplink connections haven't been fixed up yet (iow: parent hasn't been set yet).
-	Ar << *(DWORD*)&Group;
+	AR_POINTER_WORD( Ar, Group );
 	if( Group )
 	{
 		SERIALIZE_PATHED_COMPONENT(USelector,Group);

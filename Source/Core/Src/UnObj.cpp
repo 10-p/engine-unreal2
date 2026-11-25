@@ -74,18 +74,18 @@ UObject::UObject( ENativeConstructor, UClass* InClass, const TCHAR* InName, cons
 
 	// Setup registration info, for processing now (if inited) or later (if starting up).
 	check(sizeof(Outer       )>=sizeof(InPackageName));
-	check(sizeof(_LinkerIndex)>=sizeof(GAutoRegister));
+	check(sizeof(AUTOREGISTER_NEXT)>=sizeof(GAutoRegister));
 
 #if SERIAL_POINTER_INDEX
-	check(sizeof(Name        )>=sizeof(INT          ));
-	*(INT*)&Name                    = SerialPointerIndex((void *) InName);
+	// FName and _LinkerIndex are 4 bytes: the name and the chain wait in pointer members until Register().
+	*(const TCHAR  **)&AUTOREGISTER_NAME = InName;
 #else
 	check(sizeof(Name        )>=sizeof(InName       ));
 	*(const TCHAR  **)&Name         = InName;
 #endif
 
 	*(const TCHAR  **)&Outer        = InPackageName;
-	*(UObject      **)&_LinkerIndex = GAutoRegister;
+	*(UObject      **)&AUTOREGISTER_NEXT = GAutoRegister;
 	GAutoRegister                   = this;
 
 	// Call native registration from terminal constructor.
@@ -108,11 +108,11 @@ UObject::UObject( EStaticConstructor, const TCHAR* InName, const TCHAR* InPackag
 
 	// Setup registration info, for processing now (if inited) or later (if starting up).
 	check(sizeof(Outer       )>=sizeof(InPackageName));
-	check(sizeof(_LinkerIndex)>=sizeof(GAutoRegister));
+	check(sizeof(AUTOREGISTER_NEXT)>=sizeof(GAutoRegister));
 
 #if SERIAL_POINTER_INDEX
-	check(sizeof(Name        )>=sizeof(INT          ));
-	*(INT*)&Name                    = SerialPointerIndex((void *) InName);
+	// As in the native constructor above.
+	*(const TCHAR  **)&AUTOREGISTER_NAME = InName;
 #else
 	check(sizeof(Name        )>=sizeof(InName       ));
 	*(const TCHAR  **)&Name         = InName;
@@ -120,11 +120,11 @@ UObject::UObject( EStaticConstructor, const TCHAR* InName, const TCHAR* InPackag
 
 	*(const TCHAR  **)&Outer        = InPackageName;
 
-	
+
 	// If we are not initialized yet, auto register.
 	if (!GObjInitialized)
 	{
-		*(UObject      **)&_LinkerIndex = GAutoRegister;
+		*(UObject      **)&AUTOREGISTER_NEXT = GAutoRegister;
 		GAutoRegister                   = this;
 	}
 	unguard;
@@ -1342,9 +1342,9 @@ void UObject::Register()
 	const TCHAR* InOuter = *(const TCHAR**)&Outer;
 
 #if SERIAL_POINTER_INDEX
-	INT idx = *(INT*)&Name;
-	check(idx < GTotalSerializedPointers);
-	const TCHAR* InName  = (const TCHAR*) GSerializedPointers[idx];
+	const TCHAR* InName  = *(const TCHAR**)&AUTOREGISTER_NAME;
+	StateFrame   = NULL;
+	_Linker      = NULL;
 #else
 	const TCHAR* InName  = *(const TCHAR**)&Name;
 #endif
@@ -1523,7 +1523,7 @@ void UObject::ProcessRegistrants()
 		INT i=0;
 		do
 		{
-			for( ; GAutoRegister; GAutoRegister=*(UObject **)&GAutoRegister->_LinkerIndex )
+			for( ; GAutoRegister; GAutoRegister=*(UObject **)&GAutoRegister->AUTOREGISTER_NEXT )
 				GObjRegistrants.AddItem( GAutoRegister );
 			for( ; i<GObjRegistrants.Num(); i++ )
 				GObjRegistrants(i)->ConditionalRegister();

@@ -138,6 +138,12 @@ public:
 
 	FArchiveParticles& operator<<( UParticle* &A );
 	FArchiveParticles& operator<<( UForceVars* &A );
+#if !U2_STOCK_ABI
+private:
+	// The key an object is written with: a number from 1 on per object (SerializeParticles.cpp); 0 for NULL.
+	DWORD KeyOf( void* Object );
+	TMap< QWORD, DWORD > Keys;
+#endif
 };
 
 

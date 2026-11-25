@@ -9,7 +9,9 @@
 #                                              its '#include "AActor.h"' when Source/<Package>/Inc or its Retail
 #                                              folder has that file (retail-cpptext.py writes missing ones);
 #                                              script structs the exporter does not declare are added from
-#                                              the layout (retail-structs.py).
+#                                              the layout (retail-structs.py); narrow first members get
+#                                              GCC_PACK(4) (retail-gccpack.py), the ints that hold pointers
+#                                              PTRINT (retail-ptrint.py, from Core's placeholder table).
 #   retail-dump.sh [layout] [scripts] [headers]      (all three when none is named)
 set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -48,6 +50,8 @@ for what in "$@"; do
           [ -f "$work/analysis/layout/layout-retail.txt" ] && python3 "$repo/tools/msvcabi/retail-structs.py" "$work/analysis/layout/layout-retail.txt" "$repo/Source/$p/Inc/Retail/${p}Classes.h" "$repo/Source"
           # A class's narrow first member outside the base class's tail bytes under GCC, as in script.
           python3 "$repo/tools/msvcabi/retail-gccpack.py" "$repo/Source/$p/Inc/Retail/${p}Classes.h"
+          # The script ints that hold a C++ pointer (Core's native placeholder table) declared PTRINT.
+          python3 "$repo/tools/msvcabi/retail-ptrint.py" "$repo/Source/$p/Inc/Retail/${p}Classes.h"
         else mkdir -p "$work/analysis/retail-headers"; cp "$h" "$work/analysis/retail-headers/"; fi
       done ;;
     *) echo "unknown: $what"; exit 2 ;;

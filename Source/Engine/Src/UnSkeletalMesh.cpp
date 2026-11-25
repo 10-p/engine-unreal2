@@ -1055,7 +1055,7 @@ static void SSESkeletalSkinning( FLevelSceneNode* SceneNode, USkeletalMesh* Mesh
 	// The final transforms as matrices: each one's columns are the axes, its last row the origin.
 	TArray<FMatrix> MatrixBuffer;
 	MatrixBuffer.Add( SpaceBases.Num()+1 );
-	FLOAT* Matrices = (FLOAT*)(((DWORD)MatrixBuffer.GetData() + 0x40) & ~0xf);
+	FLOAT* Matrices = (FLOAT*)(((PTRINT)MatrixBuffer.GetData() + 0x40) & ~0xf);
 	for( INT s=0; s<SpaceBases.Num(); s++ )
 	{
 		FCoords& SpaceBaseRef = SpaceBases(s);
@@ -1080,7 +1080,7 @@ static void SSESkeletalSkinning( FLevelSceneNode* SceneNode, USkeletalMesh* Mesh
 	// Per point: its position and its normal endpoint minus it, four floats each.
 	TArray<FPlane> DupBuffer;
 	DupBuffer.Add( VertexNum*2+1 );
-	FLOAT* Dups = (FLOAT*)(((DWORD)DupBuffer.GetData() + 0x20) & ~0xf);
+	FLOAT* Dups = (FLOAT*)(((PTRINT)DupBuffer.GetData() + 0x20) & ~0xf);
 
 	for( INT Group=0; Group<Mesh->MultiBlends.Num(); Group++ )
 	{

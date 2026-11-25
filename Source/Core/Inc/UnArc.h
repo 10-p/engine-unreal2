@@ -304,6 +304,23 @@ template <class T> T Arctor( FArchive& Ar )
 #define AR_INDEX(intref) \
 	(*(FCompactIndex*)&(intref))
 
+// A pointer archived as a 32-bit word that only says whether an object follows (the stock code archives
+// *(DWORD*)&Pointer). Natively the word is the pointer's low 32 bits, 1 where those are 0, and a loaded word becomes
+// the pointer's whole value, which the caller only tests and replaces.
+#if U2_STOCK_ABI
+#define AR_POINTER_WORD(Ar,Pointer) ((Ar) << *(DWORD*)&(Pointer))
+#else
+template< class T > inline FArchive& ArPointerWord( FArchive& Ar, T*& Pointer )
+{
+	DWORD Word = !Pointer ? 0 : (DWORD)(PTRINT)Pointer ? (DWORD)(PTRINT)Pointer : 1;
+	Ar << Word;
+	if( Ar.IsLoading() )
+		Pointer = (T*)(PTRINT)Word;
+	return Ar;
+}
+#define AR_POINTER_WORD(Ar,Pointer) ArPointerWord( Ar, Pointer )
+#endif
+
 /*----------------------------------------------------------------------------
 	The End.
 ----------------------------------------------------------------------------*/

@@ -23,7 +23,7 @@ FArchive& operator<<( FArchive& Ar, TEventTable& H )
 
 FArchive& operator<<( FArchive& Ar, NotifyList& N )
 {
-	Ar << *(DWORD*)&N;
+	AR_POINTER_WORD( Ar, N );
 	if( N )
 	{
 		if( Ar.IsLoading() )
@@ -35,7 +35,7 @@ FArchive& operator<<( FArchive& Ar, NotifyList& N )
 
 FArchive& operator<<( FArchive& Ar, FImage* &I )
 {
-	Ar << *(DWORD*)&I;
+	AR_POINTER_WORD( Ar, I );
 	if( I )
 	{
 		if( Ar.IsLoading() )
@@ -199,7 +199,7 @@ FArchiveUI& LoadUI::operator<<( UComponent* &C )
 FArchive& LoadUI::operator<<( class UObject*& Res )
 {
 	guard(LoadUI<<UObject);
-	*this << *(DWORD*)&Res;
+	AR_POINTER_WORD( *this, Res );
 	if( Res )
 	{
 		FString PathName;
@@ -335,7 +335,7 @@ FArchiveUI& SaveUI::operator<<( UComponent* &C )
 FArchive& SaveUI::operator<<( class UObject*& Res )
 {
 	guard(SaveUI<<UObject);
-	*this << *(DWORD*)&Res;
+	AR_POINTER_WORD( *this, Res );
 	if( Res )
 	{
 		FString PathName = Res->GetPathName();

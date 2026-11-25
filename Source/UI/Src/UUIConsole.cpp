@@ -1048,7 +1048,7 @@ void UUIConsole::execAddKeyListener( FFrame& Stack, RESULT_DECL )
 	ActionEvent* Event = new ScriptEvent(ACCESSOR_None,Target,TargetFunc);
 	GetGConsole()->AddKeyListener(Event);
 
-	*(INT*)Result = (INT)Event;
+	*(INT*)Result = ScriptIntFromPointer( Event );
 
 	unguard;
 }
@@ -1062,8 +1062,9 @@ void UUIConsole::execRemoveKeyListener( FFrame& Stack, RESULT_DECL )
 	P_GET_INT(Event);
 	P_FINISH;
 
-	GetGConsole()->RemoveKeyListener((ActionEvent*)Event);
-	delete (ActionEvent*)Event;
+	GetGConsole()->RemoveKeyListener((ActionEvent*)ScriptIntToPointer( Event ));
+	delete (ActionEvent*)ScriptIntToPointer( Event );
+	ScriptIntForget( Event );
 
 	unguard;
 }
@@ -1081,7 +1082,7 @@ void UUIConsole::execAddKeyEventListener( FFrame& Stack, RESULT_DECL )
 	ActionEvent* Event = new ScriptEvent(ACCESSOR_None,Target,TargetFunc);
 	GetGConsole()->AddKeyEventListener(Event);
 
-	*(INT*)Result = (INT)Event;
+	*(INT*)Result = ScriptIntFromPointer( Event );
 
 	unguard;
 }
@@ -1095,8 +1096,9 @@ void UUIConsole::execRemoveKeyEventListener( FFrame& Stack, RESULT_DECL )
 	P_GET_INT(Event);
 	P_FINISH;
 
-	GetGConsole()->RemoveKeyEventListener((ActionEvent*)Event);
-	delete (ActionEvent*)Event;
+	GetGConsole()->RemoveKeyEventListener((ActionEvent*)ScriptIntToPointer( Event ));
+	delete (ActionEvent*)ScriptIntToPointer( Event );
+	ScriptIntForget( Event );
 
 	unguard;
 }

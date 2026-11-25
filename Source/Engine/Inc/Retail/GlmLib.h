@@ -287,7 +287,7 @@ namespace GLM
 		virtual bool NodeSetBlend( FLOAT Blend )=0;	// slot 14 (+0x38)
 		virtual FLOAT NodeGetBlend()=0;	// slot 15 (+0x3c)
 		virtual REntNode* NodeClone()=0;	// slot 16 (+0x40)
-		BYTE			mUnknown[0x10];
+		void*			mUnknown[4];	// (RObject's list of references to it: four pointers)
 		// TDatTreeItem<REntNode>:
 		TDatTreeLink	mParentLink;	// (name?) this node in the list of its parent's children
 		REntNode*		mParent;
@@ -721,7 +721,7 @@ namespace GLM
 	class CGemRefString
 	{
 	public:
-		void* mRef;
+		GlmUnsignedLong mRef;	// the name's index in the library's table, plus one (0: no name)
 		GLMLIB_API CGemRefString( const char* Text );
 		GLMLIB_API ~CGemRefString();
 		GLMLIB_API CGemRefString& operator=( const char* Text );
@@ -758,7 +758,7 @@ namespace GLM
 	public:
 		virtual RClass* GetClass()=0;										// +0x0c
 		GLMLIB_API void* Cast( RClass* Class );
-		BYTE	mRefPtrOwner[0x10];
+		void*	mRefPtrOwner[4];	// the list of references to the object (a CRefPtrLink: four pointers)
 	};
 
 	// An item of the library's tree of files ("workspace"): folders, files and what is in them.
@@ -784,12 +784,21 @@ namespace GLM
 		RGemTreeItem*	mParent;		// 0x20
 		FTreeLink		mChildren;		// 0x24 (mChildren.mNext, at 0x28, is the first child's link)
 	};
+	// Whether a link met on Item's ring of children (from Item->mChildren.mNext on) is a child. The ring ends at
+	// mChildren, whose third word the library leaves 0; that word is 32 bits, so where pointers are wider the end is
+	// told by its address.
+#if U2_STOCK_ABI
+	#define GLM_TREE_CHILD( Link, Item ) ((Link) && (Link)->mOwner)
+#else
+	#define GLM_TREE_CHILD( Link, Item ) ((Link) && (Link)!=&(Item)->mChildren)
+#endif
 	class RGemFolder : public RGemTreeItem
 	{
 	public:
 		GLMLIB_API virtual bool GemItemGetModified();
 		GLMLIB_API static RClass* StaticGetClass();
-		BYTE	mUnknown30[0x38-0x30];
+		void*			mUnknown30;		// 0x30: the item again (its tree item's second pointer to it)
+		GlmUnsignedLong	mUnknown34;		// 0x34: the item's name (a CGemRefString)
 	};
 	class RGemFile
 	{
@@ -814,6 +823,17 @@ namespace GLM
 	public:
 		GLMLIB_API static RGemObjectClass* StaticGetClass();
 	};
+	// A blueprint's maker of entities, a model's own values (an IEntProps). The stock engine reads them at Visual
+	// C++'s offsets in the library's objects; elsewhere the library says where they are (GlmNative.cpp).
+#if U2_STOCK_ABI
+	#define GLM_BLUEPRINT_FACTORY( Blueprint ) ((GLM::IEntFactory*)((BYTE*)(Blueprint) + 0x90))
+	#define GLM_MODEL_PROPS( Model ) (*(GLM::IEntProps**)((BYTE*)(Model) + 0x6c))
+#else
+	void* GemBlueprintGetFactory( RGemBlueprintBase* Blueprint );
+	void* GemModelGetAttributes( RGemModel* Model );
+	#define GLM_BLUEPRINT_FACTORY( Blueprint ) ((GLM::IEntFactory*)GLM::GemBlueprintGetFactory( Blueprint ))
+	#define GLM_MODEL_PROPS( Model ) ((GLM::IEntProps*)GLM::GemModelGetAttributes( (GLM::RGemModel*)(Model) ))
+#endif
 
 	// The workspace: the tree of Golem files the meshes come from ("U2.gws"), 0xd4 bytes. Engine makes its own
 	// class of it (stock table 0x10525ee4: nothing replaced but the destructor).
@@ -831,7 +851,17 @@ namespace GLM
 		GLMLIB_API bool GemWorkspaceLoad( const char* FileName );
 		GLMLIB_API const char* GemWorkspaceGetRoot();
 		GLMLIB_API GlmUnsignedLong GemWorkspaceFlush( float Seconds );
-		BYTE	mUnknown38[0xd0-0x38];
+		CDatString			mFileName;			// 0x38: the .gws file, full path
+		CDatString			mUnknown48;			// 0x48
+		CDatString			mRoot;				// 0x58: the folder the files are under
+		CDatString			mUnknown68;			// 0x68
+		CDatString			mTexturesRoot;		// 0x78
+		TDatArray<void*>	mEventSpies;		// 0x88
+		bool				mReadOnly;			// 0x98
+		void*				mVssDatabase;		// 0x9c
+		CDatString			mVssProjectRoot;	// 0xa0
+		TDatArray<void*>	mLoadedFiles;		// 0xb0
+		struct { void* mNext; void* mPrev; void* mObject; FLOAT mTime; } mFlushList;	// 0xc0: the objects whose data can be let go of
 		FLOAT	mTime;					// 0xd0: the workspace's clock, in seconds: the stock UGameEngine::Tick (0x103938f0) adds each frame's time, and GemWorkspaceFlush lets go of what was not used for the seconds it is given
 	};
 
@@ -870,7 +900,16 @@ namespace GLM
 		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
 		REntNode* Node() { return (REntNode*)this; }
-		BYTE	mUnknown14[0xbc-0x14];
+		// (The library's members: REntNode's tree item, then the node's own.)
+		void*			mTreeLinks[6];	// 0x14: TDatTreeItem<REntNode>: links, object, parent, the children's ring
+		GlmUnsignedLong	mTreeUnknown;	// 0x2c
+		void*			mTreeObject;	// 0x30
+		void*			mEntity;		// 0x34: a CRefPtr
+		GlmUnsignedLong	mIndex;			// 0x38
+		GlmUnsignedLong	mName;			// 0x3c: a CGemRefString
+		FLOAT			mCoords[15];	// 0x40: a VCoords3, in the parent's frame
+		FLOAT			mBox[15];		// 0x7c: a VBox3
+		FLOAT			mBlend;			// 0xb8
 	};
 
 	// What an entity needs to become a ragdoll: the property "KarmaSetup" (0x74 bytes; Engine's class of it,
@@ -925,7 +964,14 @@ namespace GLM
 		GLMLIB_API static RClass* StaticGetClass();
 		GLMLIB_API static void* operator new( size_t Size );
 		GLMLIB_API static void operator delete( void* Ptr );
-		BYTE	mUnknown14[0x24-0x14];
+		// One impulse (0x14 bytes): the node hit, the impulse, whether it is a velocity (times the part's mass).
+		struct SImpulse
+		{
+			CGemRefString	mNode;
+			FLOAT			mImpulse[3];
+			bool			mAdjustForMass;
+		};
+		TDatArray<SImpulse>	mImpulses;	// 0x14
 	};
 }
 

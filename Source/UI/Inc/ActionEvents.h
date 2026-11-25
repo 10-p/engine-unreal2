@@ -386,7 +386,7 @@ public:
 	virtual void Serialize( FArchive& Ar );
 	friend FArchive& operator<<( FArchive& Ar, ComponentNotifyInfo* &C )
 	{
-		Ar << *(DWORD*)&C;
+		AR_POINTER_WORD( Ar, C );
 		if( C )
 		{
 			if( Ar.IsLoading() )

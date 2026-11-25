@@ -461,3 +461,33 @@ void ENGINE_API KMakeConvexHull( TArray<FVector>& OutPoints, TArray<FStaticMeshV
 	unguard;
 }
 #endif
+
+#if defined(WITH_KARMA) && !U2_STOCK_ABI
+//
+// McdSpaceDestroy for the recovered Karma, whose CxSmallSort table has the deleting destructor in both destructor
+// slots: CxSmallSort::Delete then frees the space twice (operator delete, then MeMemoryAPI.destroy). While the
+// table is so, the second free is skipped; a table with two destructors is used as it is.
+//
+static void* GKSpaceBeingDestroyed = NULL;
+static void MEAPI KMemDestroyButSpace( void* const Block )
+{
+	if( Block != GKSpaceBeingDestroyed )
+		KMemDestroy( Block );
+}
+void MEAPI KSpaceDestroy( McdSpaceID Space )
+{
+	guard(KSpaceDestroy);
+	void** Table = Space ? *(void***)Space : NULL;
+	if( Table && Table[0] == Table[1] && MeMemoryAPI.destroy == KMemDestroy )
+	{
+		GKSpaceBeingDestroyed = Space;
+		MeMemoryAPI.destroy = KMemDestroyButSpace;
+		McdSpaceDestroy( Space );
+		MeMemoryAPI.destroy = KMemDestroy;
+		GKSpaceBeingDestroyed = NULL;
+	}
+	else
+		McdSpaceDestroy( Space );
+	unguard;
+}
+#endif

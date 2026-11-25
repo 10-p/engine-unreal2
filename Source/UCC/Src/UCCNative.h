@@ -42,7 +42,14 @@ static void UCCReplaceWindowsViewport()
 		}
 	}
 }
-#define UCC_NATIVE_STARTUP() UCCReplaceWindowsViewport()
+// verifyclasses lists every native class whose script size is not its C++ size; any other run stops on the first at
+// 64 bits (UStruct::Link, NativeLayoutMismatch).
+static void UCCNativeVerifyMode( int argc, char* argv[] )
+{
+	if( argc>1 && appStricmp( appFromAnsi(argv[1]), TEXT("verifyclasses") )==0 )
+		GLayoutWarnOnly = 1;
+}
+#define UCC_NATIVE_STARTUP() UCCReplaceWindowsViewport(); UCCNativeVerifyMode( argc, argv )
 
 /*-----------------------------------------------------------------------------
 	ucc verifyclasses (the retail game).
@@ -95,7 +102,8 @@ static void VerifyMismatch( const TCHAR* Class, const TCHAR* Member, INT Script,
 // DUMP=<file>: the linked layout of every class, script struct and function (its parameters) in the format of
 // engine-uc2's verifyclasses dump, which tools/dev/layout-check.py compares with the DWARF of this program:
 // "S <class|struct|function> <path> <size> 0", then "P <name> <offset> <element size> <array size> <kind>
-// <bool mask> <element size of a dynamic array's element> 0" per variable of its own.
+// <bool mask> <element size of a dynamic array's element> <1 for a native placeholder, else 0>" per variable of its
+// own.
 static void UCCDumpScriptLayouts( const TCHAR* DumpFile )
 {
 	FArchive* Out = GFileManager->CreateFileWriter( DumpFile );
@@ -115,12 +123,93 @@ static void UCCDumpScriptLayouts( const TCHAR* DumpFile )
 				continue;
 			UArrayProperty* A = Cast<UArrayProperty>(*P);
 			UBoolProperty*  B = Cast<UBoolProperty>(*P);
-			UCCNativeWriteLine( Out, FString::Printf( TEXT("P %s %i %i %i %s %i %i 0"), P->GetName(), P->Offset, P->ElementSize, P->ArrayDim,
-				P->GetClass()->GetName(), B ? (INT)B->BitMask : 0, A && A->Inner ? A->Inner->ElementSize : 0 ) );
+			UCCNativeWriteLine( Out, FString::Printf( TEXT("P %s %i %i %i %s %i %i %i"), P->GetName(), P->Offset, P->ElementSize, P->ArrayDim,
+				P->GetClass()->GetName(), B ? (INT)B->BitMask : 0, A && A->Inner ? A->Inner->ElementSize : 0, IsNativePlaceholder(*P) ? 1 : 0 ) );
 		}
 	}
 	delete Out;
 	debugf( TEXT("VERIFY: layout dump written to %s"), DumpFile );
+}
+
+// The native placeholders (Core/Src/UnClass.cpp): each entry names a variable of a loaded package and is linked at
+// its C++ size (PTRINT where the generated headers spell it so), and no bytecode refers to one (script would see 4
+// bytes of the C++ data). Returns the number of problems.
+class FArchiveScriptRefs : public FArchive
+{
+public:
+	TArray<UObject*> Refs;
+	FArchive& operator<<( UObject*& Obj ) { if( Obj ) Refs.AddUniqueItem( Obj ); return *this; }
+};
+static INT VerifyPlaceholders()
+{
+	INT Bad = 0;
+	for( INT i=0; i<GetNativePlaceholderCount(); i++ )
+	{
+		const TCHAR *Package, *StructName, *PropName, *CppType;
+		INT Size, Kind;
+		GetNativePlaceholder( i, Package, StructName, PropName, Size, Kind, CppType );
+		UProperty* Found = NULL;
+		for( TObjectIterator<UStruct> It; It && !Found; ++It )
+		{
+			UObject* Outermost = *It;
+			while( Outermost->GetOuter() )
+				Outermost = Outermost->GetOuter();
+			if( appStricmp( It->GetName(), StructName )!=0 || appStricmp( Outermost->GetName(), Package )!=0 )
+				continue;
+			for( TFieldIterator<UProperty> P(*It); P; ++P )
+				if( P.GetStruct()==*It && appStricmp( P->GetName(), PropName )==0 )
+					Found = *P;
+		}
+		if( !Found || !IsNativePlaceholder(Found) )
+		{
+			debugf( TEXT("VERIFY: placeholder %s.%s.%s not found (a stale entry, or its package is not loaded)"), Package, StructName, PropName );
+			Bad++;
+			continue;
+		}
+		UArrayProperty* Array = Cast<UArrayProperty>( Found );
+		INT Linked = Kind==PH_ArrayElement ? Array->Inner->ElementSize : Found->Offset;
+		debugf( TEXT("VERIFY: placeholder %s.%s.%s offset %i, C++ size %i (%s)"), Package, StructName, PropName, Found->Offset, Size, Kind==PH_ArrayElement ? TEXT("array element") : TEXT("member") );
+		if( Kind==PH_ArrayElement && Linked!=Size )
+		{
+			debugf( TEXT("VERIFY: placeholder %s.%s.%s array element linked at %i bytes, not %i"), Package, StructName, PropName, Linked, Size );
+			Bad++;
+		}
+		INT Spelled = Kind==PH_ArrayElement ? (INT)sizeof(PTRINT) : Found->ArrayDim * (INT)sizeof(PTRINT);
+		if( CppType && appStrcmp( CppType, TEXT("PTRINT") )==0 && Size!=Spelled )
+		{
+			debugf( TEXT("VERIFY: placeholder %s.%s.%s is PTRINT in C++ (%i bytes) but linked at %i"), Package, StructName, PropName, Spelled, Size );
+			Bad++;
+		}
+	}
+	INT Scanned = 0;
+	for( TObjectIterator<UStruct> It; It; ++It )
+	{
+		if( !It->Script.Num() )
+			continue;
+		FArchiveScriptRefs Ar;
+		INT iCode = 0;
+		while( iCode < It->Script.Num() )
+			It->SerializeExpr( iCode, Ar );
+		Scanned++;
+		// Object.uc's validity operators of the handle structs (`~ComponentHandle`, `~ParticleHandle`: buffer!=0) read
+		// the low 4 bytes of the pointer only to compare them with 0: wrong only for an object at an address whose low
+		// 32 bits are all 0. Listed, not counted.
+		UBOOL ZeroTest = appStricmp( It->GetPathName(), TEXT("Core.Object.Complement_PreComponentHandle") )==0
+			|| appStricmp( It->GetPathName(), TEXT("Core.Object.Complement_PreParticleHandle") )==0;
+		for( INT j=0; j<Ar.Refs.Num(); j++ )
+		{
+			UProperty* P = Cast<UProperty>( Ar.Refs(j) );
+			if( P && IsNativePlaceholder(P) && ZeroTest )
+				debugf( TEXT("VERIFY: the bytecode of %s tests the native placeholder %s against 0 (its low 4 bytes)"), It->GetPathName(), P->GetPathName() );
+			else if( P && IsNativePlaceholder(P) )
+			{
+				debugf( TEXT("VERIFY: the bytecode of %s refers to the native placeholder %s"), It->GetPathName(), P->GetPathName() );
+				Bad++;
+			}
+		}
+	}
+	debugf( TEXT("VERIFY: %i native placeholders, %i scripts read for references to them, %i problems"), GetNativePlaceholderCount(), Scanned, Bad );
+	return Bad;
 }
 
 // The retail class headers are written by the retail game's own exporter, which gives them no member lists for
@@ -163,6 +252,23 @@ static UBOOL VerifyRetailClasses()
 		}
 	}
 	debugf( TEXT("VERIFY: %i native classes, %i without C++ here"), Native, WithoutCpp );
+	// Every native class with C++ here: its sizeof (as its static constructor recorded it) against its linked size.
+	INT SizesChecked = 0, SizesBad = 0;
+	for( TObjectIterator<UClass> It; It; ++It )
+	{
+		INT NativeSize = GetNativeStructSize( *It );
+		if( !NativeSize || !It->GetPropertiesSize() )
+			continue;
+		SizesChecked++;
+		if( NativeSize!=It->GetPropertiesSize() )
+		{
+			debugf( TEXT("VERIFY: Class %s size problem; Script=%i C++=%i (native size check)"), It->GetPathName(), It->GetPropertiesSize(), NativeSize );
+			SizesBad++;
+		}
+	}
+	debugf( TEXT("VERIFY: native size check: %i classes, %i mismatches; %i while linking (the Native class layout warnings)"), SizesChecked, SizesBad, GLayoutMismatches );
+	GVerifyBad += SizesBad;
+	GVerifyBad += VerifyPlaceholders();
 	FString DumpFile;
 	if( Parse( appCmdLine(), TEXT("DUMP="), DumpFile ) )
 		UCCDumpScriptLayouts( *DumpFile );
