@@ -148,8 +148,17 @@ enum EPropertyFlags
 	CPF_EdFindable			= 0x08000000, // References are set by clicking on actors in the editor viewports.
 	CPF_EditInlineUse		= 0x10000000, // EditInline with Use button.
 	CPF_Deprecated  		= 0x20000000, // Property is deprecated.  Read it from an archive, but don't save it.
+#if U2_RETAIL
+	// (The retail game is older than Epic's EditInlineNotify, and Legend's ranged numbers - int<0,255>,
+	// float<0,1,0.01> - have its bit: the retail packages' properties (analysis/layout) and the stock
+	// UIntProperty::Serialize. What the retail game uses the top bit for is not known yet.)
+	CPF_EditInlineNotify	= 0,
+	CPF_HasMinMax			= 0x40000000, // (Legend) Property has a min/max value, for network optimization
+	CPF_RetailUnknown80000000 = 0x80000000,
+#else
 	CPF_EditInlineNotify	= 0x40000000, // EditInline, notify outer object on editor change.
 	CPF_HasMinMax	 = 0x80000000, //NEW (MJL) Property has a min/max value, for network optimization
+#endif
 
 	// Combinations of flags.
 	CPF_ParmFlags				= CPF_OptionalParm | CPF_Parm | CPF_OutParm | CPF_SkipParm | CPF_ReturnParm | CPF_CoerceParm,

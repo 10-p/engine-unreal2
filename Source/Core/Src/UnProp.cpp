@@ -127,6 +127,12 @@ void UProperty::Serialize( FArchive& Ar )
 	Ar << ArrayDim << PropertyFlags << Category;
 	if( PropertyFlags & CPF_Net )
 		Ar << RepOffset;
+#if U2_RETAIL
+	// (The retail game keeps the comment of a variable - the text the property browser shows for it - in the
+	// file: stock Core.dll 0x10154770.)
+	if( PropertyFlags & CPF_CommentString )
+		Ar << CommentString;
+#endif
 	if( Ar.IsLoading() )
 	{
 		Offset = 0;
