@@ -25,6 +25,7 @@ if [ ! -d "$src" ]; then
   git -C "$repo" worktree add --detach "$src" "$rev" >/dev/null
 fi
 out=$src/build-retail
+U2_RETAIL_GAME=$game U2_XMP_SOURCES=${U2_XMP_SOURCES:-$work/source-drops/U2XMP_all/depot} \
 python3 "$src/tools/msvcabi/build.py" --retail --out "$out" \
   Core Engine Fire Legend ParticleSystems UI U2 U2AI U2Dialog GlmLibSA UCC Launch
 
