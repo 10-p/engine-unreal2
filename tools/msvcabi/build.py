@@ -46,7 +46,11 @@ PACKAGES = {
                         # (no stat graphs and no MD5 package checks either: the stock DLL exports neither)
                         'UnStatGraph.cpp', 'UnPackageCheckInfo.cpp',
                         # (the retail ScriptedTexture is a script class: the stock DLL has not even the name)
-                        'UnScriptedTexture.cpp'],
+                        'UnScriptedTexture.cpp',
+                        # (no force feedback: the stock DLL imports no IFC23.dll, which the retail game does not ship)
+                        'xForceFeedback.cpp'],
+        # (Libraries the XMP Engine links that the retail one does not: Immersion force feedback, RoQ movies.)
+        retail_drop_droplibs=['RoQ/Lib/roq.lib', 'IFC/Release/IFC23.lib'],
         # (Sources of what only the retail game has - render iterators, Golem meshes, the old terrain - are in Src/Retail.)
         retail_src=['Source/Engine/Src/Retail/*.cpp'],
         inc=['Source/Engine/Src'] + ENGINE_INC + ['Thirdparty/RoQ/Inc', 'Thirdparty/IFC/Inc', 'Thirdparty/nvTriStrip/include',
@@ -506,7 +510,8 @@ class Build:
             if FEAST_OURS:
                 spec = dict(spec, droplibs=[l for l in spec['droplibs'] if l != FEAST_DROPLIB])
                 libs.append(self.static('feast'))
-        libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])]
+        libs += [os.path.join(DROP, l) for l in spec.get('droplibs', [])
+                 if not (self.retail and l in spec.get('retail_drop_droplibs', []))]
         libs += [os.path.join(self.wlib, f'lib{l}.a') for l in spec['syslibs'] + ['msvcrt', 'kernel32', 'ntdll']]
         if 'rc' in spec:
             # The package's resources (dialogs, icons, strings), with wine's headers for the resource compiler.
