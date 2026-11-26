@@ -27,13 +27,19 @@ WHAT HAS BEEN CHECKED
   - The game from the start to the first level: attract mode, menus, the training level TutA with its
     opening cutscene and the dialogue choice (Tutorial / Return to ship), walking and looking around.
     Pictures match the original game's at the same moments.
-  - Loading levels: the first level loads to exactly the same result as with the original DLLs.
-  - Other levels and cutscenes: being compared with the original game (see the notes that came with this
-    package for how far that got).
+  - Loading levels: every one of the 47 retail maps loads to the same level as with the original DLLs.
+  - Every map and cutscene played for 60 seconds in a fixed-step test run, side by side with the original
+    DLLs, comparing pictures, logs and the game's random draws: 36 maps match frame for frame or with an
+    explained difference; on 8 more the pictures match but the random draws drift apart (M03A1, M03A3,
+    M08A1, M12, PD_Avalon, mm_marsh, mm_waterfront, MM_Sulferon_Defend).
 
 WHAT IS NOT DONE OR NOT CHECKED
-  - Saving and loading a game has not been tested.
-  - Later levels have been tested less than the first one; a difference or a crash there is likely to exist.
+  - Two fights go differently from the original: m01c (both sides die sooner) and M03B4 (the player dies
+    at about 60 seconds). The cause is not found yet.
+  - Sometimes the camera sits slightly higher or lower than in the original; the cause is not found yet.
+  - A save is made in TutA; loading saves and saves in later levels have not been checked with this build.
+  - The test runs cover the first minute of each map; playing a level through to its end has not been
+    checked.
   - The editor (UnrealEd) and Golem's editor tools are not part of this and will not work with these DLLs.
   - Multiplayer and network play are not part of the single-player work.
 

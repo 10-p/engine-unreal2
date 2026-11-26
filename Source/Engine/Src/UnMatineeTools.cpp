@@ -150,11 +150,21 @@ void FMatineeTools::GetSamples( ASceneManager* InSM, UMatAction* InAction, TArra
 		// vector between the locations.  This will result in an even distribution of positions.
 		if( GetPathStyle( NextAction )==PATHSTYLE_Linear )
 		{
+#if U2_RETAIL
+			// (Stock 0x103c064e: Dir and Length stored, the third as Length*0.33333334f, each product stored.)
+			FVector Dir( appStoredFloat((DOUBLE)Points[3].X - Points[0].X), appStoredFloat((DOUBLE)Points[3].Y - Points[0].Y), appStoredFloat((DOUBLE)Points[3].Z - Points[0].Z) );
+			FLOAT Length = appStoredFloat( Dir.Size() );
+			Dir.Normalize();
+			DOUBLE Third = (DOUBLE)Length * 0.33333334f;
+			Points[1] = FVector( Points[0].X + appStoredFloat(Dir.X*Third), Points[0].Y + appStoredFloat(Dir.Y*Third), Points[0].Z + appStoredFloat(Dir.Z*Third) );
+			Points[2] = FVector( Points[3].X - appStoredFloat(Dir.X*Third), Points[3].Y - appStoredFloat(Dir.Y*Third), Points[3].Z - appStoredFloat(Dir.Z*Third) );
+#else
 			FVector Dir = Points[3] - Points[0];
 			FLOAT Length = Dir.Size();
 			Dir.Normalize();
 			Points[1] = Points[0] + (Dir * (Length/3.f) );
 			Points[2] = Points[3] - (Dir * (Length/3.f) );
+#endif
 		}
 		else
 		{

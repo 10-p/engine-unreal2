@@ -108,13 +108,26 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 	&&	ParticleTemplates.Num() > 0
 	)
 	{
+#if U2_RETAIL
+		// (Stock 0x1000df00: the volume, its reciprocal and the timer are stored as floats and read back.)
+		FLOAT SecondsPerParticle = PSRound( 1.f / PSRound( ScaledVolume ) );
+#else
 		FLOAT SecondsPerParticle = 1.f / ScaledVolume;
+#endif
 
 		ParticleTimer += DeltaSeconds;
+#if U2_RETAIL
+		while( PSRound( ParticleTimer ) >= SecondsPerParticle )
+#else
 		while( ParticleTimer >= SecondsPerParticle )
+#endif
 		{
 			// Update the timer according to the set Volume.
+#if U2_RETAIL
+			ParticleTimer = PSRound( ParticleTimer ) - SecondsPerParticle;
+#else
 			ParticleTimer -= SecondsPerParticle;
+#endif
 
 			// Get the next ParticleTemplate.
 			UParticleTemplate* Template = GetNextTemplate();
@@ -176,7 +189,12 @@ void AParticleRadiator::ParticleTick( FLOAT DeltaSeconds, FVector& Location, FRo
 				Particle->LifeSpan = (Template->LifeSpanLimitor->Location - Particle->Location).Size() / Particle->Velocity.Size();
 
 			// Randomly distribute new particles.
+#if U2_RETAIL
+			// (Stock: (DeltaSeconds - ParticleTimer) + StasisTimer, in this order.)
+			Particle->StasisTimer = (DeltaSeconds - PSRound( ParticleTimer )) + Particle->StasisTimer;
+#else
 			Particle->StasisTimer += (DeltaSeconds - ParticleTimer);
+#endif
 		}
 	}
 

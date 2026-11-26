@@ -181,6 +181,45 @@ void ASceneManager::SetSceneStartTime()
 {
 	guard(ASceneManager::SetSceneStartTime);
 
+#if U2_RETAIL
+	// (Stock 0x10417d70, at the game's 53-bit x87 = DOUBLE, storing where the stock stores: each end is kept
+	// unrounded for its duration, which subtracts the stored start; the running time is a stored float.)
+	TotalSceneTime = appStoredFloat( GetTotalSceneTime() );
+	if( !GIsEditor )
+		CurrentTime = 0;
+	FLOAT WkCurrentTime = 0;
+	SubActions.Empty();
+	for( INT x = 0 ; x < Actions.Num() ; ++x )
+	{
+		UMatAction* MA = Actions(x);
+		FLOAT Starting = appStoredFloat( (DOUBLE)WkCurrentTime / TotalSceneTime );
+		MA->PctStarting = Starting;
+		DOUBLE Ending = ((DOUBLE)WkCurrentTime + MA->Duration) / TotalSceneTime;
+		MA->PctEnding = Ending;
+		MA->PctDuration = Ending - Starting;
+		for( INT y = 0 ; y < MA->SubActions.Num() ; ++y )
+		{
+			UMatSubAction* MSA = MA->SubActions(y);
+			MSA->Status = SASTATUS_Waiting;
+			FLOAT SubStarting = appStoredFloat( ((DOUBLE)WkCurrentTime + MSA->Delay) / TotalSceneTime );
+			MSA->PctStarting = SubStarting;
+			DOUBLE SubEnding = (((DOUBLE)MSA->Duration + MSA->Delay) + WkCurrentTime) / TotalSceneTime;
+			MSA->PctEnding = SubEnding;
+			MSA->PctDuration = SubEnding - SubStarting;
+			USubActionOrientation* SAO = Cast<USubActionOrientation>( MSA );
+			if( SAO )
+			{
+				SAO->CamOrientation.MA = MSA;
+				SAO->CamOrientation.PctInStart = SubStarting;
+				DOUBLE InEnd = (DOUBLE)SubStarting + (DOUBLE)SAO->CamOrientation.EaseInTime / TotalSceneTime;
+				SAO->CamOrientation.PctInEnd = InEnd;
+				SAO->CamOrientation.PctInDuration = InEnd - SubStarting;
+			}
+			SubActions.AddItem( MSA );
+		}
+		WkCurrentTime = appStoredFloat( (DOUBLE)WkCurrentTime + MA->Duration );
+	}
+#else
 	TotalSceneTime = GetTotalSceneTime();
 
 	if( !GIsEditor )
@@ -221,6 +260,7 @@ void ASceneManager::SetSceneStartTime()
 
 		WkCurrentTime += MA->Duration;
 	}
+#endif
 
 	unguard;
 }
@@ -332,7 +372,12 @@ FLOAT ASceneManager::GetActionPctFromScenePct( FLOAT InScenePct )
 	if( !CurrentAction )
 		CurrentAction = GetActionFromPct( InScenePct );
 
+#if U2_RETAIL
+	// (Stock 0x10416d10 stores the quotient as a float before clamping.)
+	FLOAT Pct = appStoredFloat( ((DOUBLE)InScenePct - CurrentAction->PctStarting) / (CurrentAction->PctDuration?CurrentAction->PctDuration:1) );
+#else
 	FLOAT Pct = (InScenePct - CurrentAction->PctStarting) / (CurrentAction->PctDuration?CurrentAction->PctDuration:1);
+#endif
 	Pct = Min<FLOAT>( Max<FLOAT>( Pct, 0.0001f ), 100.f );	// Clamp the percentage between 0-100%
 	return Pct;
 	
@@ -387,7 +432,11 @@ FLOAT ASceneManager::GetTotalSceneTime()
 
 	FLOAT Result = 0.0f;
 	for( INT x = 0 ; x < Actions.Num() ; ++x )
+#if U2_RETAIL
+		Result = appStoredFloat( (DOUBLE)Result + Actions(x)->Duration );	// (stock 0x10416e10 stores the sum each time)
+#else
 		Result += Actions(x)->Duration;
+#endif
 	return Result;
 
 	unguard;
@@ -411,10 +460,22 @@ FVector ASceneManager::GetLocation( TArray<FVector>* InSampleLocations, FLOAT In
 
 	FVector NewLocation = Viewer->Location;
 	NewLocation = (*InSampleLocations)(Index);
+#if U2_RETAIL
+	// (Stock 0x10416f90: the fraction, the X difference and the Z product stored as floats.)
+	if( fIndex - Index )
+	{
+		FLOAT Alpha = appStoredFloat( fIndex - Index );
+		const FVector& Next = (*InSampleLocations)(Index+1);
+		FLOAT DX = appStoredFloat( (DOUBLE)Next.X - NewLocation.X );
+		FLOAT PZ = appStoredFloat( ((DOUBLE)Next.Z - NewLocation.Z) * Alpha );
+		NewLocation = FVector( (FLOAT)((DOUBLE)DX * Alpha + NewLocation.X), (FLOAT)(NewLocation.Y + ((DOUBLE)Next.Y - NewLocation.Y) * Alpha), (FLOAT)((DOUBLE)NewLocation.Z + PZ) );
+	}
+#else
 	if( fIndex - Index )	NewLocation += ((*InSampleLocations)(Index+1) - NewLocation) * (fIndex - Index);
+#endif
 
-#if 0 //!!MERGE
-	// Account for ViewShake
+#if U2_RETAIL || 0 //!!MERGE
+	// Account for ViewShake (stock 0x10416f90 does).
 	APlayerController* Player = Cast<APlayerController>(Viewer);
 	if( Player )
 	{
@@ -521,8 +582,14 @@ FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT I
 #else
 #if 1
 		// Interpolate Orientation linearly.
+#if U2_RETAIL
+		// (Stock 0x10417f20 stores the differences as floats before the Lerp.)
+		FVector P1( appStoredFloat((DOUBLE)v2.X - v1.X), appStoredFloat((DOUBLE)v2.Y - v1.Y), appStoredFloat((DOUBLE)v2.Z - v1.Z) ),
+				P2( appStoredFloat((DOUBLE)v3.X - v2.X), appStoredFloat((DOUBLE)v3.Y - v2.Y), appStoredFloat((DOUBLE)v3.Z - v2.Z) );
+#else
 		FVector P1 = (v2 - v1),//.SafeNormal(),
 				P2 = (v3 - v2);//.SafeNormal();
+#endif
 
 		DesiredRotation = Lerp( P1, P2, fIndex - Index ).Rotation();//.SafeNormal().Rotation();
 #else
@@ -579,7 +646,11 @@ FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT I
 			if( CamOrientation.bReverseRoll )	if( Delta.Roll < 0 )	Delta.Roll = Delta.Roll + 65535;	else	Delta.Roll = Delta.Roll - 65535;
 
 			FLOAT Start = InScenePct - CamOrientation.PctInStart;
+#if U2_RETAIL
+			Delta *= appStoredFloat( Start / CamOrientation.PctInDuration );	// (stock 0x104183bd passes it as a float)
+#else
 			Delta *= Start / CamOrientation.PctInDuration;
+#endif
 			FinalRotation = CamOrientation.StartingRotation + Delta;
 		}
 
@@ -712,7 +783,8 @@ UBOOL USubActionParticleTrigger::Update( FLOAT InScenePct, ASceneManager* InSM )
 	if( !UMatSubAction::Update( InScenePct, InSM ) )
 		return 0;
 
-#if 0 //!!MERGE
+#if U2_RETAIL || 0 //!!MERGE
+	// (Stock 0x10418580: the particle attachment of the scene's AffectedActor is triggered by name.)
 	if( IsRunning() && InSM->AffectedActor )
 	{
 		InSM->AffectedActor->eventParticleTrigger( Name );
@@ -743,7 +815,8 @@ UBOOL USubActionConsoleCommand::Update( FLOAT InScenePct, ASceneManager* InSM )
 	{
 		FStringOutputDevice StrOut;
 		APlayerController* PC = Cast<APlayerController>(InSM->Viewer);
-/*!!MERGE
+#if U2_RETAIL
+		// (Stock 0x104173a0: cheats are on for the command, on the level's first player controller.)
 		APlayerController* CPC = InSM->Level->PlayerControllerList;
 		UBOOL bCheatsEnabledOld = false;
 		if( CPC )
@@ -751,17 +824,17 @@ UBOOL USubActionConsoleCommand::Update( FLOAT InScenePct, ASceneManager* InSM )
 			bCheatsEnabledOld = CPC->bCheatsEnabled;
 			CPC->bCheatsEnabled = true;
 		}
-*/
+#endif
 		if( PC && PC->Player )
 			PC->Player->Exec( *Command, StrOut );
 		else
 			InSM->GetLevel()->Engine->Exec( *Command, StrOut );
-/*!!MERGE
+#if U2_RETAIL
 		if( CPC )
 		{
 			CPC->bCheatsEnabled = bCheatsEnabledOld;
 		}
-*/
+#endif
 		return 0;
 	}
 
@@ -868,14 +941,15 @@ UBOOL USubActionGameSpeed::Update( FLOAT InScenePct, ASceneManager* InSM )
 		if( !GameSpeed.A )
 			GameSpeed.A = InSM->Level->TimeDilation;
 
-#if 0 //!!MERGE
+#if U2_RETAIL || 0 //!!MERGE
+		// (Stock 0x104178a0 tells the game of the new speed.)
 		FLOAT OldSpeed = InSM->Level->TimeDilation;
 #endif
 		FLOAT Pct = (InScenePct - PctStarting) / PctDuration;
 		Pct = Clamp( Pct, 0.0001f, 1.f );
 		if( Status == SASTATUS_Ending )		Pct = 1.f;
 		InSM->Level->TimeDilation = appBlend( GameSpeed.A, GameSpeed.B, Pct );
-#if 0 //!!MERGE
+#if U2_RETAIL || 0 //!!MERGE
 		InSM->Level->Game->eventNotifyGameSpeedChanged( OldSpeed, InSM->Level->TimeDilation );
 #endif
 	}

@@ -59,15 +59,28 @@ void AParticleSalamander::ParticleTick( FLOAT DeltaSeconds, FVector& Location, F
 	&&	ParticleTemplates.Num() > 0
 	)
 	{
+#if U2_RETAIL
+		// (Stock 0x1000f750: the volume, its reciprocal and the timer are stored as floats and read back.)
+		SecondsPerParticle = PSRound( 1.f / PSRound( ScaledVolume ) );
+#else
 		SecondsPerParticle = 1.f / ScaledVolume;
+#endif
 
 		FCoords Coords = GMath.UnitCoords * Rotation;
 
 		ParticleTimer += DeltaSeconds;
+#if U2_RETAIL
+		while( PSRound( ParticleTimer ) >= SecondsPerParticle )
+#else
 		while( ParticleTimer >= SecondsPerParticle )
+#endif
 		{
 			// Update the timer according to the set Volume.
+#if U2_RETAIL
+			ParticleTimer = PSRound( ParticleTimer ) - SecondsPerParticle;
+#else
 			ParticleTimer -= SecondsPerParticle;
+#endif
 
 			// Get the next ParticleTemplate.
 			Template = GetNextTemplate();
@@ -88,7 +101,12 @@ void AParticleSalamander::ParticleTick( FLOAT DeltaSeconds, FVector& Location, F
 				Particle->LifeSpan = (Template->LifeSpanLimitor->Location - Particle->Location).Size() / Particle->Velocity.Size();
 
 			// Evenly distribute new particles.
+#if U2_RETAIL
+			// (Stock: ((DeltaSeconds - ParticleTimer) + StasisTimer) + AdditionalStasisTime, in this order.)
+			Particle->StasisTimer = ((DeltaSeconds - PSRound( ParticleTimer )) + Particle->StasisTimer) + AdditionalStasisTime;
+#else
 			Particle->StasisTimer += (DeltaSeconds - ParticleTimer) + AdditionalStasisTime;
+#endif
 		}
 	}
 

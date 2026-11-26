@@ -1785,7 +1785,11 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 static void ExportTravel( FOutputDevice& Out, AActor* Actor )
 {
 	guard(ExportTravel);
+#if U2_RETAIL	// (stock 0x1038e41e: logged as DevSpam, which the ini suppresses)
+	debugf( NAME_DevSpam, TEXT("Exporting travelling actor of class %s"), Actor->GetClass()->GetPathName() );
+#else
 	debugf( TEXT("Exporting travelling actor of class %s"), Actor->GetClass()->GetPathName() );//!!xyzzy
+#endif
 	check(Actor);
 	if( !Actor->bTravel )
 		return;

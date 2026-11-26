@@ -163,6 +163,10 @@ void USystem::StaticConstructor()
 {
 	guard(USystem::StaticConstructor);
 
+#if U2_RETAIL
+	// (Stock 0x1015a620: LicenseeMode is a config property too, [Core.System] LicenseeMode=3 in the retail inis.)
+	new(GetClass(),TEXT("LicenseeMode"),        RF_Public)UIntProperty   (CPP_PROPERTY(LicenseeMode      ), TEXT("Options"), CPF_Config );
+#endif
 	new(GetClass(),TEXT("PurgeCacheDays"),      RF_Public)UIntProperty   (CPP_PROPERTY(PurgeCacheDays    ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("SavePath"),            RF_Public)UStrProperty   (CPP_PROPERTY(SavePath          ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("CachePath"),           RF_Public)UStrProperty   (CPP_PROPERTY(CachePath         ), TEXT("Options"), CPF_Config );

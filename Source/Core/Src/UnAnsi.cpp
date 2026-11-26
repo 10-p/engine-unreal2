@@ -157,7 +157,13 @@ CORE_API void appRandInit(INT Seed)
 }
 CORE_API FLOAT appFrand()
 {
+#if U2_RETAIL
+	// (Stock 0x10117070: times the float 1/RAND_MAX, not divided by RAND_MAX: at the game's 53-bit x87 the two
+	// differ in the last bits, and a value on a rounding or comparison edge goes another way.)
+	return (FLOAT)rand() * (1.f/RAND_MAX);
+#else
 	return rand() / (FLOAT)RAND_MAX;
+#endif
 }
 #else
 // The Microsoft C runtime's rand(), the generator the game shipped with: 15-bit values from a linear
@@ -396,13 +402,23 @@ CORE_API UBOOL appFDecision( float Odds )
 	}
 	else
 	{
+#if U2_RETAIL
+		// (Stock 0x101170a0: rand() * (1/RAND_MAX) compared unrounded, i.e. at the x87's 53 bits = DOUBLE.)
+		DOUBLE R = (DOUBLE)appRand() * (DOUBLE)(1.f/RAND_MAX);
+#else
 		FLOAT R = appFrand();
+#endif
 		return ( R > 0.0 && R <= Odds );
 	}
 }
 CORE_API FLOAT appRandRange( FLOAT Min, FLOAT Max )
 {
+#if U2_RETAIL
+	// (Stock 0x101170f0: rand() * (Max - Min) * (1/RAND_MAX) + Min, in this order.)
+	return (FLOAT)appRand() * (Max - Min) * (1.f/RAND_MAX) + Min;
+#else
 	return Min + (Max - Min) * appFrand();
+#endif
 }
 CORE_API INT appRandRange( INT Min, INT Max )
 {

@@ -56,6 +56,22 @@ inline FParticleStats& ParticleStats( ULevel* Level )
 }
 
 /*-----------------------------------------------------------------------------
+	Floating point as the stock code rounds it.
+-----------------------------------------------------------------------------*/
+
+// The game runs the x87 at 53 bits (the stock D3DDrv creates its device with D3DCREATE_FPU_PRESERVE and nothing
+// sets the precision): a float the stock code stores and reads back is rounded to float, while clang keeps the
+// value it just stored in a register unrounded (fsts) and goes on with that. PSRound is the stored float: use it
+// where the stock code stores a value and reads it back, and where an accumulated value decides a count (the
+// emission timers: a last-digit difference there makes a particle come a tick early, and then every random draw
+// after it differs).
+inline FLOAT PSRound( FLOAT X )
+{
+	volatile FLOAT Stored = X;
+	return Stored;
+}
+
+/*-----------------------------------------------------------------------------
 	Client settings.
 -----------------------------------------------------------------------------*/
 

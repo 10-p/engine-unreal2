@@ -1599,7 +1599,15 @@ void AActor::execDestroy( FFrame& Stack, RESULT_DECL )
 	guardSlow(AActor::execDestroy);
 
 	P_FINISH;
-	
+
+#if U2_RETAIL
+	// (Stock 0x104242e0: a bStatic or bNoDelete actor goes to DestroyStaticActor, which removes it while the level
+	// starts up: the mission, difficulty and detail filtering of Actor.PreBeginPlay. Ours kept them: on the Atlantis
+	// after PD_Acheron 23 actors of other missions stayed, an artefact among them in the cutscene.)
+	if( bStatic || bNoDelete )
+		*(DWORD*)Result = GetLevel()->DestroyStaticActor( this );
+	else
+#endif
 	*(DWORD*)Result = GetLevel()->DestroyActor( this );
 
 	unguardexecSlow;

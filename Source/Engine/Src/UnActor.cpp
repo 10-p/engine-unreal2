@@ -2137,7 +2137,10 @@ UBOOL AActor::RequiresSorting()
 	{
 		if( DrawType == DT_Custom )
 		{
-			if( Style == STY_Translucent )
+			// (Stock 0x1036949c compares the style with 2, STY_Masked, not STY_Translucent: a translucent particle
+			// system draws later on its own (-1). With STY_Translucent sorted with the translucent surfaces, TutB's
+			// haze sprites round the lift's lamps were not seen.)
+			if( Style == STY_Masked )
 				return 1;
 			if( Style != STY_Normal )
 				return -1;
