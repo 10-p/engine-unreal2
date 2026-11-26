@@ -104,9 +104,9 @@ the SDK's Visual C++ libraries from `Thirdparty/metoolkit`.
 
 The recovered sources are generated: a defect in them is fixed in that repository's generator and passes its gates,
 and this build pins the revision that has the fix (`KARMA_DECOMP_GIT_TAG`); the fetched source is built as it is. The
-pinned revision is on the branch `fix/unreal2-karma`, which carries the generator repairs for the Karma code Unreal II
-runs and UT2004 does not (McdSpace's axis-sort broadphase, `MdtWorldStep`'s partitioning, Karma's own contact group
-handler).
+pinned revision is on that repository's `main` and carries the generator repairs for the Karma code Unreal II runs and
+UT2004 does not (McdSpace's axis-sort broadphase, `MdtWorldStep`'s partitioning, Karma's own contact group handler,
+and the calls through untyped function pointers that a wasm build checks).
 
 ### Audio and music
 

@@ -220,14 +220,14 @@ u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
 # ---------------------------------------------------------------------------
 # Karma: the recovered MathEngine Karma 1.2 (portable C), the physics of the retail game (Golem's ragdolls and the
 # engine's Karma actors). Declared here, made available just before the packages, so it is compiled with the global
-# options above. Pinned to the revision with the generator repairs Unreal II needed (branch fix/unreal2-karma:
-# CxSmallSort's destructor slots and LP64 records, MdtPartition's added-constraint index, MstUtils' contact group
-# store; code UT2004 never enters), on top of the LP64 repairs, the 64-bit capsule line checks (IxSphylLineSegment:
-# shooting a ragdoll) among them; -DKARMA_DECOMP_GIT_TAG=main follows the branch as engine-ut2004 does. A local
-# checkout (U2_DEPS_DIR) at another revision is reported.
+# options above. Pinned to the main revision with the generator repairs Unreal II needed (CxSmallSort's destructors,
+# vtable call and LP64 records, MdtPartition's added-constraint index, MstUtils' contact group store, the calls through
+# untyped pointers that wasm checks; code UT2004 never enters), on top of the LP64 repairs, the 64-bit capsule line
+# checks (IxSphylLineSegment: shooting a ragdoll) among them; -DKARMA_DECOMP_GIT_TAG=main follows the branch as
+# engine-ut2004 does. A local checkout (U2_DEPS_DIR) at another revision is reported.
 set(KARMA_DECOMP_GIT_REPOSITORY "https://github.com/10-p/metoolkit-karma-decomp.git"
     CACHE STRING "metoolkit-karma-decomp git remote (the recovered Karma + its SDK)")
-set(KARMA_DECOMP_GIT_TAG "8690c345709979f0cdca7d151666539a268cf55b"
+set(KARMA_DECOMP_GIT_TAG "9e2d5233df708ee8ef5d795093e14bd603fa295e"
     CACHE STRING "metoolkit-karma-decomp git ref (a commit: pinned; a branch name follows it)")
 if(KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
   set(_karma_shallow FALSE)	# (a shallow clone needs a branch or tag name)

@@ -648,6 +648,39 @@ section of their area as they go; the newest entry of a section goes last.
   the same place at both widths, as with the patches.
   The pinned commit is not on GitHub yet: a configure that fetches (no `U2_DEPS_DIR` checkout) fails until the
   branch is pushed. XMP: the same pin.
+- Karma on wasm: the web build trapped ("function signature mismatch").
+  - Two traps:
+    - leaving a level, in `CxSmallSort::Delete`'s vtable call;
+    - the first test of a ragdoll's collisions, in `McdBatchIntersectBucket`, which called `intersectFn` with four
+      arguments where its type takes two.
+  - Both are calls through Ghidra's untyped `code` pointers. x86 ignores the argument count and return type; wasm's
+    `call_indirect` checks them.
+  - The Karma project's generator now types every such call as its callee: destructors take `this` alone, as in the
+    shipped object, and `MePoolMallocPutStruct` is fixed as well. Its new wasm gate runs the calls under node.
+  - Merged into that repository's `main` (9e2d523, a fast-forward of the branch), and this build pins it.
+  - On x86 nothing changes: native-sse and native64 Karma traces of the ragdoll and the level change before and after
+    are the same line for line, handle numbers aside.
+  - The web build at 9e2d523 leaves levels and runs the m01a combat past the ragdoll to the native number. XMP: the
+    same pin.
+- Karma against the stock DLLs: a call trace (`Source/KarmaTrace`, `tools/test/karma-trace`; branch
+  `test/karma-trace`) records every call the engine and Golem make into Karma.
+  - How it is recorded:
+    - arguments, results, output parameters, callbacks and each body's state after a step;
+    - on the stock `Engine.dll` and `GlmLib.dll` under wine through detours at their Karma addresses, and natively
+      through `-Wl,--wrap`.
+  - What it shows:
+    - The level change TutA → m01a (3690 calls) and TutA's 1805 ticks (7271 calls) are bit-identical to the stock on
+      native-sse, native64 and native x87.
+    - TutA's different exit number (stock 9509, native 6876) is not Karma: the draws differ from ticks 801–810 with
+      every Karma call still equal.
+    - A ragdoll's first difference is Golem's input (bone transforms 1–3 ULP off). Replayed with the stock's inputs
+      (`karma-replay`), our Karma's per-step results differ from the stock's by what x87 and SSE differ by.
+  - The trace found one engine defect: `KInitLevelKarma` set the box friction model where the stock passes the
+    normal-force one (fixed: `Engine/Src/KarmaSupport.cpp`).
+  - Open: GlmLib.dll links another revision of `MdtSkeletal` than the SDK's `Mdt.lib`, which the stock `Engine.dll`
+    and the recovered Karma share. Its angle setters store the sine and the cosine of the half-angle, and its
+    stiffness and damping sit at 0x184–0x190. So the bodies a ragdoll's joint limits hold move differently from
+    the stock's. No source of that revision is in the SDK or the source drop. XMP: the same.
 
 ## Launcher and platform layer (SDL2)
 
