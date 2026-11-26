@@ -981,7 +981,13 @@ void UGameEngine::FixUpLevel( )
 	guard(UGameEngine::FixUpLevel);
 
 	debugf(TEXT("Level is %s"), GLevel->GetFullName());
+#if U2_RETAIL
+	// The stock logs the path sizes here (ULevel's slot 0xb0) and leaves the actor list as loaded: the empty
+	// slots after the level info stay, so no dynamic actor ends up among the first two, which are never ticked.
+	GLevel->CheckPathSizes();
+#else
 	GLevel->CompactActors();
+#endif
 
 	INT NumErrors = 0;
 	for( ANavigationPoint* Nav=GLevel->GetLevelInfo()->NavigationPointList; Nav; Nav=Nav->nextNavigationPoint )

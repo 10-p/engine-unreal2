@@ -1437,7 +1437,12 @@ DWORD AController::LineOfSightTo( AActor* Other, INT bUseLOSFlag, INT bRobustLOS
 	if( !Hit.Actor || Hit.Actor == Other )
 		return 1;
 
+#if U2_RETAIL
+	// (Stock: the squared distance stored as a float.)
+	FLOAT distSq = appStoredFloat( (Other->Location - Pawn->Location).SizeSquared() );
+#else
 	FLOAT distSq = (Other->Location - Pawn->Location).SizeSquared();
+#endif
 	if( distSq > 64000000.f )
 		return 0;
 	if( (!bIsPlayer || !Other->IsA(APawn::StaticClass())) && distSq > 4000000.f )
@@ -1466,8 +1471,16 @@ DWORD AController::LineOfSightTo( AActor* Other, INT bUseLOSFlag, INT bRobustLOS
 		FVector SideDir = (ViewPoint - Target->Location) ^ FVector(0.f,0.f,1.f);
 		SideDir.Normalize();
 		FVector Points[2];
+#if U2_RETAIL
+		// (Stock: the radius times the side direction comes from an out-of-line product, stored.)
+		FVector Side( appStoredFloat( (DOUBLE)Target->CollisionRadius*SideDir.X ), appStoredFloat( (DOUBLE)Target->CollisionRadius*SideDir.Y ),
+			appStoredFloat( (DOUBLE)Target->CollisionRadius*SideDir.Z ) );
+		Points[0] = Target->Location - Side;
+		Points[1] = Target->Location + Side;
+#else
 		Points[0] = Target->Location - Target->CollisionRadius * SideDir;
 		Points[1] = Target->Location + Target->CollisionRadius * SideDir;
+#endif
 		GetLevel()->SingleLineCheck( Hit, this, Points[0], ViewPoint, TraceFlags );
 		if( Hit.Actor && Hit.Actor != Target )
 		{
@@ -1523,13 +1536,23 @@ DWORD AController::SeeActor( AActor* Other, INT bMaySkipChecks, INT bRobustLOSCh
 		if( VisFactor > 1.f )
 			VisFactor = 1.f;
 		NoFOVRadius = OtherPawn->SeenRadiusNoFOV;
+#if U2_RETAIL
+		MaxDist = appStoredFloat( VisFactor * Radius );
+#else
 		MaxDist = VisFactor * Radius;
+#endif
 	}
 	if( MaxDist <= 0.f )
 		return 0;
 
+#if U2_RETAIL
+	// (Stock: the radius, its square and the squared distance are stored as floats before they are compared.)
+	FLOAT MaxDistSq = appStoredFloat( (DOUBLE)MaxDist * MaxDist );
+	FLOAT DistSq = appStoredFloat( (Other->Location - Pawn->Location).SizeSquared() );
+#else
 	FLOAT MaxDistSq = MaxDist * MaxDist;
 	FLOAT DistSq = (Other->Location - Pawn->Location).SizeSquared();
+#endif
 	if( DistSq > MaxDistSq )
 		return 0;
 	if( !bStationary && bMaySkipChecks )
@@ -1570,9 +1593,17 @@ DWORD AController::SeeActor( AActor* Other, INT bMaySkipChecks, INT bRobustLOSCh
 				return 0;
 		}
 		// notice other pawns at very different heights less than those at same height
+#if U2_RETAIL
+		// (Stock: the height difference and the random number are stored as floats.)
+		FLOAT heightMod = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Other->Location.Z - Pawn->Location.Z ) ) );
+		FLOAT HeightOdds = appStoredFloat( appFrand() );
+		if( HeightOdds < (DOUBLE)heightMod/DistSq * heightMod )
+			return 0;
+#else
 		FLOAT heightMod = Abs(Other->Location.Z - Pawn->Location.Z);
 		if( appFrand() < heightMod/DistSq * heightMod )
 			return 0;
+#endif
 	}
 	return LineOfSightTo( Other, bMaySkipChecks, bRobustLOSChecks, TraceFlags );
 	unguard;

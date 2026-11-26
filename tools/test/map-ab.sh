@@ -10,7 +10,8 @@
 # --secs. Results: <work>/run/maps-ab/<Map>/{stock,ours}/ (t<secs>.png, game.log), compare.txt, log-diff.txt,
 # <work>/shots/maps-ab-<Map>.png (stock on top); one line per map in <work>/run/maps-ab/results.txt.
 # MAPS_PARTS overrides our parts (default: all ours; a part given as a path is copied from there); MAPS_ARGS adds arguments to the game's command line (for
-# example -TESTRANDCHECK: the log then shows in which 10 ticks the two runs' random draws first differ).
+# example -TESTRANDCHECK: the log then shows in which 10 ticks the two runs' random draws first differ); MAPS_BASE
+# puts the trees and results somewhere other than <work>/run/maps-ab.
 set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(cd "$repo/.." && pwd)
@@ -30,7 +31,7 @@ done
 ticks=$(echo "$secs" | tr ',' '\n' | awk '{printf "%s%d", (NR>1?",":""), $1*30}')
 last=$(echo "$secs" | tr ',' '\n' | sort -n | tail -1)
 exitick=$(( last*30 + 5 ))
-base=$work/run/maps-ab
+base=${MAPS_BASE:-$work/run/maps-ab}
 mkdir -p "$base" "$work/shots"
 
 # A tree of the game: content linked, System copied, then the variant's DLLs.

@@ -66,6 +66,14 @@ inline FLOAT appStoredFloat( DOUBLE Value )
 }
 #endif
 
+#if U2_STOCK_ABI && !CORE_PRIVATE_BUILD
+// Members of Core's math classes the stock modules never inline (Visual C++ 7 inlined only the forced inline ones):
+// they call Core's copy, so the vector goes in as stored and the result comes back as Core's. Ours do the same.
+#define RETAIL_CORE_CALL __declspec(noinline)
+#else
+#define RETAIL_CORE_CALL
+#endif
+
 // Magic numbers for numerical precision.
 #define DELTA			(0.00001f)
 #define SLERP_DELTA		(0.0001f)
@@ -274,22 +282,32 @@ public:
 	{
 		return FVector( X * Scale, Y * Scale, Z * Scale );
 	}
+#if U2_RETAIL
+	// (Stock 0x101034f0: X and Y scaled by the reciprocal stored as a float, Z by the unrounded one.)
+	RETAIL_CORE_CALL FVector operator/( FLOAT Scale ) const
+	{
+		DOUBLE RScale = 1.0/Scale;
+		FLOAT RScaleF = appStoredFloat(RScale);
+		return FVector( X * RScaleF, Y * RScaleF, (FLOAT)(Z * RScale) );
+	}
+#else
 	FVector operator/( FLOAT Scale ) const
 	{
 		FLOAT RScale = 1.f/Scale;
 		return FVector( X * RScale, Y * RScale, Z * RScale );
 	}
+#endif
 	FORCEINLINE FVector operator*( const FVector& V ) const
 	{
 		return FVector( X * V.X, Y * V.Y, Z * V.Z );
 	}
 
 	// Binary comparison operators.
-	UBOOL operator==( const FVector& V ) const
+	RETAIL_CORE_CALL UBOOL operator==( const FVector& V ) const
 	{
 		return X==V.X && Y==V.Y && Z==V.Z;
 	}
-	UBOOL operator!=( const FVector& V ) const
+	RETAIL_CORE_CALL UBOOL operator!=( const FVector& V ) const
 	{
 		return X!=V.X || Y!=V.Y || Z!=V.Z;
 	}
@@ -316,18 +334,28 @@ public:
 		X *= Scale; Y *= Scale; Z *= Scale;
 		return *this;
 	}
+#if U2_RETAIL
+	// (Stock 0x101036b0: all three scaled by the unrounded reciprocal.)
+	RETAIL_CORE_CALL FVector operator/=( FLOAT V )
+	{
+		DOUBLE RV = 1.0/V;
+		X = (FLOAT)(X*RV); Y = (FLOAT)(Y*RV); Z = (FLOAT)(Z*RV);
+		return *this;
+	}
+#else
 	FVector operator/=( FLOAT V )
 	{
 		FLOAT RV = 1.f/V;
 		X *= RV; Y *= RV; Z *= RV;
 		return *this;
 	}
-	FVector operator*=( const FVector& V )
+#endif
+	RETAIL_CORE_CALL FVector operator*=( const FVector& V )
 	{
 		X *= V.X; Y *= V.Y; Z *= V.Z;
 		return *this;
 	}
-	FVector operator/=( const FVector& V )
+	RETAIL_CORE_CALL FVector operator/=( const FVector& V )
 	{
 		X /= V.X; Y /= V.Y; Z /= V.Z;
 		return *this;
@@ -342,42 +370,42 @@ public:
 	}
 
 	// Simple functions.
-	FLOAT GetMax() const
+	RETAIL_CORE_CALL FLOAT GetMax() const
 	{
 		return Max(Max(X,Y),Z);
 	}
-	FLOAT GetAbsMax() const
+	RETAIL_CORE_CALL FLOAT GetAbsMax() const
 	{
 		return Max(Max(Abs(X),Abs(Y)),Abs(Z));
 	}
-	FLOAT GetMin() const
+	RETAIL_CORE_CALL FLOAT GetMin() const
 	{
 		return Min(Min(X,Y),Z);
 	}
-	FLOAT Size() const
+	RETAIL_CORE_CALL FLOAT Size() const
 	{
 		return appSqrt( X*X + Y*Y + Z*Z );
 	}
-	FLOAT SizeSquared() const
+	RETAIL_CORE_CALL FLOAT SizeSquared() const
 	{
 		return X*X + Y*Y + Z*Z;
 	}
-	FLOAT Size2D() const 
+	RETAIL_CORE_CALL FLOAT Size2D() const
 	{
 		return appSqrt( X*X + Y*Y );
 	}
-	FLOAT SizeSquared2D() const 
+	RETAIL_CORE_CALL FLOAT SizeSquared2D() const
 	{
 		return X*X + Y*Y;
 	}
-	int IsNearlyZero() const
+	RETAIL_CORE_CALL int IsNearlyZero() const
 	{
 		return
 				Abs(X)<KINDA_SMALL_NUMBER
 			&&	Abs(Y)<KINDA_SMALL_NUMBER
 			&&	Abs(Z)<KINDA_SMALL_NUMBER;
 	}
-	UBOOL IsZero() const
+	RETAIL_CORE_CALL UBOOL IsZero() const
 	{
 		return X==0.f && Y==0.f && Z==0.f;
 	}
@@ -647,10 +675,26 @@ public:
 	:	FVector(InNormal)
 	,	W(InBase | InNormal)
 	{}
+#if U2_RETAIL
+	// (Stock 0x10103da0: the first normal from B-A with X and Y stored and Z not, C-A unrounded; the plane's W from
+	// the second, all differences stored; W summed Y, Z, X.)
+	RETAIL_CORE_CALL FPlane( FVector A, FVector B, FVector C )
+	{
+		DOUBLE CAX = (DOUBLE)C.X - A.X, CAY = (DOUBLE)C.Y - A.Y, CAZ = (DOUBLE)C.Z - A.Z, BAZ = (DOUBLE)B.Z - A.Z;
+		DOUBLE BAX = appStoredFloat( (DOUBLE)B.X - A.X ), BAY = appStoredFloat( (DOUBLE)B.Y - A.Y );
+		FVector Cross( (FLOAT)(BAY*CAZ - BAZ*CAY), (FLOAT)(BAZ*CAX - BAX*CAZ), (FLOAT)(BAX*CAY - BAY*CAX) );
+		(FVector&)*this = Cross.SafeNormal();
+		CAX = appStoredFloat(CAX); CAY = appStoredFloat(CAY); CAZ = appStoredFloat(CAZ); BAZ = appStoredFloat(BAZ);
+		FVector Cross2( (FLOAT)(BAY*CAZ - BAZ*CAY), (FLOAT)(BAZ*CAX - BAX*CAZ), (FLOAT)(BAX*CAY - BAY*CAX) );
+		FVector N = Cross2.SafeNormal();
+		W = (FLOAT)(((DOUBLE)A.Y*N.Y + (DOUBLE)A.Z*N.Z) + (DOUBLE)A.X*N.X);
+	}
+#else
 	FPlane( FVector A, FVector B, FVector C )
 	:	FVector( ((B-A)^(C-A)).SafeNormal() )
 	,	W( A | ((B-A)^(C-A)).SafeNormal() )
 	{}
+#endif
 
 	// Functions.
 	FORCEINLINE FLOAT PlaneDot( const FVector &P ) const
@@ -666,61 +710,81 @@ public:
 	FPlane TransformByUsingAdjointT( const FMatrix& M, const FMatrix& TA ) const;
 	FPlane TransformPlaneByOrtho( const FCoords& Coords ) const;
 	FPlane TransformBy( const FCoords& Coords ) const;
-	UBOOL operator==( const FPlane& V ) const
+	RETAIL_CORE_CALL UBOOL operator==( const FPlane& V ) const
 	{
 		return X==V.X && Y==V.Y && Z==V.Z && W==V.W;
 	}
-	UBOOL operator!=( const FPlane& V ) const
+	RETAIL_CORE_CALL UBOOL operator!=( const FPlane& V ) const
 	{
 		return X!=V.X || Y!=V.Y || Z!=V.Z || W!=V.W;
 	}
-	FPlane operator+( const FPlane& V ) const
+	RETAIL_CORE_CALL FPlane operator+( const FPlane& V ) const
 	{
 		return FPlane( X + V.X, Y + V.Y, Z + V.Z, W + V.W );
 	}
-	FPlane operator-( const FPlane& V ) const
+	RETAIL_CORE_CALL FPlane operator-( const FPlane& V ) const
 	{
 		return FPlane( X - V.X, Y - V.Y, Z - V.Z, W - V.W );
 	}
+#if U2_RETAIL
+	// (Stock 0x10103fb0: X, Y and Z scaled by the reciprocal stored as a float, W by the unrounded one.)
+	RETAIL_CORE_CALL FPlane operator/( FLOAT Scale ) const
+	{
+		DOUBLE RScale = 1.0/Scale;
+		FLOAT RScaleF = appStoredFloat(RScale);
+		return FPlane( X * RScaleF, Y * RScaleF, Z * RScaleF, (FLOAT)(W * RScale) );
+	}
+#else
 	FPlane operator/( FLOAT Scale ) const
 	{
 		FLOAT RScale = 1.f/Scale;
 		return FPlane( X * RScale, Y * RScale, Z * RScale, W * RScale );
 	}
-	FPlane operator*( FLOAT Scale ) const
+#endif
+	RETAIL_CORE_CALL FPlane operator*( FLOAT Scale ) const
 	{
 		return FPlane( X * Scale, Y * Scale, Z * Scale, W * Scale );
 	}
-	FPlane operator*( const FPlane& V )
+	RETAIL_CORE_CALL FPlane operator*( const FPlane& V )
 	{
 		return FPlane ( X*V.X,Y*V.Y,Z*V.Z,W*V.W );
 	}
-	FPlane operator+=( const FPlane& V )
+	RETAIL_CORE_CALL FPlane operator+=( const FPlane& V )
 	{
 		X += V.X; Y += V.Y; Z += V.Z; W += V.W;
 		return *this;
 	}
-	FPlane operator-=( const FPlane& V )
+	RETAIL_CORE_CALL FPlane operator-=( const FPlane& V )
 	{
 		X -= V.X; Y -= V.Y; Z -= V.Z; W -= V.W;
 		return *this;
 	}
-	FPlane operator*=( FLOAT Scale )
+	RETAIL_CORE_CALL FPlane operator*=( FLOAT Scale )
 	{
 		X *= Scale; Y *= Scale; Z *= Scale; W *= Scale;
 		return *this;
 	}
-	FPlane operator*=( const FPlane& V )
+	RETAIL_CORE_CALL FPlane operator*=( const FPlane& V )
 	{
 		X *= V.X; Y *= V.Y; Z *= V.Z; W *= V.W;
 		return *this;
 	}
+#if U2_RETAIL
+	// (Stock 0x10104190: all four scaled by the unrounded reciprocal.)
+	RETAIL_CORE_CALL FPlane operator/=( FLOAT V )
+	{
+		DOUBLE RV = 1.0/V;
+		X = (FLOAT)(X*RV); Y = (FLOAT)(Y*RV); Z = (FLOAT)(Z*RV); W = (FLOAT)(W*RV);
+		return *this;
+	}
+#else
 	FPlane operator/=( FLOAT V )
 	{
 		FLOAT RV = 1.f/V;
 		X *= RV; Y *= RV; Z *= RV; W *= RV;
 		return *this;
 	}
+#endif
 
 	// Serializer.
 	friend FArchive& operator<<( FArchive& Ar, FPlane &P )
@@ -1525,22 +1589,22 @@ public:
 					NewBox += FVector( GetExtrema(i).X, GetExtrema(j).Y, GetExtrema(k).Z ).TransformPointBy( Coords );
 		return NewBox;
 	}
-	FBox ExpandBy( FLOAT W ) const
+	RETAIL_CORE_CALL FBox ExpandBy( FLOAT W ) const
 	{
 		return FBox( Min - FVector(W,W,W), Max + FVector(W,W,W) );
 	}
 	// Returns the midpoint between the min and max points.
-	FVector GetCenter() const
+	RETAIL_CORE_CALL FVector GetCenter() const
 	{
 		return FVector( ( Min + Max ) * 0.5f );
 	}
 	// Returns the extent around the center
-	FVector GetExtent() const
+	RETAIL_CORE_CALL FVector GetExtent() const
 	{
 		return 0.5f*(Max - Min);
 	}
 
-	void GetCenterAndExtents( FVector & center, FVector & Extents ) const
+	RETAIL_CORE_CALL void GetCenterAndExtents( FVector & center, FVector & Extents ) const
 	{
 		Extents = Max - Min;
 		Extents *= .5f;

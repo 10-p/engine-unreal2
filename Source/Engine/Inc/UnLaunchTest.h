@@ -28,8 +28,9 @@
 										its exports and interfaces: works with the stock DLLs too)
 		-TESTPROBE=<Class>:<first>:<last>:<hex offset>[,<hex offset>...]
 										from tick <first> to <last> (0 = before the first tick), for
-										every actor of <Class> (or a subclass): the 4-byte members at
-										those offsets, as float and hex (layout reads: stock DLLs too)
+										every actor of <Class> (or a subclass): its address and the
+										4-byte members at those offsets, as float and hex (layout
+										reads: stock DLLs too)
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -100,7 +101,8 @@ struct FLaunchTestRun
 				Match = appStricmp( C->GetName(), ClassName )==0;
 			if( !Match )
 				continue;
-			FString Line = FString::Printf( TEXT("TestRun: tick %i probe %s"), Frame, AllObjects ? A->GetFullName() : A->GetName() );
+			// (With the object's address, so that pointers among the probed members can be followed.)
+			FString Line = FString::Printf( TEXT("TestRun: tick %i probe %s @%08x"), Frame, AllObjects ? A->GetFullName() : A->GetName(), (DWORD)(PTRINT)A );
 			for( INT j=0; j<ProbeOffsets.Num(); j++ )
 			{
 				DWORD V = *(DWORD*)((BYTE*)A + ProbeOffsets(j));

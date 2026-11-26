@@ -1380,11 +1380,21 @@ UBOOL ULevel::MoveActor
 	}
 	else
 	{
+#if U2_RETAIL
+		DeltaSize = appStoredFloat( Delta.Size() );
+#else
 		DeltaSize = Delta.Size();
+#endif
 		DeltaDir       = Delta/DeltaSize;
 	}
 	FLOAT TestAdjust	   = 2.f;
+#if U2_RETAIL
+	// (Stock 0x103af38f: the test delta stored before the location is added to it.)
+	FVector TestDelta( appStoredFloat( (DOUBLE)Delta.X + 2.0*DeltaDir.X ), appStoredFloat( (DOUBLE)Delta.Y + 2.0*DeltaDir.Y ),
+		appStoredFloat( (DOUBLE)Delta.Z + 2.0*DeltaDir.Z ) );
+#else
 	FVector TestDelta      = Delta + TestAdjust * DeltaDir;
+#endif
 	INT     MaybeTouched   = 0;
 	FCheckResult* FirstHit = NULL;
 
@@ -1438,16 +1448,29 @@ UBOOL ULevel::MoveActor
 	if( Hit.Time < 1.f && !bNoFail )
 	{
 		// Fix up delta, given that TestDelta = Delta + TestAdjust.
+#if U2_RETAIL
+		DOUBLE FinalDeltaSize = ((DOUBLE)TestAdjust + DeltaSize) * Hit.Time;
+#else
 		FLOAT FinalDeltaSize = (DeltaSize + TestAdjust) * Hit.Time;
+#endif
 		if ( FinalDeltaSize <= TestAdjust)
 		{
 			FinalDelta = FVector(0.f,0.f,0.f);
 			Hit.Time = 0.f;
 		}
-		else 
+		else
 		{
+#if U2_RETAIL
+			// (Stock 0x103af60c: each part of TestDelta times the time stored before twice the direction is taken
+			// off; the size unrounded.)
+			FinalDelta = FVector( (FLOAT)((DOUBLE)appStoredFloat( (DOUBLE)TestDelta.X*Hit.Time ) - 2.0*DeltaDir.X ),
+				(FLOAT)((DOUBLE)appStoredFloat( (DOUBLE)TestDelta.Y*Hit.Time ) - 2.0*DeltaDir.Y ),
+				(FLOAT)((DOUBLE)appStoredFloat( (DOUBLE)TestDelta.Z*Hit.Time ) - 2.0*DeltaDir.Z ) );
+			Hit.Time   = (FinalDeltaSize - TestAdjust) / DeltaSize;
+#else
 			FinalDelta = TestDelta * Hit.Time - TestAdjust * DeltaDir;
 			Hit.Time   = (FinalDeltaSize - TestAdjust) / DeltaSize;
+#endif
 		}
 	}
 

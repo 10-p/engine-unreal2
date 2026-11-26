@@ -848,8 +848,15 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 		FLOAT timeTick = remainingTime;
 		if ( remainingTime > 0.05f )
 		{
+#if U2_RETAIL
+			// (Stock: both squares stored as floats; the move's squared length unrounded.)
+			if ( IsHumanControlled()
+				|| ((DOUBLE)DesiredMove.SizeSquared() * remainingTime * remainingTime
+					> ::Max( appStoredFloat((DOUBLE)CollisionRadius*CollisionRadius), appStoredFloat((DOUBLE)MaxStepHeight*MaxStepHeight) )) )
+#else
 			if ( IsHumanControlled()
 				|| (DesiredMove.SizeSquared() * remainingTime * remainingTime > ::Max(CollisionRadius*CollisionRadius, MaxStepHeight*MaxStepHeight)) )
+#endif
 				timeTick = Min(0.05f, remainingTime * 0.5f);
 		}
 		remainingTime -= timeTick;
@@ -875,7 +882,13 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 			{
 				// hit a barrier, try to step up
 				FVector DesiredDir = Delta.SafeNormal();
+#if U2_RETAIL
+				// (Stock: the time left stored as a float.)
+				FLOAT TimeLeft = appStoredFloat( 1.0 - Hit.Time );
+				stepUp(GravDir, DesiredDir, Delta * TimeLeft, Hit);
+#else
 				stepUp(GravDir, DesiredDir, Delta * (1.f - Hit.Time), Hit);
+#endif
 				if ( Physics == PHYS_Falling ) // pawn decided to jump up
 				{
 					FLOAT DesiredDist = Delta.Size();
@@ -907,13 +920,35 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 		if ( !Hit.Actor )
 		{
 			FCheckResult CylinderHit = Hit;
+#if U2_RETAIL
+			// (Stock: the end's Z stored before the height is taken off.)
+			FVector LineEnd( appStoredFloat( (DOUBLE)Down.X + Location.X ), appStoredFloat( (DOUBLE)Down.Y + Location.Y ),
+				appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)Down.Z + Location.Z ) - CollisionHeight ) );
+			GetLevel()->SingleLineCheck( Hit, this, LineEnd, Location, TRACE_AllBlocking, FVector(0.f,0.f,0.f) );
+#else
 			GetLevel()->SingleLineCheck( Hit, this, Location + Down - FVector(0.f,0.f,CollisionHeight), Location, TRACE_AllBlocking, FVector(0.f,0.f,0.f) );
+#endif
 			if ( Hit.Actor && Hit.Actor->IsA(ATerrainInfo::StaticClass()) )
 				bTerrainFloor = 1;
 			else
 				Hit = CylinderHit;
 		}
 
+#if U2_RETAIL
+		// (Stock: the floor distance stored; the slope test's dot product summed Z, Y, X; the slide's Z from the
+		// stored product.)
+		FLOAT FloorDist = appStoredFloat( ((DOUBLE)MaxStepHeight + 2.0) * Hit.Time );
+		Floor = Hit.Normal;
+
+		if ( (Hit.Normal.Z < UCONST_MINFLOORZ) && !Delta.IsNearlyZero()
+			&& ((((DOUBLE)Delta.Z*Hit.Normal.Z + (DOUBLE)Hit.Normal.Y*Delta.Y) + (DOUBLE)Hit.Normal.X*Delta.X) < 0.0) )
+		{
+			// slide down slope
+			DOUBLE SlopeDot = (DOUBLE)MaxStepHeight*Hit.Normal.Z;
+			FVector Slide( (FLOAT)(0.0 - Hit.Normal.X*SlopeDot), (FLOAT)(0.0 - Hit.Normal.Y*SlopeDot),
+				(FLOAT)((DOUBLE)MaxStepHeight - appStoredFloat( Hit.Normal.Z*SlopeDot )) );
+			GetLevel()->MoveActor(this, -1 * Slide, Rotation, Hit);
+#else
 		FLOAT FloorDist = Hit.Time * (MaxStepHeight + 2.f);
 		Floor = Hit.Normal;
 
@@ -921,7 +956,8 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 		{
 			// slide down slope
 			FVector Slide = FVector(0.f,0.f,MaxStepHeight) - Hit.Normal * (FVector(0.f,0.f,MaxStepHeight) | Hit.Normal);
-			GetLevel()->MoveActor(this, -1 * Slide, Rotation, Hit); 
+			GetLevel()->MoveActor(this, -1 * Slide, Rotation, Hit);
+#endif
 			if ( (Hit.Actor != Base) && (Physics == PHYS_Walking) )
 				SetBase(Hit.Actor, Hit.Normal);
 		}
@@ -961,10 +997,28 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 			if( (Hit.Normal.Z < 1.f) && ((Hit.Normal.Z * PhysicsVolume->GroundFriction) < 3.3f) ) 
 			{
 				// slide down slope, depending on friction and gravity
+#if U2_RETAIL
+				// (Stock 0x103e6e89: deltaTime*Gravity and the division out of line, the slide itself unrounded; the dot
+				// product summed Z, Y, X; the normal's X and Y products and Delta's X stored before the test.)
+				FVector Scaled( appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.X ), appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.Y ),
+					appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.Z ) );
+				FVector Rate = Scaled / (2.f * ::Max(0.5f, PhysicsVolume->GroundFriction));
+				DOUBLE SlideX = (DOUBLE)deltaTime*Rate.X, SlideY = (DOUBLE)deltaTime*Rate.Y, SlideZ = (DOUBLE)deltaTime*Rate.Z;
+				DOUBLE SlideDot = (SlideZ*Hit.Normal.Z + Hit.Normal.Y*SlideY) + SlideX*Hit.Normal.X;
+				FLOAT NormalY = appStoredFloat( Hit.Normal.Y*SlideDot );
+				FLOAT NormalX = appStoredFloat( Hit.Normal.X*SlideDot );
+				DOUBLE DeltaZ = SlideZ - Hit.Normal.Z*SlideDot;
+				DOUBLE DeltaY = SlideY - NormalY;
+				FLOAT DeltaX = appStoredFloat( SlideX - NormalX );
+				Delta = FVector( DeltaX, appStoredFloat(DeltaY), appStoredFloat(DeltaZ) );
+				if( (((DOUBLE)DeltaX*SlideX + DeltaY*SlideY) + DeltaZ*SlideZ) >= 0.0 )
+					GetLevel()->MoveActor(this, Delta, Rotation, Hit);
+#else
 				FVector Slide = (deltaTime * PhysicsVolume->Gravity/(2 * ::Max(0.5f, PhysicsVolume->GroundFriction))) * deltaTime;
 				Delta = Slide - Hit.Normal * (Slide | Hit.Normal);
 				if( (Delta | Slide) >= 0.f )
 					GetLevel()->MoveActor(this, Delta, Rotation, Hit);
+#endif
 				if ( Physics == PHYS_Swimming ) //just entered water
 				{
 					startSwimming(OldLocation, Velocity, timeTick, remainingTime, Iterations);
@@ -1034,7 +1088,101 @@ void APawn::calcVelocity(FVector AccelDir, FLOAT deltaTime, FLOAT maxSpeed, FLOA
 	// Stock 0x103e24d0.
 	UBOOL bWalkingPawn = IsPawnWalking();
 
-	if ( bBrake && Acceleration.IsZero() ) 
+#if U2_RETAIL
+	// The stock's arithmetic at the game's 53-bit x87 (DOUBLE) with its stores (appStoredFloat) and its orders of
+	// the dot products.
+	if ( bBrake && Acceleration.IsZero() )
+	{
+		FVector OldVel = Velocity;
+		FVector SumVel = FVector(0,0,0);
+		FLOAT RemainingTime = deltaTime;
+		for( ;; )
+		{
+			FLOAT Step = (RemainingTime > 0.03f) ? 0.03f : RemainingTime;
+			// (Z's step product is stored before the friction, X's and Y's are not.)
+			FLOAT BrakeZ = appStoredFloat( (DOUBLE)appStoredFloat( 2.0*Velocity.Z*Step ) * friction );
+			FLOAT BrakeY = appStoredFloat( 2.0*Velocity.Y*Step*friction );
+			FLOAT BrakeX = appStoredFloat( 2.0*Velocity.X*Step*friction );
+			Velocity = FVector( Velocity.X - BrakeX, Velocity.Y - BrakeY, Velocity.Z - BrakeZ );
+			if( (((DOUBLE)OldVel.Y*Velocity.Y + (DOUBLE)OldVel.Z*Velocity.Z) + (DOUBLE)OldVel.X*Velocity.X) > 0.0 )
+			{
+				FVector Moved = FVector( Step*Velocity.X, Step*Velocity.Y, Step*Velocity.Z ) / deltaTime;
+				SumVel = FVector( SumVel.X + Moved.X, SumVel.Y + Moved.Y, SumVel.Z + Moved.Z );
+			}
+			if( !(RemainingTime > 0.03f) )
+				break;
+			RemainingTime = appStoredFloat( (DOUBLE)RemainingTime - 0.03f );
+		}
+		Velocity = SumVel;
+		if ( ((((DOUBLE)OldVel.Y*Velocity.Y + (DOUBLE)OldVel.Z*Velocity.Z) + (DOUBLE)OldVel.X*Velocity.X) < 0.0)
+			|| (Velocity.SizeSquared() < 100) )//brake to a stop, not backwards
+			Velocity = FVector(0,0,0);
+	}
+	else
+	{
+		FLOAT VelSize = appStoredFloat( Velocity.Size() );
+		if ( bWalkingPawn )
+		{
+			if ( appStoredFloat(Acceleration.SizeSquared()) > (DOUBLE)WalkingPct * WalkingPct * AccelRate * AccelRate )
+			{
+				// (Each direction times AccelRate stored, then times WalkingPct.)
+				FLOAT AccelZ = appStoredFloat( (DOUBLE)AccelDir.Z*AccelRate );
+				FLOAT AccelY = appStoredFloat( (DOUBLE)AccelDir.Y*AccelRate );
+				FLOAT AccelX = appStoredFloat( (DOUBLE)AccelDir.X*AccelRate );
+				Acceleration = FVector( AccelX*WalkingPct, AccelY*WalkingPct, AccelZ*WalkingPct );
+			}
+		}
+		else if ( appStoredFloat(Acceleration.SizeSquared()) > (DOUBLE)AccelRate * AccelRate )
+			Acceleration = AccelDir * AccelRate;
+		// (Z's difference stored, X's product stored; each term stored after deltaTime and after friction.)
+		FLOAT DirX = appStoredFloat( (DOUBLE)AccelDir.X*VelSize );
+		FLOAT DiffZ = appStoredFloat( Velocity.Z - (DOUBLE)AccelDir.Z*VelSize );
+		DOUBLE DiffY = Velocity.Y - (DOUBLE)AccelDir.Y*VelSize;
+		DOUBLE DiffX = (DOUBLE)Velocity.X - DirX;
+		FLOAT TermZ = appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)DiffZ*deltaTime ) * friction );
+		FLOAT TermY = appStoredFloat( (DOUBLE)appStoredFloat( DiffY*deltaTime ) * friction );
+		FLOAT TermX = appStoredFloat( DiffX*deltaTime*friction );
+		Velocity = FVector( Velocity.X - TermX, Velocity.Y - TermY, Velocity.Z - TermZ );
+	}
+
+	{
+		// (The acceleration's Y and X terms and the three damped velocities stored; Z's acceleration term not.)
+		FLOAT AccelY = appStoredFloat( (DOUBLE)deltaTime*Acceleration.Y );
+		FLOAT AccelX = appStoredFloat( (DOUBLE)deltaTime*Acceleration.X );
+		DOUBLE Damping = 1.0 - (DOUBLE)bFluid*deltaTime*friction;
+		FLOAT VelZ = appStoredFloat( Damping*Velocity.Z );
+		FLOAT VelY = appStoredFloat( Damping*Velocity.Y );
+		FLOAT VelX = appStoredFloat( Damping*Velocity.X );
+		Velocity = FVector( VelX + AccelX, VelY + AccelY, (FLOAT)((DOUBLE)deltaTime*Acceleration.Z + VelZ) );
+	}
+
+	if ( !IsHumanControlled() )
+		maxSpeed = appStoredFloat( (DOUBLE)maxSpeed * DesiredSpeed );
+
+	if ( bBuoyant )
+	{
+		// (The buoyancy factor stored; X's gravity step stored before it.)
+		FLOAT Factor = appStoredFloat( 1.0 - (DOUBLE)Buoyancy/Mass );
+		FLOAT GravX = appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.X );
+		FLOAT TermZ = appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.Z*Factor );
+		FLOAT TermY = appStoredFloat( (DOUBLE)deltaTime*PhysicsVolume->Gravity.Y*Factor );
+		FLOAT TermX = appStoredFloat( (DOUBLE)GravX*Factor );
+		Velocity = FVector( Velocity.X + TermX, Velocity.Y + TermY, Velocity.Z + TermZ );
+	}
+
+	if ( bWalkingPawn && (appStoredFloat(Velocity.SizeSquared()) > (DOUBLE)WalkingPct * WalkingPct * maxSpeed * maxSpeed) )
+	{
+		Velocity = Velocity.SafeNormal();
+		DOUBLE Speed = (DOUBLE)maxSpeed * WalkingPct;
+		Velocity = FVector( (FLOAT)(Speed*Velocity.X), (FLOAT)(Speed*Velocity.Y), (FLOAT)(Speed*Velocity.Z) );
+	}
+	else if ( appStoredFloat(Velocity.SizeSquared()) > (DOUBLE)maxSpeed * maxSpeed )
+	{
+		Velocity = Velocity.SafeNormal();
+		Velocity *= maxSpeed;
+	}
+#else
+	if ( bBrake && Acceleration.IsZero() )
 	{
 		FVector OldVel = Velocity;
 		FVector SumVel = FVector(0,0,0);
@@ -1088,6 +1236,7 @@ void APawn::calcVelocity(FVector AccelDir, FLOAT deltaTime, FLOAT maxSpeed, FLOA
 		Velocity = Velocity.SafeNormal();
 		Velocity *= maxSpeed;
 	}
+#endif
 	unguard;
 }
 
@@ -1111,13 +1260,23 @@ void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckRes
 	else if ( (Hit.Normal.Z >= UCONST_MINFLOORZ) || (Physics != PHYS_Walking) )
 	{
 		 // slide up slope
+#if U2_RETAIL
+		FLOAT Dist = appStoredFloat( Delta.Size() );
+#else
 		FLOAT Dist = Delta.Size();
-		GetLevel()->MoveActor(this, Delta + FVector(0,0,Dist*Hit.Normal.Z), Rotation, Hit); 
+#endif
+		GetLevel()->MoveActor(this, Delta + FVector(0,0,Dist*Hit.Normal.Z), Rotation, Hit);
 	}
 
 	if (Hit.Time < 1.f)
 	{
+#if U2_RETAIL
+		// (Stock 0x103e2d67: the dot product summed Y, Z, X.)
+		if ( IsHumanControlled() && Hit.Actor->IsA(ADecoration::StaticClass()) && ((ADecoration*)Hit.Actor)->bPushable
+			&& ((((DOUBLE)DesiredDir.Y*Hit.Normal.Y + (DOUBLE)DesiredDir.Z*Hit.Normal.Z) + (DOUBLE)DesiredDir.X*Hit.Normal.X) < -0.9) )
+#else
 		if ( IsHumanControlled() && Hit.Actor->IsA(ADecoration::StaticClass()) && ((ADecoration*)Hit.Actor)->bPushable && ((Hit.Normal | DesiredDir) < -0.9) )
+#endif
 		{
 			bNoVelocityUpdate = true;
 			Velocity *= Mass/(Mass + Hit.Actor->Mass);
@@ -1129,7 +1288,12 @@ void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckRes
 		{
 			// try another step
 			GetLevel()->MoveActor(this, Down, Rotation, Hit);
+#if U2_RETAIL
+			FLOAT StepLeft = appStoredFloat( 1.0 - Hit.Time );
+			stepUp(GravDir, DesiredDir, Delta * StepLeft, Hit);
+#else
 			stepUp(GravDir, DesiredDir, Delta * (1 - Hit.Time), Hit);
+#endif
 			return;
 		}
 
@@ -1143,8 +1307,23 @@ void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckRes
 		Hit.Normal = Hit.Normal.SafeNormal();
 		FVector OriginalDelta = Delta;
 		FVector OldHitNormal = Hit.Normal;
+#if U2_RETAIL
+		// (Stock 0x103e2e15: the dot product summed Y, Z, X; the normal's X and Y products, Delta's X before the time
+		// factor and the time factor stored; the test sums Y, Z, X with Delta's Y unrounded.)
+		DOUBLE WallDot = ((DOUBLE)Delta.Y*Hit.Normal.Y + (DOUBLE)Delta.Z*Hit.Normal.Z) + (DOUBLE)Delta.X*Hit.Normal.X;
+		FLOAT NormalY = appStoredFloat( WallDot*Hit.Normal.Y );
+		FLOAT NormalX = appStoredFloat( WallDot*Hit.Normal.X );
+		DOUBLE SlideZ = Delta.Z - WallDot*Hit.Normal.Z;
+		DOUBLE SlideY = (DOUBLE)Delta.Y - NormalY;
+		FLOAT SlideX = appStoredFloat( (DOUBLE)Delta.X - NormalX );
+		FLOAT TimeLeft = appStoredFloat( 1.0 - Hit.Time );
+		DOUBLE DeltaY = SlideY*TimeLeft;
+		Delta = FVector( appStoredFloat( (DOUBLE)SlideX*TimeLeft ), appStoredFloat( DeltaY ), appStoredFloat( SlideZ*TimeLeft ) );
+		if( (((DOUBLE)OriginalDelta.Y*DeltaY + (DOUBLE)OriginalDelta.Z*Delta.Z) + (DOUBLE)Delta.X*OriginalDelta.X) >= 0.0 )
+#else
 		Delta = (Delta - Hit.Normal * (Delta | Hit.Normal)) * (1.f - Hit.Time);
 		if( (Delta | OriginalDelta) >= 0 )
+#endif
 		{
 			GetLevel()->MoveActor(this, Delta, Rotation, Hit);
 			if (Hit.Time < 1.f)
@@ -1468,9 +1647,22 @@ FVector APawn::NewFallVelocity(FVector OldVelocity, FVector OldAcceleration, FLO
 	FLOAT NetFluidFriction = 0.f;
 	GetNetBuoyancy(NetBuoyancy, NetFluidFriction);
 
-	FVector NewVelocity = OldVelocity * (1 - NetFluidFriction * timeTick) 
-			+ 0.5f * (OldAcceleration * (1.f - NetBuoyancy/Mass)) * timeTick; 
+#if U2_RETAIL
+	// (Stock 0x103e8d00 at the game's 53-bit x87, with its stores: X's acceleration term and the Y and Z products
+	// are stored as floats.)
+	DOUBLE Buoyancy = 1.0 - (DOUBLE)NetBuoyancy/Mass;
+	DOUBLE Friction = 1.0 - (DOUBLE)NetFluidFriction*timeTick;
+	FLOAT AccelX = appStoredFloat( OldAcceleration.X*Buoyancy*0.5*timeTick );
+	FLOAT AccelY = appStoredFloat( OldAcceleration.Y*Buoyancy );
+	FLOAT AccelZ = appStoredFloat( OldAcceleration.Z*Buoyancy );
+	FLOAT VelY = appStoredFloat( OldVelocity.Y*Friction );
+	FLOAT VelZ = appStoredFloat( OldVelocity.Z*Friction );
+	return FVector( (FLOAT)(OldVelocity.X*Friction + AccelX), (FLOAT)(VelY + AccelY*0.5*timeTick), (FLOAT)(VelZ + AccelZ*0.5*timeTick) );
+#else
+	FVector NewVelocity = OldVelocity * (1 - NetFluidFriction * timeTick)
+			+ 0.5f * (OldAcceleration * (1.f - NetBuoyancy/Mass)) * timeTick;
 	return NewVelocity;
+#endif
 	unguard;
 }
 
@@ -1478,6 +1670,31 @@ void AActor::TwoWallAdjust(FVector &DesiredDir, FVector &Delta, FVector &HitNorm
 {
 	guard(AActor::TwoWallAdjust);
 
+#if U2_RETAIL
+	// (Stock 0x10306e40 at the game's 53-bit x87, with its stores and its orders of the dot products.)
+	if( (((DOUBLE)HitNormal.Y*OldHitNormal.Y + (DOUBLE)OldHitNormal.Z*HitNormal.Z) + (DOUBLE)HitNormal.X*OldHitNormal.X) <= 0.0 )
+	{
+		FVector NewDir = (HitNormal ^ OldHitNormal);
+		NewDir = NewDir.SafeNormal();
+		DOUBLE Along = (((DOUBLE)NewDir.X*Delta.X + (DOUBLE)NewDir.Z*Delta.Z) + (DOUBLE)NewDir.Y*Delta.Y) * (1.0 - HitTime);
+		Delta = FVector( appStoredFloat(NewDir.X*Along), appStoredFloat(NewDir.Y*Along), appStoredFloat(NewDir.Z*Along) );
+		if( (((DOUBLE)DesiredDir.Z*Delta.Z + (DOUBLE)DesiredDir.Y*Delta.Y) + (DOUBLE)DesiredDir.X*Delta.X) < 0.0 )
+			Delta = -1 * Delta;
+	}
+	else
+	{
+		DOUBLE WallDot = ((DOUBLE)Delta.X*HitNormal.X + (DOUBLE)HitNormal.Y*Delta.Y) + (DOUBLE)Delta.Z*HitNormal.Z;
+		FLOAT NormalY = appStoredFloat( HitNormal.Y*WallDot );
+		FLOAT NormalZ = appStoredFloat( HitNormal.Z*WallDot );
+		DOUBLE SlideX = Delta.X - HitNormal.X*WallDot;
+		DOUBLE SlideY = (DOUBLE)Delta.Y - NormalY;
+		FLOAT SlideZ = appStoredFloat( (DOUBLE)Delta.Z - NormalZ );
+		FLOAT TimeLeft = appStoredFloat( 1.0 - HitTime );
+		Delta = FVector( appStoredFloat(SlideX*TimeLeft), appStoredFloat(SlideY*TimeLeft), appStoredFloat((DOUBLE)SlideZ*TimeLeft) );
+		if( (((DOUBLE)DesiredDir.Z*Delta.Z + (DOUBLE)DesiredDir.Y*Delta.Y) + (DOUBLE)DesiredDir.X*Delta.X) <= 0.0 )
+			Delta = FVector(0,0,0);
+	}
+#else
 	if ((OldHitNormal | HitNormal) <= 0) //90 or less corner, so use cross product for dir
 	{
 		FVector NewDir = (HitNormal ^ OldHitNormal);
@@ -1488,10 +1705,11 @@ void AActor::TwoWallAdjust(FVector &DesiredDir, FVector &Delta, FVector &HitNorm
 	}
 	else //adjust to new wall
 	{
-		Delta = (Delta - HitNormal * (Delta | HitNormal)) * (1.f - HitTime); 
+		Delta = (Delta - HitNormal * (Delta | HitNormal)) * (1.f - HitTime);
 		if ((Delta | DesiredDir) <= 0)
 			Delta = FVector(0,0,0);
 	}
+#endif
 	unguard;
 }
 
@@ -1514,29 +1732,55 @@ void APawn::physFalling(FLOAT deltaTime, INT Iterations)
 	UBOOL bAddedAcceleration = (FallingAddedAcceleration.Size() > 0.f);
 	if( TickAirControl > 0.05f )
 	{
+#if U2_RETAIL
+		// (Stock: the control's X stored before the velocity is added, its Y not.)
+		FVector AccelDir = Acceleration.SafeNormal();
+		DOUBLE Control = (DOUBLE)TickAirControl * AccelRate;
+		FVector TestWalk( appStoredFloat( ((DOUBLE)appStoredFloat(Control*AccelDir.X) + Velocity.X)*deltaTime ), appStoredFloat( (Control*AccelDir.Y + Velocity.Y)*deltaTime ), 0.f );
+#else
 		FVector TestWalk = ( TickAirControl * AccelRate * Acceleration.SafeNormal() + Velocity ) * deltaTime;
 		TestWalk.Z = 0;
+#endif
 		GetLevel()->SingleLineCheck( Hit, this, Location + TestWalk, Location, TRACE_World|TRACE_StopAtFirstHit, FVector( CollisionRadius, CollisionRadius, CollisionHeight ) );
 		if( Hit.Actor )
 			TickAirControl = 0.f;
 	}
 
 	// boost maxAccel to increase player's control when falling
+#if U2_RETAIL
+	// (Stock: maxAccel and the bound speed stored as floats, the 2D speed itself used unrounded.)
+	FLOAT maxAccel = appStoredFloat( (DOUBLE)AccelRate * TickAirControl );
+	FVector Velocity2D = Velocity;
+	Velocity2D.Z = 0;
+	DOUBLE speed2d = Velocity2D.Size2D();
+	if ( (speed2d < 10.0) && (TickAirControl > 0.f) ) //allow initial burst
+		maxAccel = appStoredFloat( maxAccel + (10.0 - speed2d)/deltaTime );
+	else if ( speed2d >= GroundSpeed )
+	{
+		if ( TickAirControl <= 0.05f )
+			maxAccel = 1.f;
+		else
+			BoundSpeed = appStoredFloat( speed2d );
+	}
+
+	if ( !bAddedAcceleration && (appStoredFloat(Acceleration.SizeSquared()) > (DOUBLE)maxAccel * maxAccel) )
+#else
 	FLOAT maxAccel = AccelRate * TickAirControl;
 	FVector Velocity2D = Velocity;
 	Velocity2D.Z = 0;
-	FLOAT speed2d = Velocity2D.Size2D(); 
+	FLOAT speed2d = Velocity2D.Size2D();
 	if ( (speed2d < 10.f) && (TickAirControl > 0.f) ) //allow initial burst
 		maxAccel = maxAccel + (10 - speed2d)/deltaTime;
 	else if ( speed2d >= GroundSpeed )
 	{
 		if ( TickAirControl <= 0.05f )
 			maxAccel = 1.f;
-		else 
+		else
 			BoundSpeed = speed2d;
 	}
 
 	if ( !bAddedAcceleration && (Acceleration.SizeSquared() > maxAccel * maxAccel) )
+#endif
 	{
 		Acceleration = Acceleration.SafeNormal();
 		Acceleration *= maxAccel;
@@ -1564,7 +1808,11 @@ void APawn::physFalling(FLOAT deltaTime, INT Iterations)
 			// using air control, so make sure not exceeding acceptable speed
 			FVector Vel2D = Velocity;
 			Vel2D.Z = 0;
+#if U2_RETAIL
+			if ( appStoredFloat(Vel2D.SizeSquared()) > (DOUBLE)BoundSpeed * BoundSpeed )
+#else
 			if ( Vel2D.SizeSquared() > BoundSpeed * BoundSpeed )
+#endif
 			{
 				Vel2D = Vel2D.SafeNormal();
 				Vel2D = Vel2D * BoundSpeed;
@@ -1600,9 +1848,25 @@ void APawn::physFalling(FLOAT deltaTime, INT Iterations)
 				//check(!Hit.Normal.IsZero());
 				processHitWall(Hit);
 				FVector OldHitNormal = Hit.Normal;
+#if U2_RETAIL
+				// (Stock 0x103ecdd5: the dot product summed X, Z, Y; the normal's X and Y products, Delta's X before
+				// the time factor and the time factor stored; the test sums Z, Y, X with Delta's Y unrounded.)
+				DOUBLE WallDot = ((DOUBLE)Hit.Normal.X*Adjusted.X + (DOUBLE)Adjusted.Z*Hit.Normal.Z) + (DOUBLE)Hit.Normal.Y*Adjusted.Y;
+				FLOAT NormalY = appStoredFloat( Hit.Normal.Y*WallDot );
+				FLOAT NormalX = appStoredFloat( Hit.Normal.X*WallDot );
+				DOUBLE SlideZ = Adjusted.Z - Hit.Normal.Z*WallDot;
+				DOUBLE SlideY = (DOUBLE)Adjusted.Y - NormalY;
+				FLOAT SlideX = appStoredFloat( (DOUBLE)Adjusted.X - NormalX );
+				FLOAT TimeLeft = appStoredFloat( 1.0 - Hit.Time );
+				DOUBLE DeltaY = SlideY*TimeLeft;
+				FVector Delta( appStoredFloat( (DOUBLE)SlideX*TimeLeft ), appStoredFloat( DeltaY ), appStoredFloat( SlideZ*TimeLeft ) );
+
+				if( (((DOUBLE)Adjusted.Z*Delta.Z + Adjusted.Y*DeltaY) + (DOUBLE)Delta.X*Adjusted.X) >= 0.0 )
+#else
 				FVector Delta = (Adjusted - Hit.Normal * (Adjusted | Hit.Normal)) * (1.f - Hit.Time);
 
 				if( (Delta | Adjusted) >= 0.f )
+#endif
 				{
 					//if ( Delta.Z > 0 ) // friction slows sliding up slopes
 					//	Delta *= 0.5f;	// FIXME should this be gone forever?
@@ -1619,7 +1883,13 @@ void APawn::physFalling(FLOAT deltaTime, INT Iterations)
 						processHitWall(Hit);
 						FVector DesiredDir = Adjusted.SafeNormal();
 						TwoWallAdjust(DesiredDir, Delta, Hit.Normal, OldHitNormal, Hit.Time);
+#if U2_RETAIL
+						// (Stock: the normals' dot product summed Z, Y, X.)
+						int bDitch = ( (OldHitNormal.Z > 0.f) && (Hit.Normal.Z > 0.f) && (Delta.Z == 0.f)
+							&& ((((DOUBLE)OldHitNormal.Z*Hit.Normal.Z + (DOUBLE)OldHitNormal.Y*Hit.Normal.Y) + (DOUBLE)OldHitNormal.X*Hit.Normal.X) < 0.0) );
+#else
 						int bDitch = ( (OldHitNormal.Z > 0.f) && (Hit.Normal.Z > 0.f) && (Delta.Z == 0.f) && ((Hit.Normal | OldHitNormal) < 0.f) );
+#endif
 						GetLevel()->MoveActor(this, Delta, Rotation, Hit);
 						if ( bDitch || (Hit.Normal.Z >= UCONST_MINFLOORZ) )
 						{
@@ -1642,7 +1912,12 @@ void APawn::physFalling(FLOAT deltaTime, INT Iterations)
 			Velocity = (Location - OldLocation)/timeTick - PhysicsVolume->ZoneVelocity; //actual average velocity
 			if ( (Velocity.Z < OldVelocity.Z) || (OldVelocity.Z >= 0.f) )
 				Velocity = 2 * Velocity - OldVelocity; //end velocity has 2* accel of avg
+#if U2_RETAIL
+			// (Stock: the squared speed stored as a float.)
+			if (appStoredFloat(Velocity.SizeSquared()) > (DOUBLE)PhysicsVolume->TerminalVelocity * PhysicsVolume->TerminalVelocity)
+#else
 			if (Velocity.SizeSquared() > PhysicsVolume->TerminalVelocity * PhysicsVolume->TerminalVelocity)
+#endif
 			{
 				Velocity = Velocity.SafeNormal();
 				Velocity *= PhysicsVolume->TerminalVelocity;
@@ -1700,8 +1975,24 @@ void AActor::physFalling(FLOAT deltaTime, INT Iterations)
 		FLOAT NetFluidFriction = 0.f;
 		GetNetBuoyancy(NetBuoyancy, NetFluidFriction);
 
-		Velocity = OldVelocity * (1 - NetFluidFriction * timeTick) 
-				+ 0.5f * (Acceleration + PhysicsVolume->Gravity * (1.f - NetBuoyancy/Mass)) * timeTick; 
+#if U2_RETAIL
+		// (Stock 0x103e90a4 at the 53-bit x87, with its stores: each term and each velocity product stored.)
+		DOUBLE Buoyancy = 1.0 - (DOUBLE)NetBuoyancy/Mass;
+		FLOAT GravY = appStoredFloat( PhysicsVolume->Gravity.Y*Buoyancy );
+		FLOAT GravX = appStoredFloat( PhysicsVolume->Gravity.X*Buoyancy );
+		FLOAT SumX = appStoredFloat( (DOUBLE)GravX + Acceleration.X );
+		FLOAT TermZ = appStoredFloat( (DOUBLE)appStoredFloat( (PhysicsVolume->Gravity.Z*Buoyancy + Acceleration.Z)*0.5 ) * timeTick );
+		FLOAT TermY = appStoredFloat( ((DOUBLE)GravY + Acceleration.Y)*0.5*timeTick );
+		FLOAT TermX = appStoredFloat( (DOUBLE)SumX*0.5*timeTick );
+		DOUBLE Friction = 1.0 - (DOUBLE)NetFluidFriction*timeTick;
+		FLOAT VelZ = appStoredFloat( OldVelocity.Z*Friction );
+		FLOAT VelY = appStoredFloat( OldVelocity.Y*Friction );
+		FLOAT VelX = appStoredFloat( OldVelocity.X*Friction );
+		Velocity = FVector( VelX + TermX, VelY + TermY, VelZ + TermZ );
+#else
+		Velocity = OldVelocity * (1 - NetFluidFriction * timeTick)
+				+ 0.5f * (Acceleration + PhysicsVolume->Gravity * (1.f - NetBuoyancy/Mass)) * timeTick;
+#endif
 
 		CapFallingVelocity( Velocity );
 
@@ -1738,8 +2029,22 @@ void AActor::physFalling(FLOAT deltaTime, INT Iterations)
 				{
 					processHitWall(Hit);
 					FVector OldHitNormal = Hit.Normal;
+#if U2_RETAIL
+					// (Stock 0x103e93c9: the dot product summed X, Z, Y; the normal's X and Y products, Delta's X before
+					// the time factor and the time factor stored; the test sums X, Z, Y.)
+					DOUBLE WallDot = ((DOUBLE)Hit.Normal.X*Adjusted.X + (DOUBLE)Adjusted.Z*Hit.Normal.Z) + (DOUBLE)Hit.Normal.Y*Adjusted.Y;
+					FLOAT NormalY = appStoredFloat( Hit.Normal.Y*WallDot );
+					FLOAT NormalX = appStoredFloat( Hit.Normal.X*WallDot );
+					DOUBLE SlideZ = Adjusted.Z - Hit.Normal.Z*WallDot;
+					DOUBLE SlideY = (DOUBLE)Adjusted.Y - NormalY;
+					FLOAT SlideX = appStoredFloat( (DOUBLE)Adjusted.X - NormalX );
+					FLOAT TimeLeft = appStoredFloat( 1.0 - Hit.Time );
+					FVector Delta( appStoredFloat( (DOUBLE)SlideX*TimeLeft ), appStoredFloat( SlideY*TimeLeft ), appStoredFloat( SlideZ*TimeLeft ) );
+					if( (((DOUBLE)Delta.X*Adjusted.X + (DOUBLE)Adjusted.Z*Delta.Z) + (DOUBLE)Adjusted.Y*Delta.Y) >= 0.0 )
+#else
 					FVector Delta = (Adjusted - Hit.Normal * (Adjusted | Hit.Normal)) * (1.f - Hit.Time);
 					if( (Delta | Adjusted) >= 0 )
+#endif
 					{
 						if ( Delta.Z > 0 ) // friction slows sliding up slopes
 							Delta *= 0.5;
@@ -1779,7 +2084,12 @@ void AActor::physFalling(FLOAT deltaTime, INT Iterations)
 						Velocity = (Location - OldLocation)/timeTick - PhysicsVolume->ZoneVelocity; //actual average velocity
 						if ( (Velocity.Z < OldVelocity.Z) || (OldVelocity.Z >= 0) )
 							Velocity = 2 * Velocity - OldVelocity; //end velocity has 2* accel of avg
+#if U2_RETAIL
+						// (Stock: the squared speed stored as a float.)
+						if (appStoredFloat(Velocity.SizeSquared()) > (DOUBLE)PhysicsVolume->TerminalVelocity * PhysicsVolume->TerminalVelocity)
+#else
 						if (Velocity.SizeSquared() > PhysicsVolume->TerminalVelocity * PhysicsVolume->TerminalVelocity)
+#endif
 						{
 							Velocity = Velocity.SafeNormal();
 							Velocity *= PhysicsVolume->TerminalVelocity;

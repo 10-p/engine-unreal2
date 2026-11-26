@@ -7,6 +7,10 @@
 	Core public includes.
 ----------------------------------------------------------------------------*/
 
+#if U2_STOCK_ABI
+// (Core itself: the math members the other modules call out of line stay inline here, as in the stock Core.)
+#define CORE_PRIVATE_BUILD 1
+#endif
 #include "Core.h"
 
 /*-----------------------------------------------------------------------------
