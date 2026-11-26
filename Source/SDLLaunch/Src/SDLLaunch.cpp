@@ -264,12 +264,15 @@ static void ReplaceWindowsDevices()
 static void AddPadBindings()
 {
 	guard(AddPadBindings);
-	// (Copied out first: reading another ini adds it to the cache, which moves the sections the cache holds.)
+	// DefUser.ini is read into a file of its own: in the config cache it would change what the game reads later
+	// (a saved game then loaded with the player at the level's start).
 	TArray<FString> Keys, Values;
-	TMultiMap<FString,FString>* Defaults = GConfig->GetSectionPrivate( TEXT("Engine.Input"), 0, 1, TEXT("DefUser.ini") );
+	FConfigFile DefUser;
+	DefUser.Read( TEXT("DefUser.ini") );
+	FConfigSection* Defaults = DefUser.Find( TEXT("Engine.Input") );
 	if( !Defaults )
 		return;
-	for( TMultiMap<FString,FString>::TIterator It(*Defaults); It; ++It )
+	for( FConfigSection::TIterator It(*Defaults); It; ++It )
 		if( appStrnicmp( *It.Key(), TEXT("Joy"), 3 )==0 )
 		{
 			new(Keys) FString( It.Key() );
