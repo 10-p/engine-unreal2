@@ -82,7 +82,6 @@ and a package is found by its `GLoaded<Package>` symbol.
 | `UE_ANDROID_ARM64_NOSIMD` | OFF (ON from Gradle) | Android arm64-v8a: `-march=armv8-a+nosimd` for every module ("Android"). |
 | `U2_DEPS_DIR` | `<repo>/../deps` | local checkouts of the fetched libraries (below). |
 | `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, a pinned commit | the recovered Karma (a branch name follows that branch). |
-| `U2_KARMA_PATCHES` | ON | build the recovered Karma with `patches/metoolkit-karma-decomp` applied ("Karma"); OFF builds its source as it is. |
 | `OPENALSOFT_GIT_REPOSITORY`, `OPENALSOFT_GIT_TAG` | `10-p/openal-soft-web`, `ufront/web` | OpenAL Soft. |
 | `GL4ES_GIT_REPOSITORY`, `GL4ES_GIT_TAG` | `10-p/gl4es`, `ufront` | gl4es. |
 
@@ -103,12 +102,11 @@ module and the fetched repository's `metoolkit/include` as the SDK headers; the 
 natively (GCC's `-O2` miscompiles two of its matrix loops). Engine and Golem share one copy. The stock-ABI build links
 the SDK's Visual C++ libraries from `Thirdparty/metoolkit`.
 
-The recovered sources are generated, and four of their defects are fixed by patches this repository carries until
-that repository's generator has the fixes ([patches/README.md](patches/README.md)): at configure time
-`cmake/U2PatchedSource.cmake` copies the parts the build compiles (`CMakeLists.txt`, `metoolkit_decomp/`,
-`metoolkit/include/`) from the fetched source or the `U2_DEPS_DIR` checkout into `<build>/_deps/metoolkitkarmadecomp-patched`,
-applies `patches/metoolkit-karma-decomp/series` there with `git apply`, and builds the copy; the source itself is never
-written to. A patch the source already has is skipped with a warning to drop it.
+The recovered sources are generated: a defect in them is fixed in that repository's generator and passes its gates,
+and this build pins the revision that has the fix (`KARMA_DECOMP_GIT_TAG`); the fetched source is built as it is. The
+pinned revision is on the branch `fix/unreal2-karma`, which carries the generator repairs for the Karma code Unreal II
+runs and UT2004 does not (McdSpace's axis-sort broadphase, `MdtWorldStep`'s partitioning, Karma's own contact group
+handler).
 
 ### Audio and music
 
@@ -300,8 +298,7 @@ aside while the level is paused, as the menus pause it. A game folder whose `Unr
 | `Engine/Config/` | the default inis: the native set and `android/` ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `Engine/UIScripts/` | the source drop's UI scripts |
 | `Android/` | the Gradle/NDK project |
-| `patches/` | fixes to fetched libraries, applied at configure time to a copy of their source ([patches/README.md](patches/README.md)) |
-| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `U2PatchedSource.cmake` (a fetched source with patches), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
+| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
 | `tools/msvcabi/` | the stock-ABI build and its checks |
 | `tools/re/` | Ghidra and the stock binaries |
 | `tools/test/` | the run checks and scenarios |

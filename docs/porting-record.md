@@ -619,6 +619,35 @@ section of their area as they go; the newest entry of a section goes last.
   branch reads the record's `mCullingID` and `mCullingIndex` as `Link` words (rep+48 for 8 bytes, rep+56), wrong at
   LP64, but only for models inserted with a culling table, which neither the engine nor Golem does
   (`McdSpaceInsertModel`). XMP: the same.
+- Karma pin: the five defects above are fixed where they belong, in the recovered Karma's generator, and pass that
+  repository's gates (branch `fix/unreal2-karma`, 8690c34 on top of 69ec365). The build pins that revision and builds
+  the source as it is: `patches/`, `cmake/U2PatchedSource.cmake`, `U2_KARMA_PATCHES` and the Declare's
+  `SOURCE_SUBDIR populate-only` are gone. Where each is fixed:
+  - 0001: `ghidra_clean.py` emits each constructor and destructor variant under its own name (D0, D1, D2, as the
+    SDK's object defines them; the naming rule is `gen_vtables.structor_variants`), so slot 0 of the table is D1.
+  - 0002: `materialise_alloca_frame` refuses a site past the end of the size variable's live range. The stray alloca
+    was already in the raw recovery, which is why the i386 acceptance (post-passed against raw) never saw it.
+  - 0003, 0005: `fix_member_base_walk.py` takes negative offsets and subscripted chains. The product spells the
+    offsets as `offsetof` differences and the cursor steps `sizeof(CxSmallSortRep)`.
+  - 0004: `fix_setter_typed_slot.py` asks the width of the access.
+  The same pass fixed four siblings in `McdSpace.c`, the `0x98` strides of the three line-segment queries and
+  `McdSpaceGetModel`, wrong at LP64 and not reached by the game so far. Still open there: S8's culling-table branch,
+  and two narrow pointer stores (`MdtBclAddContactGroup`, `IxConvexTriList`) that are leads only.
+  Why UT2004 never met these: its engine has its own broadphase (KFarfield), stepper and contact group handler, and
+  calls no `McdSpace*`, `MdtWorldStep` or `MstSetWorldHandlers`. On its native64 build under gdb, none of these was
+  entered. Unreal II's Engine and Golem use all three.
+  Checked in that repository:
+  - the i386 acceptance, 145/145;
+  - the LP64 pipeline;
+  - the standalone tier, 15/15, with a new McdSpace gate that is 11/11 at both widths and with the NDK's clang;
+  - the substitution scenes (MdtPartition is now bit-identical on all three);
+  - UT2004's trace gate byte-identical, and its Onslaught smoke test passed.
+  Checked here, on native64 against native-sse built from the pinned revision with no patches: `tools/test/ab.py`
+  ends TutA on 6876, M08A2 on 9310, m01a's combat with a Skaarj ragdoll on 10832, and TutA to m01a by `open` (Karma
+  ended and started again) on 22500, the same random number at both widths. A Golem ragdoll on m01a comes to rest at
+  the same place at both widths, as with the patches.
+  The pinned commit is not on GitHub yet: a configure that fetches (no `U2_DEPS_DIR` checkout) fails until the
+  branch is pushed. XMP: the same pin.
 
 ## Launcher and platform layer (SDL2)
 

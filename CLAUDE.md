@@ -39,9 +39,10 @@ path, and nothing committed names a path outside the work folder.
   exporter (`tools/msvcabi/retail-dump.sh`): members are never edited by hand.
 - **Karma is linked, never decompiled or rewritten.** The stock-ABI build links the SDK's libraries; the native build
   the recovered portable source (`10-p/metoolkit-karma-decomp`). A fix to the recovered sources goes into that
-  repository's generator; until it is there, the build carries it as a patch (`patches/metoolkit-karma-decomp`,
-  [`patches/README.md`](./patches/README.md)), never as an edit of the fetched source or a workaround in the engine. The same holds for other third-party code inside the stock DLLs (the C runtime, zlib,
-  libpng, the FEAST parser library): identify it, do not write it again.
+  repository's generator and passes its gates, and the build pins the revision that has it (`KARMA_DECOMP_GIT_TAG`):
+  never a patch carried here, an edit of the fetched source or a workaround in the engine. The same holds for other
+  third-party code inside the stock DLLs (the C runtime, zlib, libpng, the FEAST parser library): identify it, do not
+  write it again.
 - **Nothing is silently stubbed.** A function written from the stock code carries the stock address in a comment; one
   that is not done is marked `RETAIL_NOT_PORTED` (or `!!NOT PORTED`) with its address; an unknown member is
   `RetailUnknown<offset>`.
