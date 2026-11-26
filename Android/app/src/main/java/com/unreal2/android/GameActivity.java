@@ -27,7 +27,8 @@ import java.util.Locale;
 import org.libsdl.app.SDLActivity;
 
 /**
- * Unreal II game process (SDL), launched by MainActivity in the ":game" process. Before SDL starts
+ * Unreal II game process (SDL), launched by MainActivity in the ":game" process, which ends with the game
+ * ({@link #onDestroy}: the engine starts once per process). Before SDL starts
  * SDL_main we set the engine's basedir env + cwd so it reads the game folder the launcher chose: the
  * app's internal copy, or an Unreal2 folder on shared storage read in place.
  *
@@ -176,6 +177,18 @@ public class GameActivity extends SDLActivity {
     protected void onPause() {
         if (gyro != null) gyro.stop();
         super.onPause();
+    }
+
+    // The engine starts once per process: when the game ends, its ":game" process ends too, so the next start
+    // runs SDL_main in a fresh process.
+    @Override
+    protected void onDestroy() {
+        // SDLActivity.onDestroy waits for SDL_main to return (the engine saved its settings and shut down).
+        super.onDestroy();
+        if (isFinishing()) {
+            Log.i(TAG, "the game ended: ending its process");
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
     }
 
     // A real pad's input hides the touch controls (TouchOverlayView.onRealPadInput); SDL still gets every event.

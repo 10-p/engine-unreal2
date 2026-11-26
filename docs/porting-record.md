@@ -1355,6 +1355,25 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   keys; goal 1 waits 40 s after CS_Intro, S8's open point) and `u2-touch-android.scn` (the move stick, FIRE and MENU
   in m01a). `android-emu-test.sh` sources the environment, so adb reaches that emulator alone. BUILD.md "Android" and
   its prerequisites (the emulator package, the image) describe them. XMP: the same with its package and folder.
+- Android recheck (the tree after the web build, the Karma changes, main's maps fixes and the exit-signal fix): the
+  `:game` process outlived the game. After the menu's QUIT or the console's `quit` the engine logged "Exiting.",
+  `SDL_main` returned and SDLActivity finished `GameActivity` ("Finished main function", `onDestroy`, "SDLActivity
+  thread ends"), but nothing ended the process: Android kept it cached, the stdio reader thread of
+  `SDLLaunchAndroid.cpp` blocked in `read`. The next Start game ran `SDL_main` again in that process, with
+  `libUnreal2.so` still loaded and the first run's globals (the log showed the first run's command line), and it died
+  after "Object subsystem initialized" (SIGSEGV, the engine's handler). `GameActivity.onDestroy` (engine-uc2's) now
+  ends the process after SDLActivity's own `onDestroy` has waited for `SDL_main`, when the activity is finishing (not
+  for a configuration change). Check on the emulator (x86_64): before, the console's `quit` (`-TESTEXEC=60:quit`) left
+  the process alive two minutes later and the second start faulted; after, "Process com.unreal2.android:game ... has
+  died" a second after "Finished main function", a second start ran in a new process, reached m01a and ended the
+  same way, and the main menu's QUIT from the attract mode (it quits without a question) ended the process and
+  showed the launcher. XMP: the same (the activity is the port's).
+- Android recheck, seen and not changed (the emulator, not the app): the emulator console's `event send
+  EV_KEY:...` (android-scenario.py's `keydown`/`keyup`) reached no input device of the AVD (`getevent` shows nothing;
+  `event text` arrives on the `qwerty2` keyboard; `sendevent` is refused by SELinux), so the goals' W held for 2 s
+  did not walk; `input keyevent` keys (Escape, 1) and the touches did their part. After key events the device leaves
+  touch mode and the launcher's countdown does not run (`MainActivity` stops it when touch mode is left), so a
+  scripted `am start` waits until a touch (a tap on the home screen first) or Start game.
 
 ## ARM (armeabi-v7a, arm64-v8a) and the emulator's missing instructions
 
@@ -1388,6 +1407,11 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
       5419 and `libopenal.so` 3660 vector instructions; version name `0.1.0`.
     - The emulator APK: no scalar SIMD `fcvt` in any library; version name `0.1.0-arm64nosimd`.
   - On the emulator, the test refuses the device APK, and the emulator APK is still running TutA at 300 s. XMP: the same.
+- Android recheck: `Engine/Inc/UnLaunchTest.h`, the test run's log of the x87 control word (`-TESTPROBE`, from main's
+  maps fixes), read it with `fnstcw` under `__clang__` or `__GNUC__` alone, which stopped the armeabi-v7a build
+  ("invalid instruction"; the NDK's aarch64 clang and Emscripten's refuse it too). It is now x86 only (`__i386__` or
+  `__x86_64__`). The stock-ABI target (`i686-pc-windows-msvc`) defines `__i386__`: `build.py --retail --files
+  Launch.cpp Launch` before and after gives the same object but the COFF time stamp. XMP: the same.
 
 ## Web (Emscripten: the browser, through the frontend's page)
 
@@ -1963,3 +1987,21 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   Launch from HEAD and from the working tree, every object, DLL and EXE equal byte for byte but the COFF and PE time
   stamps (269 files): the shared changes are macros (`Core.h`), lines kept (`UnObj.cpp`, `UnMisc.cpp`) or code under
   `__EMSCRIPTEN__` or `!U2_STOCK_ABI`.
+- Android recheck (the native tree after the web build, the Karma changes and main's maps fixes: e8180ff, then the
+  exit-signal fix edf7b28), 2026-11-26, on a loaded machine (load average 20 to 30). Builds (NDK r28c, the ports'
+  key, `-PnativeJobs=4`): x86_64 BUILD SUCCESSFUL (6.6 MB), armeabi-v7a after the `UnLaunchTest.h` guard ("ARM";
+  5.8 MB), arm64-v8a with `-Parm64NoSimd` (6.2 MB, no AdvSIMD `fcvt` in its five libraries); `SDL_main` exported in
+  each. Emulator (S9's AVD and tools): `android-emu-test.sh` PASS for x86_64 (240 s; at 120 s TutA was still loading,
+  the startup took 179 s beside the builds), armeabi-v7a (720 s, startup 130 s, TutA's cutscene to the dialogue
+  choice) and arm64-v8a (720 s, startup 153 s), no SIGILL or other signal. Fixed ticks (S8's method: the native
+  tree's inis with their `[GL4ESDrv.GL4ESRenderDevice]` copy pushed fresh before each run, `-TESTRUN -TESTEXIT=1805
+  -TESTSHOTS=150,450,900,1800`) against native64 built from the same tree: native64 at 1024x768 TutA 23807, m01a
+  27827, M08A2 9310; at the emulator's 2340x1080 TutA 22532, m01a 27827, M08A2 9310; x86_64 on the emulator 22532,
+  27827 and 9310. Pictures against native64's at 2340x1080 (S8's measure, reduced four times): TutA 0.09-0.28 %, m01a
+  0.34-0.46 % (falling snow elsewhere), M08A2 0.06 %; the sunset-lit rock, the control room's glass and the Golem
+  meshes as natively. `u2-goals-android.scn` (`WAIT_SCALE=1.5`, the inis made from the APK's): goal 1 the attract
+  mode, goal 2 the main menu and the difficulty page by taps, goal 3 TutA's cutscene, goal 4 the choice answered by 1,
+  goal 5 the drag-look turn and the move stick (W by the console's `event send` did not reach the device: "Android").
+  Touch in m01a: the stick walked off the ledge onto the snow, FIRE held a second fired ten rounds (75 to 65), MENU
+  opened the in-game menu. The exit (`GameActivity.onDestroy`, "Android"): the console's `quit`, a second start and
+  the main menu's QUIT each end the `:game` process.

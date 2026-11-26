@@ -309,7 +309,7 @@ struct FLaunchTestRun
 		if( !Enabled )
 			return;
 		Frame++;
-#if defined(__clang__) || defined(__GNUC__)
+#if (defined(__clang__) || defined(__GNUC__)) && (defined(__i386__) || defined(__x86_64__))
 		if( Frame==1 && ProbeOffsets.Num() )
 		{
 			// The x87 control word the engine ticks with (precision bits 8-9: 0 = 24 bit, 2 = 53, 3 = 64).
