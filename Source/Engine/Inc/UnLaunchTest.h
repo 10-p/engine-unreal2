@@ -23,6 +23,10 @@
 										the projectors around it and what the engine's point checks
 										find there (members read by layout, the engine called through
 										its exports and interfaces: works with the stock DLLs too)
+		-TESTPROBE=<Class>:<first>:<last>:<hex offset>[,<hex offset>...]
+										from tick <first> to <last> (0 = before the first tick), for
+										every actor of <Class> (or a subclass): the 4-byte members at
+										those offsets, as float and hex (layout reads: stock DLLs too)
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -51,10 +55,49 @@ struct FLaunchTestRun
 	UBOOL			RandCheck;
 	INT				PawnTicks;
 	UBOOL			PawnTerrainDone;
+	FString			ProbeClass;
+	INT				ProbeFirst, ProbeLast;
+	TArray<INT>		ProbeOffsets;
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), PawnTicks(0), PawnTerrainDone(0)
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1)
 	{}
+
+	// -TESTPROBE: the members of every actor of a class, by offset.
+	void Probe( UEngine* Engine )
+	{
+		if( Frame<ProbeFirst || Frame>ProbeLast || !Engine->Client || !Engine->Client->Viewports.Num() )
+			return;
+		UViewport* Viewport = Engine->Client->Viewports(0);
+		ULevel* Level = Viewport->Actor ? Viewport->Actor->XLevel : NULL;
+		// "*Class": every object of the class, in the level or not (full names).
+		UBOOL AllObjects = (*ProbeClass)[0]=='*';
+		const TCHAR* ClassName = *ProbeClass + (AllObjects ? 1 : 0);
+		TArray<UObject*> Objects;
+		if( AllObjects )
+		{
+			for( TObjectIterator<UObject> It; It; ++It )
+				Objects.AddItem( *It );
+		}
+		else for( INT i=0; Level && i<Level->Actors.Num(); i++ )
+			Objects.AddItem( Level->Actors(i) );
+		for( INT i=0; i<Objects.Num(); i++ )
+		{
+			UObject* A = Objects(i);
+			UBOOL Match = 0;
+			for( UClass* C = A ? A->GetClass() : NULL; C && !Match; C = C->GetSuperClass() )
+				Match = appStricmp( C->GetName(), ClassName )==0;
+			if( !Match )
+				continue;
+			FString Line = FString::Printf( TEXT("TestRun: tick %i probe %s"), Frame, AllObjects ? A->GetFullName() : A->GetName() );
+			for( INT j=0; j<ProbeOffsets.Num(); j++ )
+			{
+				DWORD V = *(DWORD*)((BYTE*)A + ProbeOffsets(j));
+				Line += FString::Printf( TEXT(" %x=%.9g/%08x"), ProbeOffsets(j), *(FLOAT*)&V, V );
+			}
+			debugf( TEXT("%s"), *Line );
+		}
+	}
 
 	// After appInit.
 	void Init()
@@ -123,6 +166,26 @@ struct FLaunchTestRun
 #endif
 		RandCheck = ParseParam( appCmdLine(), TEXT("TESTRANDCHECK") );
 		Parse( appCmdLine(), TEXT("TESTPAWN="), PawnTicks );
+		const TCHAR* P = appStrfind( appCmdLine(), TEXT("TESTPROBE=") );
+		if( P )
+		{
+			P += 10;
+			while( *P && *P!=':' )
+			{
+				TCHAR C[2] = { *P++, 0 };
+				ProbeClass += C;
+			}
+			if( *P==':' ) { ProbeFirst = appAtoi( ++P ); while( appIsDigit(*P) ) P++; }
+			if( *P==':' ) { ProbeLast = appAtoi( ++P ); while( appIsDigit(*P) ) P++; }
+			while( *P==':' || *P==',' )
+			{
+				P++;
+				INT Off = 0;
+				for( ; appIsDigit(*P) || (*P>='a' && *P<='f') || (*P>='A' && *P<='F'); P++ )
+					Off = Off*16 + (appIsDigit(*P) ? *P-'0' : (*P|0x20)-'a'+10);
+				ProbeOffsets.AddItem( Off );
+			}
+		}
 		if( RandCheck )
 			debugf( TEXT("TestRun: before tick 0 rand %i"), appRand() );
 		appRandInit( 0 );
@@ -207,11 +270,12 @@ struct FLaunchTestRun
 	// Before the engine's tick (-TESTPAWN: the pawn as the map load left it, logged as tick 0).
 	void PreTick( UEngine* Engine )
 	{
-		if( !Enabled || Frame || !PawnTicks )
+		if( !Enabled || Frame )
 			return;
 		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
-		if( Viewport && Viewport->Actor )
+		if( PawnTicks && Viewport && Viewport->Actor )
 			LogPawn( FindPawn(Viewport) );
+		Probe( Engine );
 	}
 
 	// The player's pawn (in a cinematic the player's controller has none: then a pawn of a class named *Player*).
@@ -233,6 +297,15 @@ struct FLaunchTestRun
 		if( !Enabled )
 			return;
 		Frame++;
+#if defined(__clang__) || defined(__GNUC__)
+		if( Frame==1 && ProbeOffsets.Num() )
+		{
+			// The x87 control word the engine ticks with (precision bits 8-9: 0 = 24 bit, 2 = 53, 3 = 64).
+			_WORD CW = 0;
+			__asm__ volatile( "fnstcw %0" : "=m"(CW) );
+			debugf( TEXT("TestRun: x87 control word %04x"), CW );
+		}
+#endif
 		if( Frame<=ExitFrame && (Frame%10)==0 )
 		{
 			if( RandCheck )
@@ -243,6 +316,7 @@ struct FLaunchTestRun
 			else
 				debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
 		}
+		Probe( Engine );
 		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
 		if( Frame<=PawnTicks && Viewport && Viewport->Actor )
 			LogPawn( FindPawn(Viewport) );

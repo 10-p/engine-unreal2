@@ -3,8 +3,9 @@
 # -FLUSHLOG) in the launcher's test run (-TESTRUN: fixed 1/30 s ticks, fixed random seed; UnLaunchTest.h), once with
 # the untouched game's DLLs (under our launcher, as retail-goals.sh --reference) and once with ours, pictures taken
 # by the game itself ("shot") at fixed ticks, then compared (goals-compare.py) and the two logs diffed (map-ab-log.py).
-#   map-ab.sh [--secs 5,15,30,60] [--only stock|ours] [--restock] <Map> [<Map> ...]
+#   map-ab.sh [--secs 5,15,30,60] [--exec '<tick>:<cmd>|...'] [--only stock|ours] [--restock] <Map> [<Map> ...]
 # --secs: game seconds after the start of the main loop (the map is loaded by then) at which to take pictures.
+# --exec: console commands at ticks (-TESTEXEC; "KEY <n>" presses input key n, e.g. '3600:KEY 49' = key 1).
 # The stock run of a map is kept (<work>/run/maps-ab/<Map>/stock) and only made again with --restock or other
 # --secs. Results: <work>/run/maps-ab/<Map>/{stock,ours}/ (t<secs>.png, game.log), compare.txt, log-diff.txt,
 # <work>/shots/maps-ab-<Map>.png (stock on top); one line per map in <work>/run/maps-ab/results.txt.
@@ -15,16 +16,17 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(cd "$repo/.." && pwd)
 game=${U2_RETAIL_GAME:-$work/retail}
 parts=${MAPS_PARTS:-Core Fire Engine Legend U2Dialog ParticleSystems UI U2 U2AI GlmLibSA}
-secs=5,15,30,60; only=; restock=0
+secs=5,15,30,60; only=; restock=0; exec_=
 while [ $# -gt 0 ]; do
   case $1 in
     --secs) secs=$2; shift 2 ;;
+    --exec) exec_=$2; shift 2 ;;
     --only) only=$2; shift 2 ;;
     --restock) restock=1; shift ;;
     *) break ;;
   esac
 done
-[ $# -gt 0 ] || { sed -n 2,11p "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n 2,12p "$0"; exit 2; }
 ticks=$(echo "$secs" | tr ',' '\n' | awk '{printf "%s%d", (NR>1?",":""), $1*30}')
 last=$(echo "$secs" | tr ',' '\n' | sort -n | tail -1)
 exitick=$(( last*30 + 5 ))
@@ -42,6 +44,9 @@ mktree() {  # <tree> <stock|ours>
   rm -f "$t"/System/*.log "$t"/System/Shot*.bmp "$t/System/GlmStock.dll"
   cp -r "$game/System/." "$t/System/"
   sed -i 's/^StartupFullscreen=True/StartupFullscreen=False/' "$t/System/Unreal2.ini"
+  # No mouse look: the GPU display (tools/test/private-display.sh) is a window on the desktop, and a pointer
+  # passing over it turns the player's view in one run and not in the other.
+  sed -i 's/^MouseSensitivity=.*/MouseSensitivity=0.000000/' "$t/System/User.ini"
   cp "$repo/build-retail/Unreal2.exe" "$t/System/Unreal2.exe" || return 1
   if [ "$2" = ours ]; then
     for part in $parts; do
@@ -55,17 +60,31 @@ mktree() {  # <tree> <stock|ours>
   fi
 }
 
+# Stray game processes (only this worker runs wine on the machine: every Unreal2.exe, UCC.exe and wineserver is
+# a test's): reported and stopped by PID before and after each run.
+strays() {  # <when>
+  for p in $(pgrep -x Unreal2.exe; pgrep -x UCC.exe; pgrep -x wineserver); do
+    echo "$(date +%H:%M) map-ab: $1: stray $(ps -o pid=,args= -p "$p" | cut -c1-80), stopped" | tee -a "$base/strays.log" >&2
+    kill "$p" 2>/dev/null
+  done
+}
+
 # One run: <Map> <stock|ours> <out dir>
 runone() {
   rmap=$1; v=$2; out=$3
+  strays "before $rmap $v"
   t=$base/tree-$v
   mktree "$t" "$v" || { echo "tree $v not made"; return 1; }
   rm -rf "$out"; mkdir -p "$out"
-  printf 'waitlog %d TestRun: tick %d exit\n' $(( 180 + last*10 )) "$exitick" >"$out/scenario.scn"
+  # (A loaded machine runs the fixed ticks slowly: a generous limit. Then the game is given time to shut down by
+  # itself, so that the logs end alike.)
+  printf 'waitlog %d TestRun: tick %d exit\nwaitexit 60\n' $(( 600 + last*30 )) "$exitick" >"$out/scenario.scn"
   python3 "$repo/tools/test/scenario.py" "$t/System" Unreal2.exe "$out" "$out/scenario.scn" -- \
-    "$rmap.un2" -windowed -nosound -FLUSHLOG -TESTRUN ${MAPS_ARGS:-} -TESTSHOTS=$ticks -TESTEXIT=$exitick >"$out/scenario.txt" 2>&1
+    "$rmap.un2" -windowed -nosound -FLUSHLOG -TESTRUN ${MAPS_ARGS:-} -TESTSHOTS=$ticks -TESTEXIT=$exitick \
+    ${exec_:+"-TESTEXEC=$exec_"} >"$out/scenario.txt" 2>&1
   code=$?
-  echo "$secs" >"$out/secs.txt"
+  sleep 2; strays "after $rmap $v"
+  echo "$key" >"$out/secs.txt"
   # The game's shots, in the order taken, named by their game second.
   python3 - "$t/System" "$out" "$secs" <<'EOF'
 import glob, os, sys
@@ -79,10 +98,11 @@ EOF
   return $code
 }
 
+key=$secs${exec_:+ exec $exec_}   # what a kept stock run was made with
 for map in "$@"; do
   d=$base/$map; mkdir -p "$d"
   if [ "$only" != ours ]; then
-    if [ $restock -eq 1 ] || [ ! -f "$d/stock/secs.txt" ] || [ "$(cat "$d/stock/secs.txt")" != "$secs" ]; then
+    if [ $restock -eq 1 ] || [ ! -f "$d/stock/secs.txt" ] || [ "$(cat "$d/stock/secs.txt")" != "$key" ]; then
       runone "$map" stock "$d/stock" || echo "$map: the stock run did not end as planned (see $d/stock/scenario.txt)"
     fi
   fi
