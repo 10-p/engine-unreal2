@@ -768,6 +768,23 @@ Reference: the stock retail `WinDrv.dll`, decompiled whole into `analysis/ghidra
 - S4 check: `-LOGTICKRATE` (launcher, U2_RETAIL): the engine's ticks per second, once a second, in the log (to see
   whether a software-GL run stays above the 2.5 ticks a second under which the level's time falls behind the clock).
   XMP: no.
+- Exit signals (`Source/Core/Src/UnUnix.cpp`, the native platform layer; Linux and Android): the game sometimes hung
+  on its way out, after its log's last line, and ignored SIGTERM. The test tools that end a scenario on the
+  "TestRun: tick N exit" line send SIGTERM the moment the shutdown starts, and the handler (engine-ut2004's
+  `HandleSignal`) ran `printf` and `appRequestExit` (the log) inside the signal. Two core dumps showed the main thread
+  in `UObject::StaticExit`'s purge, interrupted inside `free`/`malloc` with the heap's lock held; the handler's first
+  `printf` allocated stdout's buffer and waited for that lock forever, SIGTERM blocked inside its own handler (a later
+  SIGTERM, taken by the file streaming thread, waited on stdout's lock). Now SIGHUP, SIGQUIT, SIGTERM and SIGINT (in
+  the main loop) go to `HandleExitSignal`, which only writes with `write` and sets flags: the first sets
+  `GIsRequestingExit` (`appPlatformPreExit` logs "Signal: SIGTERM [terminate]: exit requested"), the next one takes
+  the signal's default action. `HandleSignal` keeps the fault signals; CTRL-C outside the main loop still leaves at
+  once (`_exit(42)`). The stock-ABI build does not compile this file. XMP: the same (the handler is the same code).
+  Check, native64, native and native-sse, TutA: SIGTERM 0 to 80 ms after "SDL2 client shut down" hung 2 of 20 runs
+  before (native64), none of 60 (native64) and 20 each (native, native-sse) after; every run of -TESTEXIT (10),
+  the console's `exit` and `quit` (5 each), the menu's Quit (5), WM_DELETE_WINDOW (5), SIGTERM in play (5) and in
+  the shutdown (10) and SIGINT in play (3) ended with 0, two SIGTERMs 50 ms apart with 143 or 0 (the second after the
+  log had closed); TutA 300 ticks 15110 and m01a 1805 ticks 27828 on all three before and after. The five goals
+  (`u2-goals.scn`) on all three: the game leaves on the scenario's SIGTERM with its log closed.
 
 ## Rendering (OpenGLDrv, GL4ES): the retail render interface and Golem drawing
 

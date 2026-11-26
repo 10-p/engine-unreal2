@@ -2150,26 +2150,54 @@ static void HandleChild(int Signal)
 
 static pid_t mainPID;
 static INT AlreadyAborting	= 0;
-static INT SignalExit		= 0;
 static INT SignalCritical	= 0;
+
+// The exit signals (SIGHUP, SIGQUIT, SIGTERM, SIGINT) can interrupt malloc or a stdio call that holds its lock, so
+// their handler only writes with write() and sets flags: the first asks the engine to leave (logged by
+// appPlatformPreExit), the next one ends the process with the signal's default action.
+static volatile sig_atomic_t GExitSignal = 0;
+
+static const char* ExitSignalText( int Signal )
+{
+	switch( Signal )
+	{
+#ifndef _WIN32	// (not defined by MinGW's <signal.h>)
+		case SIGHUP:	return "Signal: SIGHUP [hangup]";
+		case SIGQUIT:	return "Signal: SIGQUIT [quit]";
+#endif
+		case SIGTERM:	return "Signal: SIGTERM [terminate]";
+		case SIGINT:	return "Signal: SIGINT [interrupt]";
+		default:		return "Signal: UNKNOWN SIGNAL";
+	}
+}
+
+static void WriteSignalText( const char* Text )
+{
+	ssize_t Written = write( STDOUT_FILENO, Text, strlen( Text ) );
+	(void)Written;
+}
+
+static void HandleExitSignal( int Signal )
+{
+	WriteSignalText( ExitSignalText( Signal ) );
+	WriteSignalText( "\n" );
+	if( GExitSignal )
+	{
+		// The signal stays blocked until this handler returns; then its default action ends the process.
+		signal( Signal, SIG_DFL );
+		raise( Signal );
+		return;
+	}
+	GExitSignal = Signal;
+	GIsRequestingExit = 1;
+	WriteSignalText( "Requesting Exit.\n" );
+}
 
 static void HandleSignal( int Signal )
 {
 	char* sig_text;
 	switch (Signal)
 	{
-#ifndef _WIN32	// ufront 2.33: not defined by MinGW's <signal.h> -- no such signal on Windows.
-		case SIGHUP:
-			sig_text = "Signal: SIGHUP [hangup]";
-			SignalExit++;
-			break;
-#endif
-#ifndef _WIN32	// ufront 2.33: not defined by MinGW's <signal.h> -- no such signal on Windows.
-		case SIGQUIT:
-			sig_text = "Signal: SIGQUIT [quit]";
-			SignalExit++;
-			break;
-#endif
 		case SIGILL:
 			sig_text = "Signal: SIGILL [illegal instruction]";
 			SignalCritical++;
@@ -2200,21 +2228,13 @@ static void HandleSignal( int Signal )
 			sig_text = "Signal: SIGSEGV [segmentation fault]";
 			SignalCritical++;
 			break;
-		case SIGTERM:
-			sig_text = "Signal: SIGTERM [terminate]";
-			SignalExit++;
-			break;
-		case SIGINT:  // must have gone through HandleInterrupt previously.
-			sig_text = "Signal: SIGINT [interrupt]";
-			SignalCritical++;
-			break;
 		default:
 			sig_text = "Signal: UNKNOWN SIGNAL [%i]";
 			SignalCritical++;
 			break;
 	}
 
-	if ( (SignalCritical > 0) || (SignalExit > 1) )
+	if ( SignalCritical > 0 )
 	{
 		if (!AlreadyAborting)
 		{
@@ -2245,12 +2265,6 @@ static void HandleSignal( int Signal )
 		}
 		exit(1);
 	}
-	if ( SignalExit == 1 )
-	{
-		printf("%s\n", sig_text);
-		printf("Requesting Exit.\n");
-		appRequestExit( 0 );
-	}
 }
 
 
@@ -2261,22 +2275,10 @@ static void HandleInterrupt( int Signal )
 
     if (getpid() == mainPID)
     {
-        static bool alreadyTriggered = false;
-
-        if (alreadyTriggered)
+        if (GIsRunning || GExitSignal)   // in the main loop, or pressed again.
         {
-            // User is mashing CTRL-C, or appRequestExit() work is deadlocked.
-            // Pass SIGINT to our standard interrupt handler for panic crash.
-            HandleSignal(Signal);
-        }
-
-        alreadyTriggered = true;
-
-        if (GIsRunning)   // already in main loop.
-        {
-            // let the engine try to shut down cleanly.
-            debugf(TEXT("CTRL-C has been pressed.\n"));
-            appRequestExit(0);
+            // let the engine try to shut down cleanly; a second one ends the process.
+            HandleExitSignal(Signal);
         }
 
         else
@@ -2286,7 +2288,7 @@ static void HandleInterrupt( int Signal )
             //  yet! Otherwise, this could cause a confusing segfault in
             //  the normal exit() processing. Please note that calling
             //  appRequestExit(1) will result in a normal exit() call.
-            printf("CTRL-C before main loop ... forcing exit.\n");
+            WriteSignalText("CTRL-C before main loop ... forcing exit.\n");
             _exit(42);  // all threads should die.
         }
     }
@@ -3506,12 +3508,12 @@ void appPlatformInit()
 	sigemptyset( &SigAction.sa_mask );
 	sigaction(SIGCHLD, &SigAction, 0);
 
-	SigAction.sa_handler	= HandleSignal;
+	SigAction.sa_handler	= HandleExitSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGHUP, &SigAction, 0 );
 
-	SigAction.sa_handler	= HandleSignal;
+	SigAction.sa_handler	= HandleExitSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGQUIT, &SigAction, 0 );
@@ -3548,7 +3550,7 @@ void appPlatformInit()
 	sigaction( SIGFPE, &SigAction, 0 );
 	}
 
-	SigAction.sa_handler	= HandleSignal;
+	SigAction.sa_handler	= HandleExitSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGTERM, &SigAction, 0 );
@@ -3606,6 +3608,9 @@ void appPlatformInit()
 
 void appPlatformPreExit()
 {
+	// (The exit signal's handler cannot log.)
+	if( GExitSignal )
+		debugf( NAME_Exit, TEXT("%s: exit requested"), appFromAnsi( ExitSignalText( GExitSignal ) ) );
 }
 
 
