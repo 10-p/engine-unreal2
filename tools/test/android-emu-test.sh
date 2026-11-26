@@ -9,8 +9,9 @@
 # <game folder> is the retail game's folder (the work folder's retail/). The emulator (an x86_64 image with ARM
 # translation, so both ARM ABIs run) must be running: tools/test/android-emu-start.sh starts the work folder's, and
 # adb talks to it alone (android-emu-env.sh's ANDROID_SERIAL); one emulator at a time. The APK is
-# Android/app/build/outputs/apk/release/app-release.apk (./gradlew :app:assembleRelease), or APK=<file>; `adb install
-# --abi` after an uninstall picks which of its libraries the app runs. The game folder is pushed once to
+# Android/app/build/outputs/apk/release/app-release.apk (./gradlew :app:assembleRelease; for arm64-v8a with
+# -Parm64NoSimd, the emulator's build), or APK=<file>; `adb install --abi` after an uninstall picks which of its
+# libraries the app runs. The game folder is pushed once to
 # /sdcard/Unreal2 (the shared-storage place the launcher plays in place) without directx9c/ (the DirectX installer)
 # and without System/Unreal2.ini and System/User.ini, so the engine makes them from the APK's Android Default.ini and
 # DefUser.ini; the app gets All files access with appops, as a player's Allow would. The launcher is started with the
@@ -42,6 +43,16 @@ adb uninstall "$PKG" >/dev/null 2>&1
 adb install --abi "$ABI" "$APK" >/dev/null || { echo "FAIL $ABI: install"; exit 1; }
 got=$(adb shell pm dump "$PKG" | sed -n 's/.*primaryCpuAbi=\([^ ]*\).*/\1/p' | head -1 | tr -d '\r')
 [ "$got" = "$ABI" ] || { echo "FAIL $ABI: installed as $got"; exit 1; }
+# The emulator's ARM translation runs arm64-v8a only without AdvSIMD: the APK built with -Parm64NoSimd, whose version
+# name says so. A device build stops at its first SIMD float conversion (SIGILL).
+if [ "$ABI" = arm64-v8a ]; then
+  ver=$(adb shell dumpsys package "$PKG" | sed -n 's/.*versionName=\([^ ]*\).*/\1/p' | head -1 | tr -d '\r')
+  case "$ver" in
+    *-arm64nosimd) ;;
+    *) echo "FAIL $ABI: the APK ($ver) is a device build; the emulator needs ./gradlew :app:assembleRelease -Parm64NoSimd"
+       exit 1 ;;
+  esac
+fi
 
 if ! adb shell test -f "/sdcard/$FOLDER/System/Core.u"; then
   # The emulator's storage is shared with other games: check the room first.

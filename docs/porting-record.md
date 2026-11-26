@@ -1327,6 +1327,17 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   minutes, so the scenarios need `WAIT_SCALE`. Seen, not changed: the log says "OS Type=x86 Linux" on ARM
   (`Core/Src/UnUnix.cpp` `appPlatformPreInit` labels every Linux build but x86_64 so, `GRunningOS` `OS_LINUX_X86`).
   Numbers under "Validation". XMP: the same.
+- The emulator's exception is opt-in. Owner: these flags are exceptions for the emulator; the final build is properly
+  optimised.
+  - A device build of arm64-v8a is the NDK's `armv8-a` with AdvSIMD: astc-encoder and pffft take their NEON code.
+  - `-Parm64NoSimd` (Gradle) passes `UE_ANDROID_ARM64_NOSIMD=ON`, S7's flags, and adds `-arm64nosimd` to the version
+    name. Gradle always passes the option, so a configure cache never keeps the other setting. `-Parm64Simd` is gone.
+  - `tools/test/android-emu-test.sh` refuses an arm64-v8a run from an APK without that version name.
+  - Both built (`-PabiOnly=arm64-v8a`):
+    - The device APK: `libUnreal2.so` has 16986 AdvSIMD vector instructions and 32 scalar SIMD `fcvt`, `libSDL2.so`
+      5419 and `libopenal.so` 3660 vector instructions; version name `0.1.0`.
+    - The emulator APK: no scalar SIMD `fcvt` in any library; version name `0.1.0-arm64nosimd`.
+  - On the emulator, the test refuses the device APK, and the emulator APK is still running TutA at 300 s. XMP: the same.
 
 ## Validation: how each target was checked
 

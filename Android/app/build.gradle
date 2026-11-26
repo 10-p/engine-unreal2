@@ -36,6 +36,8 @@ if (abiOnly) {
         throw new GradleException("abiOnly: unknown ABI ${unknown}; the ABIs are ${u2Abis + 'x86'}")
     u2Abis = wanted
 }
+// -Parm64NoSimd: the emulator's arm64-v8a (below, the native build's arguments).
+def arm64NoSimd = project.hasProperty('arm64NoSimd')
 
 // What the APK installs into the game folder's System/ before each start (GameActivity): the Android Default.ini and
 // DefUser.ini (Engine/Config/android, BUILD.md "Android").
@@ -83,6 +85,7 @@ android {
         targetSdk = 34
         versionCode = 100
         versionName = '0.1.0'
+        if (arm64NoSimd) versionNameSuffix = '-arm64nosimd'
         ndk { abiFilters.addAll(u2Abis) }
         externalNativeBuild {
             cmake {
@@ -95,11 +98,11 @@ android {
                 // -PnativeDebug keeps the variant's own CMAKE_BUILD_TYPE.
                 if (!project.hasProperty('nativeDebug'))
                     cmakeArgs += '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
-                // arm64-v8a without AdvSIMD (-march=armv8-a+nosimd, the root CMakeLists' UE_ANDROID_ARM64_NOSIMD): the
-                // emulator's ARM translation has no scalar SIMD float-to-integer conversions (fcvtzs Sd, Sn), which
-                // clang emits for float round trips. On by default, as every APK is tested on the emulator;
-                // -Parm64Simd builds arm64 with NEON (a real phone).
-                cmakeArgs += project.hasProperty('arm64Simd') ? '-DUE_ANDROID_ARM64_NOSIMD=OFF' : '-DUE_ANDROID_ARM64_NOSIMD=ON'
+                // arm64-v8a is the NDK's armv8-a with AdvSIMD. -Parm64NoSimd builds it without (-march=armv8-a+nosimd,
+                // the root CMakeLists' UE_ANDROID_ARM64_NOSIMD) for the emulator only: its ARM translation has no
+                // scalar SIMD float-to-integer conversions (fcvtzs Sd, Sn), which clang emits for float round trips.
+                // Such an APK is marked by its version name (versionNameSuffix below), and is not for devices.
+                cmakeArgs += arm64NoSimd ? '-DUE_ANDROID_ARM64_NOSIMD=ON' : '-DUE_ANDROID_ARM64_NOSIMD=OFF'
                 // -PkarmaDir=<dir> (or KARMA_DECOMP_DIR) builds a local metoolkit-karma-decomp checkout
                 // (FETCHCONTENT_SOURCE_DIR_METOOLKITKARMADECOMP), so a change to the recovered sources can be tested on a
                 // device before it is pushed.

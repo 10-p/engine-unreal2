@@ -35,7 +35,7 @@ endif()
 
 option(UE_ALLOW_64BIT "Build x86_64 instead of demoting to -m32 (32-bit is the default)" OFF)
 option(UE_FPMATH_SSE "32-bit x86 only: -msse2 -mfpmath=sse, the control arm for 64-bit comparisons (the native-sse preset)" OFF)
-option(UE_ANDROID_ARM64_NOSIMD "Android arm64-v8a only: -march=armv8-a+nosimd for every module (the emulator's ARM translation lacks the scalar SIMD float-to-integer conversions); the Gradle build turns it on" OFF)
+option(UE_ANDROID_ARM64_NOSIMD "Android arm64-v8a only, for the emulator: -march=armv8-a+nosimd for every module (the emulator's ARM translation lacks the scalar SIMD float-to-integer conversions); Gradle's -Parm64NoSimd. Device builds leave it off" OFF)
 
 #-----------------------------------------------------------------------------
 # Architecture
@@ -151,9 +151,10 @@ elseif(ANDROID)
   string(APPEND CMAKE_CXX_FLAGS " -fdelayed-template-parsing -Wno-writable-strings -Wno-reserved-user-defined-literal -Wno-incompatible-pointer-types -Wno-register")
 endif()
 
-# Android arm64-v8a without AdvSIMD: the emulator's ARM translation (libndk_translation) has no AdvSIMD scalar
-# float-to-integer conversion (fcvtzs Sd, Sn), which clang emits for float round trips; +nosimd keeps the FP unit and
-# the ABI. In CMAKE_<LANG>_FLAGS before the fetched libraries, so SDL2, OpenAL Soft and gl4es get it too.
+# Android arm64-v8a without AdvSIMD, only for the emulator: its ARM translation (libndk_translation) has no AdvSIMD
+# scalar float-to-integer conversion (fcvtzs Sd, Sn), which clang emits for float round trips; +nosimd keeps the FP
+# unit and the ABI. A device build keeps the NDK's armv8-a with AdvSIMD. In CMAKE_<LANG>_FLAGS before the fetched
+# libraries, so SDL2, OpenAL Soft and gl4es get it too.
 if(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a" AND UE_ANDROID_ARM64_NOSIMD)
   string(APPEND CMAKE_C_FLAGS " -march=armv8-a+nosimd")
   # (Two fetched libraries pick their NEON code by __aarch64__ rather than __ARM_NEON: astc-encoder, gl4es's texture
