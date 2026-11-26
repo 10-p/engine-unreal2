@@ -127,6 +127,29 @@ target_link_libraries(SDLLaunch PRIVATE
 # libopenal.so beside the program when it runs from System/.
 target_link_options(SDLLaunch PRIVATE -Wl,-export-dynamic -Wl,-rpath,.)
 
+# U2_KARMA_TRACE: the Karma call trace (Source/KarmaTrace): every reference to a function of KarmaTraceWrap.txt goes
+# to its logger (-Wl,--wrap), which calls the function; -KARMATRACE=<file> turns it on.
+if(U2_KARMA_TRACE)
+  set(_kt_dir ${CMAKE_SOURCE_DIR}/Source/KarmaTrace)
+  target_sources(SDLLaunch PRIVATE ${_kt_dir}/KarmaTrace.cpp)
+  target_include_directories(SDLLaunch PRIVATE ${_kt_dir})
+  target_compile_definitions(SDLLaunch PRIVATE U2_KARMA_TRACE=1)
+  set_property(DIRECTORY ${CMAKE_SOURCE_DIR} APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_kt_dir}/KarmaTraceWrap.txt)
+  file(STRINGS ${_kt_dir}/KarmaTraceWrap.txt _kt_fns)
+  foreach(_kt_fn IN LISTS _kt_fns)
+    target_link_options(SDLLaunch PRIVATE -Wl,--wrap=${_kt_fn})
+  endforeach()
+  list(LENGTH _kt_fns _kt_n)
+  message(STATUS "Karma trace: ${_kt_n} functions wrapped")
+  # karma-replay: a trace's calls made again on this build's Karma, traced the same way (KarmaReplay.cpp).
+  add_executable(karma-replay ${_kt_dir}/KarmaReplay.cpp ${_kt_dir}/KarmaTrace.cpp)
+  target_include_directories(karma-replay PRIVATE ${_kt_dir})
+  target_link_libraries(karma-replay PRIVATE metoolkit_decomp::all pthread m)
+  foreach(_kt_fn IN LISTS _kt_fns)
+    target_link_options(karma-replay PRIVATE -Wl,--wrap=${_kt_fn})
+  endforeach()
+endif()
+
 # The bundled openal-soft beside the binary, copied, never linked (DT_NEEDED would load it before the engine's
 # allocator exists): libopenal.so (engine-ut2004's name) and libopenal.so.1 (the name ALAudio's AL_DLL asks for).
 if(UE_LINUX_OPENALSOFT)

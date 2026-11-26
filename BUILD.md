@@ -84,6 +84,7 @@ and a package is found by its `GLoaded<Package>` symbol.
 | `UE_FPMATH_SSE` | OFF | 32-bit x86: `-msse2 -mfpmath=sse` (`native-sse`). |
 | `UE_BUNDLED_OPENAL` | ON | Linux: build OpenAL Soft (EAX on) and put `libopenal.so` and `libopenal.so.1` beside the programs; OFF loads the system's. |
 | `UE_ANDROID_ARM64_NOSIMD` | OFF | Android arm64-v8a, for the emulator only: `-march=armv8-a+nosimd` for every module (Gradle's `-Parm64NoSimd`, "Android"). |
+| `U2_KARMA_TRACE` | OFF | `unreal2-bin` logs every call the engine and Golem make into Karma (`-KARMATRACE=<file>`; `Source/KarmaTrace`, every reference to a traced function linked through `-Wl,--wrap`), and `karma-replay` is built: `tools/test/karma-trace`. The wine build's `Unreal2.exe` has the switch always (it detours the stock DLLs' Karma). |
 | `U2_DEPS_DIR` | `<repo>/../deps` | local checkouts of the fetched libraries (below). |
 | `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, a pinned commit | the recovered Karma (a branch name follows that branch). |
 | `OPENALSOFT_GIT_REPOSITORY`, `OPENALSOFT_GIT_TAG` | `10-p/openal-soft-web`, `ufront/web` | OpenAL Soft. |

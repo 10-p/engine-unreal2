@@ -151,8 +151,11 @@ PACKAGES = {
     'UCC': dict(vcproj='Source/UCC/Src/UCC.vcproj', exe='UCC.exe', subsystem='console',
                 inc=['Source/UCC/Src', 'Source/Engine/Src'] + ENGINE_INC, defines=['_CONSOLE', '_WIN32_IE=0x0200'],
                 deps=['Core'], syslibs=['user32', 'advapi32'], static=['zlib'], base='0x400000'),
+    # (retail: with the Karma call trace, -KARMATRACE=<file>, Source/KarmaTrace)
     'Launch': dict(vcproj='Source/Launch/Src/Launch.vcproj', exe='U2XMP.exe', retail_exe='Unreal2.exe', subsystem='windows',
-                   inc=['Source/Launch/Src', 'Source/Engine/Src', 'Source/Window/Inc', 'Thirdparty/DirectX8/Inc'] + ENGINE_INC,
+                   retail_src=['Source/KarmaTrace/KarmaTrace.cpp'],
+                   inc=['Source/Launch/Src', 'Source/Engine/Src', 'Source/Window/Inc', 'Thirdparty/DirectX8/Inc',
+                        'Source/KarmaTrace'] + ENGINE_INC,
                    defines=['_WIN32_IE=0x0200'], rc='Source/Launch/Src/Res/LaunchRes.rc',
                    deps=['Window', 'Core', 'Engine'], syslibs=['comdlg32', 'comctl32', 'user32', 'gdi32', 'shell32', 'advapi32', 'ole32', 'winmm'],
                    static=['zlib'], droplibs=['DirectX8/Lib/dxguid.lib', 'DirectX8/Lib/d3d8.lib', 'DirectX8/Lib/d3dx8.lib', 'DirectX8/Lib/ddraw.lib'],

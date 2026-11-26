@@ -76,6 +76,9 @@ EM_ASYNC_JS(void, ufront_wait_frame, (int onDisplayFrame, double waitMs), {
 #include "UnNet.h"
 #include "UnLaunchTest.h"
 #include "SDLLaunchCommands.h"
+#if U2_KARMA_TRACE
+#include "KarmaTrace.h"
+#endif
 
 /*-----------------------------------------------------------------------------
 	Global variables.
@@ -548,6 +551,14 @@ int main( int argc, char* argv[] )
 		GIsClient = 1;
 		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 		ApplyIniOverrides();
+#if U2_KARMA_TRACE
+		// -KARMATRACE=<file>: every call the engine and Golem make into Karma, with the test run's tick (KarmaTrace.h).
+		{
+			FString KarmaTrace;
+			if( Parse( appCmdLine(), TEXT("KARMATRACE="), KarmaTrace ) )
+				debugf( TEXT("KarmaTrace: %i functions traced into %s"), KarmaTraceInit( TCHAR_TO_ANSI(*KarmaTrace), &GTestRun.Frame ), *KarmaTrace );
+		}
+#endif
 
 		// The language again, now with the overrides (appInit read it before them), and the line that says which.
 		{

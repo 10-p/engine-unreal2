@@ -16,6 +16,7 @@
 #include "Engine.h"
 #include "UnRender.h"
 #include "UnLaunchTest.h"
+#include "KarmaTrace.h"
 
 // Window.dll's start-up (its window classes and the globals WinDrv uses).
 __declspec(dllimport) void InitWindowing();
@@ -172,6 +173,12 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 		// every run; the main loop seeds again at its first tick.
 		if( ParseParam(appCmdLine(),TEXT("TESTRUN")) )
 			appRandInit( 0 );
+
+		// -KARMATRACE=<file>: every call the engine and Golem make into Karma, with the test run's tick (KarmaTrace.h);
+		// Engine.dll and GlmLib.dll are loaded and Karma has not started yet.
+		FString KarmaTrace;
+		if( Parse( appCmdLine(), TEXT("KARMATRACE="), KarmaTrace ) )
+			debugf( TEXT("KarmaTrace: %i sites traced into %s"), KarmaTraceInit( TCHAR_TO_ANSI(*KarmaTrace), &GLaunchTestRun.Frame ), *KarmaTrace );
 
 		// Init mode.
 		GIsServer     = 1;

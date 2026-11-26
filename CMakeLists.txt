@@ -39,6 +39,7 @@ option(UE_FPMATH_SSE "32-bit x86 only: -msse2 -mfpmath=sse, the control arm for 
 option(UE_ANDROID_ARM64_NOSIMD "Android arm64-v8a only, for the emulator: -march=armv8-a+nosimd for every module (the emulator's ARM translation lacks the scalar SIMD float-to-integer conversions); Gradle's -Parm64NoSimd. Device builds leave it off" OFF)
 option(UE_WEB_PERF "Emscripten: the shipping build (-O3, no assertions, no debug information; the wasm-perf preset)" OFF)
 option(UE_WEB_DEBUG "Emscripten: -O0 (the wasm-debug preset)" OFF)
+option(U2_KARMA_TRACE "unreal2-bin traces the calls the engine and Golem make into Karma (-KARMATRACE=<file>; Source/KarmaTrace, tools/test/karma-trace)" OFF)
 
 #-----------------------------------------------------------------------------
 # Architecture
