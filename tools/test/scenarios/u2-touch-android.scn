@@ -1,0 +1,15 @@
+# The touch overlay in play on the Android emulator (android-scenario.py ... -- m01a -nosound): the move stick held
+# forward 2.5 s, FIRE held 1 s, then MENU and a picture of the menu. Positions on the 2340x1080 landscape screen. The
+# waits are the x86_64 library's; an ARM library under the emulator's translation needs WAIT_SCALE (android-scenario.py).
+waitlog 200 Bringing Level m01a
+wait 30
+shot t1-play
+swipe 400 700 400 450 2500
+wait 1
+shot t2-after-stick
+swipe 2242 606 2242 606 1000
+wait 1
+shot t3-after-fire
+tap 76 76
+wait 3
+shot t4-menu

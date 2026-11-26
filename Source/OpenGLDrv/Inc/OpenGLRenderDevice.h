@@ -78,6 +78,13 @@ public:
 									NumAASamples,		// MSAA sample count; 0 = off
 									MultisampleHint;
 	DWORD							DesiredRefreshRate;
+#if U2_RETAIL
+	// Vertex colours are FColor as the engine writes them, Direct3D's order (B, G, R, A). They are read as GL_BGRA
+	// arrays where the context has them and UseBGRAVertexArrays (config) allows it; otherwise (SwapVertexColors)
+	// every upload of a stream with colours exchanges red and blue and the arrays are read as RGBA.
+	UBOOL							UseBGRAVertexArrays,
+									SwapVertexColors;
+#endif
 
 
 	// Status/ system information.

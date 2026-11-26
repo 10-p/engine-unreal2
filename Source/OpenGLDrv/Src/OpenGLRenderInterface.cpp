@@ -1341,6 +1341,14 @@ INT FOpenGLRenderInterface::SetVertexStreams(EVertexShader Shader,FVertexStream*
 		if( OpenGLVertexStream->CachedRevision != Streams[StreamIndex]->GetRevision() )
 		{
 			Size += Streams[StreamIndex]->GetSize();
+#if U2_RETAIL
+			// Without BGRA vertex arrays the colours go up with red and blue exchanged (a Golem stream's copy does
+			// that itself).
+			FOpenGLSwappedColorStream SwappedColors( Streams[StreamIndex] );
+			if( RenDev->SwapVertexColors && !OpenGLVertexStream->GetVertexStreamEx() )
+				OpenGLVertexStream->Cache( &SwappedColors );
+			else
+#endif
 			OpenGLVertexStream->Cache(Streams[StreamIndex]);
 		}
 
@@ -1382,8 +1390,15 @@ INT FOpenGLRenderInterface::SetDynamicStream(EVertexShader Shader,FVertexStream*
 	}
 
 	// Add the vertices in Stream to the dynamic vertex stream.
+#if U2_RETAIL
+	// Without BGRA vertex arrays the colours go up with red and blue exchanged.
+	FOpenGLSwappedColorStream SwappedColors( Stream );
+	INT	BaseVertexIndex = RenDev->DynamicVertexStream->AddVertices( RenDev->SwapVertexColors ? &SwappedColors : Stream ),
+		Stride = Stream->GetStride();
+#else
 	INT	BaseVertexIndex = RenDev->DynamicVertexStream->AddVertices(Stream),
 		Stride = Stream->GetStride();
+#endif
 
 	// Set the dynamic vertex stream.
 	CurrentState->Streams[0]		= RenDev->DynamicVertexStream;
@@ -1667,8 +1682,9 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, FOpenGLMaterialState
 				{
 #if U2_RETAIL
 					// The retail engine's vertex colours are FColor as Direct3D reads them (B, G, R, A; its
-					// RenderColor swaps nothing): read in that order where the device can.
-					if( RenDev->SUPPORTS_GL_ARB_vertex_array_bgra || RenDev->SUPPORTS_GL_EXT_vertex_array_bgra )
+					// RenderColor swaps nothing): read in that order where the device can, else they were
+					// uploaded with red and blue exchanged.
+					if( !RenDev->SwapVertexColors )
 						RenDev->glColorPointer( GL_BGRA, GL_UNSIGNED_BYTE, VertexStride, VertexBuffer + VertexOffset + Offset );
 					else
 #endif
@@ -2024,8 +2040,9 @@ void FOpenGLRenderInterface::Unlocked()
 //	shader. The lock hands out memory of the driver's own; the unlock sends it through the same dynamic buffers
 //	SetDynamicStream and SetDynamicIndexBuffer use.
 //
-//	The callers write FColor as it is in memory (Direct3D's order) and never ask FColor::RenderColor, so the
-//	unlock reorders the color components, as FOpenGLVertexStream::Cache does for static streams.
+//	The callers write FColor as it is in memory (Direct3D's order) and never ask FColor::RenderColor. XMP: the
+//	unlock reorders the color components, as FOpenGLVertexStream::Cache does for static streams. Retail: every
+//	stream keeps Direct3D's order, as the colour arrays are read (UOpenGLRenderDevice::SwapVertexColors).
 //
 static TArray<BYTE>	GLockedVertices;
 static TArray<BYTE>	GLockedIndices;
@@ -2076,10 +2093,12 @@ void FOpenGLRenderInterface::UnlockDynamicStream(FVertexStream* Stream)
 {
 	guard(FOpenGLRenderInterface::UnlockDynamicStream);
 
+	INT Stride = Stream->GetStride();
+#if !U2_RETAIL
 	// Direct3D's color order to OpenGL's.
 	FVertexComponent Components[MAX_VERTEX_COMPONENTS];
 	INT NumComponents = Stream->GetComponents( Components );
-	INT Stride = Stream->GetStride(), Offset = 0;
+	INT Offset = 0;
 	for( INT i=0; i<NumComponents; i++ )
 	{
 		switch( Components[i].Type )
@@ -2095,6 +2114,7 @@ void FOpenGLRenderInterface::UnlockDynamicStream(FVertexStream* Stream)
 			break;
 		}
 	}
+#endif
 
 	// The same path as SetDynamicStream, vertex shader left to SetVertexShader.
 	if(!RenDev->DynamicVertexStream)
@@ -2108,7 +2128,12 @@ void FOpenGLRenderInterface::UnlockDynamicStream(FVertexStream* Stream)
 			RenDev->DynamicVertexStream = new FOpenGLVertexStreamARB_VA(RenDev,NULL,true);
 	}
 	FOpenGLLockedVertexStream Locked( Stream );
+#if U2_RETAIL
+	FOpenGLSwappedColorStream SwappedColors( &Locked );
+	GLockedVertexBase = RenDev->DynamicVertexStream->AddVertices( RenDev->SwapVertexColors ? (FVertexStream*) &SwappedColors : &Locked );
+#else
 	GLockedVertexBase = RenDev->DynamicVertexStream->AddVertices( &Locked );
+#endif
 
 	CurrentState->Streams[0]		= RenDev->DynamicVertexStream;
 	CurrentState->StreamStrides[0]	= Stride;

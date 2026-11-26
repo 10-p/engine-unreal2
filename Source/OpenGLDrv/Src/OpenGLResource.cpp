@@ -642,6 +642,52 @@ FOpenGLVertexStream::FOpenGLVertexStream(UOpenGLRenderDevice* InRenDev,QWORD InC
 	IsDynamicVB		= InIsDynamicVB;
 }
 
+#if U2_RETAIL
+//
+// SwapVertexColorsRB
+//
+void SwapVertexColorsRB( FVertexStream* Layout, BYTE* Data, INT NumBytes )
+{
+	FVertexComponent Components[MAX_VERTEX_COMPONENTS];
+	INT NumComponents	= Layout->GetComponents( Components ),
+		Stride			= Layout->GetStride(),
+		Offset			= 0;
+	if( Stride <= 0 )
+		return;
+	for( INT i=0; i<NumComponents; i++ )
+	{
+		switch( Components[i].Type )
+		{
+		case CT_Float4:	Offset += 4*4; break;
+		case CT_Float3:	Offset += 3*4; break;
+		case CT_Float2:	Offset += 2*4; break;
+		case CT_Float1:	Offset += 1*4; break;
+		case CT_Color:
+			for( INT Vertex=Offset; Vertex+4<=NumBytes; Vertex+=Stride )
+				Exchange( Data[Vertex], Data[Vertex+2] );
+			Offset += 4;
+			break;
+		}
+	}
+}
+
+//
+// FOpenGLSwappedColorStream::GetStreamData
+//
+void FOpenGLSwappedColorStream::GetStreamData(void* Dest)
+{
+	static TArray<BYTE> Copy;
+	INT Size = Abs( Source->GetSize() );
+	if( Copy.Num() < Size )
+		Copy.Add( Size - Copy.Num() );
+	if( !Size )
+		return;
+	Source->GetStreamData( Copy.GetData() );
+	SwapVertexColorsRB( Source, (BYTE*) Copy.GetData(), Size );
+	appMemcpy( Dest, Copy.GetData(), Size );
+}
+#endif
+
 #define MAX_VERTEX_INDEX 65535
 
 //

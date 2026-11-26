@@ -36,7 +36,9 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
   `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
-  (GL4ESDrv 0); `UsePixelShaders`, `ForceCompression`, `UseVSync`, `ReduceMouseLag`, `UseHardwareGamma` False.
+  (GL4ESDrv 0); `UseBGRAVertexArrays` True (GL4ESDrv False: the driver exchanges red and blue of vertex colours at
+  upload, as on a context without BGRA vertex arrays); `UsePixelShaders`, `ForceCompression`, `UseVSync`,
+  `ReduceMouseLag`, `UseHardwareGamma` False.
 
 `DefUser.ini` is the retail game's file unchanged (LF line endings).
 

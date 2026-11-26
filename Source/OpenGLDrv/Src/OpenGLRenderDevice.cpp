@@ -104,6 +104,9 @@ void UOpenGLRenderDevice::StaticConstructor()
 	// UseHardwareGamma: an ini option of the driver, assigned below (off).
 	new(GetClass(),TEXT("UseHardwareGamma"),	RF_Public)UBoolProperty ( CPP_PROPERTY(UseHardwareGamma    ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("UseBicubicLightmaps"),	RF_Public)UBoolProperty ( CPP_PROPERTY(UseBicubicLightmaps ), TEXT("Options"), CPF_Config );
+#if U2_RETAIL
+	new(GetClass(),TEXT("UseBGRAVertexArrays"),	RF_Public)UBoolProperty ( CPP_PROPERTY(UseBGRAVertexArrays ), TEXT("Options"), CPF_Config );
+#endif
 
 	GIsOpenGL						= 1;
 	GIsPixomatic					= 0;
@@ -139,6 +142,12 @@ void UOpenGLRenderDevice::StaticConstructor()
 	// On: the passes that carry a lightmap draw through GLSL programs that read the lightmap as a cubic
 	// B-spline (FixedFunctionPrograms.h). False keeps every pass on the fixed-function path.
 	UseBicubicLightmaps				= 1;
+
+#if U2_RETAIL
+	// On: vertex colours are read as BGRA arrays where the context has them. False makes the driver exchange red
+	// and blue at every upload instead, as it does on a context without them.
+	UseBGRAVertexArrays				= 1;
+#endif
 
 	SupportsCubemaps				= 1;
 	SupportsZBIAS					= 1;
@@ -889,8 +898,18 @@ UBOOL UOpenGLRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fu
 	LightmapProgramOptions.LodLookups			= SUPPORTS_GL_ARB_shader_texture_lod;
 	OpenGLDeviceInfof( TEXT("OpenGL: Lightmap filter: %s"), LightmapFilterName() );
 #if U2_RETAIL
-	if( !SUPPORTS_GL_ARB_vertex_array_bgra && !SUPPORTS_GL_EXT_vertex_array_bgra )
-		debugf( NAME_Warning, TEXT("OpenGL: no BGRA vertex arrays: vertex colours are drawn with red and blue exchanged") );
+	{
+		// BGRA vertex arrays: either extension, or OpenGL 3.2, which made them core. glArrayObjectATI reads RGBA only.
+		INT GLMajor = 0, GLMinor = 0;
+		const ANSICHAR* GLVersion = (const ANSICHAR*) glGetString( GL_VERSION );
+		if( GLVersion )
+			sscanf( GLVersion, "%d.%d", &GLMajor, &GLMinor );
+		UBOOL HasBGRAArrays	= SUPPORTS_GL_ARB_vertex_array_bgra || SUPPORTS_GL_EXT_vertex_array_bgra || GLMajor > 3 || (GLMajor == 3 && GLMinor >= 2);
+		SwapVertexColors	= !UseBGRAVertexArrays || !HasBGRAArrays || SUPPORTS_GL_ATI_vertex_array_object;
+		OpenGLDeviceInfof( TEXT("OpenGL: Vertex colours: %s"), !SwapVertexColors ? TEXT("read as BGRA arrays")
+			: !UseBGRAVertexArrays ? TEXT("red and blue exchanged at upload (UseBGRAVertexArrays=False)")
+			: TEXT("red and blue exchanged at upload (no BGRA vertex arrays)") );
+	}
 #endif
 	OpenGLDeviceInfoLogged = 1;
 

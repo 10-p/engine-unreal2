@@ -7,7 +7,8 @@
 #   tools/test/android-emu-test.sh ../retail arm64-v8a 240 '' -NULLRENDERER     # the default map, other switches
 #
 # <game folder> is the retail game's folder (the work folder's retail/). The emulator (an x86_64 image with ARM
-# translation, so both ARM ABIs run) must be running and adb connected; one emulator at a time. The APK is
+# translation, so both ARM ABIs run) must be running: tools/test/android-emu-start.sh starts the work folder's, and
+# adb talks to it alone (android-emu-env.sh's ANDROID_SERIAL); one emulator at a time. The APK is
 # Android/app/build/outputs/apk/release/app-release.apk (./gradlew :app:assembleRelease), or APK=<file>; `adb install
 # --abi` after an uninstall picks which of its libraries the app runs. The game folder is pushed once to
 # /sdcard/Unreal2 (the shared-storage place the launcher plays in place) without directx9c/ (the DirectX installer)
@@ -19,6 +20,7 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(cd "$REPO/.." && pwd)"
+. "$REPO/tools/test/android-emu-env.sh"
 SRC=${1:?game folder}; ABI=${2:?abi}; SECS=${3:-120}; MAP=${4:-}; SWITCHES=${5:-}
 SRC="$(cd "$SRC" && pwd)" || { echo "FAIL: no game folder $1"; exit 2; }
 [ -f "$SRC/System/Core.u" ] || { echo "FAIL: $SRC is not the game folder (no System/Core.u)"; exit 2; }
@@ -33,7 +35,7 @@ OUT="$WORK/run/android-emu"; mkdir -p "$OUT"
 TAGSUF=$( [ -n "$SWITCHES" ] && echo "-$(echo "$SWITCHES" | tr -dc 'A-Za-z0-9' | tr 'A-Z' 'a-z')" )
 LOG="$OUT/$MAP-$ABI$TAGSUF.log"
 [ -f "$APK" ] || { echo "FAIL $ABI: no APK at $APK"; exit 1; }
-adb get-state >/dev/null 2>&1 || { echo "FAIL $ABI: no device (start the emulator, BUILD.md \"Android\")"; exit 1; }
+adb get-state >/dev/null 2>&1 || { echo "FAIL $ABI: no device $ANDROID_SERIAL (tools/test/android-emu-start.sh)"; exit 1; }
 
 # A replacing install keeps the ABI the app was first installed with, so the old one goes first.
 adb uninstall "$PKG" >/dev/null 2>&1

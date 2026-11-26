@@ -844,6 +844,32 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
 - `-GLGOLEMDEBUG` also logs the lit sphere and each enabled light (position, direction, spot cutoff and exponent,
   attenuation, colour), and for the Unreal-material path every pass's stages (texture, coordinates, GL combiner,
   scale).
+- S9: vertex colours on a context without BGRA vertex arrays (gl4es on OpenGL ES; WebGL), and the colours of Legend's
+  UI and particles on desktop. The retail engine writes every vertex colour as `FColor` in memory (B, G, R, A, as
+  Direct3D reads a `D3DCOLOR`), which the S4 entry above reads as `GL_BGRA` arrays where the context has them. Two
+  faults were left: without BGRA arrays (gl4es exports `GL_ARB_vertex_array_bgra` only with `LIBGL_VABGRA`) the
+  static and dynamic streams drew with red and blue exchanged (TutA's sunset-lit rock blue on the emulator, S8); and
+  `UnlockDynamicStream` (the 2226 interface's caller-filled buffers: Legend's UI, `UI/Inc/UnUIRenderTypes.h`, and the
+  sprites, beams and lines of `ParticleSystems`) still exchanged red and blue itself, as XMP's engine needs, so since
+  the S4 change those colours were exchanged on desktop: the main menu's gold "BACK" (the stock game's (217, 196, 134))
+  was light blue natively ((91, 161, 198)) and right on the emulator ((212, 193, 134)). Now (all `#if U2_RETAIL`,
+  `Source/OpenGLDrv`): every colour array keeps Direct3D's order up to the upload, and `SetRes` decides once
+  (`UOpenGLRenderDevice::SwapVertexColors`) whether GL reads it as `GL_BGRA` (`ARB_vertex_array_bgra`,
+  `EXT_vertex_array_bgra` or OpenGL 3.2, which made it core; and the new config option `UseBGRAVertexArrays`, True;
+  `glArrayObjectATI` reads RGBA only) or every upload exchanges red and blue and `CommitStreams` reads RGBA; the log
+  says which ("OpenGL: Vertex colours: ..."). The exchange is one function (`SwapVertexColorsRB`, `OpenGLResource.cpp`:
+  every `CT_Color` component of a stream's layout) and one stream wrapper (`FOpenGLSwappedColorStream`,
+  `OpenGLResource.h`: the source's vertices copied, exchanged, then written where the driver asks, so a write-only
+  mapped buffer is never read), used at the three places a stream reaches a GL buffer: `SetVertexStreams` (the cached
+  streams: static meshes, BSP, terrain), `SetDynamicStream` (the engine's dynamic streams: canvas tiles and text,
+  Epic's emitters, projectors, lines, fluid surfaces, the 2226 `LockDynBuffer`) and `UnlockDynamicStream` (whose own
+  exchange is XMP's only now). A Golem mesh's stream (`LockDynamicStreamEx`, `OpenGLGolem.cpp`) keeps the engine's
+  vertices in its copy, which a later lock hands back, so `FOpenGLVertexStreamEx::Unlock( Layout )` exchanges into a
+  second copy (`Swapped`) that the buffer object gets (or the client arrays read). GL4ESDrv's compiled default is
+  `UseBGRAVertexArrays=False` (`GL4ESDrv.cpp` `StaticConstructor`): gl4es's own conversion (`LIBGL_VABGRA=1`, tried by
+  S8) fixed the terrain but lost TutA's control-room glass. Checks under "Validation". XMP: no (its engine hands OpenGL
+  RGBA colours through `GIsOpenGL`, and its unlock exchange stays). The web build takes the same path: WebGL has no
+  BGRA vertex arrays and gl4es on it exports none, so OpenGLDrv finds none and GL4ESDrv does not ask.
 
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
@@ -1236,6 +1262,20 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   terrain lit by the sunset has its rock bluish. `LIBGL_VABGRA=1` in GL4ESDrv fixed the terrain but broke the control
   room's glass (panes missing or opaque: gl4es's BGRA conversion of buffer-object colours), so it was not kept; the
   fix belongs in OpenGLDrv (colours swizzled where the device has no BGRA arrays) or in gl4es.
+- S9: the emulator tools in the repository (S8's were in its scratch folder), all on the work folder's emulator:
+  `tools/test/android-emu-env.sh` (sourced: `ANDROID_AVD_HOME` `<work>/.cache/android-avd`, `ANDROID_USER_HOME` and
+  `ANDROID_EMULATOR_HOME` `.cache/android-user`, `ANDROID_TMP`/`TMPDIR` `.cache/android-tmp`, `ANDROID_SERIAL`
+  `emulator-5582`; `U2_EMU_AVD`, `U2_EMU_PORT`, `U2_EMU_DISPLAY`, `U2_EMU_CORES` change them),
+  `android-emu-start.sh [stop|status]` (writes the AVD `u2-x86_64` when it is missing, with S8's settings on the SDK's
+  `system-images;android-30;google_apis;x86_64`; gives the emulator the running adb server's public key; starts it on a
+  private rootful Xwayland through `private-display.sh`, `-gpu host`, and waits for `sys.boot_completed`; `stop` is
+  `adb emu kill`, then the display), `android-emu-run.sh <name> <max s> <args>` (S8's `emu-run.sh`: one run until
+  "TestRun: tick N exit", the log, the `-TESTSHOTS` pictures as PNG and a summary in `<work>/run/android-emu/<name>/`),
+  `android-scenario.py` (S8's `emu-scenario.py`: scenario.py's steps through adb, plus `tap` and `swipe`; `WAIT_SCALE`
+  stretches the waits for an ARM library) with `tools/test/scenarios/u2-goals-android.scn` (S8's goals by touch and
+  keys; goal 1 waits 40 s after CS_Intro, S8's open point) and `u2-touch-android.scn` (the move stick, FIRE and MENU
+  in m01a). `android-emu-test.sh` sources the environment, so adb reaches that emulator alone. BUILD.md "Android" and
+  its prerequisites (the emulator package, the image) describe them. XMP: the same with its package and folder.
 
 ## ARM (armeabi-v7a, arm64-v8a) and the emulator's missing instructions
 
@@ -1248,6 +1288,16 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   Soft's `common/pffft.cpp`; the same block passes `-DASTCENC_NEON=0 -DPFFFT_SIMD_DISABLE` (their scalar code).
   etcpak and OpenAL Soft's mixers test `__ARM_NEON` or its CMake probe. armeabi-v7a needs nothing (VFP conversions).
   XMP: the same.
+- S9: both ARM ABIs run on the emulator's translation (`libndk_translation` of the Android 11 x86_64 image) from the
+  tree as it is: no source or flag change. armeabi-v7a (`-PabiOnly=armeabi-v7a`, a fresh configure) and arm64-v8a
+  with `UE_ANDROID_ARM64_NOSIMD` (the Gradle default) build; arm64's five libraries have no AdvSIMD `fcvt` (scalar or
+  vector), and no instruction the translation lacks was met: no SIGILL in any run (TutA, m01a to tick 1805, a touch
+  session in m01a, the menus). The recovered Karma with the build's patches (`patches/metoolkit-karma-decomp`, the LP64
+  ones among them) runs at arm64 as at x86_64 (m01a's Karma actors, the same random number). A run takes about 2.4 (armeabi-v7a) and 3.9 (arm64-v8a) times as long as
+  the x86_64 one, most visibly at a level's start: with the Android inis m01a stays on its "INITIALIZING" screen for
+  minutes, so the scenarios need `WAIT_SCALE`. Seen, not changed: the log says "OS Type=x86 Linux" on ARM
+  (`Core/Src/UnUnix.cpp` `appPlatformPreInit` labels every Linux build but x86_64 so, `GRunningOS` `OS_LINUX_X86`).
+  Numbers under "Validation". XMP: the same.
 
 ## Validation: how each target was checked
 
@@ -1638,3 +1688,42 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   is in it, and its object (copies before and after, `-fno-file-reproducible -fmacro-prefix-map`) is identical but
   the COFF time stamp; the rest are native or Android only (`build.py`'s `NATIVE` table, `UnUnix.cpp`, the Karma
   patch) and docs. Native64 builds and runs with the changes (TutA 6876, a clean exit).
+- S9 (ARM on the emulator; vertex colours without BGRA arrays), 2026-11-26. The emulator: S8's AVD through
+  `tools/test/android-emu-start.sh` (it found the AVD and booted it in about a minute; its AVD writer, run into a
+  scratch folder, gives an AVD the emulator lists and S8's configuration in every key it writes; `stop` left no
+  process and no display), the retail game already in `/sdcard/Unreal2`. armeabi-v7a: a fresh configure (`-PabiOnly=armeabi-v7a -PnativeJobs=4`), BUILD SUCCESSFUL in
+  3 min 38 s, APK 5.8 MB; `android-emu-test.sh ../retail armeabi-v7a 240`: PASS (TutA up, its cutscene drawn, alive
+  at 240 s, startup 76 s). arm64-v8a with `UE_ANDROID_ARM64_NOSIMD`: BUILD SUCCESSFUL in 4 min 17 s, APK 6.2 MB, S7's
+  check 0 scalar and 0 vector AdvSIMD `fcvt` in its five libraries, `SDL_main` exported; PASS at 300 s (TutA's
+  flyby drawn, startup 71 s), no SIGILL. Determinism (S8's method: the native tree's inis with their
+  `[GL4ESDrv.GL4ESRenderDevice]` copy pushed, `m01a.un2 -nosound -TESTRUN -TESTEXIT=1805
+  -TESTSHOTS=150,450,900,1800`, `android-emu-run.sh`): armeabi-v7a 27828 in 217 s, arm64-v8a 27828 in 359 s, native64's
+  number at 2340x1080 (x86_64 on the emulator: 92 s); pictures against native64's (S8's measure, reduced four times)
+  0.49-0.62 % for armeabi-v7a (S8's x86_64 figures to the hundredth: the APK before the colour fix) and 0.39-0.48 % for
+  arm64-v8a (with it). Touch (`android-scenario.py`, `u2-touch-android.scn`, `WAIT_SCALE=8`, the Android inis): on
+  both ABIs the move stick walked the player off m01a's ledge onto the snow below, FIRE held a second fired five
+  (armeabi-v7a, 75 to 70) and six (arm64-v8a, 75 to 69) rounds, MENU opened the menu; no fatal signal, no Java
+  exception.
+  The colour fix ("Rendering", S9) on Linux: native64 in `build-native64-s9` against S8's binary (`build-native64-s8`,
+  copied into a run tree of its own), both with those inis at 2340x1080. TutA to tick 1805: 13159 before, after, and
+  after with `UseBGRAVertexArrays=False` (the exchange forced; the log says which path). Two runs of one binary
+  already differ in their pictures (animated materials: the sea, the consoles' screens; up to 15 % of the pixels,
+  by up to 236): outside the pixels where two runs before differ, after differs from before in 8, 2, 17 and 1593
+  pixels at the four ticks, and a third run before differs from the first in 8, 4, 1 and 1442 (the consoles'
+  screens); S8's measure before against after 0.00-0.05 %, and the forced exchange differs from the default path as
+  two runs of one binary do. The menu (m01a, Escape at tick 600 by `-TESTEXEC=600:KEY 27`, a picture at 700): from
+  before to after only "BACK" changes (249 pixels), from (91, 161, 198) to (212, 193, 134) (the stock game's
+  (217, 196, 134) at 1024x768); the forced exchange gives the same picture to the pixel. In play at tick 300, 375
+  pixels change by more than 16: small particle sprites, bluish before. On the emulator (x86_64 APK with the fix,
+  the same inis): TutA 13159, pictures 0.09-0.25 % from native64's after (S8's APK before the fix: 0.32-1.26 % from the
+  same pictures); the sunset-lit rock at tick 450 has the mean colour (112.1, 122.4, 110.1) against native64's
+  (112.4, 122.6, 110.3) and S8's (97.4, 122.4, 122.8); the control-room glass at tick 900 is whole as natively (S8's
+  `LIBGL_VABGRA` run lost panes); m01a's menu 0.04 % from native64's, "BACK" (212, 193, 133); the ARM touch sessions'
+  menus show the gold "BACK" too. `u2-goals-android.scn` on the x86_64 APK: goal 1 ("PRESS ESCAPE TO BEGIN" 40 s
+  after CS_Intro), goal 2 (the main menu and the difficulty page by taps) and goal 3 (TutA's cutscene) as S8's; the
+  machine was loaded meanwhile (load average 20: other projects' builds and the map sweep), the cutscene ran late
+  and the dialogue choice came after the scenario's fixed waits (its pictures of goals 4 and 5 show the cutscene,
+  then the choice at the last): timing, no fault in the log.
+  Stock-ABI build: none of its inputs changed (OpenGLDrv and GL4ESDrv are in `build.py`'s `NATIVE` table and no
+  retail package includes their headers; `build.py --retail --list` of the twelve packages names neither; the rest
+  are tools and docs), so its objects are the same files.

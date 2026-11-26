@@ -128,7 +128,9 @@ the code that ran differently. BUILD.md "Checks" lists them all.
 | `tools/msvcabi/retail-swap-test.sh`, `swap-test.sh` | our DLLs in a copy of the game: a level exported byte for byte (retail; XMP) |
 | `tools/re/ghidra.sh`, `decomp.sh`, `slots.py`, `facts.py`, `natives.py`, `libnames.py` | the stock binaries read with Ghidra and compared with ours |
 | `tools/test/retail-goals.sh`, `scenario.py`, `goals-compare.py`, `ab.py`, `map-ab.sh`, `map-ab-log.py`, `save-ab.sh`, `maps-export.sh`, `pkg-diff.py`, `xrun.sh` | the run checks |
+| `tools/test/android-emu-start.sh`, `android-emu-env.sh` | the work folder's Android emulator: its AVD made, started on the GPU, stopped |
 | `tools/test/android-emu-test.sh` | the APK on the Android emulator, one ABI: PASS when a map comes up |
+| `tools/test/android-emu-run.sh`, `android-scenario.py` | a fixed-tick run on the emulator with its pictures; a scenario file played through adb (touches, keys) |
 | `tools/dev/mkrun-u2.sh` | a native run tree of the retail game |
 | `tools/dev/sync-android-ini.py` | `Engine/Config/android/` from the native inis (`--check`) |
 | `tools/dev/merge-port.py`, `fix-bitfield-pack.py`, `tail-padding.py`, `wide-literals.py`, `fix-includes.py`, `fix-token-paste.py`, `fix-rc-paths.py`, `fix-fstring-varargs.py`, `xmp-virtual.py` | the source fixes of the import and the merges, repeatable |

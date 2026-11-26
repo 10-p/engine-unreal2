@@ -66,14 +66,30 @@ BYTE* FOpenGLVertexStreamEx::Lock( INT FirstByte, INT NumBytes )
 	return (BYTE*) Data.GetData() + FirstByte;
 }
 
-// The locked range into the buffer object; client arrays read Data directly.
-void FOpenGLVertexStreamEx::Unlock()
+// The locked range into the buffer object; client arrays read Data directly. A device without BGRA vertex arrays
+// reads Swapped: the range copied there with red and blue exchanged.
+void FOpenGLVertexStreamEx::Unlock( FVertexStream* Layout )
 {
 	guard(FOpenGLVertexStreamEx::Unlock);
-	if( Buffer && LockNumBytes > 0 )
+	if( LockNumBytes > 0 )
 	{
-		RenDev->glBindBufferARB( GL_ARRAY_BUFFER_ARB, Buffer );
-		RenDev->glBufferSubDataARB( GL_ARRAY_BUFFER_ARB, LockFirstByte, LockNumBytes, (BYTE*) Data.GetData() + LockFirstByte );
+		BYTE* Upload = (BYTE*) Data.GetData() + LockFirstByte;
+		if( RenDev->SwapVertexColors )
+		{
+			if( Swapped.Num() != Data.Num() )
+			{
+				Swapped.Empty( Data.Num() );
+				Swapped.Add( Data.Num() );
+			}
+			appMemcpy( &Swapped(LockFirstByte), Upload, LockNumBytes );
+			Upload = &Swapped(LockFirstByte);
+			SwapVertexColorsRB( Layout, Upload, LockNumBytes );
+		}
+		if( Buffer )
+		{
+			RenDev->glBindBufferARB( GL_ARRAY_BUFFER_ARB, Buffer );
+			RenDev->glBufferSubDataARB( GL_ARRAY_BUFFER_ARB, LockFirstByte, LockNumBytes, Upload );
+		}
 	}
 	LockNumBytes = 0;
 	unguard;
@@ -87,7 +103,7 @@ void FOpenGLVertexStreamEx::Cache(FVertexStream* SourceStream)
 	if( Size )
 		SourceStream->GetStreamData( Data.GetData() );
 	Lock( 0, Size );
-	Unlock();
+	Unlock( SourceStream );
 	CachedRevision = SourceStream->GetRevision();
 	unguard;
 }
@@ -171,7 +187,7 @@ void FOpenGLRenderInterface::UnlockDynamicStreamEx( TArray<FVertexStream*>* Stre
 		FOpenGLVertexStreamEx*	Copy	= Cached ? Cached->GetVertexStreamEx() : NULL;
 		if( !Copy )
 			appErrorf( TEXT("Call to UnlockDynamicStreamEx with uncached streams!") );
-		Copy->Unlock();
+		Copy->Unlock( Stream );
 		Copy->LastFrameUsed				= RenDev->FrameCounter;
 		CurrentState->Streams[i]		= Copy;
 		CurrentState->StreamStrides[i]	= Stream->GetStride();

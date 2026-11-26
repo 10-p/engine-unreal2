@@ -1,0 +1,49 @@
+# Unreal II single player on the Android emulator: the five goals of u2-goals.scn with the emulator's inputs. Run it
+# with tools/test/android-scenario.py <out dir> tools/test/scenarios/u2-goals-android.scn -- -nosound on the emulator
+# of tools/test/android-emu-start.sh, the APK installed (android-emu-test.sh) and the game folder in /sdcard/Unreal2.
+# The menu by touch (New Game, then Normal: positions on the emulator's 2340x1080 landscape screen), the dialogue
+# choice by the hardware keyboard (1), control by W held 2 s (the emulator's keyboard), then a drag-look turn and the
+# touch overlay's move stick, each followed by a picture. The waits are the x86_64 library's on an idle machine; an ARM
+# library under the emulator's translation, or a busy machine (the cutscene then runs late), needs WAIT_SCALE
+# (android-scenario.py).
+
+# Goal 1: the attract mode (Entry, then CS_Intro: "PRESS ESCAPE TO BEGIN"; CS_Intro loads slower than natively).
+waitlog 150 Bringing Level CS_Intro
+wait 40
+shot goal1-attract
+
+# Goal 2: the main menu, then New Game and its difficulty page.
+key Escape
+wait 5
+shot goal2-menu
+tap 1205 414
+wait 4
+shot goal2-newgame
+
+# Goal 3: Normal starts TutA; its opening cutscene.
+tap 1140 531
+waitlog 200 Bringing Level TutA
+wait 68
+shot goal3-tuta-cutscene
+
+# Goal 4: the dialogue choice, answered with 1.
+wait 47
+shot goal4-choice
+key 1
+wait 9
+shot goal4-chosen
+
+# Goal 5: control of the character: W held, a drag-look turn, the move stick.
+wait 25
+shot goal5-before
+keydown w
+wait 2
+keyup w
+wait 1
+shot goal5-after-w
+rel 300 0
+wait 1
+shot goal5-after-turn
+swipe 400 700 400 450 2500
+wait 1
+shot goal5-after-stick

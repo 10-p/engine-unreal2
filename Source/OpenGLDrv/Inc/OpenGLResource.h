@@ -252,14 +252,17 @@ public:
 
 	virtual FOpenGLVertexStreamEx* GetVertexStreamEx() { return this; }
 
-	// The buffer object's name with VBOs (CommitStreams binds it), else the client memory.
-	virtual void* GetVertexData() { return Buffer ? (void*) ((PTRINT) Buffer) : (void*) Data.GetData(); }
+	// The buffer object's name with VBOs (CommitStreams binds it), else the client memory (Swapped once the device
+	// exchanges red and blue of vertex colours).
+	virtual void* GetVertexData() { return Buffer ? (void*) ((PTRINT) Buffer) : Swapped.Num() ? (void*) Swapped.GetData() : (void*) Data.GetData(); }
 
 	// Makes the storage SizeInBytes big; its contents are undefined then. Returns whether it was made again.
 	UBOOL Allocate( INT SizeInBytes );
 	// Remembers the range a lock hands out, sent to the buffer object at the unlock.
 	BYTE* Lock( INT FirstByte, INT NumBytes );
-	void Unlock();
+	// Layout is the stream locked: where its colours are, for a device that exchanges red and blue (the copy GL
+	// reads is then Swapped; Data keeps the engine's vertices, which a later lock hands back).
+	void Unlock( FVertexStream* Layout );
 
 	// Not used: the engine writes these streams through LockDynamicStreamEx. Copies the whole stream.
 	virtual void Cache(FVertexStream* SourceStream);
@@ -267,10 +270,36 @@ public:
 	virtual INT AddVertices(FVertexStream* Vertices) { return 0; }
 
 	TArray<BYTE>	Data;
+	TArray<BYTE>	Swapped;
 	GLuint			Buffer;
 	INT				LockFirstByte,
 					LockNumBytes;
 };
+
+#if U2_RETAIL
+// Exchanges red and blue of every colour component in NumBytes of vertices laid out as Layout's.
+void SwapVertexColorsRB( FVertexStream* Layout, BYTE* Data, INT NumBytes );
+
+//
+//	FOpenGLSwappedColorStream (retail): a source stream as a device without BGRA vertex arrays uploads it
+//	(UOpenGLRenderDevice::SwapVertexColors): the same vertices with red and blue of the colours exchanged, in a copy
+//	of the driver's own (the destination may be a write-only mapped buffer).
+//
+class FOpenGLSwappedColorStream : public FVertexStream
+{
+public:
+	FVertexStream* Source;
+	FOpenGLSwappedColorStream( FVertexStream* InSource ) : Source(InSource) {}
+	virtual QWORD GetCacheId() { return Source->GetCacheId(); }
+	virtual INT GetRevision() { return Source->GetRevision(); }
+	virtual INT GetStride() { return Source->GetStride(); }
+	virtual INT GetSize() { return Source->GetSize(); }
+	virtual INT GetComponents(FVertexComponent* Components) { return Source->GetComponents(Components); }
+	virtual void GetStreamData(void* Dest);
+	virtual void GetRawStreamData(void** Dest,INT FirstVertex) { Source->GetRawStreamData( Dest, FirstVertex ); }
+	virtual INT GetBaseIndex() { return Source->GetBaseIndex(); }
+};
+#endif
 
 #define DYNAMIC_VERTEXBUFFER_VARSIZE (1024 * 1024)
 

@@ -38,6 +38,9 @@ sudo apt install wine xvfb xdotool ffmpeg python3-pil
 # Android (BUILD.md "Android")
 sudo apt install openjdk-17-jdk cmake ninja-build adb google-android-cmdline-tools-19.0-installer \
   google-android-platform-36-installer google-android-build-tools-36.0.0-installer google-android-ndk-r28c-installer
+#   the emulator checks: the emulator and an Android 11 x86_64 image (its ARM translation runs both ARM ABIs)
+sudo apt install google-android-emulator-installer
+sudo sdkmanager --sdk_root=/usr/lib/android-sdk 'system-images;android-30;google_apis;x86_64'
 ```
 
 `tools/re` needs Ghidra (`$GHIDRA_HOME`, or the flatpak `org.ghidra_sre.Ghidra`).
@@ -257,9 +260,27 @@ cd Android
   adb shell am start -n com.unreal2.android/.MainActivity --es com.unreal2.android.ARGS 'TutA -FLUSHLOG'
   ```
 
-- `tools/test/android-emu-test.sh <game folder> <abi> [seconds] [map] [switches]` installs the APK on a running
-  emulator as one ABI, pushes the game folder once to `/sdcard/Unreal2`, starts a map and judges the log (its header
-  says how).
+- The emulator checks, all on the work folder's emulator (`tools/test/android-emu-env.sh`, sourced by each, keeps its
+  AVD and files in `<repo>/../.cache` and points adb at it alone: serial `emulator-5582`):
+
+  ```bash
+  tools/test/android-emu-start.sh                     # creates the AVD u2-x86_64 if missing, starts it, waits for the boot
+  tools/test/android-emu-test.sh ../retail arm64-v8a 240                 # install as one ABI, push the game once, TutA
+  tools/test/android-emu-run.sh m01a-x86_64 600 m01a.un2 -nosound -TESTRUN -TESTEXIT=1805 -TESTSHOTS=150,450,900,1800
+  tools/test/android-scenario.py ../run/android-emu/goals tools/test/scenarios/u2-goals-android.scn -- -nosound
+  tools/test/android-emu-start.sh stop                # adb emu kill, then its display
+  ```
+
+  `android-emu-start.sh` makes the AVD from the SDK's `system-images;android-30;google_apis;x86_64` (a Pixel 5, 4 GB,
+  4 cores, no SD card image, a hardware keyboard, cold boots) and runs it on a private rootful Xwayland
+  (`private-display.sh`, the GPU: `-gpu host`). The image's ARM translation (`libndk_translation`) runs the armeabi-v7a
+  and arm64-v8a libraries several times slower than x86_64. `android-emu-test.sh <game folder> <abi> [seconds] [map]
+  [switches]` installs the APK as one ABI, pushes the game folder once to `/sdcard/Unreal2`, starts a map and judges
+  the log (its header says how). `android-emu-run.sh <name> <max seconds> <engine args>` runs the installed APK until
+  the engine's fixed-tick test run (`-TESTRUN`) ends and pulls the log and its `-TESTSHOTS` pictures into
+  `<work>/run/android-emu/<name>/`. `android-scenario.py` plays a scenario file (`tools/test/scenario.py`'s steps
+  plus touches: `tap`, `swipe`) through adb: `scenarios/u2-goals-android.scn` (the five goals),
+  `scenarios/u2-touch-android.scn` (the overlay in m01a); `WAIT_SCALE` stretches its waits for an ARM library.
 
 The touch overlay (`GameActivity.java`) and the gyro aiming (`GyroAim.java`) are engine-ut2004's: a move stick on the
 left half, drag-look on the right, FIRE, ALTFIRE, JUMP, CROUCH, NEXTWEAPON and MENU; a touch in a menu is a mouse
