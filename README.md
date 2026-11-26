@@ -32,6 +32,9 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   portable player written for them, natively and, on request, in the stock-ABI build.
 * **Karma** natively from the recovered portable sources ([10-p/metoolkit-karma-decomp](https://github.com/10-p/metoolkit-karma-decomp));
   the stock-ABI build links the SDK's libraries.
+* **The web**: the `wasm` presets build the engine for the frontend's page (`unreal-frontend-arch-private`, target
+  `unreal2`): WebGL through gl4es, openal-soft's web backend, the game's files from the page's file system, the engine
+  on a pthread; `tools/web/` assembles and serves a page (BUILD.md "The web").
 * **Android**: a Gradle/NDK project (`Android/`, from engine-ut2004's) for Android 7.0 and later, armeabi-v7a, arm64-v8a
   and x86_64, with engine-ut2004's touch controls and launcher; the game folder is read in place or copied into the
   app's storage.
@@ -46,6 +49,7 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
 cmake --preset native && cmake --build --preset native -j4          # build-native/unreal2-bin, ucc-bin
 python3 tools/msvcabi/build.py --retail --out build-retail-<name> Core Engine ...   # the stock-ABI DLLs
 cd Android && ./gradlew :app:assembleRelease                         # the APK
+cmake --preset wasm-perf && cmake --build --preset wasm-perf -j4    # the web engine (Emscripten), for the frontend's page
 ```
 
 Prerequisites, presets, options and the Android details: [BUILD.md](BUILD.md).
@@ -143,3 +147,8 @@ the code that ran differently. BUILD.md "Checks" lists them all.
 The stock-ABI build replaces every DLL of the single-player game, and the game reaches all five goals on them under
 wine. The native build compiles and links `unreal2-bin` and `ucc-bin` at 32 bits; the native runs, the 64-bit work
 and the Android runs are in progress (`docs/porting-record.md`).
+
+The web build runs the single-player game in the frontend's page on the GPU (WebGL through gl4es), with its music
+and sounds; the frontend's E2E (`packages/e2e/unreal2-wasm-*.spec.js`) checks it, including fixed-tick runs against
+the native game's random numbers (m01a, M08A2 and a combat with a Golem ragdoll end on the native numbers; TutA
+parts from them, `docs/porting-record.md`, "Web").

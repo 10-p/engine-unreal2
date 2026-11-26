@@ -4,6 +4,7 @@
 |---|---|
 | `Default.ini`, `DefUser.ini` | the native set: the retail game's own `System/Default.ini` and `DefUser.ini` with the native devices (below), LF line endings |
 | `android/Default.ini`, `android/DefUser.ini` | the Android set, generated from the native set by `tools/dev/sync-android-ini.py` (`--check` fails when they are not what it writes): the render device is `GL4ESDrv.GL4ESRenderDevice` |
+| `web/Default.ini`, `web/DefUser.ini` | the web set, generated from the native set by `tools/dev/sync-web-ini.py` (`--check`): the render device is `GL4ESDrv.GL4ESRenderDevice`, and `[SDL2Drv.SDL2Client] StartupFullscreen=False` (a browser gives fullscreen to a player's gesture only) |
 | the rest (`U2XMP.ini`, `User.ini`, `UnrealEd.ini`, `UDNHelpTopics.ini`, `UnrealEdTips.ini`, the `.int` files) | the XMP source drop's, as imported; no build of the retail game reads them |
 
 ## How a game gets them
@@ -15,6 +16,9 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   into the game folder's `System/` before every start, each only where it differs (`Storage.installSystemFiles`).
   `Unreal2.ini` and `User.ini` are never installed: on a folder without them the engine derives them from these, and
   ones that exist keep the player's settings.
+- **Web:** the web link preloads `web/` into the program's `/System` (`Source/SDLLaunch/CMakeLists.txt`); on a first
+  start the engine makes `Unreal2.ini` and `User.ini` from them, and the frontend's page keeps those in the browser
+  (its descriptor leaves the game folder's own inis out of what it serves).
 - **Native:** a run tree takes the game's own `System/` (`tools/dev/mkrun-u2.sh`), and the launcher replaces the
   Windows devices its inis name (`Source/SDLLaunch/Src/SDLLaunch.cpp`: `WinDrv.*` becomes `SDL2Drv.SDL2Client`,
   `D3DDrv.*` `OpenGLDrv.OpenGLRenderDevice`; `-NoReplaceViewport`, `-NoReplaceRenderDevice` keep the ini's).
@@ -44,5 +48,5 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
 
 ## Changing them
 
-Edit the native files, then run `tools/dev/sync-android-ini.py`; a difference the Android set needs beyond the render
-device goes into the script's `DELTAS`. Keep LF line endings (the script refuses a CR) and the files' Latin-1 bytes.
+Edit the native files, then run `tools/dev/sync-android-ini.py` and `tools/dev/sync-web-ini.py`; a difference the
+Android or web set needs goes into that script's `DELTAS`. Keep LF line endings (the script refuses a CR) and the files' Latin-1 bytes.

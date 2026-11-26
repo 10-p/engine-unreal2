@@ -1372,6 +1372,132 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
     - The emulator APK: no scalar SIMD `fcvt` in any library; version name `0.1.0-arm64nosimd`.
   - On the emulator, the test refuses the device APK, and the emulator APK is still running TutA at 300 s. XMP: the same.
 
+## Web (Emscripten: the browser, through the frontend's page)
+
+The web build is the frontend's (`unreal-frontend-arch-private`, target `unreal2`): a bare loader the page hosts, its
+glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). Reference: engine-ut2004's web build
+(the same engine generation), engine-uc2's, engine-ut3's page tools.
+
+- WEB: presets `wasm` (-O2 with DWARF and assertions: the everyday build and the page's `-debug` engine),
+  `wasm-debug` (-O0; gl4es stays at -O2, whose ARB program generator has too many locals for a browser at -O0 with
+  Asyncify) and `wasm-perf` (-O3, no assertions, a side symbol map), with Emscripten 5.0.7's toolchain file from
+  `$EMSDK` (`CMakePresets.json`). Root `CMakeLists.txt`, `if(EMSCRIPTEN)` arms (engine-ut2004's): clang's leniency
+  flags as on Android; `-pthread` on every object (the engine runs on a pthread, and a shared-memory link needs the
+  atomics feature in every object, the fetched libraries' too); `-fno-lifetime-dse` (clang's spelling of the flag
+  GCC gets: the engine reads members of objects it has destroyed, engine-uc2's finding); one `-O` per mode (the
+  configuration's own flags blanked); SDL2 is Emscripten's port (`-sUSE_SDL=2`, an interface target named
+  `SDL2::SDL2-static`); openal-soft static with its `web` backend (an AudioWorklet fed by a mixer pthread), compiled
+  C++20 with exceptions and its SSE mixers through Emscripten's SIMD headers (`-msimd128 -msse4.1`); GL4ESDrv built
+  and linked first; no `ucc-bin`. XMP: the same arms.
+- WEB: exceptions. Emscripten compiles C++ without landing pads unless `-fexceptions` (JavaScript exceptions; wasm
+  exceptions fail Binaryen's Asyncify pass), and a call made from a function with a landing pad goes through a
+  JavaScript trampoline. The engine's guards are plain blocks natively, so the only `catch` blocks are the ones that
+  catch a throw as part of their work: the package loader and the linker (`appThrowf` for a missing or broken package,
+  a missing import), the map load, the sound table, FEAST's lexer and parser, Golem's agent compiler and the GL
+  renderer's draw guard. Those eight files are compiled with `-fexceptions` (root `CMakeLists.txt`, `_u2_web_eh`)
+  and the link enables catching; every other object has no landing pads. A throw from any frame then reaches them as
+  natively (the frames between run no destructors). Without it the first boot aborted on the startup URL's caught
+  "Can't find file". engine-uc2 and engine-ut2004 instead make the loaders fail soft under `__EMSCRIPTEN__`. XMP: the
+  same file list plus its own catching files.
+- WEB: `Core/Inc/Core.h` (at its end, macros only: the files that use them keep their lines, so the stock-ABI objects
+  are unchanged): `APP_THROWF_ECHO` (`Src/UnMisc.cpp` `appThrowf`: on the web "[appThrowf] <reason>" on the console
+  before the throw, so a throw nothing catches still names its cause; the UI's menus throw and catch about a hundred
+  "Failed to find object 'Enum UI.EAlignment'" while they load, as natively) and `TAG_USED_*` (`Src/UnObj.cpp`
+  `FArchiveTagUsed`, the garbage collector's reachability walk: on the web a worklist instead of recursion down the
+  object graph, as engine-ut2004 has it; CS_Intro's first collection overflowed the worker's stack, "RangeError:
+  Maximum call stack size exceeded"). XMP: the same.
+- WEB: wasm checks a call through a function pointer against the callee's signature, where x86 ignores a return value
+  nobody reads. Engine's view of Golem (`Engine/Inc/Retail/GlmLib.h`) declared four virtuals `void` that Golem's own
+  headers return `bool`: `IEntAgent::AgentUpdate`, `REntEntity::EntitySetOriginCoords`, `EntityLoadState`,
+  `EntitySaveState` ("function signature mismatch" in `AParticleRadiator::ParticleTick` in the attract mode). Now
+  `bool` as Golem's; the callers ignore the value, so the code is the same where it ran. Found by comparing every
+  virtual both headers name (a script over the declarations; virtuals the two name differently are not covered).
+  XMP: no (Golem is retail).
+- WEB: `Source/SDLLaunch` (web arms, `#if defined(__EMSCRIPTEN__)`): the main loop yields once a frame
+  (`ufront_wait_frame`, an `EM_ASYNC_JS`: the worker's OffscreenCanvas is presented and the browser's events and the
+  page's console commands are dispatched between tasks) at the next display frame, at the frame cap's next due time
+  (`[Engine.Engine] FrameRateCap`, logged as "ufront: client frame rate cap N fps"), from timers in a test run
+  (`-TESTRUN`) or with `-TIMERFRAMES`; the listener is muted while the tab is hidden; `ue_exec_command` (the ABI's
+  one export: the launcher's commands, then the engine's, then the first viewport's, output captured); the device
+  replacement gives `GL4ESDrv.GL4ESRenderDevice` for an ini naming D3DDrv or OpenGLDrv, as on Android; the log file is
+  flushed line by line (the page reads it while the game runs). Every native build: `-GL4ESRENDERER` (Android, web)
+  or `-OPENGLRENDERER` (Linux) selects that device for the run ("-<SWITCH> selects render device <class>"), the
+  frontend's renderer choice; `SDLLaunchCommands.cpp` (new): the frontend engines' console commands `WHEREAMI`,
+  `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]` (engine-ut2004's `UnCheats.cpp`, guarded for the local player of a
+  standalone game or listen server) and `FPSLOG [<seconds>]` with `[Engine.GameEngine] FpsLogSeconds` (its
+  `UnFpsLog.cpp`), in the launcher, so no package changes. XMP: the same.
+- WEB: `Source/SDLLaunch/CMakeLists.txt` web arm: the bare loader `SDLLaunch.{js,wasm,data}` in
+  `build-<preset>/Source/SDLLaunch/` with engine-ut2004's link (WasmFS with the page's JS backend, `-pthread
+  -sPROXY_TO_PTHREAD`, the canvas transferred to the engine's thread, Asyncify, `FULL_ES2`, WebGL 1 and 2, memory
+  growth from 256 MB, the retail game's 2 MB stack, the ABI's exports), `vendor/glue`'s shims as `--js-library`, the
+  web inis preloaded as `/System/Default.ini` and `DefUser.ini`, the temporary vertex buffers raised to 16 MB (checked),
+  and `meta.json` (`tools/web/emit-artifact-meta.mjs`: target `unreal2`, ABI version from `vendor/glue/ue_abi.h`,
+  checksums, the fetched libraries from `cmake/ArtifactDeps.cmake`). `vendor/glue/` is the frontend's, written by its
+  `packages/glue/bin/vendor-engine.mjs` (ABI 2, no optional module). XMP: the same with its target.
+- WEB: `Engine/Config/web/` (`tools/dev/sync-web-ini.py`, `--check`): the native inis with the GL4ES render devices
+  and `StartupFullscreen=False` (a browser grants fullscreen to a gesture only). XMP: its own set.
+- WEB: GL4ESDrv on the web (`Source/GL4ESDrv`): gl4es resolves WebGL through `emscripten_webgl_get_proc_address` (the
+  context is the viewport's, made on the worker by `SDL2Viewport.cpp`, not SDL's), runs its OpenGL ES 3 back end on
+  WebGL 2, and `Present` is `emscripten_webgl_commit_frame` (explicit swap control). `SDL2Viewport.cpp`'s web context
+  asks for antialiasing only when the render device's `NumAASamples` says so, 0 when the ini has no key (GL4ESDrv's
+  compiled default; engine-ut2004's GL4ESDrv defaults to 4). OpenGLDrv names no GL library on the web (`GL_DLL`).
+  Vertex colours take the S9 path (red and blue exchanged at upload): the main menu's "BACK" is gold. XMP: the same.
+- WEB: ALAudio on the web (`Source/ALAudio`): openal-soft is in the program, so `FindProc` binds every entry point
+  from the library's own `alGetProcAddress`/`alcGetProcAddress` (`Src/ALAudioWeb.cpp`, a file of its own: OpenAL's
+  headers declare the names `ALAudioRetail.cpp` gives its pointers). U2Music's stream reaches it as natively. XMP: its
+  ALAudio the same.
+- WEB: `Core/Inc/FOutputDeviceFile.h`: on the web every log line also goes to stdout, which the page shows in its
+  console (the frontend's milestones read either). XMP: the same.
+- WEB: `Engine/Inc/UnLaunchTest.h`: natively `-TESTEXEC` takes `;` between its commands as well as `|` (the web
+  launcher's engine options keep no `|`); the stock-ABI launcher's parse is unchanged. XMP: the same.
+- WEB: `tools/web/` (engine-ut3's page tools): `page-assemble.sh` (the game's files staged as links in
+  `<work>/web-assets/unreal2`, the frontend's manifests, bundles and app, the served root `serve-web-unreal2`),
+  `page-serve.sh`, `page-boot.cjs` (a boot in headless Chromium on the GPU with scripted steps, for bring-up).
+
+- WEB: the deleting destructor of Golem's entities, in Engine's view (`Engine/Inc/Retail/GlmLib.h` `REntEntity`):
+  natively it is declared as the Itanium one, without an argument, and `ULegendMeshInstance::SetEntity`
+  (`Src/Retail/UnLegendMesh.cpp`) deletes through `GLM_DELETE_ENTITY`, which passes the stock flags (1) under
+  `U2_STOCK_ABI` only (the same tokens there). The call with a flag the callee does not take trapped on wasm at the
+  first destroyed Golem mesh. XMP: no.
+- WEB: Asyncify instruments only the frame yield's path (`-sASYNCIFY_ONLY`: the pthread's start through `dynCall_ii`,
+  `_main_thread`, `__main_void` and `main`, into which the launcher's `MainLoop` is inlined): with every function
+  that may make an indirect call instrumented, frames grew enough that U2Dialog's recursive import of a level's
+  conversations (`ImportDialog` and `ADialogNode::Import`, m01a's) overflowed the browser thread's stack, and the
+  wasm was a fifth larger. Ignoring indirect calls instead (`-sASYNCIFY_IGNORE_INDIRECT`) is not enough: the
+  pthread's start is itself an indirect call (`dynCall_ii`), and the first yield's rewind trapped. `appSleep`
+  (`Core/Src/UnUnix.cpp`, `__EMSCRIPTEN__ && U2_RETAIL`) blocks the engine's thread instead of yielding, and the
+  launcher sets `SDL_HINT_EMSCRIPTEN_ASYNCIFY` off so that SDL's waits block too: nothing but the launcher's loop
+  suspends. XMP: the same (engine-uc2's appSleep yields).
+- WEB, the recovered Karma's (fixed in its generator): wasm checks every indirect call's signature, and the recovered
+  C called through untyped function pointers (`code`, `int ()`, kd_compat.h). At 8690c34 `CxSmallSort::Delete`
+  (`McdCommon/CxSmallSort.c`) called slot 0 of the table, `_ZN11CxSmallSortD1Ev (CxSmallSort*, int)`, with one
+  argument and an `int` result expected, so the first `McdSpaceDestroy` (`KTermLevelKarma`, leaving CS_Intro)
+  trapped; `McdBatchIntersectBucket` (`McdFrame/McdBatch.c`) called `McdInteractions.intersectFn` (`McdIntersectFn`,
+  two arguments) with four, so a ragdoll's first collision test trapped (the m01a combat run, a Skaarj killed at tick
+  1810). The generator's fix (metoolkit-karma-decomp 9e2d523) types every call through `code` by its callee's type,
+  and the Karma project's gate runs them on wasm32. XMP: the same.
+- WEB: SHOT reads the frame when the viewport's next frame is finished (`USDL2Viewport::Exec` keeps the request,
+  `USDL2Viewport::Unlock` takes it, `SDL2Drv/Src/SDL2Viewport.cpp`): the engine's SHOT reads the back buffer at once,
+  between frames, and a browser clears a WebGL drawing buffer once it has shown it, so the shot was black. Natively a
+  shot is read as before. XMP: the same (engine-ut2004 defers its shots the same way).
+- WEB: the program's name is `Unreal2` on the web (`SDLLaunch.cpp`): Emscripten names the program `this.program`, so
+  the engine kept `this.ini` and `this.log`, which neither the frontend's target data (`System/Unreal2.ini`) nor the
+  game's own files name. XMP: no.
+- WEB, found and left: the fixed-tick run of TutA (1024x768, the native run tree's settings) ends on 9509 on the web
+  and on 6876 natively (2340x1080: 8355 and 13159; native64 and the Android x86_64 build agree). The random-number
+  traces of both (`-TESTRANDTRACE`, the web's with the callers' names from the call stack) hold the same 166,700
+  draws in the same order, from the same callers, to tick 760; then the web plays a footstep (the movement sound
+  `TextureHelperGeneric` plays from a Golem animation notification: a script `Rand` and two
+  `Util.PerturbFloatPercent`) about six ticks before the native game does. Not the cause: the shots, the canvas's
+  first size, the ini values of the native tree, the optimiser (-O2 and -O3), float-to-int conversions
+  (`-mno-nontrapping-fptoint`, x86's result for an out-of-range value: still 9509). Left to find: the float
+  computation that differs, a libm function (musl's against glibc's and bionic's) the likeliest. m01a, M08A2 and the
+  m01a combat with a Golem ragdoll end on the native numbers. XMP: no.
+- WEB: the launcher's `FLUSHCONFIG` (`SDLLaunchCommands.cpp`, the frontend engines' command) writes the inis out when
+  the page asks, before it keeps them (a tab is closed, never shut down); and the launcher sets `[Engine.Engine]
+  Language` again after the `-ini:` overrides (appInit reads it before them) and logs `Language: <ext>`, the line the
+  frontend reads (every native build too). XMP: no.
+
 ## Validation: how each target was checked
 
 - S0 (GCC hygiene), 2026-11-25. Census: `g++ -fsyntax-only -m32` of every retail source set as build.py lists it
@@ -1800,3 +1926,23 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   Stock-ABI build: none of its inputs changed (OpenGLDrv and GL4ESDrv are in `build.py`'s `NATIVE` table and no
   retail package includes their headers; `build.py --retail --list` of the twelve packages names neither; the rest
   are tools and docs), so its objects are the same files.
+- Web: the `wasm-perf` engine (the page's; `wasm`'s as its `-debug` engine) in the frontend's page
+  (`unreal-frontend-arch-private`, target `unreal2`, `tools/web/page-assemble.sh`), headless Chromium on the GPU
+  (ANGLE on Vulkan, Quadro P620), the frontend's E2E, the recovered Karma at 9e2d523. The five goals
+  (`unreal2-wasm-goals`): the attract mode, the main menu by the mouse to New Game and Normal, CS_Titles and TutA,
+  the dialogue's choice by 1, the player walking (about 450 units in a few seconds of W) and turning by the mouse.
+  Fixed-tick runs against native64 (`unreal2-wasm-determinism`, 1024x768, the native tree's settings): m01a 27828,
+  M08A2 9310 and the m01a combat with a Golem ragdoll 16182 (native64 at 09aa4b7, the normal-force friction model;
+  10832 before it) equal the native numbers with every 10-tick state; TutA 9509 against 6876 ("Web", found and left).
+  Saves (a save and the quick save stored, a reload, the save loaded where it was made), travel (CS_Titles to TutA by
+  its script; `open` m01a to m01b), render (Golem meshes drawn; the menus' gold), audio (U2Music's music and the
+  sounds heard), boot (first light, the launcher, config written and kept, Clear User Data, the stall budget), the
+  shared objectives (cheats, FPSLOG, liveness, the language, log parity, SHOT against the canvas, antialiasing,
+  render scale, the boot precache, the download-failure dialog, a missing map at launch and from a level) and the
+  offline shell pass; the game pad, portrait, bicubic-lightmap, second-renderer and whole-game tests are not this
+  target's.
+  Native: native64 with these changes builds (`build-native64-web`) and runs m01a, M08A2, TutA and the combat to the
+  numbers above. Stock-ABI build: `build.py --retail --llvm` of Core, Engine, ParticleSystems, GlmLib, U2, UCC and
+  Launch from HEAD and from the working tree, every object, DLL and EXE equal byte for byte but the COFF and PE time
+  stamps (269 files): the shared changes are macros (`Core.h`), lines kept (`UnObj.cpp`, `UnMisc.cpp`) or code under
+  `__EMSCRIPTEN__` or `!U2_STOCK_ABI`.

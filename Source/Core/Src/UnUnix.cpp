@@ -2454,7 +2454,11 @@ CORE_API void appSleep( FLOAT Seconds )
 {
 	guard(appSleep);
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) && U2_RETAIL
+	// The engine runs on a pthread, where blocking is allowed: the launcher's main loop is the one place that
+	// yields to the browser (Asyncify instruments only its direct path, -sASYNCIFY_IGNORE_INDIRECT).
+	usleep( (useconds_t)(Seconds * 1000000) );
+#elif defined(__EMSCRIPTEN__)
 	// Yield to the browser event loop (Asyncify) instead of busy-waiting the
 	// single thread. EnforceTickRate calls this every frame as the frame-rate
 	// cap, so it doubles as the per-frame yield a networked client needs --

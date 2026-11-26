@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Regenerate Engine/Config/web/ from the native inis.
+
+  tools/dev/sync-web-ini.py            rewrite the web files
+  tools/dev/sync-web-ini.py --check    exit 1 if they are not what this script would write
+
+The web build preloads Engine/Config/web/Default.ini and DefUser.ini as /System/Default.ini and /System/DefUser.ini
+(Source/SDLLaunch/CMakeLists.txt), from which the engine makes Unreal2.ini and User.ini on a first start. Each is the
+native file with the differences listed in DELTAS below and nothing else, so a change of the native defaults reaches
+the browser without anybody copying it. Bytes are kept as they are (Latin-1) and the files are LF: a CR in a native
+file stops the script.
+"""
+import os, re, sys
+here = os.path.dirname(os.path.abspath(__file__))
+cfg = os.path.join(here, '..', '..', 'Engine', 'Config')
+out_dir = os.path.join(cfg, 'web')
+FILES = ('Default.ini', 'DefUser.ini')
+
+# (file, section, key, native value expected, web value)
+DELTAS = [
+    # A browser has WebGL only: OpenGLDrv runs through gl4es (GL4ESDrv.GL4ESRenderDevice) on the viewport's context.
+    ('Default.ini', 'Engine.Engine', 'RenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
+    ('Default.ini', 'Engine.Engine', 'GameRenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
+    ('Default.ini', 'Engine.Engine', 'WindowedRenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
+    # The page's canvas is the window: a browser grants fullscreen to a player's gesture only (the page's own
+    # fullscreen control), so the game starts in the canvas.
+    ('Default.ini', 'SDL2Drv.SDL2Client', 'StartupFullscreen', 'True', 'False'),
+]
+
+def build(name):
+    data = open(os.path.join(cfg, name), 'rb').read().decode('latin-1')
+    if '\r' in data:
+        sys.exit('%s has CR line endings: Engine/Config is LF' % name)
+    lines = data.split('\n')
+    for f, section, key, native, web in DELTAS:
+        if f != name:
+            continue
+        cur = None; done = False
+        for i, line in enumerate(lines):
+            m = re.match(r'\[(.+)\]\s*$', line)
+            if m:
+                cur = m.group(1); continue
+            if cur == section and line.startswith(key + '='):
+                if line != key + '=' + native:
+                    sys.exit('%s [%s] %s: the native file has %r, this script expects %r: update DELTAS' % (name, section, key, line, key + '=' + native))
+                lines[i] = key + '=' + web
+                done = True
+                break
+        if not done:
+            sys.exit('%s: [%s] %s not found' % (name, section, key))
+    return '\n'.join(lines).encode('latin-1')
+
+def main():
+    check = '--check' in sys.argv
+    bad = 0
+    if not check:
+        os.makedirs(out_dir, exist_ok=True)
+    for name in FILES:
+        want = build(name)
+        path = os.path.join(out_dir, name)
+        have = open(path, 'rb').read() if os.path.exists(path) else b''
+        if have == want:
+            print('web/%s is up to date' % name)
+        elif check:
+            print('web/%s is not the native file with the web deltas (run tools/dev/sync-web-ini.py)' % name); bad = 1
+        else:
+            tmp = path + '.tmp'
+            open(tmp, 'wb').write(want); os.replace(tmp, path)
+            print('web/%s rewritten (%d bytes)' % (name, len(want)))
+    sys.exit(bad)
+
+main()

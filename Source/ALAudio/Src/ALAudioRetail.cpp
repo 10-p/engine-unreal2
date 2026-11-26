@@ -44,6 +44,11 @@
 #define __EAX__ 1
 #endif
 
+#if defined(__EMSCRIPTEN__)
+// openal-soft's own lookup of its entry points, every al* and alc* one (ALAudioWeb.cpp).
+void* ALAudioWebProcAddress( const char* Name );
+#endif
+
 #if __EAX__
 #define INITGUID 1
 #undef DEFINE_GUID
@@ -1703,9 +1708,14 @@ UBOOL UALAudioSubsystem::FindExt( const TCHAR* Name )
 void UALAudioSubsystem::FindProc( void*& ProcAddress, char* Name, char* SupportName, UBOOL& Supports, UBOOL AllowExt )
 {
 	guard(UALAudioSubsystem::FindProc);
+#if defined(__EMSCRIPTEN__)
+	// The web links openal-soft into the program (ALAudioWeb.cpp).
+	ProcAddress = ALAudioWebProcAddress( Name );
+#else
 	ProcAddress = appGetDllExport( DLLHandle, appFromAnsi(Name) );
 	if( !ProcAddress && Supports && AllowExt )
 		ProcAddress = alGetProcAddress( (ALubyte*) Name );
+#endif
 	if( !ProcAddress )
 	{
 		if( Supports )

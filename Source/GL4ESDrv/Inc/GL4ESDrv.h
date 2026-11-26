@@ -32,6 +32,10 @@ public:
 #endif
 	virtual void MakeCurrent();
 	virtual void FindProc( void*& ProcAddress, char* Name, char* SupportName, UBOOL& Supports, UBOOL AllowExt );
+#if defined(__EMSCRIPTEN__)
+	// The web: the viewport's WebGL context is presented by Emscripten, not by SDL.
+	virtual void Present(UViewport* Viewport);
+#endif
 };
 
 #endif

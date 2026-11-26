@@ -357,9 +357,19 @@ USDL2Viewport::USDL2Viewport()
 //
 // Destroy.
 //
+#if defined(__EMSCRIPTEN__)
+// SHOT on the web: the viewport whose next finished frame is read, before the browser shows the WebGL drawing buffer
+// and clears it (Unlock).
+static USDL2Viewport* GPendingShot = NULL;
+#endif
+
 void USDL2Viewport::Destroy()
 {
     guard(USDL2Viewport::Destroy);
+#if defined(__EMSCRIPTEN__)
+    if( GPendingShot == this )
+        GPendingShot = NULL;
+#endif
     // The render device leaves while the window's GL context exists (UViewport::Destroy would make it leave after
     // CloseWindow): its textures are deleted through GL, and gl4es looks the OpenGL ES functions up through SDL then.
     if( RenDev )
@@ -400,6 +410,13 @@ void USDL2Viewport::Unlock()
 {
     guard(USDL2Viewport::Unlock);
     UViewport::Unlock();
+#if defined(__EMSCRIPTEN__)
+    if( GPendingShot == this )
+    {
+        GPendingShot = NULL;
+        UViewport::Exec( TEXT("SHOT"), *GLog );
+    }
+#endif
     unguard;
 }
 
@@ -410,6 +427,17 @@ void USDL2Viewport::Unlock()
 UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
     guard(USDL2Viewport::Exec);
+#if defined(__EMSCRIPTEN__)
+    // SHOT waits for the next finished frame.
+    {
+        const TCHAR* Shot = Cmd;
+        if( ParseCommand(&Shot,TEXT("SHOT")) )
+        {
+            GPendingShot = this;
+            return 1;
+        }
+    }
+#endif
     if( UViewport::Exec( Cmd, Ar ) )
     {
         return 1;
@@ -999,9 +1027,13 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
         // GL4ESRenderDevice::SetRes's SDL_GL_MULTISAMPLE* hints do not apply). WebGL exposes a boolean and picks
         // the sample count itself, so the configured count only decides on/off. NumAASamples (0 = off) is read
         // from the active render device's ini section, through the old MultisampleBuffers/MultisampleSamples
-        // pair when it is absent; the default (4) is UGL4ESRenderDevice::StaticConstructor's.
+        // pair when it is absent; the default is UGL4ESRenderDevice::StaticConstructor's.
         {
+#if U2_RETAIL
+            INT AASamples = 0;  // UGL4ESRenderDevice::StaticConstructor's NumAASamples
+#else
             INT AASamples = 4;
+#endif
             const TCHAR* RenDevStr = GConfig->GetStr( TEXT("Engine.Engine"), TEXT("RenderDevice"), TEXT("System") );
             if( RenDevStr && *RenDevStr && !GConfig->GetInt( RenDevStr, TEXT("NumAASamples"), AASamples, TEXT("System") ) )
             {

@@ -489,7 +489,7 @@ namespace GLM
 		virtual void RetailSlot00()=0;
 		virtual void RetailSlot04()=0;
 		virtual void RetailSlot08()=0;
-		virtual void AgentUpdate( FLOAT DeltaSeconds )=0;			// +0x0c (ULegendMeshInstance::UpdateAnimation; `ret 4`)
+		virtual bool AgentUpdate( FLOAT DeltaSeconds )=0;			// +0x0c (ULegendMeshInstance::UpdateAnimation; `ret 4`)
 		virtual void RetailSlot10()=0;
 		virtual DWORD AgentGetChannelCount()=0;						// +0x14
 		virtual IEntAgentChannel* AgentGetChannel( DWORD Index )=0;	// +0x18
@@ -570,18 +570,21 @@ namespace GLM
 		virtual void RetailSlot00()=0;
 		virtual void RetailSlot04()=0;
 #if !U2_STOCK_ABI
-		// (Itanium ABI: the destructor's two slots. The deleting one, the second, takes no flags: the argument
-		// SetEntity passes is ignored.)
+		// (Itanium ABI: the destructor's two slots, complete and deleting, neither with an argument.)
 		virtual void CompleteDestructor()=0;
-#endif
+		virtual void DeletingDestructor()=0;	// ULegendMeshInstance::SetEntity deletes the old entity (GLM_DELETE_ENTITY)
+#define GLM_DELETE_ENTITY(E) (E)->DeletingDestructor()
+#else
 		virtual void* DeletingDestructor( DWORD Flags )=0;	// +0x08: ULegendMeshInstance::SetEntity deletes the old entity with (1)
+#define GLM_DELETE_ENTITY(E) (E)->DeletingDestructor( 1 )
+#endif
 		virtual RClass* GetClass()=0;						// +0x0c (exported name)
 		virtual void EntitySetOwner( void* Owner )=0;		// +0x10 (name?) ULegendMeshInstance::GetEntity gives the instance
 		virtual void* EntityGetOwner()=0;					// +0x14 (name?) the ULegendMeshInstance, for Engine's entities
 		virtual IEntModel* EntityGetModel()=0;				// +0x18
 		virtual IEntAgent* EntityGetAgent()=0;				// +0x1c (name?) NULL when the entity has none
 		virtual VCoords3 EntityGetOriginCoords()=0;			// +0x20
-		virtual void EntitySetOriginCoords( const VCoords3& Coords )=0;	// +0x24 (name?)
+		virtual bool EntitySetOriginCoords( const VCoords3& Coords )=0;	// +0x24 (name?)
 		virtual INT EntityGetAnimCount()=0;							// +0x28 (name?)
 		virtual IEntAnim* EntityGetAnimIndexed( INT Index )=0;		// +0x2c (name?)
 		virtual IEntAnim* EntityGetAnimNamed( const char* Name )=0;	// +0x30 (name?)
@@ -617,8 +620,8 @@ namespace GLM
 		virtual class IEntProperty* EntityGetProperty( const char* Name )=0;	// +0x94 (name?) what EntitySetProperty gave, or NULL (stock GlmLib.dll 0x100bfbc0)
 		virtual bool EntitySetFlags( DWORD Flags )=0;							// +0x98 (name?) (stock 0x100bf9e0: stores them, returns 1)
 		virtual DWORD EntityGetFlags()=0;										// +0x9c (name?) bit 0: not drawn (Render)
-		virtual void EntityLoadState( class IFileRead* File )=0;				// +0xa0 (name?) from the memory file ULegendMeshInstance::SerializeState keeps (`ret 4`)
-		virtual void EntitySaveState( class IFileWrite* File )=0;				// +0xa4 (name?) (`ret 4`)
+		virtual bool EntityLoadState( class IFileRead* File )=0;				// +0xa0 (name?) from the memory file ULegendMeshInstance::SerializeState keeps (`ret 4`)
+		virtual bool EntitySaveState( class IFileWrite* File )=0;				// +0xa4 (name?) (`ret 4`)
 	};
 
 	/*-------------------------------------------------------------------------

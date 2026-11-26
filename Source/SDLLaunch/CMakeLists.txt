@@ -26,6 +26,99 @@ if(ANDROID)
   return()
 endif()
 
+if(EMSCRIPTEN)
+  # The web: a bare loader SDLLaunch.{js,wasm,data} and its meta.json in this folder, which the frontend's page hosts
+  # (its glue on Module.UE, the vendored shims of vendor/glue baked here). Every package whole, openal-soft static.
+  set_target_properties(SDLLaunch PROPERTIES OUTPUT_NAME SDLLaunch SUFFIX ".js"
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+  target_link_libraries(SDLLaunch PRIVATE
+    -Wl,--whole-archive ${U2_CLIENT_PACKAGES} -Wl,--no-whole-archive
+    ${U2_LINK_LIBRARIES} OpenAL SDL2::SDL2-static)
+  if(UE_WEB_PERF)
+    # The shipping build: optimised at the link, no assertions, no debug information; the side symbol map
+    # (SDLLaunch.js.symbols) names a crash's functions offline and is never published. Exception catching stays on:
+    # openal-soft reports every AL error by throwing and catching it (the engine's own objects carry no landing pads).
+    target_link_options(SDLLaunch PRIVATE -O3 -g0 --emit-symbol-map -sASSERTIONS=0 -sSTACK_OVERFLOW_CHECK=0
+      -sNO_DISABLE_EXCEPTION_CATCHING -sEXCEPTION_STACK_TRACES)
+  else()
+    target_link_options(SDLLaunch PRIVATE -g -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 -sNO_DISABLE_EXCEPTION_CATCHING)
+  endif()
+  set(_web_glue ${CMAKE_SOURCE_DIR}/vendor/glue)
+  target_link_options(SDLLaunch PRIVATE
+    # The retail game's own stack: 2 MB, as the stock programs have it.
+    -sSTACK_SIZE=2097152
+    # Asyncify only for the frame yield (ufront_wait_frame, an EM_ASYNC_JS: the import list's default covers it),
+    # which the main loop (inlined into main) calls: only the functions between the thread's entry and the loop are
+    # instrumented (the pthread's start through dynCall_ii, _main_thread, __main_void, main), which keeps every other
+    # function's frame its own size (the browser thread's stack holds the dialogue importer's and the garbage
+    # collector's recursion) and the code fast. A name the optimiser inlined first (__main_void at -O3) is reported
+    # missing at the link. appSleep and SDL's waits block the engine's thread instead.
+    -sASYNCIFY
+    "-sASYNCIFY_ONLY=['dynCall_ii','_main_thread','__main_void','main']"
+    -sASYNCIFY_STACK_SIZE=262144
+    -sFULL_ES2=1
+    -sMIN_WEBGL_VERSION=1
+    -sMAX_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1
+    -sINITIAL_MEMORY=268435456
+    "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread']"
+    -sFORCE_FILESYSTEM
+    # WasmFS with the host's JS backend (vendor/glue/wasmfs-shim.js forwards its hooks to Module.UE.fs.backend): the
+    # game's files stay in the page's typed arrays, outside linear memory.
+    -sWASMFS
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_close','_ue_exec_command','_wasmfs_create_jsimpl_backend','_wasmfs_create_file','_ufront_wasmfs_register','_ufront_wasmfs_set_pending']"
+    "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
+    # The engine on a pthread, drawing on the canvas transferred to it (SDL2Viewport.cpp makes its WebGL context
+    # there); openal-soft mixes on threads of its own.
+    -pthread
+    -sPROXY_TO_PTHREAD
+    -sOFFSCREENCANVAS_SUPPORT
+    "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
+    -sPTHREAD_POOL_SIZE=4
+    "SHELL:--js-library ${_web_glue}/wasmfs-shim.js"
+    "SHELL:--js-library ${_web_glue}/webgl-shim.js"
+    "SHELL:--js-library ${_web_glue}/net-shim.js"
+    # The web inis (Engine/Config/web, tools/dev/sync-web-ini.py), from which the engine makes Unreal2.ini and
+    # User.ini on a first start; the frontend's manifest leaves the game folder's own out.
+    "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini@/System/Default.ini"
+    "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/DefUser.ini@/System/DefUser.ini"
+  )
+  # The preloaded inis, the shims and the descriptor's writer are link inputs CMake cannot see in link options.
+  set_property(TARGET SDLLaunch APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini ${CMAKE_SOURCE_DIR}/Engine/Config/web/DefUser.ini
+    ${_web_glue}/wasmfs-shim.js ${_web_glue}/webgl-shim.js ${_web_glue}/net-shim.js
+    ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs)
+
+  # Emscripten's client-side vertex arrays (FULL_ES2) copy a draw through 2 MB temporary buffers; a level's large
+  # batches need more: 16 MB, checked (engine-ut2004).
+  add_custom_command(TARGET SDLLaunch POST_BUILD
+    COMMAND sed -i "s/MAX_TEMP_BUFFER_SIZE:[[:space:]]*[0-9][0-9]*/MAX_TEMP_BUFFER_SIZE:16777216/" "$<TARGET_FILE_DIR:SDLLaunch>/SDLLaunch.js"
+    COMMAND sh -c "grep -qE 'MAX_TEMP_BUFFER_SIZE:[[:space:]]*16777216[[:space:]]*,' \"$<TARGET_FILE_DIR:SDLLaunch>/SDLLaunch.js\" || { echo 'ERROR: the MAX_TEMP_BUFFER_SIZE change did not apply'; exit 1; }"
+    COMMENT "WebGL temporary vertex buffers 2 MB -> 16 MB"
+    VERBATIM)
+
+  # meta.json after the loader is final: the ABI version from the vendored ue_abi.h, the fetched libraries.
+  file(STRINGS ${_web_glue}/ue_abi.h _ue_abi_line REGEX "define[ \t]+UE_ABI_VERSION")
+  string(REGEX MATCH "([0-9]+)" UE_ABI_VERSION "${_ue_abi_line}")
+  set(META_EMCC "unknown")
+  if(EXISTS "${EMSCRIPTEN_ROOT_PATH}/emscripten-version.txt")
+    file(READ "${EMSCRIPTEN_ROOT_PATH}/emscripten-version.txt" _emcc_ver)
+    string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" META_EMCC "${_emcc_ver}")
+  endif()
+  include(${CMAKE_SOURCE_DIR}/cmake/ArtifactDeps.cmake)
+  set(META_DEPS)
+  ufront_artifact_dep(META_DEPS gl4es GL4ES "${GL4ES_GIT_REPOSITORY}" "${GL4ES_GIT_TAG}")
+  ufront_artifact_dep(META_DEPS karma MetoolkitKarmaDecomp "${KARMA_DECOMP_GIT_REPOSITORY}" "${KARMA_DECOMP_GIT_TAG}")
+  ufront_artifact_dep(META_DEPS openal-soft OpenALSoft "${OPENALSOFT_GIT_REPOSITORY}" "${OPENALSOFT_GIT_TAG}")
+  find_program(NODE_EXECUTABLE node REQUIRED)
+  add_custom_command(TARGET SDLLaunch POST_BUILD
+    COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs
+      --out=$<TARGET_FILE_DIR:SDLLaunch> --abi=${UE_ABI_VERSION} --emcc=${META_EMCC} ${META_DEPS}
+    COMMENT "Writing the artifact's meta.json"
+    VERBATIM)
+  return()
+endif()
+
 # Every package whole (the registration: root CMakeLists).
 target_link_libraries(SDLLaunch PRIVATE
   -Wl,--whole-archive ${U2_CLIENT_PACKAGES} -Wl,--no-whole-archive

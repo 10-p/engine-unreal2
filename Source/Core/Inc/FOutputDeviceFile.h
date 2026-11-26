@@ -131,6 +131,16 @@ public:
 #if defined(__ANDROID__)
 				if( Event!=NAME_Title )
 					WriteLogcat( FName::SafeString(Event), Data );
+#elif defined(__EMSCRIPTEN__)
+				// The web: every line to stdout too, which the page shows in its console.
+				if( Event!=NAME_Title )
+				{
+					fputs( FName::SafeString(Event), stdout );
+					fputs( ": ", stdout );
+					fputs( Data, stdout );
+					fputc( '\n', stdout );
+					fflush( stdout );
+				}
 #endif
 				if( GLogHook )
 					GLogHook->Serialize( Data, Event );

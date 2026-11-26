@@ -328,7 +328,7 @@ void ULegendMeshInstance::SetEntity( GLM::REntEntity* InEntity, INT bKeepOld )
 	if( Entity && !bKeepOld )
 	{
 		guard(DeleteExistingEntity);
-		Entity->DeletingDestructor( 1 );
+		GLM_DELETE_ENTITY( Entity );
 		unguard;
 	}
 	Entity = InEntity;

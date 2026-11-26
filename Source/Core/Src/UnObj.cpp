@@ -4151,8 +4151,8 @@ private:
 				// Recurse down the object graph.
 				UObject* OriginalContext = Context;
 				Context = Obj;
-				Obj->Serialize( *this );
-				if( !(Obj->GetFlags() & RF_DebugSerialize) )
+				TAG_USED_SERIALIZE( Obj );
+				if( !TAG_USED_SERIALIZED( Obj ) )
 					appErrorf( TEXT("%s failed to route Serialize"), Obj->GetFullName() );
 				Context = OriginalContext;
 			}
@@ -4177,7 +4177,7 @@ private:
 		return *this;
 		unguardSlow;
 	}
-	UObject* Context;
+	UObject* Context; TAG_USED_WORKLIST
 };
 
 //
@@ -4270,7 +4270,7 @@ void UObject::CollectGarbage( DWORD KeepFlags )
 
 	// Tag and purge garbage.
 	FArchiveTagUsed TagUsedAr;
-	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage );
+	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage ); TAG_USED_DRAIN( TagUsedAr );
 
 	// Purge it.
 	PurgeGarbage();
@@ -4295,7 +4295,7 @@ UBOOL UObject::IsReferenced( UObject*& Obj, DWORD KeepFlags, UBOOL IgnoreReferen
 	// Tag all garbage.
 	FArchiveTagUsed TagUsedAr;
 	OriginalObj->ClearFlags( RF_TagGarbage );
-	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage );
+	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage ); TAG_USED_DRAIN( TagUsedAr );
 
 	// Stick the reference back.
 	Obj = OriginalObj;

@@ -30,11 +30,39 @@
             "inherits": "native-base",
             "binaryDir": "${sourceDir}/build-native64",
             "cacheVariables": { "UE_ALLOW_64BIT": "ON" }
+        },
+        {
+            "name": "wasm",
+            "displayName": "Web (Emscripten/WASM): the everyday build and the shipped -debug engine",
+            "description": "The retail game for the browser: -O2 with DWARF and assertions, SDL2 (Emscripten's port), GL4ESDrv on WebGL through gl4es, ALAudio on openal-soft's web backend, the recovered Karma at wasm32. Emits the bare loader SDLLaunch.{js,wasm,data} and meta.json in build-wasm/Source/SDLLaunch/. Needs EMSDK in the environment.",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build-wasm",
+            "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+            "cacheVariables": { "UE_WEB_PERF": "OFF", "UE_WEB_DEBUG": "OFF" }
+        },
+        {
+            "name": "wasm-debug",
+            "displayName": "Web (Emscripten/WASM): -O0, for a suspected optimiser problem; never shipped",
+            "description": "`wasm` at -O0 (gl4es stays at -O2: at -O0 with Asyncify one of its functions passes the browser's limit of locals). Builds in build-wasm-debug/.",
+            "inherits": "wasm",
+            "binaryDir": "${sourceDir}/build-wasm-debug",
+            "cacheVariables": { "UE_WEB_DEBUG": "ON" }
+        },
+        {
+            "name": "wasm-perf",
+            "displayName": "Web (Emscripten/WASM): the shipping build",
+            "description": "`wasm` at -O3 without assertions or debug information, with a side symbol map (SDLLaunch.js.symbols). Builds in build-wasm-perf/.",
+            "inherits": "wasm",
+            "binaryDir": "${sourceDir}/build-wasm-perf",
+            "cacheVariables": { "UE_WEB_PERF": "ON", "CMAKE_BUILD_TYPE": "Release" }
         }
     ],
     "buildPresets": [
         { "name": "native", "configurePreset": "native" },
         { "name": "native-sse", "configurePreset": "native-sse" },
-        { "name": "native64", "configurePreset": "native64" }
+        { "name": "native64", "configurePreset": "native64" },
+        { "name": "wasm", "configurePreset": "wasm" },
+        { "name": "wasm-debug", "configurePreset": "wasm-debug" },
+        { "name": "wasm-perf", "configurePreset": "wasm-perf" }
     ]
 }

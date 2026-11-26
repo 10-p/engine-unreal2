@@ -2,8 +2,9 @@
 
 The engine of the retail Unreal II single-player game, built two ways from one source:
 
-- **the native build** (CMake): `unreal2-bin` and `ucc-bin` for Linux (32 and 64 bits), and `libUnreal2.so` for
-  Android through the Gradle project in `Android/`. Every package is a static library linked into one program.
+- **the native build** (CMake): `unreal2-bin` and `ucc-bin` for Linux (32 and 64 bits), `libUnreal2.so` for
+  Android through the Gradle project in `Android/`, and the web loader `SDLLaunch.{js,wasm,data}` for the frontend's
+  page (Emscripten). Every package is a static library linked into one program.
 - **the stock-ABI build** (`tools/msvcabi/build.py --retail`): each package as its own DLL in the retail game's
   binary layout (clang as Visual C++ 7, 32 bits), to stand in for the game's stock DLLs under wine.
 
@@ -43,7 +44,10 @@ sudo apt install google-android-emulator-installer
 sudo sdkmanager --sdk_root=/usr/lib/android-sdk 'system-images;android-30;google_apis;x86_64'
 ```
 
-`tools/re` needs Ghidra (`$GHIDRA_HOME`, or the flatpak `org.ghidra_sre.Ghidra`).
+`tools/re` needs Ghidra (`$GHIDRA_HOME`, or the flatpak `org.ghidra_sre.Ghidra`). The web build needs the Emscripten SDK
+5.0.7 (`EMSDK` in the environment; its cache, `EM_CACHE`, may be any writable folder) and Node.js 20 or newer
+(`tools/web/emit-artifact-meta.mjs`); the page tools need a checkout of the frontend beside this repository (BUILD.md
+"The web").
 
 ## The native build
 
@@ -120,7 +124,7 @@ of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_
 | Device | Built | What |
 |---|---|---|
 | `OpenGLDrv.OpenGLRenderDevice` | Linux | OpenGL 1.3 fixed function plus extensions, on the retail render interface (Golem meshes drawn as the stock D3DDrv draws them) |
-| `GL4ESDrv.GL4ESRenderDevice` | Android | the same renderer on OpenGL ES 2.0 through gl4es: a subclass of OpenGLDrv's device that binds only the context and the entry points (`Source/GL4ESDrv`) |
+| `GL4ESDrv.GL4ESRenderDevice` | Android, web | the same renderer on OpenGL ES 2.0 through gl4es: a subclass of OpenGLDrv's device that binds only the context and the entry points (`Source/GL4ESDrv`); on the web the viewport's WebGL context (WebGL 2 when `[SDL2Drv.SDL2Client] WebGLVersion=2` or `-WEBGL=2`, gl4es's OpenGL ES 3 back end) |
 
 ### The launcher
 
@@ -128,7 +132,10 @@ of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_
 `Unreal2.exe` does. With the game's own inis it replaces the Windows devices they name: `WinDrv.*` by
 `SDL2Drv.SDL2Client`, a `D3DDrv.*` render device by `OpenGLDrv.OpenGLRenderDevice`, and writes that back to
 `Unreal2.ini` (`-NoReplaceViewport`, `-NoReplaceRenderDevice` keep the ini's). `-ini:<File>:[<Section>]:<Key>=<Value>`
-sets a config value at start; `-FLUSHLOG` writes every log line at once. The test run of `Source/Engine/Inc/UnLaunchTest.h`
+sets a config value at start (`[Engine.Engine] Language` too: the log's `Language:` line names the one in use); `-FLUSHLOG` writes every log line at once; `-OPENGLRENDERER` (Linux) or `-GL4ESRENDERER`
+(Android, web) selects that render device for the run. Its console commands (`Src/SDLLaunchCommands.cpp`, the
+frontend engines' set): `WHEREAMI`, `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]` (the local player of a standalone game)
+and `FPSLOG [<seconds>]` (`[Engine.GameEngine] FpsLogSeconds`: the frame rate in the log), and on the web `FLUSHCONFIG` (the inis written out now). The test run of `Source/Engine/Inc/UnLaunchTest.h`
 (`-TESTRUN` with `-TESTSHOTS=`, `-TESTEXEC=`, `-TESTEXIT=`, `-TESTPAWN=`, `-TESTRANDCHECK`, `-TESTRANDTRACE=`) runs
 the same in both launchers. The default inis the engine starts from are in `Engine/Config`
 ([Engine/Config/README.md](Engine/Config/README.md)).
@@ -293,18 +300,66 @@ strafe and move keys held at its tilt, the drag as the mouse, the buttons as the
 aside while the level is paused, as the menus pause it. A game folder whose `Unreal2.ini` names `D3DDrv` or
 `OpenGLDrv` gets `GL4ESDrv.GL4ESRenderDevice` from the launcher's device replacement.
 
+## The web
+
+The game in a browser, hosted by the frontend's page (`unreal-frontend-arch-private`, target `unreal2`): the engine
+runs on a pthread and draws on the canvas the page transfers to it (WebGL through gl4es), reads the game's files from
+the page's file system (WasmFS with the frontend's backend: each file fetched whole on first use and kept), and plays
+through openal-soft's web backend. The page, its file lists and its tests are the frontend's; this repository builds
+the engine artifact and keeps the tools that assemble a page from it.
+
+```bash
+export EMSDK=<emsdk>            # Emscripten 5.0.7 (EM_CACHE: a writable cache folder)
+cmake --preset wasm-perf && cmake --build --preset wasm-perf -j4     # the shipping build
+cmake --preset wasm && cmake --build --preset wasm -j4               # -O2 with DWARF: the page's -debug engine
+#   -> build-<preset>/Source/SDLLaunch/SDLLaunch.js, .wasm, .data, meta.json (wasm-perf: SDLLaunch.js.symbols)
+tools/web/page-assemble.sh      # the frontend's served root, serve-web-unreal2, from these and the retail game
+tools/web/page-serve.sh         # serves it: http://localhost:24781/
+```
+
+| Preset | Build folder | What |
+|---|---|---|
+| `wasm` | `build-wasm/` | `-O2` with DWARF and assertions: the everyday build and the page's `-debug` engine |
+| `wasm-debug` | `build-wasm-debug/` | `-O0` (gl4es at `-O2`): for a suspected optimiser problem, never shipped |
+| `wasm-perf` | `build-wasm-perf/` | `-O3`, no assertions or debug information, a side symbol map: the shipping build |
+
+- **The artifact.** `SDLLaunch.js` is a bare loader (no page: the frontend's host page defines `Module` and injects
+  its glue); `SDLLaunch.data` holds the web inis, preloaded as `/System/Default.ini` and `DefUser.ini`;
+  `meta.json` (`tools/web/emit-artifact-meta.mjs`) says what the frontend validates: target `unreal2`, the ABI
+  version of `vendor/glue/ue_abi.h`, the loader style, the checksums and the fetched libraries
+  (`cmake/ArtifactDeps.cmake`). `vendor/glue/` is the frontend's, written byte for byte by its
+  `packages/glue/bin/vendor-engine.mjs` (never edited here).
+- **The web inis.** `Engine/Config/web/` (`tools/dev/sync-web-ini.py`, `--check`): the native set with the GL4ES
+  render devices and the game started in the canvas, not fullscreen.
+- **The link** (`Source/SDLLaunch/CMakeLists.txt`): WasmFS, `-pthread -sPROXY_TO_PTHREAD` with the canvas transferred
+  to the engine's thread, Asyncify (the main loop yields once a frame: `ufront_wait_frame`; `-sASYNCIFY_ONLY` names
+  the functions from the thread's start to `main`, the only ones instrumented), WebGL 1 and 2, memory growth from 256
+  MB, a 2 MB stack, the export `ue_exec_command` (console commands from the page). Exceptions are caught only in the
+  files that catch as part of their work (root `CMakeLists.txt`, `_u2_web_eh`: the package loader and linker, the map
+  load, the sound table, FEAST, Golem's agent compiler, the renderer's draw guard); the rest of the engine has no
+  landing pads.
+- **The page tools** (`tools/web/`, run from this repository with the frontend checked out beside it):
+  `page-assemble.sh [stage|assemble|auto]` stages the retail game as links in `<repo>/../web-assets/unreal2`, makes
+  the frontend's file and dependency manifests, its bundles and app, and assembles `serve-web-unreal2` in the
+  frontend (`U2_RETAIL_GAME`, `U2_FRONTEND`, `U2_ARTIFACT`, `U2_DEBUG_ARTIFACT` name other folders);
+  `page-serve.sh [port] [--tls]` serves it; `page-boot.cjs` boots it in headless Chromium on the GPU, presses Start
+  and runs scripted steps (keys, the mouse, console commands, pictures), its header lists them. The frontend's own
+  E2E (`packages/e2e/unreal2-wasm-*.spec.js`) is the check of a build.
+
 ## Layout
 
 | Dir | What |
 |---|---|
 | `Source/` | the engine C++: the source drop's packages, the retail parts written from the stock DLLs (U2AI, U2Dialog, `GlmLib` = Golem, `Feast`), the native client (SDL2Drv, OpenGLDrv, GL4ESDrv, ALAudio), the launchers (`SDLLaunch`, `UCC`, the Windows `Launch`), `MsvcRt` (what the stock-ABI build brings of Visual C++'s runtime); XMP's Windows client, editor and game packages are kept, not built |
 | `Thirdparty/` | zlib, Vorbis, the OpenAL headers, U2Music, FEAST's headers, and the source drop's SDKs and Visual C++ libraries the stock-ABI build links (`metoolkit`, `RoQ`, `IFC`, `nvTriStrip`, `nvDXT`, `DirectX8`, `expat`) |
-| `Engine/Config/` | the default inis: the native set and `android/` ([Engine/Config/README.md](Engine/Config/README.md)) |
+| `Engine/Config/` | the default inis: the native set, `android/` and `web/` ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `Engine/UIScripts/` | the source drop's UI scripts |
 | `Android/` | the Gradle/NDK project |
-| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `TargetArch.cmake`; `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
+| `cmake/` | `U2Package.cmake` (packages from build.py's lists), `TargetArch.cmake`, `ArtifactDeps.cmake` (the web artifact's fetched libraries); `toolchain-mingw-w64.cmake` and `U2Win32Resources.cmake` are the MinGW build's (no preset uses them: a WIN32 configure stops) |
 | `tools/msvcabi/` | the stock-ABI build and its checks |
 | `tools/re/` | Ghidra and the stock binaries |
 | `tools/test/` | the run checks and scenarios |
-| `tools/dev/` | run trees (`mkrun-u2.sh`), `sync-android-ini.py`, the source-fixing scripts of the import and merges; each header says what it does |
+| `tools/dev/` | run trees (`mkrun-u2.sh`), `sync-android-ini.py`, `sync-web-ini.py`, the source-fixing scripts of the import and merges; each header says what it does |
+| `tools/web/` | the web artifact's `meta.json` writer and the page tools (`page-assemble.sh`, `page-serve.sh`, `page-boot.cjs`) |
+| `vendor/glue/` | the frontend's thin shims and ABI header, baked into the web loader (written by the frontend's `vendor-engine.mjs`) |
 | `docs/` | the index and the porting record ([docs/README.md](docs/README.md)) |

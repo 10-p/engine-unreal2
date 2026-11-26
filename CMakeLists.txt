@@ -6,8 +6,9 @@
 # which only tools/msvcabi/build.py, the wine build, defines). The file lists are build.py's (cmake/U2Package.cmake).
 # XMP, the multiplayer game this source started from, is not built here any more; it will be ported later.
 #
-# Linux (32 and 64 bits, the presets) and Android (the Gradle project in Android/, through the if(ANDROID) arms of
-# engine-ut2004); the MinGW presets may come later.
+# Linux (32 and 64 bits, the presets), Android (the Gradle project in Android/, through the if(ANDROID) arms of
+# engine-ut2004) and the web (the wasm presets, through the if(EMSCRIPTEN) arms of engine-ut2004); the MinGW presets
+# may come later.
 #=============================================================================
 
 cmake_minimum_required(VERSION 3.21)
@@ -36,6 +37,8 @@ endif()
 option(UE_ALLOW_64BIT "Build x86_64 instead of demoting to -m32 (32-bit is the default)" OFF)
 option(UE_FPMATH_SSE "32-bit x86 only: -msse2 -mfpmath=sse, the control arm for 64-bit comparisons (the native-sse preset)" OFF)
 option(UE_ANDROID_ARM64_NOSIMD "Android arm64-v8a only, for the emulator: -march=armv8-a+nosimd for every module (the emulator's ARM translation lacks the scalar SIMD float-to-integer conversions); Gradle's -Parm64NoSimd. Device builds leave it off" OFF)
+option(UE_WEB_PERF "Emscripten: the shipping build (-O3, no assertions, no debug information; the wasm-perf preset)" OFF)
+option(UE_WEB_DEBUG "Emscripten: -O0 (the wasm-debug preset)" OFF)
 
 #-----------------------------------------------------------------------------
 # Architecture
@@ -144,11 +147,34 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=int-to-pointer-cast>)
   endif()
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-register>)
-elseif(ANDROID)
-  # The NDK's clang, with the GCC-like leniency engine-ut2004 gives it (in CMAKE_CXX_FLAGS, where openal-soft's
-  # block below takes -fdelayed-template-parsing out again): template bodies parsed at instantiation, char* from
-  # string literals, the old string-concatenation macros, the engine's loose pointer conversions.
+elseif(ANDROID OR EMSCRIPTEN)
+  # The NDK's clang and Emscripten's, with the GCC-like leniency engine-ut2004 gives them (in CMAKE_CXX_FLAGS, where
+  # openal-soft's blocks below take them out again): template bodies parsed at instantiation, char* from string
+  # literals, the old string-concatenation macros, the engine's loose pointer conversions.
   string(APPEND CMAKE_CXX_FLAGS " -fdelayed-template-parsing -Wno-writable-strings -Wno-reserved-user-defined-literal -Wno-incompatible-pointer-types -Wno-register")
+endif()
+
+# The web: -pthread on every object (the engine runs on a pthread, -sPROXY_TO_PTHREAD: it defines
+# __EMSCRIPTEN_PTHREADS__, which the worker's own WebGL context and frame wait are guarded on, and a shared-memory
+# link needs the atomics feature in every object, the fetched libraries' too, hence before them); SDL2 is
+# Emscripten's port. One -O per configuration: the configuration's own flags are blanked, each mode states its level.
+if(EMSCRIPTEN)
+  add_compile_options(-pthread -sUSE_SDL=2)
+  # Clang's spelling of GCC's -fno-lifetime-dse (above): the engine reads members of objects it has destroyed.
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
+  foreach(_cfg DEBUG RELWITHDEBINFO RELEASE)
+    set(CMAKE_C_FLAGS_${_cfg} "")
+    set(CMAKE_CXX_FLAGS_${_cfg} "")
+  endforeach()
+  if(UE_WEB_PERF)
+    # -g0: any DWARF makes Emscripten run only limited binaryen optimisations.
+    add_compile_options(-O3 -g0)
+    add_definitions(-DNDEBUG)
+  elseif(UE_WEB_DEBUG)
+    add_compile_options(-O0 -g)
+  else()
+    add_compile_options(-O2 -g)
+  endif()
 endif()
 
 # Android arm64-v8a without AdvSIMD, only for the emulator: its ARM translation (libndk_translation) has no AdvSIMD
@@ -296,7 +322,13 @@ FetchContent_Declare(
 )
 set(SDL_TEST OFF CACHE BOOL "" FORCE)
 set(SDL2_DISABLE_SDL2MAIN ON CACHE BOOL "" FORCE)
-if(ANDROID)
+if(EMSCRIPTEN)
+  # Emscripten's SDL2 port (-sUSE_SDL=2 on every object and on the link), under the name the packages link.
+  add_library(u2_sdl2_port INTERFACE)
+  target_compile_options(u2_sdl2_port INTERFACE -sUSE_SDL=2)
+  target_link_options(u2_sdl2_port INTERFACE -sUSE_SDL=2)
+  add_library(SDL2::SDL2-static ALIAS u2_sdl2_port)
+elseif(ANDROID)
   # libSDL2.so: SDLActivity's Java layer loads it first; SDL2::SDL2-static is an alias to it.
   set(SDL_SHARED ON  CACHE BOOL "" FORCE)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -383,6 +415,46 @@ if(ANDROID OR UE_LINUX_OPENALSOFT)
   endif()
   message(STATUS "openal-soft (shared, EAX): ${OPENALSOFT_GIT_REPOSITORY}@${OPENALSOFT_GIT_TAG}")
 endif()
+# The web: openal-soft static in the wasm (engine-ut2004's block), mixed on its own pthread and played by an
+# AudioWorklet (the fork's `web` backend). C++20 with the engine's clang leniency taken out; openal-soft reports AL
+# errors by throwing and catching, so it alone is compiled with exceptions (the link enables catching); its SSE
+# mixers through Emscripten's SIMD translation headers.
+if(EMSCRIPTEN)
+  FetchContent_Declare(
+    OpenALSoft
+    GIT_REPOSITORY ${OPENALSOFT_GIT_REPOSITORY}
+    GIT_TAG        ${OPENALSOFT_GIT_TAG}
+    GIT_SHALLOW    TRUE
+  )
+  set(_UE_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  set(_UE_SAVED_C_FLAGS "${CMAKE_C_FLAGS}")
+  set(_UE_SAVED_CXX_STANDARD "${CMAKE_CXX_STANDARD}")
+  string(REGEX REPLACE "-fdelayed-template-parsing|-Wno-writable-strings|-Wno-reserved-user-defined-literal|-Wno-incompatible-pointer-types|-Wno-register"
+         "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  string(APPEND CMAKE_CXX_FLAGS " -msimd128 -msse4.1 -fexceptions")
+  string(APPEND CMAKE_C_FLAGS " -msimd128 -msse4.1")
+  set(CMAKE_CXX_STANDARD 20)
+  set(LIBTYPE STATIC CACHE STRING "" FORCE)
+  foreach(_al_opt ALSOFT_UTILS ALSOFT_EXAMPLES ALSOFT_TESTS ALSOFT_INSTALL ALSOFT_INSTALL_CONFIG
+          ALSOFT_INSTALL_HRTF_DATA ALSOFT_INSTALL_AMBDEC_PRESETS ALSOFT_BACKEND_WAVE ALSOFT_CPUEXT_NEON
+          ALSOFT_DLOPEN ALSOFT_UPDATE_BUILD_VERSION)
+    set(${_al_opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(ALSOFT_EAX ON CACHE BOOL "" FORCE)
+  set(ALSOFT_BACKEND_WEB ON CACHE BOOL "" FORCE)
+  set(ALSOFT_REQUIRE_SSE4_1 ON CACHE BOOL "" FORCE)
+  set(ALSOFT_EMBED_HRTF_DATA ON CACHE BOOL "" FORCE)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+  FetchContent_MakeAvailable(OpenALSoft)
+  unset(CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_CXX_FLAGS "${_UE_SAVED_CXX_FLAGS}")
+  set(CMAKE_C_FLAGS "${_UE_SAVED_C_FLAGS}")
+  set(CMAKE_CXX_STANDARD "${_UE_SAVED_CXX_STANDARD}")
+  if(NOT TARGET OpenAL)
+    message(FATAL_ERROR "openal-soft: expected target 'OpenAL' was not created")
+  endif()
+  message(STATUS "openal-soft (static, web backend, EAX): ${OPENALSOFT_GIT_REPOSITORY}@${OPENALSOFT_GIT_TAG}")
+endif()
 
 # ---------------------------------------------------------------------------
 # gl4es (OpenGL on GLES 2, for Android: the GL4ES binding of OpenGLDrv, S7). Fetched as engine-ut2004 does; its
@@ -419,6 +491,11 @@ if(TARGET ${_UE_GL4ES_TARGET})
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
   if(NOT TARGET gl4es::GL)
     add_library(gl4es::GL ALIAS ${_UE_GL4ES_TARGET})
+  endif()
+  # The web's -O0 build keeps gl4es at -O2: at -O0 with Asyncify its ARB program generator has more locals than a
+  # browser compiles in one function (engine-ut2004).
+  if(EMSCRIPTEN AND UE_WEB_DEBUG)
+    target_compile_options(${_UE_GL4ES_TARGET} PRIVATE -O2)
   endif()
 endif()
 set_property(DIRECTORY "${gl4es_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
@@ -509,9 +586,37 @@ u2_package(Editor LIST EditorExport DEPS Engine DEFINES U2_EDITOR_EXPORT=1)
 u2_package(SDL2Drv DEPS Engine SDL2::SDL2-static)
 u2_package(OpenGLDrv DEPS Engine SDL2::SDL2-static)
 u2_package(ALAudio DEPS Engine vorbis ogg)
-# Android: OpenGLDrv on OpenGL ES through gl4es (GL4ESDrv.GL4ESRenderDevice, a subclass that only binds the context).
-if(ANDROID)
+if(EMSCRIPTEN)
+  # The web links openal-soft into the program; ALAudio binds its entry points from it.
+  target_link_libraries(ALAudio PUBLIC OpenAL)
+endif()
+# Android and the web: OpenGLDrv on OpenGL ES through gl4es (GL4ESDrv.GL4ESRenderDevice, a subclass that only binds
+# the context; on the web the viewport's WebGL context).
+if(ANDROID OR EMSCRIPTEN)
   u2_package(GL4ESDrv DEPS OpenGLDrv gl4es::GL SDL2::SDL2-static)
+endif()
+
+# The web: C++ exceptions are caught only by code compiled with -fexceptions (Emscripten's JS exceptions; the link
+# enables catching), and every other object carries no landing pads, so no call of theirs goes through a JavaScript
+# trampoline. The engine's guards are plain blocks natively; what catches a throw as part of its work is compiled
+# with exceptions: the package loader and the linker (a missing or broken package: appThrowf), the map load, the
+# sound table's lookups, FEAST's lexer and parser, Golem's agent compiler and the renderer's draw guard. A throw
+# from anywhere reaches them through the frames between, as natively (those frames run no destructors). None of
+# these encloses the frame yield, which Asyncify cannot carry through a trampoline.
+if(EMSCRIPTEN)
+  set(_u2_web_eh
+    Core     Source/Core/Src/UnObj.cpp
+    Core     Source/Core/Src/UnLinker.cpp
+    Engine   Source/Engine/Src/UnGame.cpp
+    U2       Source/U2/Src/Retail/USoundTable.cpp
+    Feast    Source/Feast/Src/LexMain.cpp
+    Feast    Source/Feast/Src/PrsMain.cpp
+    GlmLib   Source/GlmLib/Src/GlmAgent.cpp
+    OpenGLDrv Source/OpenGLDrv/Src/OpenGLRenderInterface.cpp)
+  while(_u2_web_eh)
+    list(POP_FRONT _u2_web_eh _t _f)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/${_f} TARGET_DIRECTORY ${_t} PROPERTIES COMPILE_OPTIONS -fexceptions)
+  endwhile()
 endif()
 
 #-----------------------------------------------------------------------------
@@ -525,13 +630,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # linked-in package by its GLoaded<Package> symbol: the registration of the XMP Linux build.
 set(U2_GAME_PACKAGES U2Dialog U2AI U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core GlmLib)
 set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
-if(ANDROID)
+if(ANDROID OR EMSCRIPTEN)
   list(PREPEND U2_CLIENT_PACKAGES GL4ESDrv)
 endif()
 set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg)
 
-# Android: the game only (libUnreal2.so), no ucc-bin.
-if(NOT ANDROID)
+# Android and the web: the game only (libUnreal2.so; SDLLaunch.{js,wasm,data}), no ucc-bin.
+if(NOT ANDROID AND NOT EMSCRIPTEN)
   add_subdirectory(Source/UCC)
 endif()
 add_subdirectory(Source/SDLLaunch)

@@ -7,7 +7,8 @@
 
 		-TESTSHOTS=<frame>[,<frame>...]	"shot" at those ticks (..\ScreenShots)
 		-TESTEXEC=<frame>:<command>[|<frame>:<command>...]
-										console commands at those ticks; "KEY <n>" presses
+										console commands at those ticks (natively ';'
+										separates them too); "KEY <n>" presses
 										input key n (EInputKey) at the tick and lets it go
 										at the next (the last switch: it runs to the end of
 										the command line)
@@ -37,6 +38,13 @@
 #define LAUNCHTEST_RANDSTATE 0
 #else
 #define LAUNCHTEST_RANDSTATE appRandPeek()
+#endif
+
+// -TESTEXEC's other separator: ';' natively (the web launcher's engine options keep no '|').
+#if _MSC_VER
+#define LAUNCHTEST_EXEC_SEPARATOR(C) 0
+#else
+#define LAUNCHTEST_EXEC_SEPARATOR(C) ((C)==';')
 #endif
 
 struct FLaunchTestRun
@@ -85,7 +93,7 @@ struct FLaunchTestRun
 			Exec += 9;
 			while( *Exec )
 			{
-				while( *Exec=='"' || *Exec=='|' )
+				while( *Exec=='"' || *Exec=='|' || LAUNCHTEST_EXEC_SEPARATOR(*Exec) )
 					Exec++;
 				if( !appIsDigit(*Exec) )
 					break;
@@ -96,7 +104,7 @@ struct FLaunchTestRun
 					break;
 				Exec++;
 				FString Command;
-				while( *Exec && *Exec!='|' && *Exec!='"' )
+				while( *Exec && *Exec!='|' && !LAUNCHTEST_EXEC_SEPARATOR(*Exec) && *Exec!='"' )
 				{
 					TCHAR C[2] = { *Exec++, 0 };
 					Command += C;

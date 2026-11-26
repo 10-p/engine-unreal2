@@ -25,10 +25,57 @@
 #include <fpu_control.h>
 #endif
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#include <AL/al.h>
+#include "SDL.h"
+
+// Whether the page is hidden, for the frame wait (the worker has no document of its own).
+EM_JS(void, ufront_set_hidden, (int hidden), {
+	globalThis.ufrontHidden = !!hidden;
+});
+
+// The listener is muted while the tab is hidden; the engine keeps ticking, from timers (a hidden page has no
+// display frames).
+static EM_BOOL OnVisibilityChange( int EventType, const EmscriptenVisibilityChangeEvent* Event, void* UserData )
+{
+	ufront_set_hidden( Event->hidden );
+	alListenerf( AL_GAIN, Event->hidden ? 0.0f : 1.0f );
+	return EM_TRUE;
+}
+
+#if defined(__EMSCRIPTEN_PTHREADS__)
+// Yields to the worker's event loop until the next frame may start (engine-ut2004's): the worker's OffscreenCanvas
+// is composited when its task ends, and browser events and console commands are dispatched between tasks. It resumes
+// at the display's next frame (the worker's requestAnimationFrame) that reaches waitMs from now; while the page is
+// hidden, where the worker has no requestAnimationFrame, or when frames run from timers, a timer resumes it (waitMs,
+// or 0 ms); a display frame that does not come within 100 ms gives way to a timer too. EM_ASYNC_JS names the import
+// __asyncjs__ufront_wait_frame, which Asyncify's default import list covers.
+EM_ASYNC_JS(void, ufront_wait_frame, (int onDisplayFrame, double waitMs), {
+	const end = performance.now() + Math.max(0, waitMs);
+	for (;;) {
+		if (!onDisplayFrame || typeof requestAnimationFrame !== 'function' || globalThis.ufrontHidden) {
+			const left = end - performance.now();
+			await new Promise((resolve) => { setTimeout(resolve, Math.max(0, left)); });
+			return;
+		}
+		await new Promise((resolve) => {
+			const t = setTimeout(resolve, 100);
+			requestAnimationFrame(() => { clearTimeout(t); resolve(); });
+		});
+		if (performance.now() >= end - 1)
+			return;
+	}
+});
+#endif
+#endif
+
 #include "Engine.h"
 #include "UnRender.h"
 #include "UnNet.h"
 #include "UnLaunchTest.h"
+#include "SDLLaunchCommands.h"
 
 /*-----------------------------------------------------------------------------
 	Global variables.
@@ -163,17 +210,34 @@ static void ReplaceWindowsDevices()
 	if( !ParseParam(appCmdLine(),TEXT("NoReplaceRenderDevice")) )
 	{
 		static const TCHAR* const Keys[] = { TEXT("RenderDevice"), TEXT("GameRenderDevice"), TEXT("WindowedRenderDevice") };
-#if defined(__ANDROID__)
-		// OpenGL ES through gl4es: the GL device's GLES binding, in place of Direct3D and of the desktop GL device.
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+		// OpenGL ES through gl4es (WebGL in a browser): the GL device's GLES binding, in place of Direct3D and of the
+		// desktop GL device.
 		static const TCHAR* const NativeDevice = TEXT("GL4ESDrv.GL4ESRenderDevice");
 #else
 		static const TCHAR* const NativeDevice = TEXT("OpenGLDrv.OpenGLRenderDevice");
 #endif
+		// A renderer switch, as the frontend's renderer choice passes it: the device for every key, logged.
+		static const TCHAR* const Switches[][2] = {
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+			{ TEXT("GL4ESRENDERER"), TEXT("GL4ESDrv.GL4ESRenderDevice") },
+#else
+			{ TEXT("OPENGLRENDERER"), TEXT("OpenGLDrv.OpenGLRenderDevice") },
+#endif
+		};
+		for( INT s=0; s<ARRAY_COUNT(Switches); s++ )
+		{
+			if( !ParseParam( appCmdLine(), Switches[s][0] ) )
+				continue;
+			debugf( NAME_Init, TEXT("-%s selects render device %s"), Switches[s][0], Switches[s][1] );
+			for( INT i=0; i<ARRAY_COUNT(Keys); i++ )
+				GConfig->SetString( TEXT("Engine.Engine"), Keys[i], Switches[s][1], TEXT("System") );
+		}
 		for( INT i=0; i<ARRAY_COUNT(Keys); i++ )
 		{
 			FString Device = GConfig->GetStr( TEXT("Engine.Engine"), Keys[i], TEXT("System") );
 			UBOOL Replace = IsWindowsDevice( *Device, TEXT("D3DDrv") );
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 			Replace = Replace || IsWindowsDevice( *Device, TEXT("OpenGLDrv") );
 #endif
 			if( Replace )
@@ -236,14 +300,87 @@ static UEngine* InitEngine()
 }
 
 /*-----------------------------------------------------------------------------
+	The web: the console command export and the frame pacing.
+-----------------------------------------------------------------------------*/
+
+#if defined(__EMSCRIPTEN__)
+static UEngine* GEngineForExec = NULL;
+
+// ue_exec_command (vendor/glue/ue_abi.h): runs a console command and returns its captured output, valid until the next
+// call; before the engine exists an empty string, never NULL. TCHAR is ANSICHAR here. The launcher's own commands
+// first, then the engine's; what the engine does not take goes to the first viewport, as a line typed on the console
+// does (the render device's commands, the player's exec functions), once it has a player.
+extern "C" char* EMSCRIPTEN_KEEPALIVE ue_exec_command( const char* Cmd )
+{
+	static FString Captured;
+	Captured = TEXT("");
+	if( GEngineForExec && Cmd )
+	{
+		FStringOutputDevice Out;
+		UClient* Client = GEngineForExec->Client;
+		if( !LaunchCheatExec( GEngineForExec, Cmd, Out ) && !LaunchFpsLogExec( Cmd, Out ) && !LaunchConfigExec( Cmd, Out )
+		&&	!GEngineForExec->Exec( Cmd, Out ) && Client && Client->Viewports.Num() && Client->Viewports(0)->Actor )
+			Client->Viewports(0)->Exec( Cmd, Out );
+		Captured = Out;
+	}
+	return (char*)(*Captured);
+}
+
+#if defined(__EMSCRIPTEN_PTHREADS__)
+// -TIMERFRAMES: frames resume from timers alone, not on the display's frames.
+static int OnDisplayFrame()
+{
+	static int Result = -1;
+	if( Result < 0 )
+	{
+		Result = !ParseParam( appCmdLine(), TEXT("TIMERFRAMES") );
+		debugf( NAME_Log, TEXT("ufront: frames start %s"), Result ? TEXT("on the display's frames") : TEXT("from timers") );
+	}
+	return Result;
+}
+
+// The frame-rate cap: frames start on display frames, at most one a Period on average. Each frame's due time is the
+// one before plus Period, so a cap the display's rate does not divide still averages the cap; a late frame moves
+// the schedule to itself.
+static void WaitCapped( DOUBLE Period )
+{
+	static DOUBLE Due = 0.0;
+	const DOUBLE Now = appSeconds();
+	ufront_wait_frame( OnDisplayFrame(), Max( 0.0, Due - Now ) * 1000.0 );
+	Due = Max( Due + Period, appSeconds() );
+}
+#endif
+#endif
+
+/*-----------------------------------------------------------------------------
 	Main loop (UnEngineWin.h's CMainLoop without its message pump: SDL2Drv
 	reads SDL's events in the viewport's input update).
 -----------------------------------------------------------------------------*/
 
+#if defined(__EMSCRIPTEN__)
+// Part of main on the web: Asyncify instruments main and the functions that start it, not the loop on its own.
+__attribute__((always_inline)) inline
+#endif
 static void MainLoop( UEngine* Engine )
 {
 	guard(MainLoop);
 	check(Engine);
+
+#if defined(__EMSCRIPTEN__)
+	GEngineForExec = Engine;
+	// Muted and on timers while the tab is hidden.
+	{
+		EmscriptenVisibilityChangeEvent Visibility;
+		if( emscripten_get_visibility_status( &Visibility ) == EMSCRIPTEN_RESULT_SUCCESS )
+			ufront_set_hidden( Visibility.hidden );
+		emscripten_set_visibilitychange_callback( NULL, EM_TRUE, OnVisibilityChange );
+	}
+	// [Engine.Engine] FrameRateCap: the client's frame-rate limit on the web (0: none, a frame on every display frame).
+	FLOAT FrameRateCap = 0.f;
+	GConfig->GetFloat( TEXT("Engine.Engine"), TEXT("FrameRateCap"), FrameRateCap );
+	FrameRateCap = Max( 0.f, FrameRateCap );
+	debugf( NAME_Log, TEXT("ufront: client frame rate cap %.0f fps%s"), FrameRateCap, FrameRateCap > 0.f ? TEXT("") : TEXT(" (uncapped)") );
+#endif
 
 	GIsRunning = 1;
 	DOUBLE	OldTime			= appSeconds();
@@ -278,6 +415,7 @@ static void MainLoop( UEngine* Engine )
 #endif
 		Engine->Tick( DeltaTime );
 		GTestRun.Tick( Engine );
+		LaunchFpsLogTick( Engine );
 		TickCount++;
 		OldTime = NewTime;
 		if( OldTime > SecondStartTime + 1 )
@@ -297,6 +435,20 @@ static void MainLoop( UEngine* Engine )
 
 		// Enforce optional maximum tick rate.
 		guard(EnforceTickRate);
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+		// Once per frame back to the worker's event loop, which presents the frame and dispatches the browser's events
+		// and the console commands: at the next display frame, or the cap's next due time; a test run (fixed ticks)
+		// from timers, as fast as it goes.
+		{
+			FLOAT MaxTickRate = GTestRun.Enabled ? 0.f : Engine->GetMaxTickRate();
+			if( FrameRateCap > 0.f && (MaxTickRate <= 0.f || FrameRateCap < MaxTickRate) )
+				MaxTickRate = FrameRateCap;
+			if( MaxTickRate > 0.f && !GTestRun.Enabled )
+				WaitCapped( 1.0/MaxTickRate );
+			else
+				ufront_wait_frame( OnDisplayFrame() && !GTestRun.Enabled, 0.0 );
+		}
+#else
 		if( !GIsBenchmarking && !GTestRun.Enabled )
 		{
 			FLOAT MaxTickRate = Engine->GetMaxTickRate();
@@ -306,6 +458,7 @@ static void MainLoop( UEngine* Engine )
 				appSleep( Max(0.f,Delta) );
 			}
 		}
+#endif
 		unguard;
 
 #if !U2_RETAIL	// (the retail engine's statistics are UEngine::Stats; the retail launcher sets none)
@@ -356,12 +509,21 @@ int main( int argc, char* argv[] )
 		// The game's own spelling, as Unreal2.exe has it: Unreal2.ini, Unreal2.log, the files the game ships.
 		if( !strcasecmp( GModule, "unreal2" ) )
 			strcpy( GModule, "Unreal2" );
+#if defined(__EMSCRIPTEN__)
+		// The web's program is Emscripten's "this.program": the game's name all the same.
+		strcpy( GModule, "Unreal2" );
+#endif
 #endif
 	}
 	appStrcpy( GPackage, appPackage() );
 
 	// The decimal point stays a point whatever the user's locale: the inis and the script text are parsed with it.
 	setlocale( LC_ALL, "C" );
+
+#if defined(__EMSCRIPTEN__)
+	// SDL's waits block the engine's thread: Asyncify instruments the frame yield's path alone.
+	SDL_SetHint( SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0" );
+#endif
 
 	try
 	{
@@ -377,11 +539,23 @@ int main( int argc, char* argv[] )
 				appStrcat( CmdLine, ANSI_TO_TCHAR(argv[i]) );
 		}
 		GFlushLog = appStrfind( CmdLine, TEXT("FLUSHLOG") ) != NULL;
+#if defined(__EMSCRIPTEN__)
+		// The web: the page reads the log file while the game runs, and a crash ends the module at once.
+		GFlushLog = 1;
+#endif
 
 		// Init core.
 		GIsClient = 1;
 		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 		ApplyIniOverrides();
+
+		// The language again, now with the overrides (appInit read it before them), and the line that says which.
+		{
+			TCHAR Language[256];
+			if( GConfig->GetString( TEXT("Engine.Engine"), TEXT("Language"), Language, ARRAY_COUNT(Language) ) )
+				UObject::SetLanguage( Language );
+			debugf( NAME_Init, TEXT("Language: %s"), UObject::GetLanguage() );
+		}
 
 #if U2_RETAIL
 		// A test run (UnLaunchTest.h) starts the random numbers from the fixed seed before the first map loads

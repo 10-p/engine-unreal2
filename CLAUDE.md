@@ -64,7 +64,11 @@ path, and nothing committed names a path outside the work folder.
 - **Names** follow behaviour. CMake options shared with the other ports take the `UE_` prefix (`UE_ALLOW_64BIT`),
   this engine's own switches `U2_` (`U2_RETAIL`, `U2_DEPS_DIR`); ini sections and keys players save keep their names.
 - **Default inis:** `Engine/Config/Default.ini` and `DefUser.ini` are the retail game's own with the native devices;
-  `Engine/Config/android/` is generated from them (`tools/dev/sync-android-ini.py`, `--check`). Both are LF.
+  `Engine/Config/android/` and `Engine/Config/web/` are generated from them (`tools/dev/sync-android-ini.py`,
+  `tools/dev/sync-web-ini.py`, `--check`). All are LF.
+- **The web build** (the `wasm` presets) belongs to the frontend's page: `vendor/glue/` is written by the frontend's
+  `vendor-engine.mjs`, never edited here; web-only code sits under `__EMSCRIPTEN__`, and Core's web differences are
+  macros (`Core/Inc/Core.h`) so that the files using them keep their lines (BUILD.md "The web").
 - Shell: zsh; quote globs (`--include='*.h'`). Keep CPU use modest: several builds run at once (`-j4`).
 - **Commits** use Conventional Commit subjects naming the feature (`feat:`, `fix:`, `build:`, `refactor:`, `docs:`),
   never a stage number or a date. Docs change in the same commit as the code they describe.

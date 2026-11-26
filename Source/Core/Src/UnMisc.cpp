@@ -823,7 +823,7 @@ CORE_API void VARARGS appThrowf( const TCHAR* Fmt, ... )
 {
 	static TCHAR TempStr[4096];
 	GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
-	throw( TempStr );
+	APP_THROWF_ECHO( TempStr ); throw( TempStr );
 }
 
 /*-----------------------------------------------------------------------------

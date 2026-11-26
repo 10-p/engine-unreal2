@@ -4,7 +4,7 @@
   the tools.
 - [`../BUILD.md`](../BUILD.md): prerequisites, presets, options, fetched libraries, run trees, checks, Android, the
   layout.
-- [`../Engine/Config/README.md`](../Engine/Config/README.md): the tracked default inis (native and `android/`).
+- [`../Engine/Config/README.md`](../Engine/Config/README.md): the tracked default inis (native, `android/` and `web/`).
 - [`../CLAUDE.md`](../CLAUDE.md): the rules for changing this repository.
 - [`porting-record.md`](./porting-record.md): what it took to make the game build and run natively, by area: each
   change with why, where, and whether XMP needs it. A record kept as history; the current state is in the files

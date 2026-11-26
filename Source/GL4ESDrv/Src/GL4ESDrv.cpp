@@ -10,6 +10,11 @@
 #include <string.h>
 #include <sys/system_properties.h>	// __system_property_get: is this the emulator
 #endif
+#if defined(__EMSCRIPTEN__)
+// The web: the viewport made the WebGL context on this worker (SDL2Viewport.cpp); its entry points and the frame's
+// present are Emscripten's. Before the engine headers: <time.h> meets UnFile.h's clock(Timer) macro otherwise.
+#include <emscripten/html5_webgl.h>
+#endif
 
 #include "GL4ESDrv.h"
 #include <stdlib.h>
@@ -96,7 +101,17 @@ static void InitGL4ES()
 		return;
 	Initialized = 1;
 
+#if defined(__EMSCRIPTEN__)
+	// On WebGL 2 gl4es runs its OpenGL ES 3 back end.
+	{
+		EmscriptenWebGLContextAttributes Attrs;
+		const UBOOL WebGL2 = emscripten_webgl_get_context_attributes( emscripten_webgl_get_current_context(), &Attrs ) == EMSCRIPTEN_RESULT_SUCCESS
+			&& Attrs.majorVersion >= 2;
+		setenv( "LIBGL_ES",			WebGL2 ? "3" : "2", 1 );
+	}
+#else
 	setenv( "LIBGL_ES",				"2", 1 );
+#endif
 	setenv( "LIBGL_NOBANNER",		"1", 1 );
 	setenv( "LIBGL_NOERROR",		"0", 1 );	// glGetError keeps working (GLError)
 	// Real buffer objects: tiled OpenGL ES drivers prefer them to client-side arrays.
@@ -130,7 +145,12 @@ static void InitGL4ES()
 	}
 #endif
 
+#if defined(__EMSCRIPTEN__)
+	// The context is not SDL's: Emscripten's lookup knows the worker's current context.
+	set_getprocaddress( emscripten_webgl_get_proc_address );
+#else
 	set_getprocaddress( GL4ES_RawGetProcAddress );
+#endif
 	initialize_gl4es();
 	unsigned int DXT = gl4es_dxt_upload_format( GL_COMPRESSED_RGBA_S3TC_DXT5_EXT );
 	debugf( NAME_Init, TEXT("GL4ESDrv: gl4es initialised; %s"),
@@ -162,6 +182,16 @@ void UGL4ESRenderDevice::FindProc( void*& ProcAddress, char* Name, char* Support
 	}
 	unguard;
 }
+
+#if defined(__EMSCRIPTEN__)
+void UGL4ESRenderDevice::Present( UViewport* Viewport )
+{
+	guard(UGL4ESRenderDevice::Present);
+	// The context has explicit swap control (SDL2Viewport.cpp): this is the present.
+	emscripten_webgl_commit_frame();
+	unguard;
+}
+#endif
 
 /*-----------------------------------------------------------------------------
 	The End.

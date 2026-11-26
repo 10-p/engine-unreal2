@@ -28,6 +28,8 @@
 #   define GL_DLL (TEXT("libGL.so.1"))
 #elif MACOSX
 #   define GL_DLL (TEXT("libGL.dylib"))   // !!! FIXME: probably wrong.
+#elif defined(__EMSCRIPTEN__)
+#   define GL_DLL (TEXT("WebGL"))	// never loaded: on the web GL4ESDrv binds gl4es (GLLoaded)
 #else
 #   error Fill this in for your platform.
 #endif

@@ -778,6 +778,44 @@ public:
 #include "UnCoreNative.h"
 
 /*-----------------------------------------------------------------------------
+	The web build's differences in Core's own code, by macro so that the files
+	they are used in keep their lines.
+-----------------------------------------------------------------------------*/
+
+#if defined(__EMSCRIPTEN__)
+// appThrowf names its reason on the console before it throws ("[appThrowf] <reason>"), so a throw nothing catches
+// still says what it was.
+#define APP_THROWF_ECHO(Reason) ( printf( "[appThrowf] %s\n", Reason ), fflush( stdout ) )
+// The garbage collector's reachability walk (FArchiveTagUsed, UnObj.cpp) keeps the objects still to serialize in a
+// worklist instead of recursing down the object graph, whose depth passes a browser thread's stack.
+#define TAG_USED_SERIALIZE(Obj) Worklist.AddItem( Obj )
+#define TAG_USED_SERIALIZED(Obj) 1
+#define TAG_USED_WORKLIST \
+	public: \
+	TArray<UObject*> Worklist; \
+	void DrainWorklist() \
+	{ \
+		while( Worklist.Num() ) \
+		{ \
+			UObject* Obj = Worklist.Pop(); \
+			UObject* OriginalContext = Context; \
+			Context = Obj; \
+			Obj->Serialize( *this ); \
+			if( !(Obj->GetFlags() & RF_DebugSerialize) ) \
+				appErrorf( TEXT("%s failed to route Serialize"), Obj->GetFullName() ); \
+			Context = OriginalContext; \
+		} \
+	}
+#define TAG_USED_DRAIN(Ar) (Ar).DrainWorklist()
+#else
+#define APP_THROWF_ECHO(Reason)
+#define TAG_USED_SERIALIZE(Obj) Obj->Serialize( *this )
+#define TAG_USED_SERIALIZED(Obj) (Obj->GetFlags() & RF_DebugSerialize)
+#define TAG_USED_WORKLIST
+#define TAG_USED_DRAIN(Ar)
+#endif
+
+/*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
 #endif
