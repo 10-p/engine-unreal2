@@ -22,6 +22,7 @@ without them.
 | `0002-mdtpartition-added-constraint-index.patch` | `Mdt/MdtPartition.c` | all | `MdtUpdatePartitions` clears a flag through an uninitialised stack word: a ragdoll's first step faults |
 | `0003-cxsmallsort-remove-lp64-model.patch` | `McdCommon/CxSmallSort.c` | LP64 | `CxSmallSort::Remove` reads models at the i386 record stride: a ragdoll's teardown faults |
 | `0004-mstutils-contact-group-pointer-store.patch` | `Mst/MstUtils.c` | LP64 | a destroyed contact group's pointer is cleared by 4 bytes: the bridge resets a dead group and faults |
+| `0005-cxsmallsort-new-lp64-free-records.patch` | `McdCommon/CxSmallSort.c` | LP64 | `CxSmallSort::New` marks the free records through their `mDynamic` byte, not their `mID`: built by clang, a model is never linked into the active list and the first freeze faults (every level with Karma actors) |
 
 Dropping one: when a revision of the repository has the fix, move `KARMA_DECOMP_GIT_TAG` to it. The configure then
 warns "already in ...; skipped" for that patch (its reverse applies); delete its line from `series` and its file. A

@@ -12,7 +12,7 @@
 										at the next (the last switch: it runs to the end of
 										the command line)
 		-TESTEXIT=<frame>				leave the game at that tick
-		-TESTRANDTRACE=<file>			(Linux) every random number's callers, one line each
+		-TESTRANDTRACE=<file>			(Linux, Android) every random number's callers, one line each
 		-TESTRANDCHECK					every 10 ticks one random number is logged and the
 										generator seeded again with the tick, so two runs'
 										logs show in which 10 ticks their draws first differ

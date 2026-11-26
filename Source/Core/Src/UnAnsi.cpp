@@ -191,6 +191,47 @@ static inline void RandTrace()
 		fputc( '\n', GRandTraceFile );
 	}
 }
+#elif defined(__ANDROID__)
+// Android: the callers from the unwinder, as offsets in their libraries (llvm-symbolizer --obj=libUnreal2.so).
+#include <unwind.h>
+#include <dlfcn.h>
+static FILE* GRandTraceFile = NULL;
+CORE_API void appRandTrace( const ANSICHAR* Filename )
+{
+	GRandTraceFile = fopen( Filename, "w" );
+}
+CORE_API void appRandTraceNote( const ANSICHAR* Note )
+{
+	if( GRandTraceFile )
+		fprintf( GRandTraceFile, "# %s\n", Note );
+}
+struct FRandTraceFrames { void* Frames[6]; INT Num; };
+static _Unwind_Reason_Code RandTraceFrame( struct _Unwind_Context* Context, void* Arg )
+{
+	FRandTraceFrames* F = (FRandTraceFrames*)Arg;
+	if( F->Num >= (INT)ARRAY_COUNT(F->Frames) )
+		return _URC_END_OF_STACK;
+	F->Frames[F->Num++] = (void*)_Unwind_GetIP( Context );
+	return _URC_NO_REASON;
+}
+static inline void RandTrace()
+{
+	if( GRandTraceFile )
+	{
+		FRandTraceFrames F;
+		F.Num = 0;
+		_Unwind_Backtrace( RandTraceFrame, &F );
+		for( INT i=1; i<F.Num; i++ )
+		{
+			Dl_info Info;
+			PTRINT Address = (PTRINT)F.Frames[i];
+			if( dladdr( F.Frames[i], &Info ) && Info.dli_fbase )
+				Address -= (PTRINT)Info.dli_fbase;
+			fprintf( GRandTraceFile, i==1 ? "%p" : " %p", (void*)Address );
+		}
+		fputc( '\n', GRandTraceFile );
+	}
+}
 #else
 CORE_API void appRandTrace( const ANSICHAR* Filename ) {}
 CORE_API void appRandTraceNote( const ANSICHAR* Note ) {}

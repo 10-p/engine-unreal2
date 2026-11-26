@@ -72,7 +72,8 @@ adb exec-out screencap -p > "${LOG%.log}.png"
 alive=$(adb shell pidof "$PKG:game" 2>/dev/null | tr -d '\r')
 adb shell am force-stop "$PKG"
 
-fatal=$(grep -E "Fatal signal|FATAL EXCEPTION|Abort message|Critical: " "$LOG" | head -1)
+# (The engine's own signal handler prints "Signal: SIG..." to stdout and leaves cleanly.)
+fatal=$(grep -E "Fatal signal|FATAL EXCEPTION|Abort message|Critical: |Signal: SIG" "$LOG" | head -1)
 # Map names are matched as fixed strings.
 level=$(grep -E " $TAG *: " "$LOG" | grep -F "Bringing Level $MAP" | head -1)
 if [ -z "$fatal" ] && [ -n "$level" ] && [ -n "$alive" ]; then

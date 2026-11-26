@@ -33,10 +33,9 @@ import org.libsdl.app.SDLActivity;
  *
  * Touch input: after SDL builds its surface a full-screen {@link TouchOverlayView} is laid
  * on top. It draws the on-screen controls and, during gameplay, feeds the engine through the JNI
- * funcs below (engine-ut2004 implements them in its SDL2Viewport.cpp; this engine's SDL2Drv does not
- * yet, so libUnreal2.so does not resolve them). While a menu is up it disables itself
+ * funcs below (SDL2Drv's SDL2Viewport.cpp). While a menu is up it disables itself
  * and lets touches fall through to SDL's touch->mouse tap-to-click. The switch is the engine's own
- * mouse state, published via {@link #nativeIsMenuVisible()}.
+ * state (a paused level), published via {@link #nativeIsMenuVisible()}.
  */
 public class GameActivity extends SDLActivity {
     private static final String TAG = "Unreal2";

@@ -263,11 +263,12 @@ cd Android
 
 The touch overlay (`GameActivity.java`) and the gyro aiming (`GyroAim.java`) are engine-ut2004's: a move stick on the
 left half, drag-look on the right, FIRE, ALTFIRE, JUMP, CROUCH, NEXTWEAPON and MENU; a touch in a menu is a mouse
-click. They talk to the engine through natives SDL2Drv does not define yet (`nativeIsMenuVisible`,
-`nativeTouchAxis`, `nativeTouchLook`, `nativeTouchButton`, `nativeGyroLook`). A game folder whose `Unreal2.ini` names
-`D3DDrv` gets `OpenGLDrv.OpenGLRenderDevice` from the launcher's device replacement, which Android does not have:
-choose GL4ES in the launcher, or start without that `Unreal2.ini` (the engine then makes it from the Android
-`Default.ini`).
+click. They talk to the engine through SDL2Drv's natives (`nativeIsMenuVisible`, `nativeTouchAxis`, `nativeTouchLook`,
+`nativeTouchButton`, `nativeGyroLook`, `Source/SDL2Drv/Src/SDL2Viewport.cpp`), applied once a tick: the stick as the
+strafe and move keys held at its tilt, the drag as the mouse, the buttons as the keys the game's `DefUser.ini` binds
+(left and right mouse, Space, C, `]` for the next weapon, Escape), the gyro as the player's turn. The overlay stands
+aside while the level is paused, as the menus pause it. A game folder whose `Unreal2.ini` names `D3DDrv` or
+`OpenGLDrv` gets `GL4ESDrv.GL4ESRenderDevice` from the launcher's device replacement.
 
 ## Layout
 

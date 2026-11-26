@@ -607,6 +607,18 @@ section of their area as they go; the newest entry of a section goes last.
   `McdSpaceDestroy` again, and `KarmaSupport.h`, `KarmaSupport.cpp` and `KUtils.cpp` are as before S4 (the stock-ABI
   build compiled `McdSpaceDestroy` there all along). Golem's own world (`KarmaWorldRemoveUser`), which the workaround
   did not cover, is fixed by the same patch. XMP: no.
+- S8: patch 0005 `CxSmallSort.c`, `CxSmallSort::New`: every record of `mRepList` is marked free by
+  `*(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + -0x18) = 0xffffffff` (and `mRepList[1..3]` in the
+  unrolled loop), i386 arithmetic where `mID` is 0x18 bytes before the markers. At LP64 the word went to offset 32,
+  `mDynamic` and its padding: every free record started "dynamic" (the byte 0xff) with `mID` 0. `Insert`'s
+  `SetDynamic(true)` compares that bool with true: GCC's code compares the byte (255 is not 1) and links the record
+  into the active list, the NDK clang's tests the low bit (equal) and never links it, and the first
+  `McdSpaceFreezeModel` (`KInitLevelKarma`) unlinked it through a null link: Android x86_64 faulted at TutA's load. The
+  four stores now write `this->mRepList[i].mID`. At 32 bits the two expressions are the same address; native64 (GCC)
+  ends TutA on the same random number with and without it. Seen and not changed: the marker update's culling-table
+  branch reads the record's `mCullingID` and `mCullingIndex` as `Link` words (rep+48 for 8 bytes, rep+56), wrong at
+  LP64, but only for models inserted with a culling table, which neither the engine nor Golem does
+  (`McdSpaceInsertModel`). XMP: the same.
 
 ## Launcher and platform layer (SDL2)
 
@@ -1169,6 +1181,61 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   game folder without `directx9c/` and without the player's `System/Unreal2.ini`/`User.ini` (the engine makes them
   from the APK's Android inis), room on `/sdcard` checked first, log tag `Unreal2`, default map `TutA`, logs and
   screenshots in `<work>/run/android-emu/`. Not run yet (no emulator in this stage). XMP: the same with its folder.
+- S8 (x86_64 on the emulator): the x86_64 APK builds from the tree as it is (`./gradlew :app:assembleRelease
+  -PabiOnly=x86_64`): the LP64 work left no clang error. What the first runs on the emulator needed, in order:
+- S8: `Core/Src/UnUnix.cpp` `appGetDllHandle`: on Android the engine is the app's shared library (`libUnreal2.so`,
+  loaded by `System.loadLibrary`), so `dlopen(NULL)` is `app_process` and its `dlsym` finds no `GLoaded<Package>`; a
+  package without a `.u` file (SDL2Drv, the first the engine binds) stopped the start with "Can't find file for package
+  'SDL2Drv'". Under `__ANDROID__` a `dlsym(RTLD_DEFAULT, ...)` (bionic searches the calling library too) now answers
+  "in the program" ((void*)-1), as engine-ut2004 does. Native only (UnUnix.cpp is not in the stock-ABI build). XMP:
+  the same.
+- S8: the recovered Karma's `CxSmallSort::New` at LP64 (patch 0005, "Karma"): the first level with Karma actors
+  (TutA) faulted at its load in `McdSpaceFreezeModel` under the NDK's clang. XMP: the same patch.
+- S8: `SDL2Drv/Src/SDL2Viewport.cpp` `ResizeViewport`, engine-ut2004's three Android pieces (all `__ANDROID__`): the
+  orientation hint `LandscapeLeft LandscapeRight` before `SDL_CreateWindow` (SDLActivity took the activity's
+  orientation from the window's shape: a portrait screen with the game's picture in a band across it and the
+  overlay laid out for portrait), `SDL_WINDOW_FULLSCREEN_DESKTOP` always (immersive: no status or navigation bar), and
+  the viewport at the drawable's size (`SDL_GL_GetDrawableSize`; the surface is the screen whatever size the ini
+  asks for). XMP: the same.
+- S8: `SDLLaunch/Src/SDLLaunchAndroid.cpp`: SDLActivity passes the program name `app_process`, and the launcher names
+  the ini and the log after the program (`appPackage`), so the game wrote `System/app_process.ini` and
+  `app_process.log` and never `Unreal2.ini` (which MainActivity's "Copy settings and saves" copies back). `SDL_main`
+  hands the launcher a copy of the arguments with `Unreal2` first: a copy, because SDL frees its own strings after
+  `SDL_main` returns (writing into its array made scudo abort the process at every exit, "corrupted chunk header").
+  XMP: the same with its own name.
+- S8: `SDL2Drv/Src/SDL2Viewport.cpp` `USDL2Viewport::Destroy` (every native build): the render device leaves the
+  viewport (`Exit`, and is deleted unless it is the engine's) before `CloseWindow`; `UViewport::Destroy` (stock
+  0x10372e90) closes the window first and makes the device leave after. Exit deletes textures through GL: gl4es looks
+  `glDeleteTextures` up through SDL at its first call, which after `SDL_DestroyWindow` (EGL unloaded) gives NULL, so
+  every exit on Android ended in SIGSEGV (`gles_glDeleteTextures is NULL`); desktop GL ignores calls without a context.
+  The device's `Exit` is the same call either way, so `UViewport::Destroy` finds no device left. XMP: the same.
+- S8: the touch overlay's natives (S7's open point), `SDL2Drv/Src/SDL2Viewport.cpp` under `__ANDROID__`, from
+  engine-ut2004's: `Java_com_unreal2_android_GameActivity_nativeIsMenuVisible`, `nativeTouchAxis`, `nativeTouchLook`,
+  `nativeTouchButton`, `nativeGyroLook`. They store what the UI thread asks for under an SDL spin lock (no
+  `<atomic>`/`<mutex>`, whose headers meet UnFile.h's `clock` macro) and the end of the retail `UpdateInput` applies it
+  once a tick, adapted to this game: the stick is added to the player's `aStrafe` and `aBaseY` as the strafe and
+  move keys held at its tilt (`Axis ... Speed=300` for the tick; the retail `DefUser.ini` binds no joystick axis, and
+  this needs no ini change), the drag is `IK_MouseX`/`IK_MouseY` as the mouse, FIRE/ALTFIRE/JUMP/CROUCH are the keys
+  the retail `DefUser.ini` binds (left and right mouse, Space, C), NEXTWEAPON is `]` (`NextWeapon | ZoomOut`; the
+  wheel is not bound), MENU is Escape (`SendEvent ShowMenus`) and its typed character, the gyro is whole rotation
+  units of `aTurn`/`aLookUp` with retail PlayerInput's 0.24 scale. A menu is up while the console does not draw the
+  world (`UConsole::bNoDrawWorld`, which the menus' CodeMonkey `Pause` sets; the attract mode's main menu does not
+  pause the level), the level is paused, or `bShowWindowsMouse`. On a menu the touches reach SDL as mouse events, and
+  the menu's cursor, which takes the Windows mouse's place while the mouse is not captured
+  (`UMouseCursor::GetScreenCoordsI`), is put under the finger: the mouse is released on a menu (SDL's relative mode
+  drops a touch's position: x and y 0), a touch's motion sets `WindowsMouseX/Y`, and its press and release are held
+  back one tick (the UI finds what is under its cursor in its own tick, after the touch moved it). XMP: the natives,
+  with its own bindings and menus.
+- S8: `Core/Src/UnAnsi.cpp`: `-TESTRANDTRACE` on Android, with `_Unwind_Backtrace` and each caller as an offset in
+  its library (`dladdr`), for `llvm-symbolizer --obj=<unstripped libUnreal2.so>`, plus the script's own lines; it found
+  where the emulator's TutA run left the Linux one (Validation, S8). The stock-ABI object is unchanged. XMP: the same.
+- S8: `tools/test/android-emu-test.sh` counts the engine's own signal handler ("Signal: SIG...", which leaves the
+  process cleanly) as a fault.
+- S8, seen and not changed (the renderer's): gl4es exports `GL_ARB_vertex_array_bgra` only with `LIBGL_VABGRA=1`,
+  so OpenGLDrv warns "no BGRA vertex arrays: vertex colours are drawn with red and blue exchanged" and does: TutA's
+  terrain lit by the sunset has its rock bluish. `LIBGL_VABGRA=1` in GL4ESDrv fixed the terrain but broke the control
+  room's glass (panes missing or opaque: gl4es's BGRA conversion of buffer-object colours), so it was not kept; the
+  fix belongs in OpenGLDrv (colours swizzled where the device has no BGRA arrays) or in gl4es.
 
 ## ARM (armeabi-v7a, arm64-v8a) and the emulator's missing instructions
 
@@ -1530,3 +1597,44 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   control): no error (its goal3 picture is late by the sanitizer's slowness). The only sanitizer output, once per run:
   "unexpected format specifier in printf interceptor: %hs" (Karma's message handlers in `KUtils.cpp` format the
   library's text with `%hs`, which reaches glibc's `vsnprintf`, where `h` is ignored for `%s`: the text is right).
+- S8 (owner goal 2: Android x86_64 on the emulator), 2026-11-25. Build: `./gradlew :app:assembleRelease
+  -PabiOnly=x86_64 -PnativeJobs=4` (NDK r28c), BUILD SUCCESSFUL from the tree with no change (the LP64 work removed
+  every clang error); APK 6.7 MB signed with the ports' key, `SDL_main` exported, the five touch natives exported once
+  written. Emulator: an AVD of the work folder's own (`<work>/.cache/android-avd`, `u2-x86_64`: the
+  `android-30/google_apis/x86_64` image with ARM translation, pixel_5, 4 GB, 4 cores, an 8 GB data partition, cold
+  boots), `-gpu host` (the machine's GPU) on a private rootful Xwayland, `-audio none` (the guest keeps its audio
+  device; nothing plays on the host), the retail game pushed to `/sdcard/Unreal2` (2.0 GB). The first runs stopped on
+  the package lookup, then on Karma at TutA's load, then drew in portrait, wrote `app_process.ini`, and faulted at every
+  exit; the fixes are under "Android" and "Karma". `tools/test/android-emu-test.sh <retail> x86_64 120`: PASS, TutA up,
+  the cutscene drawn landscape on the whole screen.
+  Determinism against native64 (`build-native64-s8`, the worktree with S8's changes; `-TESTRUN`, 1805 ticks, pictures
+  at 150, 450, 900, 1800): the random number of a run depends on the viewport's size, so native64 ran at the
+  emulator's 2340x1080 (`-ini:System:[SDL2Drv.SDL2Client]:WindowedViewportX=2340`, `Y=1080`), and the emulator with
+  the native run tree's `Unreal2.ini` and `User.ini` (its `[OpenGLDrv.OpenGLRenderDevice]` options copied to
+  `[GL4ESDrv.GL4ESRenderDevice]`). TutA 13159 both, m01a 27828 both, M08A2 9310 both, the combat and ragdoll run of
+  m01a (S6's: a Skaarj summoned, fought and killed into a Golem ragdoll) 10832 both with the same ragdoll positions to
+  the thousandth; m01a and M08A2 end on S6's numbers at 1024x768 too. TutA at 1024x768 is 6876 natively (S6's number;
+  the same with patch 0005), and at 2340x1080 13159: Android's `-TESTRANDTRACE` (Android section) against the Linux
+  one put the first difference at ticks 531-540, between two `Util.PerturbFloatPercent` script draws, 6111 engine
+  draws natively at 1024x768 against 5082 (particle systems draw what is in view). With the Android inis instead
+  (other detail settings) TutA ends on 8355. Pictures, same size, mean difference reduced four times: TutA 0.32, 0.44,
+  0.50, 0.58 %; m01a 0.49, 0.62, 0.53, 0.57 %; M08A2 0.58-0.59 %; the combat run 0.48-0.66 %: the same frames, gl4es's
+  rendering apart (falling snow at other places; TutA's sunset-lit terrain with red and blue exchanged, "Android").
+  Five goals on the emulator, the scenario's steps driven through adb (a driver in the worker's scratch: `waitlog`
+  reads logcat, `key` is `input keyevent`, `keydown`/`keyup` the emulator console's keyboard, the menu clicks are
+  taps, `rel` a drag on the right half), from no map: goal 1 the attract mode ("PRESS ESCAPE TO BEGIN", 25 s after
+  CS_Intro: the emulator loads more slowly than the 10 s the scenario waits), goal 2 Escape and the main menu, New
+  Game and Normal tapped, CS_Titles, then TutA; goal 3 the cutscene; goal 4 the choice "training run or back to your
+  ship", key 1; goal 5 W held 2 s walked, a drag turned the view, the touch stick walked. Judged by eye (2340x1080
+  against 1024x768 references). Touch in m01a: FIRE held a second fired seven rounds (75 to 68), MENU opened the
+  in-game menu and the overlay stood aside; no UnsatisfiedLinkError. Sound (attract mode and TutA without `-nosound`):
+  OpenAL Soft 1.25.2 on its OpenSL ES back end, "ALAudio: subsystem initialized", "Initializing DirectMusic
+  (U2Music)", `Intro.Script1`, "ALAudio: music stream at 44100 Hz", no error from either. Saves (m01a, quick save at
+  tick 1800, the same inis and size): both runs end on 31756 and save 8894346 bytes; all four loads (each save by each
+  build, quick save again at 90) end on 10518 and save 8894648 bytes (S6's numbers), pictures after loading within
+  0.57-0.67 % of native64's; the two fresh saves differ in 9 of 2023 exports: the machine's name, the save date,
+  `Light6.PrimaryStaticLight` (S6: heap-dependent), a particle system's render time and box, the `CamOrientation`
+  pointer stand-ins and the BSP model's render data. Stock-ABI build: of the files S8 changed only `Core/Src/UnAnsi.cpp`
+  is in it, and its object (copies before and after, `-fno-file-reproducible -fmacro-prefix-map`) is identical but
+  the COFF time stamp; the rest are native or Android only (`build.py`'s `NATIVE` table, `UnUnix.cpp`, the Karma
+  patch) and docs. Native64 builds and runs with the changes (TutA 6876, a clean exit).

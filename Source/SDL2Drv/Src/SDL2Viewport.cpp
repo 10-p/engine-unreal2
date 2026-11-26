@@ -11,7 +11,14 @@
 #include <emscripten/html5_webgl.h>
 #endif
 
+#if defined(__ANDROID__)
+#include <jni.h>
+#endif
+
 #include "SDL2Drv.h"
+#if defined(__ANDROID__)
+#include "UnCon.h"
+#endif
 
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
 #include <math.h>
@@ -82,6 +89,154 @@ const BYTE USDL2Viewport::MouseButtonMap[6] =
 // The Enter of Alt+Enter is held: it toggled the full screen, so its auto-repeat and its release go nowhere (the
 // menus and the console act on Enter).
 static UBOOL GToggleEnterHeld = 0;
+
+#if defined(__ANDROID__)
+/*-----------------------------------------------------------------------------
+    Android touch overlay (engine-ut2004's, for this game's bindings).
+
+    GameActivity's overlay (a move stick on the left half, drag-look on the right, FIRE, ALTFIRE, JUMP, CROUCH,
+    NEXTWEAPON, MENU) and GyroAim run on Android's UI thread and call the JNI functions below, which only store what
+    they ask for; UpdateInput applies it on the engine thread once a tick:
+      move stick    -> the player's aStrafe and aBaseY, as the strafe and move keys held at the stick's tilt
+      drag-look     -> IK_MouseX / IK_MouseY, as the mouse
+      FIRE/ALTFIRE  -> IK_LeftMouse / IK_RightMouse (Fire, AltFire)
+      JUMP/CROUCH   -> IK_Space / IK_C (Jump, Duck)
+      NEXTWEAPON    -> IK_RightBracket (NextWeapon), pressed and released
+      MENU          -> IK_Escape (SendEvent ShowMenus)
+      gyro          -> the player's aTurn and aLookUp, in whole rotation units
+    The overlay stands aside while a menu is up, so a touch reaches SDL as a mouse click, and the menu's cursor is
+    put under the finger (UpdateInput, SDL_MOUSEMOTION).
+-----------------------------------------------------------------------------*/
+
+// The overlay's button ids (GameActivity.TouchOverlayView).
+enum EAndroidTouchButton
+{
+    ATB_Fire       = 0,
+    ATB_AltFire    = 1,
+    ATB_Jump       = 2,
+    ATB_Crouch     = 3,
+    ATB_NextWeapon = 4,
+    ATB_Menu       = 5,
+};
+
+// What the UI thread stores, under one lock: the stick (right and down, -1 to 1), the drag and the gyro's turn since
+// the last tick (pixels; degrees right and up), and the button presses and releases in order, so that a tap between
+// two ticks still counts.
+struct FAndroidButtonEdge { INT Key; INT Action; };
+static SDL_SpinLock         GAndroidTouchLock = 0;
+static FLOAT                GAndroidMove[2] = { 0.f, 0.f };
+static FLOAT                GAndroidLook[2] = { 0.f, 0.f };
+static FLOAT                GAndroidGyro[2] = { 0.f, 0.f };
+static FAndroidButtonEdge   GAndroidEdges[64];
+static INT                  GAndroidEdgeCount = 0;
+
+// The engine thread's: whether a menu is up (read by the overlay), the gyro's degrees waiting for the player's tick and
+// the fractions of a rotation unit not applied yet, the time of the last update.
+static volatile bool        GAndroidMenuVisible = false;
+// A touch's presses and releases on a menu, held back to the next tick: the menu finds what is under its cursor once a
+// tick, after the touch has moved the cursor there.
+static FAndroidButtonEdge   GAndroidTouchClicks[16];
+static INT                  GAndroidTouchClickCount = 0;
+static FLOAT                GAndroidGyroPending[2] = { 0.f, 0.f };
+static FLOAT                GAndroidGyroCarry[2] = { 0.f, 0.f };
+static DOUBLE               GAndroidGyroTickTime = 0.0;
+
+static void AndroidQueueButton( INT Key, EInputAction Action )
+{
+    SDL_AtomicLock( &GAndroidTouchLock );
+    if( GAndroidEdgeCount < ARRAY_COUNT(GAndroidEdges) )
+    {
+        GAndroidEdges[GAndroidEdgeCount].Key    = Key;
+        GAndroidEdges[GAndroidEdgeCount].Action = Action;
+        GAndroidEdgeCount++;
+    }
+    SDL_AtomicUnlock( &GAndroidTouchLock );
+}
+
+// Degrees as whole rotation units (65536 a turn, toward zero), the fraction carried to the next tick.
+static INT AndroidGyroUnits( FLOAT Degrees, FLOAT& Carry )
+{
+    const FLOAT Units = Degrees * ( 65536.f / 360.f ) + Carry;
+    const INT Whole = (INT)Units;
+    Carry = Units - (FLOAT)Whole;
+    return Whole;
+}
+
+// The axis value that turns exactly Units when the script turns UnitsPerAxis times the axis, cut to whole units: half
+// a unit past it, so the cut lands on it.
+static FLOAT AndroidGyroAxis( INT Units, FLOAT UnitsPerAxis )
+{
+    if( Units == 0 )
+        return 0.f;
+    return ( (FLOAT)Units + ( Units > 0 ? 0.5f : -0.5f ) ) / UnitsPerAxis;
+}
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_com_unreal2_android_GameActivity_nativeIsMenuVisible( JNIEnv*, jclass )
+{
+    return GAndroidMenuVisible ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_unreal2_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis, jfloat Value )
+{
+    // Axis 0 is the stick's right, 1 its down.
+    if( Axis != 0 && Axis != 1 )
+        return;
+    SDL_AtomicLock( &GAndroidTouchLock );
+    GAndroidMove[Axis] = Value;
+    SDL_AtomicUnlock( &GAndroidTouchLock );
+}
+
+JNIEXPORT void JNICALL
+Java_com_unreal2_android_GameActivity_nativeTouchLook( JNIEnv*, jclass, jfloat DX, jfloat DY )
+{
+    SDL_AtomicLock( &GAndroidTouchLock );
+    GAndroidLook[0] += DX;
+    GAndroidLook[1] += DY;
+    SDL_AtomicUnlock( &GAndroidTouchLock );
+}
+
+JNIEXPORT void JNICALL
+Java_com_unreal2_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
+{
+    SDL_AtomicLock( &GAndroidTouchLock );
+    GAndroidGyro[0] += YawDegrees;
+    GAndroidGyro[1] += PitchDegrees;
+    SDL_AtomicUnlock( &GAndroidTouchLock );
+}
+
+JNIEXPORT void JNICALL
+Java_com_unreal2_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Button, jboolean Down )
+{
+    INT Key;
+    switch( Button )
+    {
+    case ATB_Fire:       Key = IK_LeftMouse;    break;
+    case ATB_AltFire:    Key = IK_RightMouse;   break;
+    case ATB_Jump:       Key = IK_Space;        break;
+    case ATB_Crouch:     Key = IK_C;            break;
+    case ATB_NextWeapon: Key = IK_RightBracket; break;
+    case ATB_Menu:       Key = IK_Escape;       break;
+    default: return;
+    }
+    // Next weapon is one press and release on the button's down edge.
+    if( Button == ATB_NextWeapon )
+    {
+        if( Down )
+        {
+            AndroidQueueButton( Key, IST_Press );
+            AndroidQueueButton( Key, IST_Release );
+        }
+        return;
+    }
+    AndroidQueueButton( Key, Down ? IST_Press : IST_Release );
+}
+
+} // extern "C"
+#endif
 
 
 /*-----------------------------------------------------------------------------
@@ -205,6 +360,15 @@ USDL2Viewport::USDL2Viewport()
 void USDL2Viewport::Destroy()
 {
     guard(USDL2Viewport::Destroy);
+    // The render device leaves while the window's GL context exists (UViewport::Destroy would make it leave after
+    // CloseWindow): its textures are deleted through GL, and gl4es looks the OpenGL ES functions up through SDL then.
+    if( RenDev )
+    {
+        RenDev->Exit( this );
+        if( RenDev != GetOuterUClient()->Engine->GRenDev )
+            delete RenDev;
+        RenDev = NULL;
+    }
     CloseWindow();
     Super::Destroy();
     unguard;
@@ -693,6 +857,10 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
             PosY = Client->WindowedOffsetY;
         }
 #endif
+#if defined(__ANDROID__)
+        // Landscape only: SDLActivity sets the activity's orientation from this hint and the window's shape.
+        SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
+#endif
         Window = SDL_CreateWindow(
             appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ),
             PosX,
@@ -760,7 +928,11 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
 #endif
 
     // Handle fullscreen.
-#if defined(__EMSCRIPTEN__)
+#if defined(__ANDROID__)
+    // Always the whole display: SDL hides the status and navigation bars (immersive mode), and the surface's
+    // new size comes back as SDL_WINDOWEVENT_RESIZED.
+    SDL_SetWindowFullscreen( Window, SDL_WINDOW_FULLSCREEN_DESKTOP );
+#elif defined(__EMSCRIPTEN__)
     if( NewBlitFlags & BLIT_Fullscreen )
     {
         SDL_SetWindowFullscreen( Window, SDL_WINDOW_FULLSCREEN_DESKTOP );
@@ -903,6 +1075,22 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
 #endif
     }
 
+#if defined(__ANDROID__)
+    // The window is the full-screen surface whatever size was asked for: the viewport takes the surface's size.
+    {
+        int DrawW = 0, DrawH = 0;
+        SDL_GL_GetDrawableSize( Window, &DrawW, &DrawH );
+        if( DrawW <= 0 || DrawH <= 0 )
+            SDL_GetWindowSize( Window, &DrawW, &DrawH );
+        if( DrawW > 0 && DrawH > 0 )
+        {
+            NewX  = DrawW;
+            NewY  = DrawH;
+            SizeX = DrawW;
+            SizeY = DrawH;
+        }
+    }
+#endif
 
     // Make this viewport current and update its title bar.
     GetOuterUClient()->MakeCurrent( this );
@@ -1052,6 +1240,13 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 {
     guard(USDL2Viewport::UpdateInput);
 
+#if defined(__ANDROID__)
+    // The touch clicks held back from the last tick.
+    for( INT i=0; i<GAndroidTouchClickCount; i++ )
+        CauseMaybeRemappedMouseEvent( (EInputKey)GAndroidTouchClicks[i].Key, (EInputAction)GAndroidTouchClicks[i].Action, 0.f );
+    GAndroidTouchClickCount = 0;
+#endif
+
     SDL_Event Ev;
     while( SDL_PollEvent(&Ev) )
     {
@@ -1169,6 +1364,18 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             else if( Ev.button.button == SDL_BUTTON_MIDDLE )	{ Key = IK_MiddleMouse; Flag = MOUSE_Middle; }
             else
                 break;
+#if defined(__ANDROID__)
+            if( Ev.button.which == SDL_TOUCH_MOUSEID && GAndroidMenuVisible )
+            {
+                if( GAndroidTouchClickCount < ARRAY_COUNT(GAndroidTouchClicks) )
+                {
+                    GAndroidTouchClicks[GAndroidTouchClickCount].Key    = Key;
+                    GAndroidTouchClicks[GAndroidTouchClickCount].Action = Ev.type == SDL_MOUSEBUTTONDOWN ? IST_Press : IST_Release;
+                    GAndroidTouchClickCount++;
+                }
+                break;
+            }
+#endif
             if( Ev.type == SDL_MOUSEBUTTONDOWN )
             {
                 // A click captures the mouse (stock WM_LBUTTONDOWN/WM_RBUTTONDOWN/WM_MBUTTONDOWN).
@@ -1203,6 +1410,16 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 
         case SDL_MOUSEMOTION:
         {
+#if defined(__ANDROID__)
+            // A touch on a menu: the menu's cursor is under the finger (it takes the Windows mouse's place while the
+            // mouse is not captured, as on a menu; UpdateInput's touch overlay part).
+            if( Ev.motion.which == SDL_TOUCH_MOUSEID && GAndroidMenuVisible )
+            {
+                WindowsMouseX = Ev.motion.x;
+                WindowsMouseY = Ev.motion.y;
+                break;
+            }
+#endif
             // The pointer within the window (WM_MOUSEMOVE sets the first viewport's WindowsMouseX/Y) while it is
             // not captured; and always the relative motion, as DirectInput's X and Y axes.
             if( !SDL_GetRelativeMouseMode() )
@@ -1221,6 +1438,81 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             break;
         }
     }
+
+#if defined(__ANDROID__)
+    // The touch overlay's input since the last tick.
+    {
+        FLOAT Move[2], Look[2], Gyro[2];
+        FAndroidButtonEdge Edges[ARRAY_COUNT(GAndroidEdges)];
+        INT EdgeCount;
+        SDL_AtomicLock( &GAndroidTouchLock );
+        Move[0] = GAndroidMove[0];  Move[1] = GAndroidMove[1];
+        Look[0] = GAndroidLook[0];  Look[1] = GAndroidLook[1];
+        Gyro[0] = GAndroidGyro[0];  Gyro[1] = GAndroidGyro[1];
+        GAndroidLook[0] = GAndroidLook[1] = GAndroidGyro[0] = GAndroidGyro[1] = 0.f;
+        EdgeCount = GAndroidEdgeCount;
+        appMemcpy( Edges, GAndroidEdges, EdgeCount * sizeof(FAndroidButtonEdge) );
+        GAndroidEdgeCount = 0;
+        SDL_AtomicUnlock( &GAndroidTouchLock );
+
+        // A menu is up while the console does not draw the world (the game's menus) or the level is paused: the
+        // overlay then passes touches on to SDL.
+        GAndroidMenuVisible = bShowWindowsMouse || ( Console && Console->bNoDrawWorld )
+            || ( Actor && Actor->XLevel && Actor->XLevel->IsPaused() );
+        // On a menu the mouse is not captured: SDL's relative mode drops a touch's position, and the menu's cursor
+        // follows the Windows mouse only while it is free.
+        if( GAndroidMenuVisible && ( MouseCaptured || !bWindowsMouseAvailable ) )
+            SetMouseCapture( 0, 0, 0 );
+
+        // The buttons, as their keys; Escape is also the character the menus and the console read.
+        for( INT i=0; i<EdgeCount; i++ )
+        {
+            CauseInputEvent( Edges[i].Key, (EInputAction)Edges[i].Action );
+            if( Edges[i].Key == IK_Escape && Edges[i].Action == IST_Press )
+                TypeKey( IK_Escape );
+        }
+
+        // The drag as the mouse's motion (right, and up for a drag upward).
+        if( Look[0] != 0.f )
+            CauseInputEvent( IK_MouseX, IST_Axis, +Look[0] );
+        if( Look[1] != 0.f )
+            CauseInputEvent( IK_MouseY, IST_Axis, -Look[1] );
+
+        // The stick as the movement keys held at its tilt: Axis aStrafe/aBaseY Speed=300 for the tick (ReadInput then
+        // scales every axis by 20 / DeltaSeconds).
+        if( Actor && DeltaSeconds > 0.f )
+        {
+            Actor->aStrafe += 300.f * DeltaSeconds * Move[0];
+            Actor->aBaseY  -= 300.f * DeltaSeconds * Move[1];
+        }
+
+        // The gyro in play (no menu, the game ticking): whole rotation units as the turn and look-up axes, times the
+        // zoom the mouse's turn has (DesiredFOV / DefaultFOV). The player turns 32 * DeltaTime * aTurn units a tick
+        // (PlayerController.UpdateRotation) after ReadInput's 20 / DeltaSeconds and PlayerInput's FOV scale
+        // (DesiredFOV * 0.01111) and 0.24, aLookUp the same. A turn sent while the game did not tick for half a
+        // second (a load) is dropped.
+        GAndroidGyroPending[0] += Gyro[0];
+        GAndroidGyroPending[1] += Gyro[1];
+        const DOUBLE Now = appSeconds();
+        const UBOOL Ticking = Now - GAndroidGyroTickTime < 0.5;
+        GAndroidGyroTickTime = Now;
+        if( !Ticking || !Actor || GAndroidMenuVisible || Actor->DesiredFOV <= 0.f )
+        {
+            GAndroidGyroPending[0] = GAndroidGyroPending[1] = 0.f;
+            GAndroidGyroCarry[0] = GAndroidGyroCarry[1] = 0.f;
+        }
+        else if( DeltaSeconds > 0.f )
+        {
+            const FLOAT UnitsPerAxis = 32.f * 20.f * Actor->DesiredFOV * 0.01111f * 0.24f;
+            const FLOAT Zoom = Actor->DefaultFOV > 0.f ? Actor->DesiredFOV / Actor->DefaultFOV : 1.f;
+            const INT YawUnits = AndroidGyroUnits( GAndroidGyroPending[0] * Zoom, GAndroidGyroCarry[0] );
+            const INT PitchUnits = AndroidGyroUnits( GAndroidGyroPending[1] * Zoom, GAndroidGyroCarry[1] );
+            GAndroidGyroPending[0] = GAndroidGyroPending[1] = 0.f;
+            Actor->aTurn   += AndroidGyroAxis( YawUnits, UnitsPerAxis );
+            Actor->aLookUp += AndroidGyroAxis( PitchUnits, UnitsPerAxis );
+        }
+    }
+#endif
 
     unguard;
 }

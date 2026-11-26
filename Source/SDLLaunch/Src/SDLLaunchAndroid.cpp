@@ -11,6 +11,7 @@
 #include <android/log.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 // Android has no log.redirect-stdio for an app: a pipe and a reader thread make each line a logcat entry.
@@ -51,7 +52,21 @@ int main( int argc, char* argv[] );
 extern "C" __attribute__((visibility("default"))) int SDL_main( int argc, char* argv[] )
 {
 	AndroidRedirectStdioToLogcat();
-	return main( argc, argv );
+	// SDLActivity names the program "app_process"; the launcher names the game's ini and log after the program
+	// (appPackage), so the game's name stands in: Unreal2.ini, Unreal2.log. A copy of the list: SDL frees its
+	// own strings after the return.
+	static char Program[] = "Unreal2";
+	char** Args = (char**)malloc( (argc + 1) * sizeof(char*) );
+	if( !Args )
+		return 1;
+	for( int i = 0; i < argc; i++ )
+		Args[i] = argv[i];
+	Args[argc] = NULL;
+	if( argc > 0 )
+		Args[0] = Program;
+	const int Result = main( argc, Args );
+	free( Args );
+	return Result;
 }
 
 #endif
