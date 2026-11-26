@@ -124,6 +124,15 @@ def main():
                 os.killpg(game.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+        # A game that hangs on its way out (after its log's last line) ignores SIGTERM: kill what is left.
+        try:
+            game.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(game.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         xvfb.terminate()
         open(os.path.join(out, 'game.log'), 'w').write(log_text() or text)
     print('scenario:', 'done' if ok else 'FAILED', '-', out)
