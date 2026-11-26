@@ -115,8 +115,14 @@ inline VAxes3 GlmQuatAxes( float X, float Y, float Z, float W )
 inline VAxes3 GlmAxisRotation( float AX, float AY, float AZ, float Radians )
 {
 	float Half = Radians * 0.5f;
+#if U2_STOCK_ABI
 	float S = __builtin_sinf( Half );
 	float X = S*AX, Y = S*AY, Z = S*AZ, W = __builtin_cosf( Half );
+#else
+	// (The stock code's fsin and fcos of the float: the double functions, rounded to float.)
+	float S = GlmFsin( Half );
+	float X = S*AX, Y = S*AY, Z = S*AZ, W = GlmFcos( Half );
+#endif
 	float X2 = X+X, Y2 = Y+Y, Z2 = Z+Z, W2 = W+W;
 	float XX = X2*X, YY = Y2*Y, ZZ = Z2*Z, XY = Y2*X, XZ = Z2*X, YZ = Z2*Y, WX = W2*X, WY = W2*Y, WZ = W2*Z;
 	VAxes3 R;

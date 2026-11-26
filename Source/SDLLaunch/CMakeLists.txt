@@ -110,6 +110,7 @@ if(EMSCRIPTEN)
   ufront_artifact_dep(META_DEPS gl4es GL4ES "${GL4ES_GIT_REPOSITORY}" "${GL4ES_GIT_TAG}")
   ufront_artifact_dep(META_DEPS karma MetoolkitKarmaDecomp "${KARMA_DECOMP_GIT_REPOSITORY}" "${KARMA_DECOMP_GIT_TAG}")
   ufront_artifact_dep(META_DEPS openal-soft OpenALSoft "${OPENALSOFT_GIT_REPOSITORY}" "${OPENALSOFT_GIT_TAG}")
+  ufront_artifact_dep(META_DEPS core-math CoreMath "${CORE_MATH_GIT_REPOSITORY}" "${CORE_MATH_GIT_TAG}")
   find_program(NODE_EXECUTABLE node REQUIRED)
   add_custom_command(TARGET SDLLaunch POST_BUILD
     COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs

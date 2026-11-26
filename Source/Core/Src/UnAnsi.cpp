@@ -146,6 +146,9 @@ CORE_API UBOOL appIsNan( DOUBLE A )
 	return isnan(A)==1;
 #endif
 }
+// The largest number appRand gives: the Microsoft C runtime's RAND_MAX on every target (the C libraries of the
+// native and web builds have another RAND_MAX and generator).
+#define APP_RAND_MAX 0x7fff
 #if _MSC_VER
 CORE_API INT appRand()
 {
@@ -261,7 +264,12 @@ CORE_API INT appRandPeek()
 }
 CORE_API FLOAT appFrand()
 {
+#if U2_RETAIL
+	// (Stock 0x10117070: rand() times the float 1/RAND_MAX; the product is exact in a DOUBLE.)
+	return (FLOAT)((DOUBLE)appRand() * (DOUBLE)(1.f/APP_RAND_MAX));
+#else
 	return appRand() / (FLOAT)0x7fff;
+#endif
 }
 
 // The Microsoft C runtime's qsort (MSVCR70.dll 0x7c00317f), under the C library's name so that every statically
@@ -404,7 +412,7 @@ CORE_API UBOOL appFDecision( float Odds )
 	{
 #if U2_RETAIL
 		// (Stock 0x101170a0: rand() * (1/RAND_MAX) compared unrounded, i.e. at the x87's 53 bits = DOUBLE.)
-		DOUBLE R = (DOUBLE)appRand() * (DOUBLE)(1.f/RAND_MAX);
+		DOUBLE R = (DOUBLE)appRand() * (DOUBLE)(1.f/APP_RAND_MAX);
 #else
 		FLOAT R = appFrand();
 #endif
@@ -415,7 +423,7 @@ CORE_API FLOAT appRandRange( FLOAT Min, FLOAT Max )
 {
 #if U2_RETAIL
 	// (Stock 0x101170f0: rand() * (Max - Min) * (1/RAND_MAX) + Min, in this order.)
-	return (FLOAT)appRand() * (Max - Min) * (1.f/RAND_MAX) + Min;
+	return (FLOAT)appRand() * (Max - Min) * (1.f/APP_RAND_MAX) + Min;
 #else
 	return Min + (Max - Min) * appFrand();
 #endif

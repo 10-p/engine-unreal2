@@ -32,6 +32,9 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   portable player written for them, natively and, on request, in the stock-ABI build.
 * **Karma** natively from the recovered portable sources ([10-p/metoolkit-karma-decomp](https://github.com/10-p/metoolkit-karma-decomp));
   the stock-ABI build links the SDK's libraries.
+* **Math functions**: the native and web builds compute `sin`, `cos`, `tan`, their inverses, `atan2`, `exp`, `log` and
+  `pow` with [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s correctly rounded functions (`Source/Libm`), the
+  same results on every target and the x87's but for rare double roundings.
 * **The web**: the `wasm` presets build the engine for the frontend's page (`unreal-frontend-arch-private`, target
   `unreal2`): WebGL through gl4es, openal-soft's web backend, the game's files from the page's file system, the engine
   on a pthread; `tools/web/` assembles and serves a page (BUILD.md "The web").

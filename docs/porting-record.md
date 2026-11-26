@@ -201,6 +201,23 @@ section of their area as they go; the newest entry of a section goes last.
   `qsort.c` has; checked step by step against msvcr70.dll's `qsort` (0x7c00317f). Defined under the C library's name,
   every statically linked caller binds to it (the 16 call sites of `unreal2-bin`, Karma's included; none goes through
   the PLT). The stock-ABI build keeps msvcr70's (the definition is in the `!_MSC_VER` branch). XMP: no.
+- DETERMINISM: the random functions natively and on the web take the generator's range, not the C library's. The
+  Visual C++ forms of `appFDecision` and `appRandRange` (`1/RAND_MAX`) are `U2_RETAIL` code for every build, but only
+  the stock-ABI build has Visual C++'s `RAND_MAX` (0x7fff): glibc's and musl's is 2147483647, while `appRand` is the
+  Visual C++ generator (15 bits) everywhere, so natively `RandRange` gave its minimum and `FDecision` was true for every
+  number but 0. Native and web agreed and both left the stock: m01a's fixed-tick run 1167 draws more (27827 against
+  the stock's 27828, a coincidence of the 15-bit output). `APP_RAND_MAX` (0x7fff, `UnAnsi.cpp`) in both, the stock-ABI
+  build's constant unchanged; `appFrand` natively is the stock's too (`rand()` times the float `1/RAND_MAX`, the exact
+  product rounded once). XMP: no.
+- DETERMINISM: CORE-MATH's correctly rounded `sin`, `cos`, `sincos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`
+  and `pow` are the program's (`Source/Libm`, the `u2_libm` object library; BUILD.md "Fetched libraries"), so the native
+  and web builds compute the same results, the x87's. On 200,000 random arguments each, the x87 instructions the stock
+  code runs (`fsin`, `fcos`, `fptan`, `fpatan`, `fyl2x`), rounded to double, differ from CORE-MATH in 0.02-0.05 % of
+  the results, from glibc in 0.08-0.2 % and from musl in 3-18 % (`atan2` the most); CORE-MATH gives the same bits on
+  x86_64, i386 with SSE2 and wasm32. GCC turns a `sin` and a `cos` of one argument into `sincos`, which `u2_libm`
+  defines too. Golem's blueprint origin rotation (`GlmAxisRotation`) took the C library's `sinf`/`cosf` natively (GCC
+  made them glibc's `sincosf`); the stock code has `fsin`/`fcos` of the float there: the double functions rounded to
+  float (`GlmFsin`, `GlmFcos`). XMP: no.
 
 ## The stock binary ABI switch (`U2_STOCK_ABI`) vs the retail game (`U2_RETAIL`)
 
@@ -1538,6 +1555,16 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   the page asks, before it keeps them (a tab is closed, never shut down); and the launcher sets `[Engine.Engine]
   Language` again after the `-ini:` overrides (appInit reads it before them) and logs `Language: <ext>`, the line the
   frontend reads (every native build too). XMP: no.
+- WEB: TutA's fixed-tick run parted from the native one (9509 against 6876) at a Golem walk cycle's start frame: a
+  sequence that keeps step with a channel starts at that channel's Golem process frame, which follows the channel's
+  ticker only when the pose is refreshed, once a tick and only when something needs it, else when the mesh is drawn.
+  Natively three marines' meshes are drawn into their shadow bitmaps every tick; the page had 3 shadow bitmaps in its
+  pool (the default inis' `[Engine.LevelInfo] ObjectPoolPrecacheList`, `NumObjects=3`), the native run tree the retail
+  game's 16, so the marines got the fallback shadow and were not drawn. With 3 natively the native run is the page's,
+  state for state. The page's engine options keep no parentheses or quotes, so it cannot be given the struct: the
+  native reference runs of the frontend's determinism spec take the page's 3
+  (`-ini:System:[Engine.LevelInfo]:ObjectPoolPrecacheList=(ObjectClass=Class'Engine.ShadowBitmapMaterial',NumObjects=3)`).
+  XMP: no.
 
 ## Validation: how each target was checked
 

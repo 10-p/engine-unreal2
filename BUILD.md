@@ -89,15 +89,24 @@ and a package is found by its `GLoaded<Package>` symbol.
 | `KARMA_DECOMP_GIT_REPOSITORY`, `KARMA_DECOMP_GIT_TAG` | `10-p/metoolkit-karma-decomp`, a pinned commit | the recovered Karma (a branch name follows that branch). |
 | `OPENALSOFT_GIT_REPOSITORY`, `OPENALSOFT_GIT_TAG` | `10-p/openal-soft-web`, `ufront/web` | OpenAL Soft. |
 | `GL4ES_GIT_REPOSITORY`, `GL4ES_GIT_TAG` | `10-p/gl4es`, `ufront` | gl4es. |
+| `CORE_MATH_GIT_REPOSITORY`, `CORE_MATH_GIT_TAG` | `gitlab.inria.fr/core-math/core-math`, a pinned commit | CORE-MATH, the program's correctly rounded double-precision functions. |
 
 ### Fetched libraries
 
 SDL2 (`libsdl-org/SDL`, `release-2.32.x`; static on Linux, `libSDL2.so` on Android), OpenAL Soft (shared, loaded by
-ALAudio at run time, never linked), gl4es (static; linked only by GL4ESDrv, so only on Android) and the recovered
-Karma (`metoolkit_decomp::all`) are FetchContent'd into `build-*/_deps/`. A library with a checkout in `U2_DEPS_DIR`
-(folders `SDL2`, `openal-soft-web`, `gl4es`, `metoolkit-karma-decomp`, and gl4es's own `astc-encoder`, `etcpak`) is
-taken from there, so a configure needs no network when the folder is complete;
-`-DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir>` names one checkout explicitly.
+ALAudio at run time, never linked), gl4es (static; linked only by GL4ESDrv, so only on Android), the recovered
+Karma (`metoolkit_decomp::all`) and CORE-MATH (below) are FetchContent'd into `build-*/_deps/`. A library with a
+checkout in `U2_DEPS_DIR` (folders `SDL2`, `openal-soft-web`, `gl4es`, `metoolkit-karma-decomp`, `core-math`, and
+gl4es's own `astc-encoder`, `etcpak`) is taken from there, so a configure needs no network when the folder is
+complete; `-DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir>` names one checkout explicitly.
+
+CORE-MATH (`gitlab.inria.fr/core-math/core-math`, MIT) gives the program its double-precision `sin`, `cos`,
+`sincos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log` and `pow`, correctly rounded: the object library
+`u2_libm` (each function's own `src/binary64/<function>/<function>.c` and `Source/Libm/Src/Libm.c`, which defines the C
+library's names on them, hidden) is linked into every program, so Core's `appSin` and the others, Golem and the
+recovered Karma compute the same numbers on Linux, Android and the web. The stock game computes these on the x87,
+whose results round to the correctly rounded ones but for rare double roundings; glibc, bionic and musl each round
+some of them otherwise.
 
 ### Karma
 
@@ -356,7 +365,7 @@ tools/web/page-serve.sh         # serves it: http://localhost:24781/
 
 | Dir | What |
 |---|---|
-| `Source/` | the engine C++: the source drop's packages, the retail parts written from the stock DLLs (U2AI, U2Dialog, `GlmLib` = Golem, `Feast`), the native client (SDL2Drv, OpenGLDrv, GL4ESDrv, ALAudio), the launchers (`SDLLaunch`, `UCC`, the Windows `Launch`), `MsvcRt` (what the stock-ABI build brings of Visual C++'s runtime); XMP's Windows client, editor and game packages are kept, not built |
+| `Source/` | the engine C++: the source drop's packages, the retail parts written from the stock DLLs (U2AI, U2Dialog, `GlmLib` = Golem, `Feast`), the native client (SDL2Drv, OpenGLDrv, GL4ESDrv, ALAudio), the launchers (`SDLLaunch`, `UCC`, the Windows `Launch`), `MsvcRt` (what the stock-ABI build brings of Visual C++'s runtime), `Libm` (the native and web builds' math functions on CORE-MATH); XMP's Windows client, editor and game packages are kept, not built |
 | `Thirdparty/` | zlib, Vorbis, the OpenAL headers, U2Music, FEAST's headers, and the source drop's SDKs and Visual C++ libraries the stock-ABI build links (`metoolkit`, `RoQ`, `IFC`, `nvTriStrip`, `nvDXT`, `DirectX8`, `expat`) |
 | `Engine/Config/` | the default inis: the native set, `android/` and `web/` ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `Engine/UIScripts/` | the source drop's UI scripts |

@@ -205,7 +205,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
 endif()
 
 #-----------------------------------------------------------------------------
-# Fetched libraries: SDL2, OpenAL Soft, gl4es and the recovered Karma, as engine-ut2004 fetches them
+# Fetched libraries: SDL2, OpenAL Soft, gl4es, the recovered Karma and CORE-MATH, as engine-ut2004 fetches them
 # (FetchContent, into build-*/_deps). -DFETCHCONTENT_SOURCE_DIR_<NAME>=<dir> takes a local checkout instead.
 #-----------------------------------------------------------------------------
 
@@ -215,7 +215,7 @@ include(FetchContent)
 # keeps one of each) is used for every library not given its own FETCHCONTENT_SOURCE_DIR_<NAME>. Empty or a
 # missing folder: fetched from the network as engine-ut2004 does.
 set(U2_DEPS_DIR "${CMAKE_SOURCE_DIR}/../deps" CACHE PATH
-    "Local checkouts of the fetched libraries (SDL2, openal-soft-web, gl4es, metoolkit-karma-decomp, astc-encoder, etcpak)")
+    "Local checkouts of the fetched libraries (SDL2, openal-soft-web, gl4es, metoolkit-karma-decomp, core-math, astc-encoder, etcpak)")
 function(u2_local_dep name folder)
   string(TOUPPER ${name} upper)
   if(NOT FETCHCONTENT_SOURCE_DIR_${upper} AND U2_DEPS_DIR AND EXISTS "${U2_DEPS_DIR}/${folder}/CMakeLists.txt")
@@ -241,6 +241,7 @@ u2_local_dep(SDL2 SDL2)
 u2_local_dep(OpenALSoft openal-soft-web)
 u2_local_dep(GL4ES gl4es)
 u2_local_dep(MetoolkitKarmaDecomp metoolkit-karma-decomp)
+u2_local_dep_nocmake(CoreMath core-math src/binary64/sin/sin.c)
 u2_local_dep_nocmake(etcpak etcpak ProcessRGB.cpp)
 u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
 
@@ -503,6 +504,37 @@ endif()
 set_property(DIRECTORY "${gl4es_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
 # ---------------------------------------------------------------------------
+# CORE-MATH (correctly rounded mathematical functions, MIT): its double-precision sin, cos, sincos, tan, asin, acos,
+# atan, atan2, exp, log and pow take the place of the C library's in the whole program (Source/Libm). The stock game
+# computes these on the x87, whose results are the correctly rounded ones but for rare double roundings; the C
+# libraries (glibc, bionic, musl) each round some of them otherwise. Each function is one self-contained file
+# (src/binary64/<function>/<function>.c), compiled here; the repository has no build of its own for them.
+set(CORE_MATH_GIT_REPOSITORY "https://gitlab.inria.fr/core-math/core-math.git"
+    CACHE STRING "CORE-MATH git remote")
+set(CORE_MATH_GIT_TAG "3270006242ceef2885767918533ac5446807f2cf"
+    CACHE STRING "CORE-MATH git ref (a commit: pinned)")
+FetchContent_Declare(
+  CoreMath
+  GIT_REPOSITORY ${CORE_MATH_GIT_REPOSITORY}
+  GIT_TAG        ${CORE_MATH_GIT_TAG}
+  SOURCE_SUBDIR  src/binary64/no-cmake    # (nothing to add_subdirectory: the sources are listed below)
+)
+FetchContent_MakeAvailable(CoreMath)
+set(_cm "${coremath_SOURCE_DIR}/src/binary64")
+add_library(u2_libm OBJECT ${CMAKE_SOURCE_DIR}/Source/Libm/Src/Libm.c
+  ${_cm}/sin/sin.c ${_cm}/cos/cos.c ${_cm}/sincos/sincos.c ${_cm}/tan/tan.c ${_cm}/asin/asin.c ${_cm}/acos/acos.c
+  ${_cm}/atan/atan.c ${_cm}/atan2/atan2.c ${_cm}/exp/exp.c ${_cm}/log/log.c ${_cm}/pow/pow.c)
+# No FMA contraction (CORE-MATH wants it everywhere or nowhere); its FENV_ACCESS pragma is not every compiler's.
+target_compile_options(u2_libm PRIVATE -O2 -ffp-contract=off
+  $<IF:$<C_COMPILER_ID:GNU>,-Wno-unknown-pragmas,-Wno-ignored-pragmas>)
+if(EMSCRIPTEN)
+  # wasm has no floating-point exception flags, and Emscripten's fenv.h names none: CORE-MATH raises and tests them
+  # only to report exceptions, never to compute a result.
+  target_compile_definitions(u2_libm PRIVATE FE_INVALID=0 FE_DIVBYZERO=0 FE_OVERFLOW=0 FE_UNDERFLOW=0 FE_INEXACT=0)
+endif()
+message(STATUS "CORE-MATH: ${coremath_SOURCE_DIR} (the program's sin, cos, tan, their inverses, atan2, exp, log, pow)")
+
+# ---------------------------------------------------------------------------
 # Karma, made available last, with the global options above.
 FetchContent_MakeAvailable(MetoolkitKarmaDecomp)
 # The recovered Karma C is compiled at -O0 natively (engine-ut2004): at -O2 GCC's value-range propagation cuts the
@@ -636,7 +668,7 @@ set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
 if(ANDROID OR EMSCRIPTEN)
   list(PREPEND U2_CLIENT_PACKAGES GL4ESDrv)
 endif()
-set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg)
+set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg u2_libm)
 
 # Android and the web: the game only (libUnreal2.so; SDLLaunch.{js,wasm,data}), no ucc-bin.
 if(NOT ANDROID AND NOT EMSCRIPTEN)
