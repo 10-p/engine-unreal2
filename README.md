@@ -26,8 +26,9 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   (`tools/msvcabi/build.py --retail`), whose DLLs replace the retail game's one by one under wine. `U2_STOCK_ABI`
   holds what only the second needs (the stock layouts, MSVC mangled names, Win32 imports).
 * **Native client**: SDL2 for the window, input and GL context (`SDL2Drv`, with the retail WinDrv's settings and
-  input), OpenGL rendering on the retail render interface (`OpenGLDrv`; Golem meshes drawn as the stock D3DDrv draws
-  them), OpenGL ES through gl4es on Android (`GL4ESDrv`), OpenAL Soft audio (`ALAudio`, the retail subsystem).
+  input, and game pads through SDL's game controllers on every target), OpenGL rendering on the retail render
+  interface (`OpenGLDrv`; Golem meshes drawn as the stock D3DDrv draws them), OpenGL ES through gl4es on Android
+  (`GL4ESDrv`), OpenAL Soft audio (`ALAudio`, the retail subsystem).
 * **Music**: the retail game's DirectMusic scripts (`Music/*.con`) play through U2Music (`Thirdparty/U2Music`), a
   portable player written for them, natively and, on request, in the stock-ABI build.
 * **Karma** natively from the recovered portable sources ([10-p/metoolkit-karma-decomp](https://github.com/10-p/metoolkit-karma-decomp));

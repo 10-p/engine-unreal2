@@ -34,8 +34,9 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `SDL2Drv.SDL2Client`.
 - `[WinDrv.WindowsClient]` is `[SDL2Drv.SDL2Client]`, without the DirectInput joystick settings (`UseJoystick`,
   `DeadZoneXYZ`, `DeadZoneRUV`, `InvertVertical`, `ScaleXYZ`, `ScaleRUV`), which SDL2Drv does not have.
-  `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` and `WebGLVersion` (compiled defaults True and 1;
-  `Source/SDL2Drv/Src/SDL2Client.cpp`).
+  `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` and `WebGLVersion` (compiled defaults True and 1), and the
+  game pad's `UseGamepad`, `PadCursorSeconds` and `PadWalkTilt` (True, 2.0, 0.5; `Source/SDL2Drv/Src/SDL2Client.cpp`,
+  BUILD.md "Game pads").
 - `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
   `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
@@ -44,7 +45,10 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   upload, as on a context without BGRA vertex arrays); `UsePixelShaders`, `ForceCompression`, `UseVSync`,
   `ReduceMouseLag`, `UseHardwareGamma` False.
 
-`DefUser.ini` is the retail game's file unchanged (LF line endings).
+`DefUser.ini` is the retail game's file (LF line endings) with the game pad's bindings in `[Engine.Input]` in place of
+the retail file's commented-out joystick lines: `Joy1` to `Joy9`, `Joy11`, `Joy12`, `JoyX`, `JoyY`, `JoyU`, `JoyV`
+(BUILD.md "Game pads"). The launcher adds those of them a `User.ini` does not have (`Source/SDLLaunch/Src/SDLLaunch.cpp`),
+so a game folder whose `User.ini` was made before them gets them, where its `DefUser.ini` is this one (Android, the web).
 
 ## Changing them
 

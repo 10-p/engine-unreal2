@@ -16,8 +16,9 @@
 #endif
 
 #include "SDL2Drv.h"
-#if defined(__ANDROID__)
 #include "UnCon.h"
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/em_asm.h>   // WebPadPressed (a pad's first press)
 #endif
 
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
@@ -238,6 +239,505 @@ Java_com_unreal2_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint B
 } // extern "C"
 #endif
 
+/*-----------------------------------------------------------------------------
+    Game pads: SDL's game controllers, on every target (in a browser the Gamepad API's pads, the frontend's
+    on-screen gamepad among them). One pad is in use, the first connected; [SDL2Drv.SDL2Client] UseGamepad turns
+    pads off and on. In play a pad gives keys, which the user ini binds ([Engine.Input], DefUser.ini):
+      left stick    -> JoyX (right) and JoyY (forward): out of its radial dead zone its direction at full length, as
+                       the movement keys give; tilted less than PadWalkTilt it walks (a bit of the player's bRun)
+      right stick   -> JoyU (right) and JoyV (up), each past its axis's dead zone, as rates
+      triggers      -> Joy1 (right), Joy3 (left)
+      buttons       -> GPadButtonMap; Start is Escape (the menus; it skips a cut-scene)
+      D-pad         -> the digit keys 1 (up), 2 (right), 3 (down), 4 (left): the weapons the keyboard's digits
+                       select, and a conversation's numbered choices (U2Dialog's player controller reads the digits)
+    While a menu is up (MenuShown) the left stick moves the menu's cursor, A and the right trigger are the left mouse
+    button, the left trigger the right one and B is Escape; every other button keeps its key. The sticks and triggers
+    are read from the pad's state every tick, after the events: SDL's Emscripten joystick driver reports no axis
+    values when a pad is opened, so SDL takes the first value an axis reports as its rest and posts no event for it.
+-----------------------------------------------------------------------------*/
+
+static const FLOAT GPadDeadZone     = 0.12f;  // the sticks' dead zone (the frontend's on-screen gamepad starts past it)
+static const FLOAT GPadTriggerPress = 0.35f;  // a trigger is down past this
+static const BYTE  GPadWalkBit      = 0x40;   // the move stick's bit of the player's bRun: its walk
+
+// The retail game's joystick axis keys (its EInputKey, Engine.Console; what the stock WinDrv sends). XMP's IK_JoyX and
+// IK_JoyY are at 0xF0.
+enum { IK_PadJoyX = 0xE0, IK_PadJoyY = 0xE1, IK_PadJoyU = 0xE8, IK_PadJoyV = 0xE9 };
+
+// SDL_CONTROLLER_BUTTON_* -> the key it gives in play, with DefUser.ini's binding of it.
+static const BYTE GPadButtonMap[SDL_CONTROLLER_BUTTON_MAX] =
+{
+    /* A             */ IK_Joy2,    // Jump
+    /* B             */ IK_Joy4,    // Duck
+    /* X             */ IK_Joy5,    // Use
+    /* Y             */ IK_Joy6,    // Reload
+    /* BACK          */ IK_Joy7,    // the objectives
+    /* GUIDE         */ IK_None,
+    /* START         */ IK_Escape,  // the menus
+    /* LEFTSTICK     */ IK_Joy8,    // Walking (held)
+    /* RIGHTSTICK    */ IK_Joy9,    // CenterView
+    /* LEFTSHOULDER  */ IK_Joy11,   // PrevWeapon | ZoomIn
+    /* RIGHTSHOULDER */ IK_Joy12,   // NextWeapon | ZoomOut
+    /* DPAD_UP       */ IK_1,
+    /* DPAD_DOWN     */ IK_3,
+    /* DPAD_LEFT     */ IK_4,
+    /* DPAD_RIGHT    */ IK_2,
+};
+static const BYTE GPadRightTrigger  = IK_Joy1;  // Fire
+static const BYTE GPadLeftTrigger   = IK_Joy3;  // AltFire
+
+static SDL_GameController* GPad = NULL;     // the pad in use
+static BYTE  GPadDown[SDL_CONTROLLER_BUTTON_MAX];   // the key each held button's press gave (IK_None: up)
+static BYTE  GPadRT = IK_None;              // the key the right trigger's press gave, IK_None while it is up
+static BYTE  GPadLT = IK_None;              // the left trigger's
+static UBOOL GPadsOn = 1;                   // UseGamepad as last seen
+static UBOOL GPadWalking = 0;               // the move stick's walk bit is set
+#if defined(__EMSCRIPTEN__)
+// The keys a pad's held-at-connect press gave the game: SDL never reports their release (it never saw them go down),
+// so they are a tap, released at the next tick. (A trigger's is a tap by itself: the next read of its state says up.)
+static BYTE  GPadHeldTap[32];
+static INT   GPadHeldTapNum = 0;
+#endif
+
+// A menu is up: the console does not draw the world (the game's menus hide the level and pause it) or the level is
+// paused (the objectives, the Pause key).
+static UBOOL MenuShown( USDL2Viewport* V )
+{
+    return V->bShowWindowsMouse || ( V->Console && V->Console->bNoDrawWorld )
+        || ( V->Actor && V->Actor->XLevel && V->Actor->XLevel->IsPaused() );
+}
+
+static SDL_JoystickID PadInstance( SDL_GameController* Pad )
+{
+    return Pad ? SDL_JoystickInstanceID( SDL_GameControllerGetJoystick( Pad ) ) : -1;
+}
+
+// A pad control's key goes down or up. Escape is also the character the menus and the console read.
+static void PadKey( USDL2Viewport* V, BYTE Key, EInputAction Action )
+{
+    V->CauseInputEvent( Key, Action );
+    if( Key == IK_Escape && Action == IST_Press )
+        V->TypeKey( IK_Escape );
+}
+
+// The key a pad button gives: in a menu A is the left mouse button and B is Escape, every other button its key in play.
+static BYTE PadButtonKey( INT Button, UBOOL Menu )
+{
+    if( Menu && Button == SDL_CONTROLLER_BUTTON_A )
+        return IK_LeftMouse;
+    if( Menu && Button == SDL_CONTROLLER_BUTTON_B )
+        return IK_Escape;
+    return ( Button >= 0 && Button < SDL_CONTROLLER_BUTTON_MAX ) ? GPadButtonMap[Button] : IK_None;
+}
+
+// The key a trigger gives: in play its own, in a menu a mouse button.
+static BYTE PadTriggerKey( UBOOL Right, UBOOL Menu )
+{
+    if( Menu )
+        return Right ? IK_LeftMouse : IK_RightMouse;
+    return Right ? GPadRightTrigger : GPadLeftTrigger;
+}
+
+// The pad in use leaves (removed, UseGamepad off, another taking its place): every key it holds is let go.
+static void ClosePad( USDL2Viewport* V )
+{
+    if( GPad )
+        SDL_GameControllerClose( GPad );
+    GPad = NULL;
+    for( INT b=0; b<SDL_CONTROLLER_BUTTON_MAX; b++ )
+        if( GPadDown[b] != IK_None )
+        {
+            PadKey( V, GPadDown[b], IST_Release );
+            GPadDown[b] = IK_None;
+        }
+    if( GPadRT != IK_None )
+    {
+        PadKey( V, GPadRT, IST_Release );
+        GPadRT = IK_None;
+    }
+    if( GPadLT != IK_None )
+    {
+        PadKey( V, GPadLT, IST_Release );
+        GPadLT = IK_None;
+    }
+}
+
+// The game controller at this device index becomes the pad in use. (NAME_Log: the inis suppress Init once the engine
+// is up, and a pad comes at any time.)
+static UBOOL OpenPad( USDL2Viewport* V, INT DeviceIndex )
+{
+    SDL_GameController* Pad = SDL_GameControllerOpen( DeviceIndex );
+    if( !Pad )
+    {
+        debugf( NAME_Log, TEXT("SDL2: game pad %i could not be opened: %s"), DeviceIndex, appFromAnsi(SDL_GetError()) );
+        return 0;
+    }
+    if( GPad )
+        ClosePad( V );
+    GPad = Pad;
+    const char* Name = SDL_GameControllerName( GPad );
+    debugf( NAME_Log, TEXT("SDL2: game pad connected: %s"), Name ? appFromAnsi(Name) : TEXT("(no name)") );
+    return 1;
+}
+
+// With no pad in use, the first game controller present.
+static void OpenFirstPad( USDL2Viewport* V )
+{
+    for( INT i=0; i<SDL_NumJoysticks() && !GPad; i++ )
+        if( SDL_IsGameController( i ) )
+            OpenPad( V, i );
+}
+
+#if defined(__EMSCRIPTEN__)
+//
+// The buttons pressed right now on the browser's first listed pad named Id (bit i = Gamepad.buttons[i].pressed, the
+// W3C "standard" layout), 0 if none. A browser lists a pad only at its first press, and that press is already down in
+// the snapshot SDL's Emscripten driver keeps as the pad's starting state (it reports changes only), so SDL never
+// reports it: it is read once at the connect, on the page's main thread (the engine runs on a worker). (In the EM_ASM
+// block: no top-level commas and no // comments.)
+//
+static DWORD WebPadPressed( const char* Id )
+{
+    return (DWORD)MAIN_THREAD_EM_ASM_INT({
+        if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0;
+        var id = UTF8ToString($0);
+        var pads = navigator.getGamepads();
+        for (var i = 0; i < pads.length; i++) {
+            var g = pads[i];
+            if (!g || g.id !== id || !g.buttons) continue;
+            var m = 0;
+            for (var b = 0; b < g.buttons.length && b < 31; b++)
+                if (g.buttons[b] && g.buttons[b].pressed) m = m | (1 << b);
+            return m;
+        }
+        return 0;
+    }, Id );
+}
+
+// The press that made the browser list the pad, given to the game as a tap.
+static void PadHeldAtConnect( USDL2Viewport* V )
+{
+    const char* Id = SDL_JoystickName( SDL_GameControllerGetJoystick( GPad ) );
+    const DWORD Held = Id ? WebPadPressed( Id ) : 0;
+    static const INT W3CToSDL[17] =
+    {
+        SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+        SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1, -1,
+        SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
+        SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
+        SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+        SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_GUIDE,
+    };
+    const UBOOL Menu = MenuShown( V );
+    for( INT b=0; b<17; b++ )
+    {
+        if( !(Held & (1u << b)) )
+            continue;
+        // A trigger is a button in the browser's layout, an axis in SDL's.
+        const BYTE Key = ( b == 6 || b == 7 ) ? PadTriggerKey( b == 7, Menu ) : PadButtonKey( W3CToSDL[b], Menu );
+        if( Key != IK_None && GPadHeldTapNum < ARRAY_COUNT(GPadHeldTap) )
+        {
+            PadKey( V, Key, IST_Press );
+            GPadHeldTap[GPadHeldTapNum++] = Key;
+        }
+    }
+    if( Held )
+        debugf( NAME_Log, TEXT("SDL2: buttons held at the connect given to the game: 0x%x"), Held );
+}
+#endif
+
+// Before the tick's events: the held-at-connect taps end, and UseGamepad is applied (read every tick, so that
+// `set ini:Engine.Engine.ViewportManager UseGamepad ...` takes effect at once; back on, the first pad present opens).
+static void PadTickStart( USDL2Viewport* V )
+{
+#if defined(__EMSCRIPTEN__)
+    for( INT k=0; k<GPadHeldTapNum; k++ )
+        PadKey( V, GPadHeldTap[k], IST_Release );
+    GPadHeldTapNum = 0;
+#endif
+    const UBOOL On = V->GetOuterUSDL2Client()->UseGamepad != 0;
+    if( On != GPadsOn )
+    {
+        GPadsOn = On;
+        debugf( NAME_Log, TEXT("SDL2: game pads %s (UseGamepad)"), On ? TEXT("on") : TEXT("off") );
+        if( !On )
+        {
+            if( GPad )
+                ClosePad( V );
+        }
+        else
+            OpenFirstPad( V );
+    }
+}
+
+// A pad event of SDL's.
+static void PadEvent( USDL2Viewport* V, const SDL_Event& Ev )
+{
+    switch( Ev.type )
+    {
+    case SDL_CONTROLLERDEVICEADDED:
+        // (UseGamepad off: the pad stays closed, and opens when the switch comes back on.)
+        if( !GPad && V->GetOuterUSDL2Client()->UseGamepad && SDL_IsGameController( Ev.cdevice.which )
+            && OpenPad( V, Ev.cdevice.which ) )
+        {
+#if defined(__EMSCRIPTEN__)
+            PadHeldAtConnect( V );
+#endif
+        }
+        break;
+
+    case SDL_CONTROLLERDEVICEREMOVED:
+        if( !GPad || Ev.cdevice.which != PadInstance( GPad ) )
+            break;
+        ClosePad( V );
+        debugf( NAME_Log, TEXT("SDL2: game pad disconnected") );
+        if( V->GetOuterUSDL2Client()->UseGamepad )
+            OpenFirstPad( V );
+        break;
+
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_CONTROLLERBUTTONUP:
+    {
+        if( !GPad || Ev.cbutton.which != PadInstance( GPad ) || Ev.cbutton.button >= SDL_CONTROLLER_BUTTON_MAX )
+            break;
+        // The release gives the key the press gave, whatever shows meanwhile.
+        BYTE& Down = GPadDown[Ev.cbutton.button];
+        if( Ev.type == SDL_CONTROLLERBUTTONDOWN && Down == IK_None )
+        {
+            Down = PadButtonKey( Ev.cbutton.button, MenuShown( V ) );
+            if( Down != IK_None )
+                PadKey( V, Down, IST_Press );
+        }
+        else if( Ev.type == SDL_CONTROLLERBUTTONUP && Down != IK_None )
+        {
+            PadKey( V, Down, IST_Release );
+            Down = IK_None;
+        }
+        break;
+    }
+    }
+}
+
+// A stick axis past its dead zone, rescaled from the zone's edge: -1 to 1.
+static FLOAT PadAxis( FLOAT Value )
+{
+    if( Abs(Value) < GPadDeadZone )
+        return 0.f;
+    const FLOAT S = ( Value > 0.f ? Value - GPadDeadZone : Value + GPadDeadZone ) / ( 1.f - GPadDeadZone );
+    return Clamp( S, -1.f, 1.f );
+}
+
+// The menu's cursor moved by the pad for this tick (X, Y: -1 to 1, screen right and down), across the viewport's
+// width in PadCursorSeconds at full tilt. The free mouse places the cursor (UMouseCursor reads WindowsMouseX/Y while
+// the mouse is not captured), the captured one moves it MouseSpeed times its axes: both are moved.
+static void MovePadCursor( USDL2Viewport* V, FLOAT X, FLOAT Y, FLOAT DeltaSeconds )
+{
+    USDL2Client* C = V->GetOuterUSDL2Client();
+    const FLOAT Step = V->SizeX / Max( C->PadCursorSeconds, 0.1f ) * DeltaSeconds;
+    const FLOAT DX = X * Step, DY = Y * Step;
+    if( V->bWindowsMouseAvailable )
+    {
+        V->WindowsMouseX = Clamp( V->WindowsMouseX + DX, 0.f, (FLOAT)V->SizeX );
+        V->WindowsMouseY = Clamp( V->WindowsMouseY + DY, 0.f, (FLOAT)V->SizeY );
+    }
+    const FLOAT Speed = C->MouseSpeed > 0.f ? C->MouseSpeed : 1.f;
+    if( DX != 0.f )
+        V->CauseInputEvent( IK_MouseX, IST_Axis, +DX / Speed );
+    if( DY != 0.f )
+        V->CauseInputEvent( IK_MouseY, IST_Axis, -DY / Speed );  // screen down is the mouse's Y negative
+}
+
+// After the tick's events: the triggers and the sticks from the pad's state. The sticks are rates: the bindings'
+// SpeedBase times this tick's DeltaSeconds and the stick, which ReadInput turns into the tick's axis (x 20 / dt), so
+// full tilt is a movement key's Speed=300 and the same at any frame rate.
+static void PadAxes( USDL2Viewport* V, FLOAT DeltaSeconds )
+{
+    UBOOL Walk = 0;
+    if( GPad )
+    {
+        const UBOOL Menu = MenuShown( V );
+        const FLOAT Scale = 1.f / 32767.f;
+        const UBOOL RT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT ) * Scale > GPadTriggerPress;
+        const UBOOL LT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERLEFT ) * Scale > GPadTriggerPress;
+        if( RT && GPadRT == IK_None )
+        {
+            GPadRT = PadTriggerKey( 1, Menu );
+            PadKey( V, GPadRT, IST_Press );
+        }
+        else if( !RT && GPadRT != IK_None )
+        {
+            PadKey( V, GPadRT, IST_Release );
+            GPadRT = IK_None;
+        }
+        if( LT && GPadLT == IK_None )
+        {
+            GPadLT = PadTriggerKey( 0, Menu );
+            PadKey( V, GPadLT, IST_Press );
+        }
+        else if( !LT && GPadLT != IK_None )
+        {
+            PadKey( V, GPadLT, IST_Release );
+            GPadLT = IK_None;
+        }
+
+        // The move stick's dead zone is radial.
+        const FLOAT SX = Clamp( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_LEFTX ) * Scale, -1.f, 1.f );
+        const FLOAT SY = Clamp( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_LEFTY ) * Scale, -1.f, 1.f );
+        const FLOAT Length = appSqrt( SX * SX + SY * SY );
+        const FLOAT Tilt = Min( Length, 1.f );
+        const UBOOL Out = Length > 0.f && Tilt >= GPadDeadZone;
+        if( DeltaSeconds > 0.f && Menu )
+        {
+            if( Out )
+            {
+                const FLOAT S = ( Tilt - GPadDeadZone ) / ( 1.f - GPadDeadZone ) / Length;
+                MovePadCursor( V, SX * S, SY * S, DeltaSeconds );
+            }
+        }
+        else if( DeltaSeconds > 0.f )
+        {
+            if( Out )
+            {
+                V->CauseInputEvent( IK_PadJoyX, IST_Axis, SX / Length * DeltaSeconds );
+                V->CauseInputEvent( IK_PadJoyY, IST_Axis, -SY / Length * DeltaSeconds );   // stick up is forward
+                Walk = Tilt < V->GetOuterUSDL2Client()->PadWalkTilt;
+            }
+            const FLOAT Yaw   = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTX ) * Scale );
+            const FLOAT Pitch = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTY ) * Scale );
+            if( Yaw != 0.f )
+                V->CauseInputEvent( IK_PadJoyU, IST_Axis, Yaw * DeltaSeconds );
+            if( Pitch != 0.f )
+                V->CauseInputEvent( IK_PadJoyV, IST_Axis, -Pitch * DeltaSeconds );          // stick up looks up
+        }
+    }
+    // The walk is one bit of the player's walk button (bRun), apart from the 1 the Walking key sets: that key's press
+    // and release overwrite the byte, and the stick sets its bit again at the next tick.
+    if( V->Actor && ( Walk || GPadWalking ) )
+    {
+        if( Walk )
+            V->Actor->bRun |= GPadWalkBit;
+        else
+            V->Actor->bRun &= ~GPadWalkBit;
+    }
+    GPadWalking = Walk;
+}
+
+#if !defined(__EMSCRIPTEN__)
+/*-----------------------------------------------------------------------------
+    VIRTUALPAD: a virtual game controller (SDL's virtual joystick) as the pad in use, for a test with no pad attached
+    (a test run's -TESTEXEC). Everything from SDL's game controller on is the real path.
+      VIRTUALPAD ATTACH | DETACH
+      VIRTUALPAD BUTTON <SDL button name> <0|1>   a b x y back guide start leftstick rightstick leftshoulder
+                                                  rightshoulder dpup dpdown dpleft dpright
+      VIRTUALPAD AXIS <SDL axis name> <value>     leftx lefty rightx righty: -32768..32767 (y down is +);
+                                                  lefttrigger righttrigger: 0..32767
+-----------------------------------------------------------------------------*/
+
+// Every SDL controller button and axis, in SDL's own order: with these masks SDL's mapping for a virtual controller
+// makes joystick button/axis i controller button/axis i.
+enum
+{
+    VPAD_BUTTONS    = SDL_CONTROLLER_BUTTON_DPAD_RIGHT + 1,
+    VPAD_AXES       = SDL_CONTROLLER_AXIS_MAX,
+};
+static SDL_Joystick*  GVirtualPad   = NULL;
+static SDL_JoystickID GVirtualPadID = -1;
+
+static void VirtualPadCommand( USDL2Viewport* V, const TCHAR* Cmd, FOutputDevice& Ar )
+{
+    if( ParseCommand(&Cmd,TEXT("ATTACH")) )
+    {
+        if( GVirtualPad )
+        {
+            Ar.Log( TEXT("VIRTUALPAD: attached already") );
+            return;
+        }
+        SDL_VirtualJoystickDesc Desc;
+        SDL_zero( Desc );
+        Desc.version     = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        Desc.type        = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        Desc.naxes       = VPAD_AXES;
+        Desc.nbuttons    = VPAD_BUTTONS;
+        Desc.button_mask = (1u << VPAD_BUTTONS) - 1;
+        Desc.axis_mask   = (1u << VPAD_AXES) - 1;
+        Desc.name        = "VIRTUALPAD virtual pad";
+        const INT Index = SDL_JoystickAttachVirtualEx( &Desc );
+        if( Index < 0 )
+        {
+            Ar.Logf( TEXT("VIRTUALPAD: attach failed: %s"), appFromAnsi(SDL_GetError()) );
+            return;
+        }
+        GVirtualPad   = SDL_JoystickOpen( Index );
+        GVirtualPadID = GVirtualPad ? SDL_JoystickInstanceID( GVirtualPad ) : -1;
+        // A trigger rests at the bottom of its raw range, which the controller reads as 0.
+        if( GVirtualPad )
+        {
+            SDL_JoystickSetVirtualAxis( GVirtualPad, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768 );
+            SDL_JoystickSetVirtualAxis( GVirtualPad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768 );
+        }
+        Ar.Logf( TEXT("VIRTUALPAD: joystick %i, game controller %i"), Index, (INT)SDL_IsGameController(Index) );
+        // It takes the place of the pad in use (its arrival, still queued, then opens nothing).
+        if( V->GetOuterUSDL2Client()->UseGamepad )
+            OpenPad( V, Index );
+        return;
+    }
+    if( ParseCommand(&Cmd,TEXT("DETACH")) )
+    {
+        if( GVirtualPad )
+        {
+            SDL_JoystickClose( GVirtualPad );
+            GVirtualPad = NULL;
+            for( INT i=0; i<SDL_NumJoysticks(); i++ )
+                if( SDL_JoystickGetDeviceInstanceID( i ) == GVirtualPadID )
+                {
+                    SDL_JoystickDetachVirtual( i );
+                    break;
+                }
+            GVirtualPadID = -1;
+        }
+        Ar.Log( TEXT("VIRTUALPAD: detached") );
+        return;
+    }
+    const UBOOL IsButton = ParseCommand(&Cmd,TEXT("BUTTON"));
+    if( IsButton || ParseCommand(&Cmd,TEXT("AXIS")) )
+    {
+        FString Name;
+        ParseToken( Cmd, Name, 0 );
+        INT Value = appAtoi( Cmd );
+        if( !GVirtualPad )
+        {
+            Ar.Log( TEXT("VIRTUALPAD: not attached") );
+            return;
+        }
+        if( IsButton )
+        {
+            const SDL_GameControllerButton B = SDL_GameControllerGetButtonFromString( TCHAR_TO_ANSI(*Name) );
+            if( B == SDL_CONTROLLER_BUTTON_INVALID || (INT)B >= (INT)VPAD_BUTTONS )
+            {
+                Ar.Logf( TEXT("VIRTUALPAD: no button %s"), *Name );
+                return;
+            }
+            SDL_JoystickSetVirtualButton( GVirtualPad, B, Value ? SDL_PRESSED : SDL_RELEASED );
+        }
+        else
+        {
+            const SDL_GameControllerAxis A = SDL_GameControllerGetAxisFromString( TCHAR_TO_ANSI(*Name) );
+            if( A == SDL_CONTROLLER_AXIS_INVALID )
+            {
+                Ar.Logf( TEXT("VIRTUALPAD: no axis %s"), *Name );
+                return;
+            }
+            // SDL maps a trigger's whole raw range onto the controller's 0..32767.
+            if( A == SDL_CONTROLLER_AXIS_TRIGGERLEFT || A == SDL_CONTROLLER_AXIS_TRIGGERRIGHT )
+                Value = appRound( -32768.f + Clamp( Value, 0, 32767 ) * (65535.f / 32767.f) );
+            SDL_JoystickSetVirtualAxis( GVirtualPad, A, (Sint16)Clamp( Value, -32768, 32767 ) );
+        }
+        return;
+    }
+    Ar.Log( TEXT("VIRTUALPAD: ATTACH, DETACH, BUTTON <name> <0|1> or AXIS <name> <value>") );
+}
+#endif
+
 
 /*-----------------------------------------------------------------------------
     Key map initialization.
@@ -370,6 +870,14 @@ void USDL2Viewport::Destroy()
     if( GPendingShot == this )
         GPendingShot = NULL;
 #endif
+    // The pad in use is closed with the viewport, its keys let go of with the input system.
+    if( GPad )
+    {
+        SDL_GameControllerClose( GPad );
+        GPad = NULL;
+        appMemzero( GPadDown, sizeof(GPadDown) );
+        GPadRT = GPadLT = IK_None;
+    }
     // The render device leaves while the window's GL context exists (UViewport::Destroy would make it leave after
     // CloseWindow): its textures are deleted through GL, and gl4es looks the OpenGL ES functions up through SDL then.
     if( RenDev )
@@ -434,6 +942,15 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         if( ParseCommand(&Shot,TEXT("SHOT")) )
         {
             GPendingShot = this;
+            return 1;
+        }
+    }
+#else
+    {
+        const TCHAR* Pad = Cmd;
+        if( ParseCommand(&Pad,TEXT("VIRTUALPAD")) )
+        {
+            VirtualPadCommand( this, Pad, Ar );
             return 1;
         }
     }
@@ -1279,6 +1796,8 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
     GAndroidTouchClickCount = 0;
 #endif
 
+    PadTickStart( this );
+
     SDL_Event Ev;
     while( SDL_PollEvent(&Ev) )
     {
@@ -1286,6 +1805,13 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         {
         case SDL_QUIT:
             GIsRequestingExit = 1;
+            break;
+
+        case SDL_CONTROLLERDEVICEADDED:
+        case SDL_CONTROLLERDEVICEREMOVED:
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+            PadEvent( this, Ev );
             break;
 
         case SDL_WINDOWEVENT:
@@ -1471,6 +1997,8 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         }
     }
 
+    PadAxes( this, DeltaSeconds );
+
 #if defined(__ANDROID__)
     // The touch overlay's input since the last tick.
     {
@@ -1487,10 +2015,8 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         GAndroidEdgeCount = 0;
         SDL_AtomicUnlock( &GAndroidTouchLock );
 
-        // A menu is up while the console does not draw the world (the game's menus) or the level is paused: the
-        // overlay then passes touches on to SDL.
-        GAndroidMenuVisible = bShowWindowsMouse || ( Console && Console->bNoDrawWorld )
-            || ( Actor && Actor->XLevel && Actor->XLevel->IsPaused() );
+        // While a menu is up the overlay passes touches on to SDL.
+        GAndroidMenuVisible = MenuShown( this ) ? true : false;
         // On a menu the mouse is not captured: SDL's relative mode drops a touch's position, and the menu's cursor
         // follows the Windows mouse only while it is free.
         if( GAndroidMenuVisible && ( MouseCaptured || !bWindowsMouseAvailable ) )

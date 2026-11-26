@@ -250,6 +250,7 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 #if !U2_STOCK_ABI
 	void UpdateMusicStream();
 	void StopMusicStream();
+	ALCcontext* CreateContext( ALCdevice* Device, INT* Caps );
 #endif
 
 	// Dynamic binding.
@@ -375,5 +376,12 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 
 #define AUTO_INITIALIZE_REGISTRANTS_ALAUDIO	\
 	UALAudioSubsystem::StaticClass();
+
+// The audio context Init makes: natively with OpenAL Soft's HRTF as the ini says (CreateContext).
+#if U2_RETAIL && !U2_STOCK_ABI
+#define ALAUDIO_CREATE_CONTEXT(Device,Caps) CreateContext( Device, Caps )
+#else
+#define ALAUDIO_CREATE_CONTEXT(Device,Caps) alcCreateContext( Device, Caps )
+#endif
 
 #endif

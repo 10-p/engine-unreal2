@@ -35,11 +35,19 @@ void USDL2Client::StaticConstructor()
     new(GetClass(),TEXT("BorderlessFullscreen"), RF_Public)UBoolProperty(CPP_PROPERTY(BorderlessFullscreen), TEXT("Display"), CPF_Config );
     // The web's WebGL context version (USDL2Viewport::ResizeViewport); read by nothing natively.
     new(GetClass(),TEXT("WebGLVersion"),      RF_Public)UIntProperty (CPP_PROPERTY(WebGLVersion),      TEXT("Display"), CPF_Config );
+    // SDL's game controllers (USDL2Viewport::UpdateInput), read every tick. Not the retail WinDrv's UseJoystick: that
+    // was DirectInput's, False in the retail inis, which the launcher carries over into this section.
+    new(GetClass(),TEXT("UseGamepad"),        RF_Public)UBoolProperty (CPP_PROPERTY(UseGamepad),        TEXT("Joystick"), CPF_Config );
+    new(GetClass(),TEXT("PadCursorSeconds"),  RF_Public)UFloatProperty(CPP_PROPERTY(PadCursorSeconds),  TEXT("Joystick"), CPF_Config );
+    new(GetClass(),TEXT("PadWalkTilt"),       RF_Public)UFloatProperty(CPP_PROPERTY(PadWalkTilt),       TEXT("Joystick"), CPF_Config );
+    UseGamepad              = 1;
+    PadCursorSeconds        = 2.0f;
+    PadWalkTilt             = 0.5f;
 
 #if U2_RETAIL
     // The retail WinDrv's settings (stock UWindowsClient::StaticConstructor 0x11101090) that mean something here:
     // StartupFullscreen (above) and RemapMouseEvents. Its joystick settings (UseJoystick, DeadZoneXYZ, DeadZoneRUV,
-    // InvertVertical, ScaleXYZ, ScaleRUV) are DirectInput's and have no SDL counterpart yet.
+    // InvertVertical, ScaleXYZ, ScaleRUV) are DirectInput's: SDL's game controllers have their own (UseGamepad, above).
     new(GetClass(),TEXT("RemapMouseEvents"),  RF_Public)UBoolProperty(CPP_PROPERTY(RemapMouseEvents),  TEXT("Display"), CPF_Config );
 
     // Compiled defaults: the retail Default.ini's [WinDrv.WindowsClient] (the launcher also copies that section of
@@ -137,12 +145,15 @@ void USDL2Client::Init( UEngine* InEngine )
     // Init base.
     UClient::Init( InEngine );
 
-    const Uint32 SDL2DrvInitFlags = SDL_INIT_VIDEO;
+    // The game-controller subsystem (it brings the joystick one) makes SDL send SDL_CONTROLLER* events: pads already
+    // connected arrive as SDL_CONTROLLERDEVICEADDED like later ones (USDL2Viewport::UpdateInput).
+    const Uint32 SDL2DrvInitFlags = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
     if (SDL_Init(SDL2DrvInitFlags) == -1)
     {
         const TCHAR *err = appFromAnsi(SDL_GetError());
         appErrorf(TEXT("Couldn't initialize SDL2: %s\n"), err);
     }
+    debugf( NAME_Log, TEXT("SDL2Client: game pads %s (UseGamepad)"), UseGamepad ? TEXT("on") : TEXT("off") );
 
     // Enable text input events for console/chat.
     SDL_EventState(SDL_TEXTINPUT, SDL_ENABLE);
@@ -179,7 +190,7 @@ void USDL2Client::Destroy()
     // Shut down GRenDev.
     Engine->GRenDev->Exit(NULL);
 
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
 
     debugf( NAME_Exit, TEXT("SDL2 client shut down") );
     Super::Destroy();

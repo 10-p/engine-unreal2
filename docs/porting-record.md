@@ -802,6 +802,30 @@ Reference: the stock retail `WinDrv.dll`, decompiled whole into `analysis/ghidra
   the shutdown (10) and SIGINT in play (3) ended with 0, two SIGTERMs 50 ms apart with 143 or 0 (the second after the
   log had closed); TutA 300 ticks 15110 and m01a 1805 ticks 27828 on all three before and after. The five goals
   (`u2-goals.scn`) on all three: the game leaves on the scenario's SIGTERM with its log closed.
+- Game pads (`Source/SDL2Drv/Src/SDL2Viewport.cpp`, `SDL2Client.cpp`; engine-ut2004's path, for the retail game's
+  input): SDL's game controllers on every target (SDL_INIT_GAMECONTROLLER), one pad, hot-plug, the web's listing press
+  as a tap. The retail game's DirectInput joystick (stock WinDrv `UpdateInput` 0x11104430: buttons `IK_Joy1..16`, axes
+  through `UInput::DirectAxis`) was off in the retail inis and its `DefUser.ini` bindings commented out. The pad sends
+  the retail `EInputKey`'s keys: `JoyX`/`JoyY` are 0xE0/0xE1 there (XMP's C++ enum has them at 0xF0), `JoyU`/`JoyV`
+  0xE8/0xE9; the sticks as `IST_Axis` events of `stick * DeltaSeconds`, which the retail `Axis ... SpeedBase=` command
+  (stock 0x10398eb0) adds times SpeedBase whatever the action, so `SpeedBase=300` makes full tilt a movement key's
+  `Speed=300` and turns 253 degrees a second (aTurn x 20/dt x FOVScale x 0.24, 32 units a second each). The D-pad gives
+  the digit keys: U2Dialog's player controller takes a conversation's choice from the UI console's key events
+  (`ADialogControllerPlayer::ProcessKey`, digits only), so no pad key can reach it otherwise. The menus are the UI's,
+  mouse-driven (no focus navigation): the stick moves the `UMouseCursor` (its axes times `MouseSpeed` while the mouse is
+  captured, `WindowsMouseX/Y` while it is free) and A is the left button, while the console draws no world or the level
+  is paused (`CodeMonkey.Pause` does both for the menus; the Android overlay's test, now shared). The switch is
+  `UseGamepad`, not `UseJoystick`: the launcher copies the retail `[WinDrv.WindowsClient] UseJoystick=False` into the
+  section. The launcher adds `DefUser.ini`'s `Joy` bindings a `User.ini` lacks. XMP: no.
+- `ReplaceWindowsDevices` crashed in a fresh tree when adding `[SDL2Drv.SDL2Client]` to the ini moved the
+  `[WinDrv.WindowsClient]` section its loop read (a TMap of sections grows in place or not, as the heap has it): the
+  section copied into is made first. XMP: no.
+- Check, native64, m01a test run with `VIRTUALPAD` at fixed ticks (`-TESTPROBE=PlayerController` for the place, the
+  view and `bRun`): the opening cut-scene takes the pad as it takes the keys; then the left stick forward 2 s walks 521
+  units along the view, a tilt of 0.27 walks 156 (bRun's 0x40 set), the right stick at full tilt turns 46050 units in
+  30 ticks (253 degrees a second), at half tilt 106, up to the pitch limit; RT fires; Start opens the main menu, the
+  stick moves the cursor onto LOAD GAME and A opens it, B goes back and B closes it; the left stick's X strafes right;
+  D-pad up selects weapon 1.
 
 ## Rendering (OpenGLDrv, GL4ES): the retail render interface and Golem drawing
 
@@ -1106,6 +1130,12 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   static library into Engine.dll (default: DirectMusic, as the stock), for an A/B in the game; a separate `--out`
   folder, because a define change does not make build.py recompile. Not done: no game run with either (no wine here);
   native link left to the build stages. XMP: no.
+- HRTF (`Source/ALAudio/Src/ALAudioRetail.cpp`, native builds only: `UALAudioSubsystem::CreateContext`, which `Init`
+  calls through `ALAUDIO_CREATE_CONTEXT`, the stock `alcCreateContext` in the stock-ABI build, whose ALAudio objects
+  stay the same): `[ALAudio.ALAudioSubsystem] UseHRTF`, read from the ini (no property: the class keeps the stock
+  one's), is asked of OpenAL Soft on or off where the library has `ALC_SOFT_HRTF`, with `ALC_STEREO_HRTF_SOFT` when
+  on; for the frontend's "Headphone audio" switch, as engine-ut2004's. Check, native64 m01a with the null backend:
+  `UseHRTF=True` logs "HRTF requested" and "HRTF is ACTIVE", without it "off" and "inactive". XMP: no.
 
 ## 64-bit (LP64)
 

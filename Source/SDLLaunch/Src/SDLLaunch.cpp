@@ -191,6 +191,8 @@ static void ReplaceWindowsDevices()
 			debugf( NAME_Init, TEXT("ViewportManager=%s is not in this build -> SDL2Drv.SDL2Client"), *Viewport );
 			GConfig->SetString( TEXT("Engine.Engine"), TEXT("ViewportManager"), TEXT("SDL2Drv.SDL2Client"), TEXT("System") );
 
+			// The section copied into exists first: adding a section to the ini moves the ones it holds.
+			GConfig->GetSectionPrivate( TEXT("SDL2Drv.SDL2Client"), 1, 0, TEXT("System") );
 			TMultiMap<FString,FString>* WinSection = GConfig->GetSectionPrivate( TEXT("WinDrv.WindowsClient"), 0, 1, TEXT("System") );
 			if( WinSection )
 			{
@@ -253,6 +255,40 @@ static void ReplaceWindowsDevices()
 
 	unguard;
 }
+
+//
+// A User.ini made before the game pad had bindings: the pad's keys (the Joy ones) that DefUser.ini's [Engine.Input]
+// binds and User.ini's does not have at all are added to it, so that the pad does what DefUser.ini says. A key the
+// player has, bound or empty, stays as it is.
+//
+static void AddPadBindings()
+{
+	guard(AddPadBindings);
+	// (Copied out first: reading another ini adds it to the cache, which moves the sections the cache holds.)
+	TArray<FString> Keys, Values;
+	TMultiMap<FString,FString>* Defaults = GConfig->GetSectionPrivate( TEXT("Engine.Input"), 0, 1, TEXT("DefUser.ini") );
+	if( !Defaults )
+		return;
+	for( TMultiMap<FString,FString>::TIterator It(*Defaults); It; ++It )
+		if( appStrnicmp( *It.Key(), TEXT("Joy"), 3 )==0 )
+		{
+			new(Keys) FString( It.Key() );
+			new(Values) FString( It.Value() );
+		}
+	INT Added = 0;
+	for( INT i=0; i<Keys.Num(); i++ )
+	{
+		FString Existing;
+		if( !GConfig->GetString( TEXT("Engine.Input"), *Keys(i), Existing, TEXT("User") ) )
+		{
+			GConfig->SetString( TEXT("Engine.Input"), *Keys(i), *Values(i), TEXT("User") );
+			Added++;
+		}
+	}
+	if( Added )
+		debugf( NAME_Init, TEXT("[Engine.Input]: %i game pad bindings of DefUser.ini added to the user ini"), Added );
+	unguard;
+}
 #endif
 
 /*-----------------------------------------------------------------------------
@@ -283,6 +319,7 @@ static UEngine* InitEngine()
 
 #if U2_RETAIL
 	ReplaceWindowsDevices();
+	AddPadBindings();
 #endif
 
 	// Update first-run.

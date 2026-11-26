@@ -129,7 +129,8 @@ and the calls through untyped function pointers that a wasm build checks).
 
 ALAudio plays through OpenAL Soft (`10-p/openal-soft-web`): on Linux `libopenal.so.1` beside the program, on Android
 `libopenal.so` in the APK (OpenSL ES). It is loaded when the audio device starts, after the engine's allocator
-exists. The game's DirectMusic music (`Music/*.con`) plays through U2Music (`Thirdparty/U2Music`), a portable player
+exists. `[ALAudio.ALAudioSubsystem] UseHRTF` (off when absent) asks OpenAL Soft for HRTF, or for none, when ALAudio
+makes its context; the log says what was asked and what the library did (`ALAudio: HRTF is ACTIVE`). The game's DirectMusic music (`Music/*.con`) plays through U2Music (`Thirdparty/U2Music`), a portable player
 of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_PORTABLE_MUSIC=1` on Engine).
 
 ### Render devices
@@ -151,7 +152,35 @@ frontend engines' set): `WHEREAMI`, `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]` (th
 and `FPSLOG [<seconds>]` (`[Engine.GameEngine] FpsLogSeconds`: the frame rate in the log), and on the web `FLUSHCONFIG` (the inis written out now). The test run of `Source/Engine/Inc/UnLaunchTest.h`
 (`-TESTRUN` with `-TESTSHOTS=`, `-TESTEXEC=`, `-TESTEXIT=`, `-TESTPAWN=`, `-TESTRANDCHECK`, `-TESTRANDTRACE=`) runs
 the same in both launchers. The default inis the engine starts from are in `Engine/Config`
-([Engine/Config/README.md](Engine/Config/README.md)).
+([Engine/Config/README.md](Engine/Config/README.md)); a `User.ini` without the game pad's bindings gets the `Joy` keys
+of `DefUser.ini`'s `[Engine.Input]` it lacks at the start.
+
+### Game pads
+
+SDL2Drv reads game pads through SDL's game controllers on every target (`Source/SDL2Drv/Src/SDL2Viewport.cpp`): one
+pad, the first connected, opened and closed as pads come and go; `[SDL2Drv.SDL2Client] UseGamepad` (on by default,
+read every tick) turns pads off. In play the pad gives keys of the retail game's `EInputKey`, which `DefUser.ini`'s
+`[Engine.Input]` binds:
+
+| Control | Key | `DefUser.ini` |
+|---|---|---|
+| left stick | `JoyX` (right), `JoyY` (forward) | `Axis aStrafe`, `Axis aBaseY`, `SpeedBase=300`: full tilt is the movement keys' speed |
+| right stick | `JoyU` (right), `JoyV` (up) | `Axis aTurn`, `Axis aLookUp`, `SpeedBase=300`: 253 degrees a second at full tilt |
+| RT, LT | `Joy1`, `Joy3` | Fire, AltFire |
+| A, B, X, Y | `Joy2`, `Joy4`, `Joy5`, `Joy6` | Jump, Duck, Use, Reload |
+| Back, L3, R3 | `Joy7`, `Joy8`, `Joy9` | the objectives (`SendEvent ToggleObjectives`), Walking, CenterView |
+| LB, RB | `Joy11`, `Joy12` | `PrevWeapon \| ZoomIn`, `NextWeapon \| ZoomOut` |
+| Start | Escape | the menus (`SendEvent ShowMenus`); it skips a cut-scene |
+| D-pad up, right, down, left | 1, 2, 3, 4 | the keyboard's weapons (`SwitchWeapon`), and a conversation's numbered choices |
+
+The sticks are read from the pad's state every tick and sent as rates (the tick's `DeltaSeconds` times the stick):
+the move stick has a radial dead zone of 0.12 and gives its direction at full length out of it, and tilted less than
+`PadWalkTilt` (0.5) it walks; the look stick is rescaled from each axis's dead zone. While a menu is up (the console
+draws no world, or the level is paused) the left stick moves the menu's cursor (across the screen in
+`PadCursorSeconds`, 2), A and RT click, LT is the right mouse button and B is Escape. On the web the press that made
+the browser list the pad is given to the game as a tap. Natively, `VIRTUALPAD ATTACH | DETACH | BUTTON <name> <0|1> |
+AXIS <name> <value>` drives an SDL virtual pad (SDL's button and axis names; axes -32768 to 32767, triggers 0 to
+32767), so a test run checks the pad with `-TESTEXEC=`.
 
 ### Run trees
 
@@ -312,7 +341,7 @@ click. They talk to the engine through SDL2Drv's natives (`nativeIsMenuVisible`,
 `nativeTouchButton`, `nativeGyroLook`, `Source/SDL2Drv/Src/SDL2Viewport.cpp`), applied once a tick: the stick as the
 strafe and move keys held at its tilt, the drag as the mouse, the buttons as the keys the game's `DefUser.ini` binds
 (left and right mouse, Space, C, `]` for the next weapon, Escape), the gyro as the player's turn. The overlay stands
-aside while the level is paused, as the menus pause it. A game folder whose `Unreal2.ini` names `D3DDrv` or
+aside while the level is paused, as the menus pause it. A game pad works as on Linux ("Game pads"). A game folder whose `Unreal2.ini` names `D3DDrv` or
 `OpenGLDrv` gets `GL4ESDrv.GL4ESRenderDevice` from the launcher's device replacement.
 
 ## The web
