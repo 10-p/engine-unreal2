@@ -249,12 +249,13 @@ u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
 # engine's Karma actors). Declared here, made available just before the packages, so it is compiled with the global
 # options above. Pinned to the main revision with the generator repairs Unreal II needed (CxSmallSort's destructors,
 # vtable call and LP64 records, MdtPartition's added-constraint index, MstUtils' contact group store, the calls through
-# untyped pointers that wasm checks; code UT2004 never enters), on top of the LP64 repairs, the 64-bit capsule line
-# checks (IxSphylLineSegment: shooting a ragdoll) among them; -DKARMA_DECOMP_GIT_TAG=main follows the branch as
-# engine-ut2004 does. A local checkout (U2_DEPS_DIR) at another revision is reported.
+# untyped pointers that wasm checks; code UT2004 never enters) and with GlmLib.dll's skeletal joint (MdtSkeletalGlm),
+# on top of the LP64 repairs, the 64-bit capsule line checks (IxSphylLineSegment: shooting a ragdoll) among them;
+# -DKARMA_DECOMP_GIT_TAG=main follows the branch as engine-ut2004 does. A local checkout (U2_DEPS_DIR) at another
+# revision is reported.
 set(KARMA_DECOMP_GIT_REPOSITORY "https://github.com/10-p/metoolkit-karma-decomp.git"
     CACHE STRING "metoolkit-karma-decomp git remote (the recovered Karma + its SDK)")
-set(KARMA_DECOMP_GIT_TAG "9e2d5233df708ee8ef5d795093e14bd603fa295e"
+set(KARMA_DECOMP_GIT_TAG "74410b7ba5a5d4b83099a88761595af61fdf2702"
     CACHE STRING "metoolkit-karma-decomp git ref (a commit: pinned; a branch name follows it)")
 if(KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
   set(_karma_shallow FALSE)	# (a shallow clone needs a branch or tag name)
@@ -564,8 +565,9 @@ include(U2Package)
 u2_package(Feast LIST feast PUBLIC_INCLUDES ${CMAKE_SOURCE_DIR}/Thirdparty/Feast/Inc)
 
 # Golem (GlmLib), the retail game's mesh and animation library: the standalone set (GLM_HYBRID=0) without the
-# hybrid's hooks and forwarders and without the tool stubs.
-u2_package(GlmLib LIST GlmLibSA DEPS Feast metoolkit_decomp::all DEFINES GLM_HYBRID=0)
+# hybrid's hooks and forwarders and without the tool stubs. Its ragdoll joints are the recovered Karma's
+# MdtSkeletalGlm, GlmLib.dll's own revision of the skeletal joint (GLM_KARMA_SKELETAL_GLM).
+u2_package(GlmLib LIST GlmLibSA DEPS Feast metoolkit_decomp::all DEFINES GLM_HYBRID=0 GLM_KARMA_SKELETAL_GLM=1)
 
 add_subdirectory(Source/Core)
 add_subdirectory(Source/Engine)

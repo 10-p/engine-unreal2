@@ -19,6 +19,9 @@
 #include "McdPrimitives.h"
 #include "Mst.h"
 #endif
+#if GLM_KARMA_SKELETAL_GLM
+#include "MdtSkeletalGlm.h"
+#endif
 
 namespace GLM
 {
@@ -33,6 +36,15 @@ namespace GLM
 #else
 	#define KARMA_FN(Ret,Name,Address,Params,Args) \
 		static inline Ret Karma##Name Params { return ((Ret (__stdcall*) Params)&Name) Args; }
+#endif
+
+// GlmLib.dll's skeletal joint is its own revision of Karma's MdtSkeletal (the sine and cosine of each half limit
+// angle). The recovered Karma carries it as MdtSkeletalGlm (GLM_KARMA_SKELETAL_GLM); the SDK's libraries do not.
+#if !GLM_HYBRID && GLM_KARMA_SKELETAL_GLM
+	#define KARMA_SKELETAL_FN(Ret,Name,GlmName,Address,Params,Args) \
+		static inline Ret Karma##Name Params { return ((Ret (__stdcall*) Params)&GlmName) Args; }
+#else
+	#define KARMA_SKELETAL_FN(Ret,Name,GlmName,Address,Params,Args) KARMA_FN(Ret,Name,Address,Params,Args)
 #endif
 
 KARMA_FN( void*, MdtWorldCreate, 0x101ca7a0, (int MaxBodies, int MaxConstraints, float LinearScale, float AngularScale), (MaxBodies, MaxConstraints, LinearScale, AngularScale) )
@@ -97,17 +109,17 @@ KARMA_FN( void*, MdtConeLimitQuaConstraint, 0x101ced80, (void* Joint), (Joint) )
 KARMA_FN( void, MdtConeLimitSetConeHalfAngle, 0x101cedb0, (void* Joint, float Angle), (Joint, Angle) )
 KARMA_FN( void, MdtConeLimitSetStiffness, 0x101cede0, (void* Joint, float Stiffness), (Joint, Stiffness) )
 KARMA_FN( void, MdtConeLimitSetDamping, 0x101cee10, (void* Joint, float Damping), (Joint, Damping) )
-KARMA_FN( void*, MdtSkeletalCreate, 0x101ce580, (void* World), (World) )
-KARMA_FN( void*, MdtSkeletalQuaConstraint, 0x101ce680, (void* Joint), (Joint) )
-KARMA_FN( void, MdtSkeletalSetConePrimaryLimitAngle, 0x101ceba0, (void* Joint, float Angle), (Joint, Angle) )
-KARMA_FN( void, MdtSkeletalSetConeSecondaryLimitAngle, 0x101cebd0, (void* Joint, float Angle), (Joint, Angle) )
-KARMA_FN( void, MdtSkeletalSetTwistLimitAngle, 0x101cec60, (void* Joint, float Angle), (Joint, Angle) )
-KARMA_FN( void, MdtSkeletalSetConeStiffness, 0x101cec00, (void* Joint, float Stiffness), (Joint, Stiffness) )
-KARMA_FN( void, MdtSkeletalSetConeDamping, 0x101cec20, (void* Joint, float Damping), (Joint, Damping) )
-KARMA_FN( void, MdtSkeletalSetTwistStiffness, 0x101cec90, (void* Joint, float Stiffness), (Joint, Stiffness) )
-KARMA_FN( void, MdtSkeletalSetTwistDamping, 0x101cecb0, (void* Joint, float Damping), (Joint, Damping) )
-KARMA_FN( void, MdtSkeletalSetConeOption, 0x101ceb80, (void* Joint, int Option), (Joint, Option) )
-KARMA_FN( void, MdtSkeletalSetTwistOption, 0x101cec40, (void* Joint, int Option), (Joint, Option) )
+KARMA_SKELETAL_FN( void*, MdtSkeletalCreate, MdtSkeletalGlmCreate, 0x101ce580, (void* World), (World) )
+KARMA_SKELETAL_FN( void*, MdtSkeletalQuaConstraint, MdtSkeletalGlmQuaConstraint, 0x101ce680, (void* Joint), (Joint) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetConePrimaryLimitAngle, MdtSkeletalGlmSetConePrimaryLimitAngle, 0x101ceba0, (void* Joint, float Angle), (Joint, Angle) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetConeSecondaryLimitAngle, MdtSkeletalGlmSetConeSecondaryLimitAngle, 0x101cebd0, (void* Joint, float Angle), (Joint, Angle) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetTwistLimitAngle, MdtSkeletalGlmSetTwistLimitAngle, 0x101cec60, (void* Joint, float Angle), (Joint, Angle) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetConeStiffness, MdtSkeletalGlmSetConeStiffness, 0x101cec00, (void* Joint, float Stiffness), (Joint, Stiffness) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetConeDamping, MdtSkeletalGlmSetConeDamping, 0x101cec20, (void* Joint, float Damping), (Joint, Damping) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetTwistStiffness, MdtSkeletalGlmSetTwistStiffness, 0x101cec90, (void* Joint, float Stiffness), (Joint, Stiffness) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetTwistDamping, MdtSkeletalGlmSetTwistDamping, 0x101cecb0, (void* Joint, float Damping), (Joint, Damping) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetConeOption, MdtSkeletalGlmSetConeOption, 0x101ceb80, (void* Joint, int Option), (Joint, Option) )
+KARMA_SKELETAL_FN( void, MdtSkeletalSetTwistOption, MdtSkeletalGlmSetTwistOption, 0x101cec40, (void* Joint, int Option), (Joint, Option) )
 KARMA_FN( void*, MdtLimitGetLowerLimit, 0x101ceff0, (void* Limit), (Limit) )
 KARMA_FN( void*, MdtLimitGetUpperLimit, 0x101cf000, (void* Limit), (Limit) )
 KARMA_FN( void, MdtSingleLimitSetStop, 0x101ceeb0, (void* Limit, float Stop), (Limit, Stop) )

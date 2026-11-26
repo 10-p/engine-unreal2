@@ -47,6 +47,7 @@
 #include "Mst.h"
 #include "MeAssetDB.h"
 #include "MeAssetFactory.h"
+#include "MdtSkeletalGlm.h"
 
 /*-----------------------------------------------------------------------------
 	The trace.

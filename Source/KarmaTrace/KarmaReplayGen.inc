@@ -892,14 +892,14 @@ static void kr_MdtSingleLimitSetStop( KrEvent& E )
 static void kr_MdtSkeletalCreate( KrEvent& E )
 {
 	void* w = kr_h( E, "w", 0 );
-	void* kr_r = (void*)MdtSkeletalCreate( (MdtWorldID)w );
+	void* kr_r = (void*)MdtSkeletalGlmCreate( (MdtWorldID)w );
 	kr_result( E, "r", kr_r );
 }
 
 static void kr_MdtSkeletalQuaConstraint( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
-	void* kr_r = (void*)MdtSkeletalQuaConstraint( (MdtSkeletalID)j );
+	void* kr_r = (void*)MdtSkeletalGlmQuaConstraint( (MdtSkeletalGlmID)j );
 	kr_result( E, "r", kr_r );
 }
 
@@ -907,63 +907,63 @@ static void kr_MdtSkeletalSetConeDamping( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal kd = kr_f( E, "kd", 1 );
-	MdtSkeletalSetConeDamping( (MdtSkeletalID)j, kd );
+	MdtSkeletalGlmSetConeDamping( (MdtSkeletalGlmID)j, kd );
 }
 
 static void kr_MdtSkeletalSetConeOption( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	long co = kr_i( E, "co", 1 );
-	MdtSkeletalSetConeOption( (MdtSkeletalID)j, (MdtSkeletalConeOption)co );
+	MdtSkeletalGlmSetConeOption( (MdtSkeletalGlmID)j, (MdtSkeletalConeOption)co );
 }
 
 static void kr_MdtSkeletalSetConePrimaryLimitAngle( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal theta = kr_f( E, "theta", 1 );
-	MdtSkeletalSetConePrimaryLimitAngle( (MdtSkeletalID)j, theta );
+	MdtSkeletalGlmSetConePrimaryLimitAngle( (MdtSkeletalGlmID)j, theta );
 }
 
 static void kr_MdtSkeletalSetConeSecondaryLimitAngle( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal theta = kr_f( E, "theta", 1 );
-	MdtSkeletalSetConeSecondaryLimitAngle( (MdtSkeletalID)j, theta );
+	MdtSkeletalGlmSetConeSecondaryLimitAngle( (MdtSkeletalGlmID)j, theta );
 }
 
 static void kr_MdtSkeletalSetConeStiffness( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal kp = kr_f( E, "kp", 1 );
-	MdtSkeletalSetConeStiffness( (MdtSkeletalID)j, kp );
+	MdtSkeletalGlmSetConeStiffness( (MdtSkeletalGlmID)j, kp );
 }
 
 static void kr_MdtSkeletalSetTwistDamping( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal kd = kr_f( E, "kd", 1 );
-	MdtSkeletalSetTwistDamping( (MdtSkeletalID)j, kd );
+	MdtSkeletalGlmSetTwistDamping( (MdtSkeletalGlmID)j, kd );
 }
 
 static void kr_MdtSkeletalSetTwistLimitAngle( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal theta = kr_f( E, "theta", 1 );
-	MdtSkeletalSetTwistLimitAngle( (MdtSkeletalID)j, theta );
+	MdtSkeletalGlmSetTwistLimitAngle( (MdtSkeletalGlmID)j, theta );
 }
 
 static void kr_MdtSkeletalSetTwistOption( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	long to = kr_i( E, "to", 1 );
-	MdtSkeletalSetTwistOption( (MdtSkeletalID)j, (MdtSkeletalTwistOption)to );
+	MdtSkeletalGlmSetTwistOption( (MdtSkeletalGlmID)j, (MdtSkeletalTwistOption)to );
 }
 
 static void kr_MdtSkeletalSetTwistStiffness( KrEvent& E )
 {
 	void* j = kr_h( E, "j", 0 );
 	MeReal kp = kr_f( E, "kp", 1 );
-	MdtSkeletalSetTwistStiffness( (MdtSkeletalID)j, kp );
+	MdtSkeletalGlmSetTwistStiffness( (MdtSkeletalGlmID)j, kp );
 }
 
 static void kr_MdtUniversalCreate( KrEvent& E )

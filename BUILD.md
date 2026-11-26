@@ -104,8 +104,11 @@ taken from there, so a configure needs no network when the folder is complete;
 The retail game's physics (Golem's ragdolls, the engine's Karma actors) is MathEngine's Karma 1.2. The native build
 links the recovered portable C (`10-p/metoolkit-karma-decomp`), with `WITH_KARMA=1` and `ME_FORCE_CDECL=1` for every
 module and the fetched repository's `metoolkit/include` as the SDK headers; the recovered C is compiled at `-O0`
-natively (GCC's `-O2` miscompiles two of its matrix loops). Engine and Golem share one copy. The stock-ABI build links
-the SDK's Visual C++ libraries from `Thirdparty/metoolkit`.
+natively (GCC's `-O2` miscompiles two of its matrix loops). Engine and Golem share one copy. Golem's ragdoll joints are
+the recovered Karma's `MdtSkeletalGlm` (`GLM_KARMA_SKELETAL_GLM`, root `CMakeLists.txt`): GlmLib.dll links its own
+revision of Karma's skeletal joint, which keeps the sine and cosine of each half limit angle where the SDK's keeps
+the cosine, and that repository carries it beside the SDK's. The stock-ABI build links the SDK's Visual C++
+libraries from `Thirdparty/metoolkit`, which have the SDK's revision only.
 
 The recovered sources are generated: a defect in them is fixed in that repository's generator and passes its gates,
 and this build pins the revision that has the fix (`KARMA_DECOMP_GIT_TAG`); the fetched source is built as it is. The

@@ -103,6 +103,17 @@ PLACED = {
     ('GlmLib', 0x101cec00): ['MdtSkeletalSetConeStiffness', 'MdtWorldSetMinSafeTime'],
     ('GlmLib', 0x101cec90): ['MdtSkeletalSetTwistStiffness', 'MdtSkeletalSetConeDamping'],
 }
+# GlmLib.dll's skeletal joint is the revision the recovered Karma carries as MdtSkeletalGlm (MdtSkeletalGlm.h): the
+# native build calls MdtSkeletalGlm<X> where the stock GlmLib calls its own MdtSkeletal<X>. Both sides log the SDK
+# name, so the traces compare call for call; the native wrapper wraps the revision's symbol, the replay calls it.
+REVISION = {f'MdtSkeletal{x}': f'MdtSkeletalGlm{x}' for x in (
+    'Create', 'Reset', 'QuaConstraint', 'GetConeOption', 'GetConePrimaryLimitAngle', 'GetConeSecondaryLimitAngle',
+    'GetConeStiffness', 'GetConeDamping', 'GetTwistOption', 'GetTwistLimitAngle', 'GetTwistStiffness',
+    'GetTwistDamping', 'SetConeOption', 'SetConePrimaryLimitAngle', 'SetConeSecondaryLimitAngle', 'SetConeStiffness',
+    'SetConeDamping', 'SetTwistOption', 'SetTwistLimitAngle', 'SetTwistStiffness', 'SetTwistDamping')}
+REVISION['MdtConstraintDCastSkeletal'] = 'MdtConstraintDCastSkeletalGlm'
+REVISION_SDK = {v: k for k, v in REVISION.items()}
+
 # At a folded address whose names differ in their types, the one whose types the hook logs.
 PRIMARY = ['McdModelGetBody', 'MdtBodyGetPosition', 'MdtContactSetPenetration', 'MdtContactGetPenetration']
 
@@ -433,6 +444,14 @@ def emit(funcs, sites, util, wrap_names, report):
     w('};')
     w('#endif')
     w('')
+    w('#if !KT_STOCK')
+    for f in funcs:
+        if f['name'] in REVISION and f['name'] in wrap_names:
+            g = REVISION[f['name']]
+            w(f'#define __real_{f["name"]} __real_{g}')
+            w(f'#define __wrap_{f["name"]} __wrap_{g}')
+    w('#endif')
+    w('')
     for f in funcs:
         name, ret, rk = f['name'], f['ret'], f['rkind']
         conv = 'KT_CDECL' if name in CDECL else 'MEAPI'
@@ -568,7 +587,9 @@ def emit_replay(funcs, wrap_names):
             else:
                 w(f'\tvoid* {n} = kr_h( E, "{n}", {idx} );')
                 args.append(f'({bt}){n}')
-        call = f'{name}( {", ".join(args)} )'
+        if name in REVISION:
+            args = [a.replace('(MdtSkeletalID)', '(MdtSkeletalGlmID)') for a in args]
+        call = f'{REVISION.get(name, name)}( {", ".join(args)} )'
         rk = f['rkind']
         if rk in ('h', 'hn', 'rv3') or (rk and (rk.startswith('fn:') or rk.startswith('cb:'))):
             w(f'\tvoid* kr_r = (void*){call};')
@@ -599,7 +620,7 @@ def main():
     o = ap.parse_args()
 
     protos = parse_headers(o.sdk)
-    native = native_boundary(o.native_build)
+    native = sorted({REVISION_SDK.get(n, n) for n in native_boundary(o.native_build)})
     stock = stock_boundary(o.retail, o.karma_names)
 
     # The function set: the native boundary, and every stock target named by a function the native set has (a
@@ -681,7 +702,7 @@ def main():
     hdr = ['/* Stock sites refused: */'] + [f'/*   {r} */' for r in refused] + \
           ['/* Functions without a prototype (not traced): ' + ' '.join(skipped) + ' */', '']
     open(os.path.join(o.out, 'KarmaTraceGen.inc'), 'w').write(text.replace('\n\n', '\n' + '\n'.join(hdr) + '\n', 1))
-    wrapped = [f['name'] for f in funcs if f['name'] in nat]
+    wrapped = [REVISION.get(f['name'], f['name']) for f in funcs if f['name'] in nat]
     open(os.path.join(o.out, 'KarmaTraceWrap.txt'), 'w').write('\n'.join(wrapped) + '\n')
     open(os.path.join(o.out, 'KarmaReplayGen.inc'), 'w').write(emit_replay(funcs, nat))
     print(f'gen.py: {len(funcs)} functions ({len(wrapped)} wrapped natively), '
