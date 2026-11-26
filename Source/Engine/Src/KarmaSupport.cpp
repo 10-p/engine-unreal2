@@ -411,16 +411,17 @@ void MEAPI KInitLevelKarma( ULevel* level )
 		Request->faceNormalsFirst = 1;	// (the request's two words, in the SDK header's order: contactMaxCount, faceNormalsFirst)
 		Request->contactMaxCount = 10;
 
-		// Contacts between two actors (material 0 with 0), and between an actor and the level (0 with 1).
+		// Contacts between two actors (material 0 with 0), and between an actor and the level (0 with 1), both with the
+		// normal-force friction model (stock 0x103596a8 and 0x103596e7 pass 1).
 		MstBridgeSetPerContactCB( level->KBridge, 0, 0, KActorActorPerContactCB );
 		MdtContactParamsID Params = MstBridgeGetContactParams( level->KBridge, 0, 0 );
 		MdtContactParamsSetType( Params, MdtContactTypeFrictionZero );
-		MdtContactParamsSetFrictionModel( Params, MdtFrictionModelBox );
+		MdtContactParamsSetFrictionModel( Params, MdtFrictionModelNormalForce );
 		MdtContactParamsSetFrictionCoeffecient( Params, 0.5f );
 		MstBridgeSetPerContactCB( level->KBridge, 0, 1, KActorWorldPerContactCB );
 		Params = MstBridgeGetContactParams( level->KBridge, 0, 1 );
 		MdtContactParamsSetType( Params, MdtContactTypeFriction2D );
-		MdtContactParamsSetFrictionModel( Params, MdtFrictionModelBox );
+		MdtContactParamsSetFrictionModel( Params, MdtFrictionModelNormalForce );
 		MdtContactParamsSetFrictionCoeffecient( Params, 0.5f );
 		MdtContactParamsSetRestitution( Params, 0.25f );
 
