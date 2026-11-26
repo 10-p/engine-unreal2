@@ -55,6 +55,17 @@ inline	INT Unfix	(INT A)			{return A>>16;};
 #define INV_PI			(0.31830988618)
 #define HALF_PI			(1.57079632679)
 
+#if U2_RETAIL
+// The retail game runs the x87 at 53 bits (DOUBLE): the stock code rounds a value to float only where it stores it.
+// A value as the stock code stores it and reads it back. (Our x87 code keeps floats in registers, and a cast to FLOAT
+// does not round there: only a store does.)
+inline FLOAT appStoredFloat( DOUBLE Value )
+{
+	volatile FLOAT Stored = (FLOAT)Value;
+	return Stored;
+}
+#endif
+
 // Magic numbers for numerical precision.
 #define DELTA			(0.00001f)
 #define SLERP_DELTA		(0.0001f)
@@ -370,6 +381,11 @@ public:
 	{
 		return X==0.f && Y==0.f && Z==0.f;
 	}
+#if U2_RETAIL
+	// (Out of line, UnMath.cpp: the stock modules call Core's copies of these, which round what they return.)
+	UBOOL Normalize();
+	FVector GetNormalized();
+#else
 	UBOOL Normalize()
 	{
 		FLOAT SquareSum = X*X+Y*Y+Z*Z;
@@ -393,6 +409,7 @@ public:
 
 		return FVector(0,0,0);
 	}
+#endif
 	// Expects a unit vector and returns a vector that is sufficiently non parallel ;)
 	FVector GetNonParallel()
 	{
@@ -413,11 +430,15 @@ public:
 	{
 		return FVector(1.f/X,1.f/Y,1.f/Z);
 	}
+#if U2_RETAIL
+	FVector UnsafeNormal() const;	// (UnMath.cpp)
+#else
 	FVector UnsafeNormal() const
 	{
 		FLOAT Scale = 1.f/appSqrt(X*X+Y*Y+Z*Z);
 		return FVector( X*Scale, Y*Scale, Z*Scale );
 	}
+#endif
 	FVector GridSnap( const FVector& Grid )
 	{
 		return FVector( FSnap(X, Grid.X),FSnap(Y, Grid.Y),FSnap(Z, Grid.Z) );
@@ -1341,14 +1362,32 @@ public:
 	{
 		return FVector( X.GetMax(), Y.GetMax(), Z.GetMax() );
 	}
+#if U2_RETAIL
+	// (Stock Core 0x101053c0 / 0x10105420 draw Y first, then X, then Z; clang would draw Z, Y, X.)
 	FVector GetRand() const
 	{
-		return FVector( X.GetRand(), Y.GetRand(), Z.GetRand() );		
+		FLOAT RY = Y.GetRand();
+		FLOAT RX = X.GetRand();
+		FLOAT RZ = Z.GetRand();
+		return FVector( RX, RY, RZ );
 	}
 	FVector GetSRand() const
 	{
-		return FVector( X.GetSRand(), Y.GetSRand(), Z.GetSRand() );		
-	}	
+		FLOAT RY = Y.GetSRand();
+		FLOAT RX = X.GetSRand();
+		FLOAT RZ = Z.GetSRand();
+		return FVector( RX, RY, RZ );
+	}
+#else
+	FVector GetRand() const
+	{
+		return FVector( X.GetRand(), Y.GetRand(), Z.GetRand() );
+	}
+	FVector GetSRand() const
+	{
+		return FVector( X.GetSRand(), Y.GetSRand(), Z.GetSRand() );
+	}
+#endif
 	int IsNearlyZero() const
 	{
 		return
@@ -1976,6 +2015,7 @@ inline void ASMTransformVector(const FCoords &Coords, const FVector &InVector, F
 // Transform a point by a coordinate system, moving
 // it by the coordinate system's origin if nonzero.
 //
+#if !U2_RETAIL	// (Retail: TransformPointBy and TransformVectorBy out of line in UnMath.cpp, as the stock Core's.)
 inline FVector FVector::TransformPointBy( const FCoords &Coords ) const
 {
 #if ASM_REFS
@@ -2010,6 +2050,7 @@ inline FVector FVector::TransformVectorBy( const FCoords &Coords ) const
 	return FVector(	*this | Coords.XAxis, *this | Coords.YAxis, *this | Coords.ZAxis );
 #endif
 }
+#endif
 
 inline FVector FVector::TransformVectorByTranspose( const FCoords &Coords) const
 {
@@ -2032,10 +2073,12 @@ inline FVector FVector::PivotTransform(const FCoords& Coords) const
 //
 // Mirror a vector about a normal vector.
 //
+#if !U2_RETAIL	// (Retail: UnMath.cpp.)
 inline FVector FVector::MirrorByVector( const FVector& MirrorNormal ) const
 {
 	return *this - MirrorNormal * (2.f * (*this | MirrorNormal));
 }
+#endif
 
 //
 // Mirror a vector about a plane.
@@ -2048,6 +2091,7 @@ inline FVector FVector::MirrorByPlane( const FPlane& Plane ) const
 //
 // Rotate around Axis (assumes Axis.Size() == 1)
 //
+#if !U2_RETAIL	// (Retail: UnMath.cpp.)
 inline FVector FVector::RotateAngleAxis( const INT Angle, const FVector& Axis ) const
 {
 	FLOAT S		= GMath.SinTab(Angle);
@@ -2073,6 +2117,7 @@ inline FVector FVector::RotateAngleAxis( const INT Angle, const FVector& Axis ) 
 		(OMC * ZX - YS) * X + (OMC * YZ + XS) * Y + (OMC * ZZ + C ) * Z
 		);
 }
+#endif
 
 
 /*-----------------------------------------------------------------------------
@@ -2473,6 +2518,18 @@ inline FLOAT FBoxPushOut( const FVector & Normal, const FVector & Size )
 inline FVector VRand()
 {
 	FVector Result;
+#if U2_RETAIL
+	// As the stock modules' copies compute it (ParticleSystems 0x10002220): the game runs the x87 at 53 bits,
+	// each component is stored as a float, then FVector::SizeSquared sums the squares unrounded. Our x87 code
+	// would keep the components unrounded, and a vector on the unit sphere's edge would be kept by one and
+	// thrown away by the other (another count of random draws from then on). DOUBLE is the x87 at 53 bits.
+	do
+	{
+		Result.X = appStoredFloat((DOUBLE)appFrand()*2 - 1);
+		Result.Y = appStoredFloat((DOUBLE)appFrand()*2 - 1);
+		Result.Z = appStoredFloat((DOUBLE)appFrand()*2 - 1);
+	} while( (DOUBLE)Result.X*Result.X + (DOUBLE)Result.Y*Result.Y + (DOUBLE)Result.Z*Result.Z > 1.0 );
+#else
 	do
 	{
 		// Check random vectors in the unit sphere so result is statistically uniform.
@@ -2480,6 +2537,7 @@ inline FVector VRand()
 		Result.Y = appFrand()*2 - 1;
 		Result.Z = appFrand()*2 - 1;
 	} while( Result.SizeSquared() > 1.f );
+#endif
 	return Result.UnsafeNormal();
 }
 
@@ -2518,12 +2576,27 @@ inline FVector VRand()
 //
 inline FVector RandomSpreadVector(FLOAT spread_degrees)
 {
+#if U2_RETAIL
+	// As the stock copies compute it (ParticleSystems 0x100013d0), at the game's 53-bit x87 = DOUBLE: the clamped
+	// pitch stays unrounded, K, pitch, the roll, the radius and the components are stored as floats.
+	DOUBLE max_pitch = spread_degrees * (PI / 180.0f / 2.0f);
+	if( max_pitch < 0.0f )			max_pitch = 0.0f;
+	else if( max_pitch > 180.0f )	max_pitch = 180.0f;
+	FLOAT K = appStoredFloat(1.0 - appCos(max_pitch));
+	FLOAT pitch = appStoredFloat(appAcos( 1.0f - (DOUBLE)appFrand()*K ));
+	FLOAT rand_roll = appStoredFloat((DOUBLE)appFrand() * (2.0 * PI));
+	FLOAT radius = appStoredFloat(appSin(pitch));
+	FLOAT RZ = appStoredFloat(appCos(rand_roll) * radius);
+	FLOAT RY = appStoredFloat(appSin(rand_roll) * radius);
+	return FVector( (FLOAT)appCos(pitch), RY, RZ );
+#else
     FLOAT max_pitch = Clamp<FLOAT>(spread_degrees * (PI / 180.0f / 2.0f),0.0f,180.0f);
     FLOAT K = 1.0f - appCos(max_pitch);
     FLOAT pitch = appAcos(1.0f - appFrand()*K);  // this is the aCDF
     FLOAT rand_roll = appFrand() * (2.0f * PI);
     FLOAT radius = appSin(pitch);
     return FVector(appCos(pitch),radius*appSin(rand_roll),radius*appCos(rand_roll));
+#endif
 }
 
 // Quick and dirty random numbers ( > 10x faster than rand() and 100x worse! )
@@ -2979,10 +3052,12 @@ inline UBOOL FIntersectPlanes2( FVector& I, FVector& D, const FPlane& P1, const 
 //
 // Convert a rotation into a vector facing in its direction.
 //
+#if !U2_RETAIL	// (Retail: UnMath.cpp.)
 inline FVector FRotator::Vector() const
 {
 	return (GMath.UnitCoords / *this).XAxis;
 }
+#endif
 
 /*-----------------------------------------------------------------------------
 	FQuat.          

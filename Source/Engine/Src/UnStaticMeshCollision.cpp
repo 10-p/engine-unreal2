@@ -576,9 +576,21 @@ public:
 
 			// Check the line against the node.
 
+#if U2_RETAIL
+			// (Stock 0x10444440 stores StartDist, EndDist and PushOut as floats, ((Z+Y)+X)-W and the push-out's
+			// products each rounded, and makes every choice below from those stores. In registers (clang, x87 at
+			// 53 bits) the two ends of a zero-length sweep came out a rounding apart, so FrontFirst and the back
+			// child below disagreed, both took ChildIndices[0], and the walk doubled at every split: M09D hung at
+			// load in AActor::FindBase of an actor resting on the floor (the level check cuts its line to the start).)
+			const FPlane&	P = Triangle->Plane;
+			FLOAT	StartDist = appStoredFloat((((DOUBLE)P.Z * LocalStart.Z + (DOUBLE)P.Y * LocalStart.Y) + (DOUBLE)P.X * LocalStart.X) - P.W),
+					EndDist = appStoredFloat((((DOUBLE)P.Z * LocalEnd.Z + (DOUBLE)P.Y * LocalEnd.Y) + (DOUBLE)P.X * LocalEnd.X) - P.W),
+					PushOut = appStoredFloat(((DOUBLE)Abs(appStoredFloat((DOUBLE)LocalExtent.Z * P.Z)) + Abs(appStoredFloat((DOUBLE)LocalExtent.Y * P.Y))) + Abs(appStoredFloat((DOUBLE)LocalExtent.X * P.X)));
+#else
 			FLOAT	StartDist = Triangle->Plane.PlaneDot(LocalStart),
 					EndDist = Triangle->Plane.PlaneDot(LocalEnd),
 					PushOut = FBoxPushOut(Triangle->Plane,LocalExtent);
+#endif
 
 			if(StartDist <= -PushOut && EndDist <= -PushOut)
 				NodeIndex = Node->ChildIndices[0];

@@ -895,7 +895,11 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 		while( Str && Parse(Str,TEXT("CLASS="),ClassName,ARRAY_COUNT(ClassName)) && Parse(Str,TEXT("NAME="),ActorName,ARRAY_COUNT(ActorName)) )
 		{
 			// Load class.
+#if U2_RETAIL	// (stock 0x103b26d1: logged as Progress, which the ini suppresses)
+			debugf( NAME_Progress, TEXT("Incoming travelling actor of class %s"), ClassName );
+#else
 			debugf( TEXT("Incoming travelling actor of class %s"), ClassName );//!!xyzzy
+#endif
 			FAcceptInfo* Accept=NULL;
 			AActor* Spawned=NULL;
 			UClass* Class=StaticLoadClass( AActor::StaticClass(), NULL, ClassName, NULL, LOAD_NoWarn|LOAD_Quiet, PackageMap );
@@ -1881,7 +1885,15 @@ UBOOL ULevel::SingleLineCheck
 	if( Check )
 		Hit = *Check;
 	else
+	{
 		Hit.Time = 1.f;
+#if U2_RETAIL
+		// (Stock 0x103b0b18: no hit also clears Hit.Actor. Without it a caller that reuses its FCheckResult kept the
+		// actor of an earlier check: AActor::execVisibleCollidingActors skipped M11's colonist as "behind Mover228",
+		// which the line to an earlier victim had hit, so HurtRadius never reached it.)
+		Hit.Actor = NULL;
+#endif
+	}
 
 	Mark.Pop();
 	return Check==NULL;

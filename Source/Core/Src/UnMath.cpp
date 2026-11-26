@@ -39,6 +39,106 @@ FGlobalMath::FGlobalMath()
 	Conversion functions.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+/*-----------------------------------------------------------------------------
+	Vector functions the stock modules call in Core (out of line there, so what they
+	return is rounded to float), with the stock's arithmetic at the game's 53-bit x87
+	(DOUBLE) and its stores (appStoredFloat).
+-----------------------------------------------------------------------------*/
+
+// (Stock 0x101039c0.)
+FVector FVector::UnsafeNormal() const
+{
+	DOUBLE S = 1.0/appSqrt( (DOUBLE)X*X + (DOUBLE)Y*Y + (DOUBLE)Z*Z );
+	FLOAT Scale = appStoredFloat(S);
+	return FVector( X*Scale, Y*Scale, (FLOAT)(Z*S) );
+}
+
+// (Stock 0x10103860: all three scaled by the unrounded scale.)
+UBOOL FVector::Normalize()
+{
+	DOUBLE SquareSum = (DOUBLE)X*X + (DOUBLE)Y*Y + (DOUBLE)Z*Z;
+	if( SquareSum < SMALL_NUMBER )
+		return 0;
+	DOUBLE Scale = 1.0/appSqrt(SquareSum);
+	X = appStoredFloat(X*Scale);
+	Y = appStoredFloat(Y*Scale);
+	Z = appStoredFloat(Z*Scale);
+	return 1;
+}
+
+// (Stock 0x101038d0: normalizes this vector itself, as Normalize, and returns it.)
+FVector FVector::GetNormalized()
+{
+	if( Normalize() )
+		return *this;
+	return FVector(0,0,0);
+}
+
+// (Stock 0x10105a70, ASMTransformPoint: the difference to the origin unrounded.)
+FVector FVector::TransformPointBy( const FCoords &Coords ) const
+{
+	DOUBLE A = (DOUBLE)X - Coords.Origin.X;
+	DOUBLE B = (DOUBLE)Y - Coords.Origin.Y;
+	DOUBLE C = (DOUBLE)Z - Coords.Origin.Z;
+	return FVector
+	(
+		(FLOAT)((A*Coords.XAxis.X + B*Coords.XAxis.Y) + C*Coords.XAxis.Z),
+		(FLOAT)((A*Coords.YAxis.X + B*Coords.YAxis.Y) + C*Coords.YAxis.Z),
+		(FLOAT)((A*Coords.ZAxis.X + B*Coords.ZAxis.Y) + C*Coords.ZAxis.Z)
+	);
+}
+
+// (Stock 0x10105af0, ASMTransformVector.)
+FVector FVector::TransformVectorBy( const FCoords &Coords ) const
+{
+	return FVector
+	(
+		(FLOAT)(((DOUBLE)X*Coords.XAxis.X + (DOUBLE)Y*Coords.XAxis.Y) + (DOUBLE)Z*Coords.XAxis.Z),
+		(FLOAT)(((DOUBLE)X*Coords.YAxis.X + (DOUBLE)Y*Coords.YAxis.Y) + (DOUBLE)Z*Coords.YAxis.Z),
+		(FLOAT)(((DOUBLE)X*Coords.ZAxis.X + (DOUBLE)Y*Coords.ZAxis.Y) + (DOUBLE)Z*Coords.ZAxis.Z)
+	);
+}
+
+// (Stock 0x10105cb0: N.X*D and N.Y*D stored as floats, N.Z*D not.)
+FVector FVector::MirrorByVector( const FVector& MirrorNormal ) const
+{
+	DOUBLE D = (((DOUBLE)MirrorNormal.Y*Y + (DOUBLE)MirrorNormal.X*X) + (DOUBLE)Z*MirrorNormal.Z) * 2.0;
+	FLOAT MX = appStoredFloat(D*MirrorNormal.X);
+	FLOAT MY = appStoredFloat(D*MirrorNormal.Y);
+	return FVector( X - MX, Y - MY, (FLOAT)(Z - D*MirrorNormal.Z) );
+}
+
+// (Stock 0x10105d70, transcribed store by store: the products it keeps as floats are appStoredFloat.)
+FVector FVector::RotateAngleAxis( const INT Angle, const FVector& Axis ) const
+{
+	FLOAT S		= GMath.SinTab(Angle);
+	FLOAT C		= GMath.CosTab(Angle);
+	FLOAT XY	= appStoredFloat( (DOUBLE)Axis.Y * Axis.X );
+	DOUBLE YZ	= (DOUBLE)Axis.Z * Axis.Y;
+	FLOAT ZX	= appStoredFloat( (DOUBLE)Axis.Z * Axis.X );
+	FLOAT XS	= appStoredFloat( (DOUBLE)S * Axis.X );
+	FLOAT YS	= appStoredFloat( (DOUBLE)S * Axis.Y );
+	FLOAT ZS	= appStoredFloat( (DOUBLE)S * Axis.Z );
+	FLOAT OMC	= appStoredFloat( 1.0 - C );
+	FLOAT OMCYZ	= appStoredFloat( OMC * YZ );
+	FLOAT OMCZX	= appStoredFloat( (DOUBLE)OMC * ZX );
+	FLOAT OMCXY	= appStoredFloat( (DOUBLE)OMC * XY );
+	DOUBLE RZ	= ((((DOUBLE)Axis.Z*Axis.Z)*OMC + C)*Z + ((DOUBLE)OMCZX - YS)*X) + ((DOUBLE)OMCYZ + XS)*Y;
+	DOUBLE RY	= ((((DOUBLE)Axis.Y*Axis.Y)*OMC + C)*Y + ((DOUBLE)OMCYZ - XS)*Z) + ((DOUBLE)OMCXY + ZS)*X;
+	DOUBLE RX	= ((((DOUBLE)Axis.X*Axis.X)*OMC + C)*X + ((DOUBLE)OMCZX + YS)*Z) + ((DOUBLE)OMCXY - ZS)*Y;
+	return FVector( (FLOAT)RX, (FLOAT)RY, (FLOAT)RZ );
+}
+
+// (Stock 0x10106e90: the unit coordinates detransformed by the rotation in a stored FCoords.)
+FVector FRotator::Vector() const
+{
+	FCoords Coords = GMath.UnitCoords;
+	Coords /= *this;
+	return Coords.XAxis;
+}
+#endif
+
 // Return the FRotator corresponding to the direction that the vector
 // is pointing in.  Sets Yaw and Pitch to the proper numbers, and sets
 // roll to zero because the roll can't be determined from a vector.
@@ -46,11 +146,19 @@ FRotator FVector::Rotation()
 {
 	FRotator R;
 
+#if U2_RETAIL
+	// (Stock 0x1013ae40: times the one double constant MAXWORD/(2*PI) = 10430.219195527361, the square sum
+	// unrounded (53-bit x87 = DOUBLE).)
+	const DOUBLE AngleScale = (DOUBLE)MAXWORD / (2.0*PI);
+	R.Yaw = (INT)(appAtan2(Y,X) * AngleScale);
+	R.Pitch = (INT)(appAtan2(Z,appSqrt((DOUBLE)Y*Y + (DOUBLE)X*X)) * AngleScale);
+#else
 	// Find yaw.
 	R.Yaw = (INT)(appAtan2(Y,X) * (FLOAT)MAXWORD / (2.f*PI));
 
 	// Find pitch.
 	R.Pitch = (INT)(appAtan2(Z,appSqrt(X*X+Y*Y)) * (FLOAT)MAXWORD / (2.f*PI));
+#endif
 
 	// Find roll.
 	R.Roll = 0;
@@ -238,6 +346,16 @@ FBox::FBox( const FVector* Points, INT Count )
 // SafeNormal
 FVector FVector::SafeNormal() const
 {
+#if U2_RETAIL
+	// (Stock 0x1013b590, at the game's 53-bit x87 = DOUBLE: the sum and the scale unrounded, the scale stored as a
+	// float for X and Y, Z multiplied by the unrounded one.)
+	DOUBLE SquareSumD = (DOUBLE)X*X + (DOUBLE)Y*Y + (DOUBLE)Z*Z;
+	if( SquareSumD < SMALL_NUMBER )
+		return FVector( 0.f, 0.f, 0.f );
+	DOUBLE ScaleD = 1.0/appSqrt(SquareSumD);
+	FLOAT ScaleF = appStoredFloat(ScaleD);
+	return FVector( X*ScaleF, Y*ScaleF, (FLOAT)(Z*ScaleD) );
+#endif
 	FLOAT SquareSum = X*X + Y*Y + Z*Z;
 	if( SquareSum < SMALL_NUMBER )
 		return FVector( 0.f, 0.f, 0.f );

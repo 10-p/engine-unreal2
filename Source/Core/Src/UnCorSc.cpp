@@ -3251,7 +3251,22 @@ void UObject::execVRand( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execVRand);
 	P_FINISH;
+#if U2_RETAIL
+	// (Stock 0x1012e000 with its VRand copy 0x10133500: X and Y stored as floats, Z's square taken as the
+	// unrounded Z times the stored one, summed Z*Z + Y*Y + X*X at the x87's 53 bits = DOUBLE; see VRand.)
+	FVector V;
+	DOUBLE Z;
+	do
+	{
+		V.X = appStoredFloat((DOUBLE)appFrand()*2 - 1);
+		V.Y = appStoredFloat((DOUBLE)appFrand()*2 - 1);
+		Z   = (DOUBLE)appFrand()*2 - 1;
+		V.Z = appStoredFloat(Z);
+	} while( (Z*V.Z + (DOUBLE)V.Y*V.Y) + (DOUBLE)V.X*V.X > 1.0 );
+	*((FVector*)Result) = V.UnsafeNormal();
+#else
 	*((FVector*)Result) = VRand();
+#endif
 	unguardexecSlow;
 }
 IMPLEMENT_FUNCTION( UObject, 0x80 + 124, execVRand );

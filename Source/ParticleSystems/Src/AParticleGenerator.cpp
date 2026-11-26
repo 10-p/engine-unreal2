@@ -59,6 +59,19 @@ void AParticleGenerator::ManualTick( FLOAT DeltaSeconds )
 	{
 		RampTimer = Max( 0.f, RampTimer - DeltaSeconds );
 
+#if U2_RETAIL
+		// (Stock 0x1000bc70 reads the stored timer back: PSRound, ParticleSystems.h.)
+		if( RampDir==RAMP_Up )
+		{
+			VolumeScale = 1.0f - (PSRound( RampTimer ) / RampUpTime);
+		}
+		else if( RampDir==RAMP_Down )
+		{
+			VolumeScale = PSRound( RampTimer ) / RampDownTime;
+			if( PSRound( RampTimer )==0.f )
+				bOn=false;
+		}
+#else
 		if( RampDir==RAMP_Up )
 		{
 			VolumeScale = 1.0f - (RampTimer / RampUpTime);
@@ -69,6 +82,7 @@ void AParticleGenerator::ManualTick( FLOAT DeltaSeconds )
 			if( RampTimer==0.f )
 				bOn=false;
 		}
+#endif
 	}
 	if( RampDir==RAMP_None )
 		VolumeScale = 1.f;
@@ -102,28 +116,52 @@ void AParticleGenerator::ManualTick( FLOAT DeltaSeconds )
 				DeltaRotPitch = DeltaRotPitch & 0xFFFF; if( DeltaRotPitch > 32767 ) DeltaRotPitch -= 0x10000;
 				DeltaRotYaw   = DeltaRotYaw   & 0xFFFF; if( DeltaRotYaw   > 32767 )	DeltaRotYaw   -= 0x10000;
 				DeltaRotRoll  = DeltaRotRoll  & 0xFFFF; if( DeltaRotRoll  > 32767 )	DeltaRotRoll  -= 0x10000;
+#if U2_RETAIL
+				// (Stock 0x1000bc70: times the stored reciprocal of Pct, each stored.)
+				FLOAT RPct = PSRound( 1.f / Pct );
+				FLOAT DeltaPitch = PSRound( DeltaRotPitch * RPct );
+				FLOAT DeltaYaw   = PSRound( DeltaRotYaw   * RPct );
+				FLOAT DeltaRoll  = PSRound( DeltaRotRoll  * RPct );
+#else
 				FLOAT DeltaPitch = DeltaRotPitch / Pct;
 				FLOAT DeltaYaw   = DeltaRotYaw   / Pct;
 				FLOAT DeltaRoll  = DeltaRotRoll  / Pct;
+#endif
 #else
 				FLOAT DeltaPitch = (Rotation.Pitch - LastPitch) / Pct;
 				FLOAT DeltaYaw   = (Rotation.Yaw   - LastYaw  ) / Pct;
 				FLOAT DeltaRoll  = (Rotation.Roll  - LastRoll ) / Pct;
 #endif
+#if U2_RETAIL
+				while( PSRound(RemainingTick) > MaxTickSize )
+#else
 				while( RemainingTick > MaxTickSize )
+#endif
 				{
 					LastLocation += DeltaLoc;
 					LastPitch    += DeltaPitch;
 					LastYaw      += DeltaYaw;
 					LastRoll     += DeltaRoll;
 
+#if U2_RETAIL
+					// (Stock: the stored angles and remaining time, PSRound.)
+					FRotator LastRotation = FRotator(PSRound(LastPitch),PSRound(LastYaw),PSRound(LastRoll));
+					ParticleTick( MaxTickSize, LastLocation, LastRotation, (TotalTick - PSRound(RemainingTick)) );
+
+					RemainingTick = PSRound(RemainingTick) - MaxTickSize;
+#else
 					FRotator LastRotation = FRotator(LastPitch,LastYaw,LastRoll);
 					ParticleTick( MaxTickSize, LastLocation, LastRotation, (TotalTick - RemainingTick) );
 
 					RemainingTick -= MaxTickSize;
+#endif
 				}
 			}
+#if U2_RETAIL
+			ParticleTick( PSRound(RemainingTick), Location, Rotation, (TotalTick - PSRound(RemainingTick)) );
+#else
 			ParticleTick( RemainingTick, Location, Rotation, (TotalTick - RemainingTick) );
+#endif
 			LastLocation = Location;
 			LastPitch    = Rotation.Pitch;
 			LastYaw      = Rotation.Yaw;
