@@ -13,6 +13,8 @@
 										the command line)
 		-TESTEXIT=<frame>				leave the game at that tick
 		-TESTRANDTRACE=<file>			(Linux) every random number's callers, one line each
+		-TESTCAMERA					with every shot: the camera PlayerCalcView gives, the FOV and the viewport's
+										frame count and size
 		-TESTRANDCHECK					every 10 ticks one random number is logged and the
 										generator seeded again with the tick, so two runs'
 										logs show in which 10 ticks their draws first differ
@@ -53,6 +55,7 @@ struct FLaunchTestRun
 	TArray<FString>	ExecCommands;
 	TArray<INT>		ReleaseKeys;
 	UBOOL			RandCheck;
+	UBOOL			CameraLog;
 	INT				PawnTicks;
 	UBOOL			PawnTerrainDone;
 	FString			ProbeClass;
@@ -60,7 +63,7 @@ struct FLaunchTestRun
 	TArray<INT>		ProbeOffsets;
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1)
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), CameraLog(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1)
 	{}
 
 	// -TESTPROBE: the members of every actor of a class, by offset.
@@ -165,6 +168,7 @@ struct FLaunchTestRun
 		GConfig->Detach( GUserIni );
 #endif
 		RandCheck = ParseParam( appCmdLine(), TEXT("TESTRANDCHECK") );
+		CameraLog = ParseParam( appCmdLine(), TEXT("TESTCAMERA") );
 		Parse( appCmdLine(), TEXT("TESTPAWN="), PawnTicks );
 		const TCHAR* P = appStrfind( appCmdLine(), TEXT("TESTPROBE=") );
 		if( P )
@@ -341,6 +345,18 @@ struct FLaunchTestRun
 		if( ShotFrames.FindItemIndex(Frame)!=INDEX_NONE && Viewport )
 		{
 			debugf( TEXT("TestRun: tick %i shot"), Frame );
+			if( CameraLog && Viewport->Actor )
+			{
+				// The camera the shot shows (as the frame's draw asks the controller), and the viewport's frames.
+				APlayerController* PC = Viewport->Actor;
+				AActor* ViewActor = PC;
+				FVector CameraLocation = PC->Location;
+				FRotator CameraRotation = PC->Rotation;
+				PC->eventPlayerCalcView( ViewActor, CameraLocation, CameraRotation );
+				debugf( TEXT("TestRun: tick %i camera %.4f %.4f %.4f rot %i %i %i fov %.4f view %s frames %i size %ix%i"), Frame,
+					CameraLocation.X, CameraLocation.Y, CameraLocation.Z, CameraRotation.Pitch, CameraRotation.Yaw, CameraRotation.Roll,
+					PC->FovAngle, ViewActor ? ViewActor->GetName() : TEXT("none"), Viewport->FrameCount, Viewport->SizeX, Viewport->SizeY );
+			}
 			Viewport->Exec( TEXT("shot"), *GLog );
 		}
 		if( ExitFrame && Frame>=ExitFrame && !GIsRequestingExit )

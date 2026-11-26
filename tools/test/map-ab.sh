@@ -60,10 +60,12 @@ mktree() {  # <tree> <stock|ours>
   fi
 }
 
-# Stray game processes (only this worker runs wine on the machine: every Unreal2.exe, UCC.exe and wineserver is
-# a test's): reported and stopped by PID before and after each run.
+# Stray game processes (Unreal2.exe, UCC.exe and wineserver of this wine prefix, left by an earlier test):
+# reported and stopped by PID before and after each run.
 strays() {  # <when>
   for p in $(pgrep -x Unreal2.exe; pgrep -x UCC.exe; pgrep -x wineserver); do
+    # Games of other wine prefixes belong to other tests and are left alone.
+    tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx "WINEPREFIX=${WINEPREFIX:-$work/.cache/wine}" || continue
     echo "$(date +%H:%M) map-ab: $1: stray $(ps -o pid=,args= -p "$p" | cut -c1-80), stopped" | tee -a "$base/strays.log" >&2
     kill "$p" 2>/dev/null
   done
