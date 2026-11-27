@@ -382,18 +382,28 @@ public:
 	{
 		return Min(Min(X,Y),Z);
 	}
+#if U2_STOCK_ABI
+	// (Stock Core 0x101037d0, 0x10108b80: the x87's square root is returned as it is, not rounded to a float; the
+	// callers use that value. UnMath.cpp.)
+	FLOAT Size() const;
+#else
 	RETAIL_CORE_CALL FLOAT Size() const
 	{
 		return appSqrt( X*X + Y*Y + Z*Z );
 	}
+#endif
 	RETAIL_CORE_CALL FLOAT SizeSquared() const
 	{
 		return X*X + Y*Y + Z*Z;
 	}
+#if U2_STOCK_ABI
+	FLOAT Size2D() const;
+#else
 	RETAIL_CORE_CALL FLOAT Size2D() const
 	{
 		return appSqrt( X*X + Y*Y );
 	}
+#endif
 	RETAIL_CORE_CALL FLOAT SizeSquared2D() const
 	{
 		return X*X + Y*Y;

@@ -39,6 +39,66 @@ FGlobalMath::FGlobalMath()
 	Conversion functions.
 -----------------------------------------------------------------------------*/
 
+#if U2_STOCK_ABI
+// FVector::Size and Size2D as the stock Core's (0x101037d0, 0x10108b80): the squares summed X, Y, Z at the x87's
+// precision and stored as a double, its square root left in ST0 unrounded, as Visual C++ 7 returns a float. (A
+// function written in C++ would round it to a float on return.) Naked functions with `this` in ecx, given the
+// members' names.
+extern "C" __declspec(naked) void RetailFVectorSize()
+{
+	__asm
+	{
+		fld		dword ptr [ecx+8]
+		fld		dword ptr [ecx+4]
+		fld		dword ptr [ecx]
+		fld		st(0)
+		fmul	st, st(1)
+		fld		st(2)
+		fmul	st, st(3)
+		faddp	st(1), st
+		fld		st(3)
+		fmul	st, st(4)
+		faddp	st(1), st
+		sub		esp, 8
+		fstp	qword ptr [esp]
+		fstp	st(0)
+		fstp	st(0)
+		fstp	st(0)
+		fld		qword ptr [esp]
+		add		esp, 8
+		fsqrt
+		ret
+	}
+}
+
+#pragma comment(linker, "/alternatename:?Size@FVector@@QBEMXZ=_RetailFVectorSize")
+#pragma comment(linker, "/export:?Size@FVector@@QBEMXZ")
+
+extern "C" __declspec(naked) void RetailFVectorSize2D()
+{
+	__asm
+	{
+		fld		dword ptr [ecx+4]
+		fld		dword ptr [ecx]
+		fld		st(0)
+		fmul	st, st(1)
+		fld		st(2)
+		fmul	st, st(3)
+		faddp	st(1), st
+		sub		esp, 8
+		fstp	qword ptr [esp]
+		fstp	st(0)
+		fstp	st(0)
+		fld		qword ptr [esp]
+		add		esp, 8
+		fsqrt
+		ret
+	}
+}
+#pragma comment(linker, "/alternatename:?Size2D@FVector@@QBEMXZ=_RetailFVectorSize2D")
+#pragma comment(linker, "/export:?Size2D@FVector@@QBEMXZ")
+#endif
+
 #if U2_RETAIL
 /*-----------------------------------------------------------------------------
 	Vector functions the stock modules call in Core (out of line there, so what they
