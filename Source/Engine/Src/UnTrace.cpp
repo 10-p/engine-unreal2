@@ -456,8 +456,18 @@ UBOOL LineCheck
 		const FBspNode*	Node = &Model.Nodes(iNode);
 
 		// Check side-of-plane for both points.
+#if U2_RETAIL
+		// (Stock 0x1046a620: the start's distance summed X, Y, Z (Y, Z, X through a matrix) and stored, the end's
+		// summed Y, Z, X and kept unrounded.)
+		FPlane Plane = Matrix ? Node->Plane.TransformByUsingAdjointT(*Matrix, TA) : Node->Plane;
+		FLOAT Dist1 = Matrix
+			? appStoredFloat( (((DOUBLE)Start.Y*Plane.Y + (DOUBLE)Start.Z*Plane.Z) + (DOUBLE)Start.X*Plane.X) - Plane.W )
+			: appStoredFloat( (((DOUBLE)Start.X*Plane.X + (DOUBLE)Start.Y*Plane.Y) + (DOUBLE)Start.Z*Plane.Z) - Plane.W );
+		DOUBLE Dist2 = (((DOUBLE)End.Y*Plane.Y + (DOUBLE)End.Z*Plane.Z) + (DOUBLE)End.X*Plane.X) - Plane.W;
+#else
 		FLOAT Dist1	= Matrix ? Node->Plane.TransformByUsingAdjointT(*Matrix, TA).PlaneDot(Start) : Node->Plane.PlaneDot(Start);
 		FLOAT Dist2	= Matrix ? Node->Plane.TransformByUsingAdjointT(*Matrix, TA).PlaneDot(End)   : Node->Plane.PlaneDot(End);
+#endif
 
 		// Classify line based on both distances.
 		if( Dist1>-0.001f && Dist2>-0.001f )
@@ -475,7 +485,16 @@ UBOOL LineCheck
 		else
 		{
 			// Line is split and guranteed to be non-parallel to plane, so TimeDenominator != 0.
+#if U2_RETAIL
+			// (Stock: the step's X, the ratio and each part of the step stored before they are added to the start.)
+			FLOAT StepX = appStoredFloat( (DOUBLE)Start.X - End.X );
+			DOUBLE StepY = (DOUBLE)Start.Y - End.Y, StepZ = (DOUBLE)Start.Z - End.Z;
+			FLOAT Ratio = appStoredFloat( Dist1 / (Dist2 - Dist1) );
+			FLOAT PartZ = appStoredFloat( StepZ*Ratio ), PartY = appStoredFloat( StepY*Ratio ), PartX = appStoredFloat( (DOUBLE)StepX*Ratio );
+			FVector Middle( appStoredFloat( (DOUBLE)PartX + Start.X ), appStoredFloat( (DOUBLE)Start.Y + PartY ), appStoredFloat( (DOUBLE)Start.Z + PartZ ) );
+#else
 			FVector Middle     = Start + (Start-End) * (Dist1/(Dist2-Dist1));
+#endif
 			INT     FrontFirst = Dist1>0.f;
 
 			// Recurse with front part.
@@ -550,6 +569,27 @@ struct FBoxLineCheckInfo : public FBoxCheckInfo
 	UBOOL ClipTo( const FPlane& Hull, INT Item )
 	{
 		guardSlow(ClipTo);
+#if U2_RETAIL
+		// (Stock 0x1046ac90: each part of the push-out stored, summed Z, Y, X and stored; both distances summed Y,
+		// Z, X and stored, and their difference; the time unrounded until it is kept.)
+		FLOAT PushX = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Hull.X*Extent.X ) ) );
+		FLOAT PushY = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Extent.Y*Hull.Y ) ) );
+		FLOAT PushZ = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Extent.Z*Hull.Z ) ) );
+		FLOAT PushOut = appStoredFloat( ((DOUBLE)PushZ + PushY) + PushX );
+		FLOAT D0 = appStoredFloat( (((DOUBLE)Start.Y*Hull.Y + (DOUBLE)Start.Z*Hull.Z) + (DOUBLE)Hull.X*Start.X) - Hull.W );
+		FLOAT D1 = appStoredFloat( (((DOUBLE)End.Y*Hull.Y + (DOUBLE)End.Z*Hull.Z) + (DOUBLE)Hull.X*End.X) - Hull.W );
+
+		DOUBLE AdjD0 = (DOUBLE)D0 - PushOut;
+		if( D0>D1 && AdjD0>=-(DOUBLE)PushOut && AdjD0<0.0 )
+			AdjD0 = 0.0;
+
+		FLOAT DD = appStoredFloat( (DOUBLE)D0 - D1 );
+		DOUBLE T = AdjD0 / DD;
+
+		if     ( DD < -0.00001f           )	{ if( T < T1 ) { T1 = appStoredFloat(T); }                  }
+		else if( DD > +0.00001f           ) { if( T > T0 ) { T0 = appStoredFloat(T); LocalHit = Hull; } }
+		else if( D0>PushOut && D1>PushOut ) { return 0;                                                 }
+#else
 		FLOAT PushOut = FBoxPushOut( Hull, Extent );
 		FLOAT D0      = Hull.PlaneDot(Start);
 		FLOAT D1      = Hull.PlaneDot(End);
@@ -563,6 +603,7 @@ struct FBoxLineCheckInfo : public FBoxCheckInfo
 		if     ( (D0-D1) < -0.00001f      )	{ if( T < T1 ) { T1 = T; }                  }
 		else if( (D0-D1) > +0.00001f      ) { if( T > T0 ) { T0 = T; LocalHit = Hull; } }
 		else if( D0>PushOut && D1>PushOut ) { return 0;                                 }
+#endif
 
 		return T0 < T1;
 		unguardSlow;
@@ -582,9 +623,20 @@ struct FBoxLineCheckInfo : public FBoxCheckInfo
 
 
 
+#if U2_RETAIL
+			// (Stock 0x1046c3d0: the start's distance summed Y, Z, X, the end's X, Y, Z, both unrounded; the push-out
+			// of the enlarged extent with each part stored, summed Z, Y, X.)
+			DOUBLE          D0         = (((DOUBLE)Plane.Y*Start.Y + (DOUBLE)Plane.Z*Start.Z) + (DOUBLE)Plane.X*Start.X) - Plane.W;
+			DOUBLE          D1         = (((DOUBLE)Plane.X*End.X + (DOUBLE)Plane.Y*End.Y) + (DOUBLE)Plane.Z*End.Z) - Plane.W;
+			FLOAT           PushX      = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Extent.X*1.1f*Plane.X ) ) );
+			FLOAT           PushY      = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Plane.Y*((DOUBLE)Extent.Y*1.1f) ) ) );
+			FLOAT           PushZ      = appStoredFloat( Abs( appStoredFloat( (DOUBLE)Plane.Z*((DOUBLE)Extent.Z*1.1f) ) ) );
+			DOUBLE          PushOut    = ((DOUBLE)PushZ + PushY) + PushX;
+#else
 			FLOAT           D0         = Plane.PlaneDot(Start);
 			FLOAT           D1         = Plane.PlaneDot(End);
 			FLOAT           PushOut    = FBoxPushOut( Plane, Extent *1.1f );
+#endif
 			UBOOL           Use[2]     = {D0<=PushOut || D1<=PushOut, D0>=-PushOut || D1>=-PushOut};
 			UBOOL           FrontFirst = D0 >= D1;
 
@@ -712,10 +764,24 @@ UBOOL UModel::LineCheck
 			else Outside = ::LineCheck( Hit, *this, NULL, 0, 0, End, Start, RootOutside, ExtraNodeFlags );
 			if( !Outside )
 			{
+#if U2_RETAIL
+				// (Stock 0x1046d0e0: the time stored, then the half unit taken off unrounded and the result stored; the
+				// line's X part from memory, Y and Z unrounded; the location from the stored products.)
+				DOUBLE VY = (DOUBLE)End.Y - Start.Y, VZ = (DOUBLE)End.Z - Start.Z;
+				FVector V( appStoredFloat( (DOUBLE)End.X - Start.X ), appStoredFloat( VY ), appStoredFloat( VZ ) );
+				Hit.Time = appStoredFloat( ((((DOUBLE)Hit.Location.X - Start.X)*V.X + ((DOUBLE)Hit.Location.Y - Start.Y)*VY) + ((DOUBLE)Hit.Location.Z - Start.Z)*VZ)
+					/ (((DOUBLE)V.X*V.X + VY*VY) + VZ*VZ) );
+				FLOAT VSize = appStoredFloat( V.Size() );
+				DOUBLE Time = (DOUBLE)Hit.Time - 0.5 / VSize;
+				Hit.Time = appStoredFloat( Time < 0.0 ? 0.0 : Time < 1.0 ? Time : 1.0 );
+				FLOAT PartZ = appStoredFloat( (DOUBLE)V.Z*Hit.Time ), PartY = appStoredFloat( (DOUBLE)V.Y*Hit.Time ), PartX = appStoredFloat( (DOUBLE)V.X*Hit.Time );
+				Hit.Location = FVector( appStoredFloat( (DOUBLE)PartX + Start.X ), appStoredFloat( (DOUBLE)Start.Y + PartY ), appStoredFloat( (DOUBLE)Start.Z + PartZ ) );
+#else
 				FVector V       = End-Start;
 				Hit.Time        = ((Hit.Location-Start)|V)/(V|V);
 				Hit.Time		= Clamp( Hit.Time - 0.5f / V.Size(), 0.f, 1.f );
 				Hit.Location	= Start + V * Hit.Time;
+#endif
 				Hit.Actor		= Owner;
 				if( TraceFlags & TRACE_Material )
 				{
@@ -736,7 +802,11 @@ UBOOL UModel::LineCheck
                 }
 
 				// see if hit normal is "impossible" (i.e. >90 degrees)
+#if U2_RETAIL	// (stock: summed Y, Z, X)
+				if( ((-(DOUBLE)V.Y*Hit.Normal.Y + -(DOUBLE)V.Z*Hit.Normal.Z) + -(DOUBLE)V.X*Hit.Normal.X) < 0.0 )
+#else
 				if( (-V | Hit.Normal) < 0.0f )
+#endif
 				{
 					// flip it
 					Hit.Normal = -Hit.Normal;
@@ -755,13 +825,23 @@ UBOOL UModel::LineCheck
 			// Truncate by 10% clamped between 0.1 and 4 world units.
 			if( Trace.DidHit )
 			{
-#if U2_RETAIL	// (stock 0x1046d0e0: one reciprocal of the distance, multiplied)
-				FLOAT InvDist = 1.f / Trace.Dist;
-				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,InvDist*0.1f, 4.f*InvDist),0.f, 1.f );
+#if U2_RETAIL
+				// (Stock 0x1046d5bf: one reciprocal of the distance, unrounded; four times it stored, a tenth of it
+				// not; the location's X difference stored, each part times the time stored.)
+				DOUBLE InvDist = 1.0 / Trace.Dist;
+				FLOAT  Most    = appStoredFloat( 4.0 * InvDist );
+				DOUBLE Least   = InvDist * 0.1f;
+				DOUBLE Pull    = 0.1f < Least ? Least : (0.1f < Most ? (DOUBLE)0.1f : (DOUBLE)Most);
+				DOUBLE Time    = (DOUBLE)Hit.Time - Pull;
+				Hit.Time       = Time < 0.0 ? 0.f : (Time < 1.0 ? appStoredFloat(Time) : 1.f);
+				FLOAT  T       = Hit.Time;
+				Hit.Location   = FVector( appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)End.X - Start.X ) * T ) + Start.X ),
+					appStoredFloat( (DOUBLE)Start.Y + appStoredFloat( ((DOUBLE)End.Y - Start.Y) * T ) ),
+					appStoredFloat( (DOUBLE)Start.Z + appStoredFloat( ((DOUBLE)End.Z - Start.Z) * T ) ) );
 #else
 				Hit.Time      = Clamp( Hit.Time - Clamp(0.1f,0.1f/Trace.Dist, 4.f/Trace.Dist),0.f, 1.f );
-#endif
 				Hit.Location  = Start + (End-Start) * Hit.Time;
+#endif
 
 				return Hit.Time==1.f;
 			}
