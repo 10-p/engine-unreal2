@@ -93,17 +93,36 @@ void AParticleSalamander::ParticleTick( FLOAT DeltaSeconds, FVector& Location, F
 			FVector Dir = RandomSpreadVector( Spread ).SafeNormal().TransformVectorBy( Coords );
 			Template->SetParticleDirection( Particle, Dir );
 
+#if U2_RETAIL
+			// (Stock 0x1000f750: the offset's products stored, then added; the limitor's sizes stored.)
+			const DOUBLE Offset = EmisionOffset.GetRand();
+			const FVector Loc
+			(
+				PSRound( (DOUBLE)PSRound( Dir.X * Offset ) + Location.X ),
+				PSRound( (DOUBLE)PSRound( Dir.Y * Offset ) + Location.Y ),
+				PSRound( (DOUBLE)PSRound( Dir.Z * Offset ) + Location.Z )
+			);
+#else
 			FVector Loc = Location + Dir * EmisionOffset.GetRand();
+#endif
 			Template->SetParticleLocation( Particle, Loc );
 
 			// Hack to limit particle's from going past a specified object (should be moved elsewhere).
 			if( Template->LifeSpanLimitor )
+			{
+#if U2_RETAIL
+				const FLOAT Distance = PSRound( (Template->LifeSpanLimitor->Location - Particle->Location).Size() );
+				const FLOAT Speed = PSRound( Particle->Velocity.Size() );
+				Particle->LifeSpan = PSRound( (DOUBLE)Distance / Speed );
+#else
 				Particle->LifeSpan = (Template->LifeSpanLimitor->Location - Particle->Location).Size() / Particle->Velocity.Size();
+#endif
+			}
 
 			// Evenly distribute new particles.
 #if U2_RETAIL
 			// (Stock: ((DeltaSeconds - ParticleTimer) + StasisTimer) + AdditionalStasisTime, in this order.)
-			Particle->StasisTimer = ((DeltaSeconds - PSRound( ParticleTimer )) + Particle->StasisTimer) + AdditionalStasisTime;
+			Particle->StasisTimer = PSRound( (((DOUBLE)DeltaSeconds - PSRound( ParticleTimer )) + Particle->StasisTimer) + AdditionalStasisTime );
 #else
 			Particle->StasisTimer += (DeltaSeconds - ParticleTimer) + AdditionalStasisTime;
 #endif

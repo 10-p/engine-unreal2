@@ -287,10 +287,18 @@ inline FVector CalcPerpAxis( FVector& A, FVector& B )
 		UParticleTemplate* Template = (bIterateAll ? System->ParticleTemplates(iTemplate) : AffectedTemplates(iTemplate)); \
 		check(Template!=NULL); /*!!Slow*/
 
+// (Retail: the stock code stores the particle's time step as a float.)
+#if U2_RETAIL
+#define PARTICLE_ITERATOR_STASIS_CHECK \
+			if( Particle->StasisTimer < DeltaSeconds ) { \
+				FLOAT DeltaTime = PSRound( DeltaSeconds - Particle->StasisTimer ); \
+				(void)DeltaTime; /* Shut up compiler warning */
+#else
 #define PARTICLE_ITERATOR_STASIS_CHECK \
 			if( Particle->StasisTimer < DeltaSeconds ) { \
 				FLOAT DeltaTime = DeltaSeconds - Particle->StasisTimer; \
 				(void)DeltaTime; /* Shut up compiler warning */
+#endif
 
 #define PARTICLE_ITERATOR_LIFESPAN_CHECK \
 				if( Particle->LifeSpan > 0.f ){

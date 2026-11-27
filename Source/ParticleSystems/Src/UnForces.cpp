@@ -733,7 +733,12 @@ void UDecayForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 		PARTICLE_ITERATOR_SAFE_BEGIN1
 
 			NOTE(debugf(TEXT("Particle = %s"),*Particle->GetClassName()));
+#if U2_RETAIL
+			// (Stock 0x100377a0: the time step unrounded.)
+			Particle->LifeSpan = PSRound( (DOUBLE)Particle->LifeSpan - ((DOUBLE)DeltaSeconds - Particle->StasisTimer) );
+#else
 			Particle->LifeSpan -= DeltaTime;
+#endif
 
 			if( Particle->LifeSpan <= 0.0 && !Particle->bChild )
 			{
@@ -1120,10 +1125,27 @@ void UFrictionForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 {
 	guard(UFrictionForce::Apply);
 
+#if U2_RETAIL
+	// (Stock 0x10034520: at the 53-bit x87; X's and Y's friction products stored.)
+	MinVeloSquared = PSRound( (DOUBLE)MinVelocity * MinVelocity );
+#else
 	MinVeloSquared = MinVelocity * MinVelocity;
+#endif
 
 	PARTICLE_ITERATOR_BEGIN
+#if U2_RETAIL
+		const FLOAT FrictionX = PSRound( (DOUBLE)Friction * Particle->Velocity.X );
+		const FLOAT FrictionY = PSRound( (DOUBLE)Friction * Particle->Velocity.Y );
+		const DOUBLE FrictionZ = (DOUBLE)Friction * Particle->Velocity.Z;
+		Particle->Velocity = FVector
+		(
+			PSRound( Particle->Velocity.X - (DOUBLE)FrictionX * DeltaTime ),
+			PSRound( Particle->Velocity.Y - (DOUBLE)FrictionY * DeltaTime ),
+			PSRound( Particle->Velocity.Z - FrictionZ * DeltaTime )
+		);
+#else
 		Particle->Velocity -= Particle->Velocity * Friction * DeltaTime;
+#endif
 		if( MinVeloSquared > 0.f && Particle->Velocity.SizeSquared() <= MinVeloSquared )
 			Particle->Velocity = FVector(0,0,0);
 	PARTICLE_ITERATOR_END
@@ -1276,7 +1298,12 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 		FVector HitLocation = Hit.Location;
 		FVector HitNormal   = Hit.Normal.SafeNormal();
 
+#if U2_RETAIL
+		// (Stock 0x100380a0: at the 53-bit x87, the incidence summed Y,Z,X, after flipping the normal X,Y,Z.)
+		FLOAT Incidence = PSRound( ((DOUBLE)HitNormal.Y * -Dir.Y + (DOUBLE)HitNormal.Z * -Dir.Z) + (DOUBLE)-Dir.X * HitNormal.X );
+#else
 		FLOAT Incidence = (-Dir | HitNormal);
+#endif
 
 		// Fix HitNormal for stuff like glass.
 		// Fix ARL: This should really be done deeper in the individual LineChecks of StaticMesh, etc.
@@ -1287,7 +1314,11 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 			if( (Shader && Shader->TwoSided) || (FinalBlend && FinalBlend->TwoSided) )
 			{
 				HitNormal = -HitNormal;
+#if U2_RETAIL
+				Incidence = PSRound( ((DOUBLE)-Dir.X * HitNormal.X + (DOUBLE)-Dir.Y * HitNormal.Y) + (DOUBLE)-Dir.Z * HitNormal.Z );
+#else
 				Incidence = (-Dir | HitNormal);
+#endif
 			}
 		}
 
@@ -1306,6 +1337,46 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 		}
 		else
 		{
+#if U2_RETAIL
+			// (Stock 0x100380a0, at the 53-bit x87: the reflection's dot product summed Z,Y,X and stored, Z's
+			// reflection stored; the elasticity and the sizes as returned, unrounded; the offsets stored.)
+			if( bDiffuse )
+			{
+				const FLOAT Speed = PSRound( Particle->Velocity.Size() );
+				const FVector Spread = RandomSpreadVector(180.0f).SafeNormal().TransformVectorBy( GMath.UnitCoords * HitNormal.Rotation() );
+				Particle->Velocity = FVector( PSRound( (DOUBLE)Speed * Spread.X ), PSRound( (DOUBLE)Speed * Spread.Y ), PSRound( (DOUBLE)Speed * Spread.Z ) );
+			}
+			else
+			{
+				const FLOAT Dot = PSRound( ((DOUBLE)HitNormal.Z * Particle->Velocity.Z + (DOUBLE)HitNormal.Y * Particle->Velocity.Y) + (DOUBLE)HitNormal.X * Particle->Velocity.X );
+				Particle->Velocity = FVector
+				(
+					PSRound( Particle->Velocity.X - 2.0 * HitNormal.X * Dot ),
+					PSRound( Particle->Velocity.Y - 2.0 * HitNormal.Y * Dot ),
+					PSRound( Particle->Velocity.Z - (DOUBLE)PSRound( 2.0 * HitNormal.Z * Dot ) )
+				);
+			}
+
+			const DOUBLE Bounce = Elasticity.GetRand();
+			Particle->Velocity = FVector( PSRound( Bounce * Particle->Velocity.X ), PSRound( Bounce * Particle->Velocity.Y ), PSRound( Bounce * Particle->Velocity.Z ) );
+
+			FVector NewDir = Particle->Velocity.SafeNormal();
+
+			const DOUBLE Ahead = FVector( PSRound( (DOUBLE)Particle->Location.X - HitLocation.X ), PSRound( (DOUBLE)Particle->Location.Y - HitLocation.Y ), PSRound( (DOUBLE)Particle->Location.Z - HitLocation.Z ) ).Size();
+			Particle->Location = FVector
+			(
+				PSRound( (DOUBLE)PSRound( NewDir.X * Ahead ) + HitLocation.X ),
+				PSRound( (DOUBLE)PSRound( NewDir.Y * Ahead ) + HitLocation.Y ),
+				PSRound( (DOUBLE)PSRound( NewDir.Z * Ahead ) + HitLocation.Z )
+			);
+			const DOUBLE Behind = FVector( PSRound( (DOUBLE)HitLocation.X - Particle->LastLocation.X ), PSRound( (DOUBLE)HitLocation.Y - Particle->LastLocation.Y ), PSRound( (DOUBLE)HitLocation.Z - Particle->LastLocation.Z ) ).Size();
+			Particle->LastLocation = FVector
+			(
+				PSRound( (DOUBLE)HitLocation.X - PSRound( NewDir.X * Behind ) ),
+				PSRound( (DOUBLE)HitLocation.Y - PSRound( NewDir.Y * Behind ) ),
+				PSRound( (DOUBLE)HitLocation.Z - PSRound( NewDir.Z * Behind ) )
+			);
+#else
 			if( bDiffuse )
 				Particle->Velocity = RandomSpreadVector(180.0f).SafeNormal().TransformVectorBy( GMath.UnitCoords * HitNormal.Rotation() ) * Particle->Velocity.Size();	// Fix ARL: optimize!   ?
 			else
@@ -1317,6 +1388,7 @@ void UGeometryCollider::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 
 			Particle->Location     = HitLocation + NewDir * (Particle->Location - HitLocation).Size();
 			Particle->LastLocation = HitLocation - NewDir * (HitLocation - Particle->LastLocation).Size();
+#endif
 		}
 
 		// Spawn impact effects.
@@ -1525,6 +1597,18 @@ void UGlobalAccelerator::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 
 	PARTICLE_ITERATOR_BEGIN
 
+#if U2_RETAIL
+		// (Stock 0x100348d0: at the 53-bit x87, X's and Y's products added unrounded, Z's stored first.)
+		const FVector& Acceleration = bUseZoneGravity
+			? System->GetLevel()->Model->PointRegion( System->GetLevel()->GetLevelInfo(), Particle->Location ).Zone->PhysicsVolume->Gravity
+			: Force;
+		Particle->Velocity = FVector
+		(
+			PSRound( (DOUBLE)Acceleration.X * DeltaTime + Particle->Velocity.X ),
+			PSRound( (DOUBLE)Acceleration.Y * DeltaTime + Particle->Velocity.Y ),
+			PSRound( (DOUBLE)PSRound( (DOUBLE)Acceleration.Z * DeltaTime ) + Particle->Velocity.Z )
+		);
+#else
 		if( bUseZoneGravity )
 		{
 			Particle->Velocity += System->GetLevel()->Model->PointRegion( System->GetLevel()->GetLevelInfo(), Particle->Location ).Zone->PhysicsVolume->Gravity * DeltaTime;
@@ -1533,6 +1617,7 @@ void UGlobalAccelerator::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 		{
 			Particle->Velocity += Force * DeltaTime;
 		}
+#endif
 
 	PARTICLE_ITERATOR_END
 
@@ -1641,7 +1726,18 @@ void ULocationGrouped::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 
 	if( Relative->Location == LastLocation ) return;
 
+#if U2_RETAIL
+	// (Stock 0x10034ad0: the delta stored; the life fraction from the unrounded time step, Y's and Z's offsets
+	// stored.)
+	const FVector Delta
+	(
+		PSRound( (DOUBLE)Relative->Location.X - LastLocation.X ),
+		PSRound( (DOUBLE)Relative->Location.Y - LastLocation.Y ),
+		PSRound( (DOUBLE)Relative->Location.Z - LastLocation.Z )
+	);
+#else
 	FVector Delta = Relative->Location - LastLocation;
+#endif
 
 	if( bInterpolationCorrection )
 	{
@@ -1649,8 +1745,18 @@ void ULocationGrouped::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 
 			if( Particle->StasisTimer>0.f )
 			{
+#if U2_RETAIL
+				const DOUBLE PctLife = ((DOUBLE)DeltaSeconds - Particle->StasisTimer) / DeltaSeconds;
+				Particle->Location = FVector
+				(
+					PSRound( Delta.X * PctLife + Particle->Location.X ),
+					PSRound( (DOUBLE)PSRound( Delta.Y * PctLife ) + Particle->Location.Y ),
+					PSRound( (DOUBLE)PSRound( Delta.Z * PctLife ) + Particle->Location.Z )
+				);
+#else
 				FLOAT PctLife = DeltaTime / DeltaSeconds;
 				Particle->Location += Delta * PctLife;
+#endif
 			}
 			else
 			{
@@ -1687,7 +1793,18 @@ void ULocatorForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 		PARTICLE_ITERATOR_BEGIN
 
 			Particle->LastLocation = Particle->Location;
+#if U2_RETAIL
+			// (Stock 0x10034df0: this loop keeps the time step unrounded; Z's step stored.)
+			const DOUBLE Step = (DOUBLE)DeltaSeconds - Particle->StasisTimer;
+			Particle->Location = FVector
+			(
+				PSRound( Step * Particle->Velocity.X + Particle->Location.X ),
+				PSRound( Step * Particle->Velocity.Y + Particle->Location.Y ),
+				PSRound( (DOUBLE)PSRound( Step * Particle->Velocity.Z ) + Particle->Location.Z )
+			);
+#else
 			Particle->Location += Particle->Velocity * DeltaTime;
+#endif
 
 		PARTICLE_ITERATOR_END
 	}
@@ -1700,7 +1817,17 @@ void ULocatorForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 			PARTICLE_ITERATOR_BEGIN1
 
 				Particle->LastLocation = Particle->Location;
+#if U2_RETAIL
+				// (Stock 0x10034df0: at the 53-bit x87, the steps added unrounded.)
+				Particle->Location = FVector
+				(
+					PSRound( (DOUBLE)DeltaTime * Particle->Velocity.X + Particle->Location.X ),
+					PSRound( (DOUBLE)DeltaTime * Particle->Velocity.Y + Particle->Location.Y ),
+					PSRound( (DOUBLE)DeltaTime * Particle->Velocity.Z + Particle->Location.Z )
+				);
+#else
 				Particle->Location += Particle->Velocity * DeltaTime;
+#endif
 
 				Template->Extents += Particle->Location;
 
@@ -2255,6 +2382,52 @@ void UOscillatingPerParticleForce::Apply( AParticleGenerator* System, FLOAT Delt
 
 		GET_FORCEVARS_CHECKED(UOscillatingPerParticleForceVars,Particle);
 
+#if U2_RETAIL
+		// (Stock 0x10039dc0, at the 53-bit x87: X's advanced time goes to appFmod unrounded, Y's and Z's as stored;
+		// the table index from the stored quotient; PctX, PctY and the forces stored, PctZ not.)
+		const DOUBLE TimeX = (DOUBLE)DeltaTime + Vars->CurrentTime.X;
+		Vars->CurrentTime.Y = PSRound( (DOUBLE)DeltaTime + Vars->CurrentTime.Y );
+		Vars->CurrentTime.Z = PSRound( (DOUBLE)DeltaTime + Vars->CurrentTime.Z );
+		Vars->CurrentTime.X = PSRound( appFmod( TimeX, Vars->Period.X ) );
+		Vars->CurrentTime.Y = PSRound( appFmod( Vars->CurrentTime.Y, Vars->Period.Y ) );
+		Vars->CurrentTime.Z = PSRound( appFmod( Vars->CurrentTime.Z, Vars->Period.Z ) );
+
+		const FLOAT PctX = PSRound( 2.0 * GMath.SinTab(appRound(PSRound( (DOUBLE)Vars->CurrentTime.X / Vars->Period.X * 65536.0 ))) - 1.0 );
+		const FLOAT PctY = PSRound( 2.0 * GMath.SinTab(appRound(PSRound( (DOUBLE)Vars->CurrentTime.Y / Vars->Period.Y * 65536.0 ))) - 1.0 );
+		const INT IndexZ = appRound(PSRound( (DOUBLE)Vars->CurrentTime.Z / Vars->Period.Z * 65536.0 ));
+
+		FVector Force;
+		Force.X = PSRound( (DOUBLE)PctX * Vars->Force.X );
+		Force.Y = PSRound( (DOUBLE)PctY * Vars->Force.Y );
+		Force.Z = PSRound( (2.0 * GMath.SinTab(IndexZ) - 1.0) * Vars->Force.Z );
+
+		if( bAccelerator )
+		{
+			Particle->Velocity = FVector
+			(
+				PSRound( (DOUBLE)Force.X * DeltaTime + Particle->Velocity.X ),
+				PSRound( (DOUBLE)Force.Y * DeltaTime + Particle->Velocity.Y ),
+				PSRound( (DOUBLE)PSRound( (DOUBLE)Force.Z * DeltaTime ) + Particle->Velocity.Z )
+			);
+		}
+		else
+		{
+			Particle->Velocity = FVector
+			(
+				PSRound( (DOUBLE)Particle->Velocity.X - Vars->LastAddition.X ),
+				PSRound( (DOUBLE)Particle->Velocity.Y - Vars->LastAddition.Y ),
+				PSRound( (DOUBLE)Particle->Velocity.Z - Vars->LastAddition.Z )
+			);
+			Particle->Velocity = FVector
+			(
+				PSRound( (DOUBLE)Force.X + Particle->Velocity.X ),
+				PSRound( (DOUBLE)Force.Y + Particle->Velocity.Y ),
+				PSRound( (DOUBLE)Force.Z + Particle->Velocity.Z )
+			);
+			Vars->LastAddition = Force;
+		}
+#else
+
 		// Update time (ensuring CurrentTime stays within the range 0==>Period).
 		Vars->CurrentTime.X += DeltaTime;
 		Vars->CurrentTime.Y += DeltaTime;
@@ -2300,6 +2473,7 @@ void UOscillatingPerParticleForce::Apply( AParticleGenerator* System, FLOAT Delt
 			Particle->Velocity += Force;
 			Vars->LastAddition = Force;
 		}
+#endif
 
 	PARTICLE_ITERATOR_END
 
@@ -2342,7 +2516,20 @@ void UPerParticleFriction::Apply( AParticleGenerator* System, FLOAT DeltaSeconds
 
 	PARTICLE_ITERATOR_BEGIN
 		GET_FORCEVARS_CHECKED(UPerParticleFrictionVars,Particle);
+#if U2_RETAIL
+		// (Stock 0x1003a170: at the 53-bit x87; Y's and Z's friction products stored, Z's step stored.)
+		const DOUBLE FrictionX = (DOUBLE)Vars->Friction * Particle->Velocity.X;
+		const FLOAT FrictionY = PSRound( (DOUBLE)Vars->Friction * Particle->Velocity.Y );
+		const FLOAT FrictionZ = PSRound( (DOUBLE)Vars->Friction * Particle->Velocity.Z );
+		Particle->Velocity = FVector
+		(
+			PSRound( Particle->Velocity.X - FrictionX * DeltaTime ),
+			PSRound( Particle->Velocity.Y - (DOUBLE)FrictionY * DeltaTime ),
+			PSRound( Particle->Velocity.Z - (DOUBLE)PSRound( (DOUBLE)FrictionZ * DeltaTime ) )
+		);
+#else
 		Particle->Velocity -= Particle->Velocity * Vars->Friction * DeltaTime;
+#endif
 	PARTICLE_ITERATOR_END
 
 	unguard;
@@ -2371,13 +2558,22 @@ void UPerParticleGravity::Apply( AParticleGenerator* System, FLOAT DeltaSeconds 
 
 		if( bUseZoneGravity )
 		{
+#if U2_RETAIL
+			// (Stock 0x1003a390: at the 53-bit x87.)
+			Particle->Velocity.Z = PSRound( (DOUBLE)DeltaTime * System->GetLevel()->Model->PointRegion( System->GetLevel()->GetLevelInfo(), Particle->Location ).Zone->PhysicsVolume->Gravity.Z + Particle->Velocity.Z );
+#else
 			Particle->Velocity.Z += System->GetLevel()->Model->PointRegion( System->GetLevel()->GetLevelInfo(), Particle->Location ).Zone->PhysicsVolume->Gravity.Z * DeltaTime;
+#endif
 			NOTE(debugf(TEXT("(%s)Apply (ZoneGravity): %f"), *Particle->GetClassName(), System->GetLevel()->Model->PointRegion( System->GetLevel()->GetLevelInfo(), Particle->Location ).Zone->PhysicsVolume->Gravity.Z ));
 		}
 		else
 		{
 			GET_FORCEVARS_CHECKED(UPerParticleGravityVars,Particle);
+#if U2_RETAIL
+			Particle->Velocity.Z = PSRound( Particle->Velocity.Z - (DOUBLE)DeltaTime * Vars->Gravity );
+#else
 			Particle->Velocity.Z -= Vars->Gravity * DeltaTime;
+#endif
 			NOTE(debugf(TEXT("(%s)Apply: %f"), *Particle->GetClassName(), Vars->Gravity ));
 		}
 
@@ -3461,9 +3657,26 @@ void UWindForce::Apply( AParticleGenerator* System, FLOAT DeltaSeconds )
 
 		GET_FORCEVARS_CHECKED(UWindForceVars,Particle);
 
+#if U2_RETAIL
+		// (Stock 0x1003bc40: the velocity stored between the two steps.)
+		Particle->Velocity = FVector
+		(
+			PSRound( (DOUBLE)Particle->Velocity.X - Vars->LastWindspeed.X ),
+			PSRound( (DOUBLE)Particle->Velocity.Y - Vars->LastWindspeed.Y ),
+			PSRound( (DOUBLE)Particle->Velocity.Z - Vars->LastWindspeed.Z )
+		);
+		Vars->LastWindspeed = Master->Windspeed;
+		Particle->Velocity = FVector
+		(
+			PSRound( (DOUBLE)Vars->LastWindspeed.X + Particle->Velocity.X ),
+			PSRound( (DOUBLE)Vars->LastWindspeed.Y + Particle->Velocity.Y ),
+			PSRound( (DOUBLE)Vars->LastWindspeed.Z + Particle->Velocity.Z )
+		);
+#else
 		Particle->Velocity -= Vars->LastWindspeed;
 		Vars->LastWindspeed = Master->Windspeed;
 		Particle->Velocity += Vars->LastWindspeed;
+#endif
 
 	PARTICLE_ITERATOR_END
 	}
