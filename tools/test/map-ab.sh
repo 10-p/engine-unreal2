@@ -62,7 +62,9 @@ mktree() {  # <tree> <stock|ours>
 }
 
 # Stray game processes (Unreal2.exe, UCC.exe and wineserver of this wine prefix, left by an earlier test):
-# reported and stopped by PID before and after each run.
+# reported and stopped by PID before and after each run. Then the prefix's wineserver is shut down, which also ends
+# wine's own helper processes (winedevice.exe, services.exe, ...) that would otherwise stay behind.
+wineserver_bin=$(command -v wineserver || ls /usr/lib/*/wine/wineserver /usr/lib/wine/wineserver 2>/dev/null | head -1)
 strays() {  # <when>
   for p in $(pgrep -x Unreal2.exe; pgrep -x UCC.exe; pgrep -x wineserver); do
     # Games of other wine prefixes belong to other tests and are left alone.
@@ -70,6 +72,7 @@ strays() {  # <when>
     echo "$(date +%H:%M) map-ab: $1: stray $(ps -o pid=,args= -p "$p" | cut -c1-80), stopped" | tee -a "$base/strays.log" >&2
     kill "$p" 2>/dev/null
   done
+  [ -n "$wineserver_bin" ] && WINEPREFIX=${WINEPREFIX:-$work/.cache/wine} "$wineserver_bin" -k 2>/dev/null
 }
 
 # One run: <Map> <stock|ours> <out dir>
