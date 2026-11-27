@@ -334,11 +334,20 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 			Viewer->Rotation = Actions(0)->IntPoint->Rotation;
 		}
 	}
+#if U2_RETAIL
+	// (Stock 0x10418d40: the time and the percentage are stored, and the percentage is taken from the stored time.)
+	else
+		CurrentTime = appStoredFloat( (DOUBLE)DeltaTime*SceneSpeed + CurrentTime );
+
+	// Figure out how far we are into the scene
+	PctSceneComplete = appStoredFloat( (DOUBLE)CurrentTime / TotalSceneTime );
+#else
 	else
 		CurrentTime += DeltaTime*SceneSpeed;
 
 	// Figure out how far we are into the scene
 	PctSceneComplete = CurrentTime / TotalSceneTime;
+#endif
 
 	// If we are over 100% along the timeline, end the scene
 	// PWC 2002.9.20 Also end scene if Viewer deleted or dead (useful when an actor is attached)
@@ -453,15 +462,23 @@ FVector ASceneManager::GetLocation( TArray<FVector>* InSampleLocations, FLOAT In
 {
 	guard(ASceneManager::GetLocation);
 
+#if U2_RETAIL
+	// (Stock 0x10416f90: the action's percentage stored; the sample index is not rounded to a float before its
+	// fraction is taken.)
+	FLOAT ActionPct = appStoredFloat( GetActionPctFromScenePct( InScenePct ) );
+
+	DOUBLE fIndex = (DOUBLE)(InSampleLocations->Num()-1) * ActionPct;
+#else
 	FLOAT ActionPct = GetActionPctFromScenePct( InScenePct );
 
 	FLOAT fIndex = (InSampleLocations->Num()-1) * ActionPct;
+#endif
 	INT Index = (INT)fIndex;
 
 	FVector NewLocation = Viewer->Location;
 	NewLocation = (*InSampleLocations)(Index);
 #if U2_RETAIL
-	// (Stock 0x10416f90: the fraction, the X difference and the Z product stored as floats.)
+	// (Stock: the fraction, the X difference and the Z product stored as floats.)
 	if( fIndex - Index )
 	{
 		FLOAT Alpha = appStoredFloat( fIndex - Index );
@@ -488,6 +505,18 @@ FVector ASceneManager::GetLocation( TArray<FVector>* InSampleLocations, FLOAT In
 
 	unguard;
 }
+
+#if U2_RETAIL
+// The stock's out-of-line Lerp of two vectors (0x1036f330): X's step stored before it is added, Y's unrounded,
+// Z's difference stored.
+static FVector RetailLerpVector( const FVector& A, const FVector& B, FLOAT Alpha )
+{
+	FLOAT StepX = appStoredFloat( ((DOUBLE)B.X - A.X) * Alpha );
+	DOUBLE StepY = ((DOUBLE)B.Y - A.Y) * Alpha;
+	FLOAT DZ = appStoredFloat( (DOUBLE)B.Z - A.Z );
+	return FVector( appStoredFloat( (DOUBLE)StepX + A.X ), appStoredFloat( StepY + A.Y ), appStoredFloat( (DOUBLE)DZ * Alpha + A.Z ) );
+}
+#endif
 
 class FPathIdx
 {
@@ -545,15 +574,26 @@ FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT I
 	}
 
 	FRotator DesiredRotation = InViewerRotation;	// This will be used for CAMORIENT_None
+#if U2_RETAIL
+	FLOAT ActionPct = appStoredFloat( GetActionPctFromScenePct( InScenePct ) );
+#else
 	FLOAT ActionPct = GetActionPctFromScenePct( InScenePct );
+#endif
 
 	//
 	// FACE PATH
 	//
 	if( CamOrientation.CamOrientation==CAMORIENT_FacePath )
 	{
+#if U2_RETAIL
+		// (Stock 0x10417f20: the index truncated unrounded, its fraction taken from the index stored as a float.)
+		DOUBLE fIndexExact = (DOUBLE)ActionPct * (FLOAT)(FMatineeTools::NUM_SAMPLE_POINTS-1);
+		FLOAT fIndex = appStoredFloat( fIndexExact );
+		INT Index = (INT)fIndexExact;
+#else
 		FLOAT fIndex = ((FMatineeTools::NUM_SAMPLE_POINTS-1) * ActionPct);
 		INT Index = (INT)fIndex;
+#endif
 
 		FPathIdx fpi[3];
 
@@ -591,7 +631,11 @@ FRotator ASceneManager::GetRotation( TArray<FVector>* InSampleLocations, FLOAT I
 				P2 = (v3 - v2);//.SafeNormal();
 #endif
 
+#if U2_RETAIL
+		DesiredRotation = RetailLerpVector( P1, P2, appStoredFloat( (DOUBLE)fIndex - Index ) ).Rotation();
+#else
 		DesiredRotation = Lerp( P1, P2, fIndex - Index ).Rotation();//.SafeNormal().Rotation();
+#endif
 #else
 		// Interpolate Orientation the old buggy way.
 		DesiredRotation = (v2 - v1).Rotation();
