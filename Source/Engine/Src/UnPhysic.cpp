@@ -980,7 +980,12 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 		{
 			// move up to correct position (average of MAXFLOORDIST and MINFLOORDIST above floor)
 			FVector realNorm = Hit.Normal;
+#if U2_RETAIL
+			// (Stock 0x103e6d0c: the sum of the two distances is not rounded to a float before it is halved.)
+			GetLevel()->MoveActor(this, FVector(0.f,0.f,appStoredFloat( ((DOUBLE)MINFLOORDIST + MAXFLOORDIST)*0.5 - FloorDist )), Rotation, Hit);
+#else
 			GetLevel()->MoveActor(this, FVector(0.f,0.f,0.5f*(MINFLOORDIST+MAXFLOORDIST) - FloorDist), Rotation, Hit);
+#endif
 			Hit.Time = 0.f;
 			Hit.Normal = realNorm;
 		}
