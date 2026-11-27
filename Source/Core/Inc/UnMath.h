@@ -3390,6 +3390,24 @@ inline FQuat SlerpQuat(const FQuat &quat1,const FQuat &quat2, float slerp)
 	Floating point 4x4 matrix
 */
 
+#if U2_RETAIL
+// The determinant as the stock Core's FMatrix::Determinant (0x10107d20) computes it at the 53-bit x87: one 2x2 term
+// stored, the rest and the result unrounded.
+inline DOUBLE appRetailDeterminant( const FLOAT M[4][4] )
+{
+	const DOUBLE S4 = appStoredFloat( (DOUBLE)M[1][3] * M[0][2] - (DOUBLE)M[1][2] * M[0][3] );
+	const DOUBLE A = (DOUBLE)M[2][2] * M[3][3] - (DOUBLE)M[3][2] * M[2][3];
+	const DOUBLE B = (DOUBLE)M[3][3] * M[1][2] - (DOUBLE)M[3][2] * M[1][3];
+	const DOUBLE C = (DOUBLE)M[2][3] * M[1][2] - (DOUBLE)M[2][2] * M[1][3];
+	const DOUBLE D = (DOUBLE)M[3][3] * M[0][2] - (DOUBLE)M[3][2] * M[0][3];
+	const DOUBLE E = (DOUBLE)M[2][3] * M[0][2] - (DOUBLE)M[2][2] * M[0][3];
+	return	((((A * M[1][1] - B * M[2][1]) + C * M[3][1]) * M[0][0]
+		-	((A * M[0][1] - D * M[2][1]) + E * M[3][1]) * M[1][0])
+		+	((B * M[0][1] - D * M[1][1]) + S4 * M[3][1]) * M[2][0])
+		-	((C * M[0][1] - E * M[1][1]) + S4 * M[2][1]) * M[3][0];
+}
+#endif
+
 class CORE_API FMatrix
 {
 public:
@@ -3650,6 +3668,63 @@ public:
 
 	// Determinant.
 
+#if U2_RETAIL
+	// (Stock 0x10107d20, which the stock modules call.)
+	RETAIL_CORE_CALL FLOAT Determinant() const
+	{
+		return (FLOAT)appRetailDeterminant( M );
+	}
+
+	// As the stock Core's (0x10107de0), which the stock modules call: the determinant and its reciprocal unrounded,
+	// the 2x2 terms of the last column pair stored, the others unrounded, each element stored.
+	RETAIL_CORE_CALL FMatrix Inverse()
+	{
+		const DOUBLE Det = appRetailDeterminant( M );
+		if( Det == 0.0 )
+			return FMatrix::Identity;
+		const DOUBLE R = 1.0 / Det;
+		FMatrix Result;
+
+		const DOUBLE S1 = appStoredFloat( (DOUBLE)M[2][3] * M[1][2] - (DOUBLE)M[1][3] * M[2][2] );
+		const DOUBLE A1 = (DOUBLE)M[3][3] * M[2][2] - (DOUBLE)M[2][3] * M[3][2];
+		const DOUBLE B1 = (DOUBLE)M[3][3] * M[1][2] - (DOUBLE)M[1][3] * M[3][2];
+		Result.M[0][0] = appStoredFloat( ((A1 * M[1][1] - B1 * M[2][1]) + S1 * M[3][1]) * R );
+		const DOUBLE S2 = appStoredFloat( (DOUBLE)M[2][3] * M[0][2] - (DOUBLE)M[0][3] * M[2][2] );
+		const DOUBLE D1 = (DOUBLE)M[3][3] * M[0][2] - (DOUBLE)M[3][2] * M[0][3];
+		Result.M[0][1] = appStoredFloat( -(((A1 * M[0][1] - D1 * M[2][1]) + S2 * M[3][1]) * R) );
+		const DOUBLE S3 = appStoredFloat( (DOUBLE)M[1][3] * M[0][2] - (DOUBLE)M[1][2] * M[0][3] );
+		Result.M[0][2] = appStoredFloat( ((B1 * M[0][1] - D1 * M[1][1]) + S3 * M[3][1]) * R );
+		Result.M[0][3] = appStoredFloat( -(((S1 * M[0][1] - S2 * M[1][1]) + S3 * M[2][1]) * R) );
+		Result.M[1][0] = appStoredFloat( -(((A1 * M[1][0] - B1 * M[2][0]) + S1 * M[3][0]) * R) );
+		Result.M[1][1] = appStoredFloat( ((A1 * M[0][0] - D1 * M[2][0]) + S2 * M[3][0]) * R );
+		Result.M[1][2] = appStoredFloat( -(((B1 * M[0][0] - D1 * M[1][0]) + S3 * M[3][0]) * R) );
+		Result.M[1][3] = appStoredFloat( ((S1 * M[0][0] - S2 * M[1][0]) + S3 * M[2][0]) * R );
+
+		const DOUBLE S4 = appStoredFloat( (DOUBLE)M[2][3] * M[1][1] - (DOUBLE)M[1][3] * M[2][1] );
+		const DOUBLE A2 = (DOUBLE)M[3][3] * M[2][1] - (DOUBLE)M[2][3] * M[3][1];
+		const DOUBLE B2 = (DOUBLE)M[3][3] * M[1][1] - (DOUBLE)M[1][3] * M[3][1];
+		Result.M[2][0] = appStoredFloat( ((A2 * M[1][0] - B2 * M[2][0]) + S4 * M[3][0]) * R );
+		const DOUBLE S5 = appStoredFloat( (DOUBLE)M[2][3] * M[0][1] - (DOUBLE)M[2][1] * M[0][3] );
+		const DOUBLE D2 = (DOUBLE)M[3][3] * M[0][1] - (DOUBLE)M[3][1] * M[0][3];
+		Result.M[2][1] = appStoredFloat( -(((A2 * M[0][0] - D2 * M[2][0]) + S5 * M[3][0]) * R) );
+		const DOUBLE S6 = appStoredFloat( (DOUBLE)M[1][3] * M[0][1] - (DOUBLE)M[1][1] * M[0][3] );
+		Result.M[2][2] = appStoredFloat( ((B2 * M[0][0] - D2 * M[1][0]) + S6 * M[3][0]) * R );
+		Result.M[2][3] = appStoredFloat( -(((S4 * M[0][0] - S5 * M[1][0]) + S6 * M[2][0]) * R) );
+
+		const DOUBLE S7 = appStoredFloat( (DOUBLE)M[1][1] * M[2][2] - (DOUBLE)M[1][2] * M[2][1] );
+		const DOUBLE A3 = (DOUBLE)M[3][2] * M[2][1] - (DOUBLE)M[3][1] * M[2][2];
+		const DOUBLE B3 = (DOUBLE)M[1][1] * M[3][2] - (DOUBLE)M[1][2] * M[3][1];
+		Result.M[3][0] = appStoredFloat( -(((A3 * M[1][0] - B3 * M[2][0]) + S7 * M[3][0]) * R) );
+		const DOUBLE S8 = appStoredFloat( (DOUBLE)M[0][1] * M[2][2] - (DOUBLE)M[2][1] * M[0][2] );
+		const DOUBLE D3 = (DOUBLE)M[3][2] * M[0][1] - (DOUBLE)M[3][1] * M[0][2];
+		Result.M[3][1] = appStoredFloat( ((A3 * M[0][0] - D3 * M[2][0]) + S8 * M[3][0]) * R );
+		const DOUBLE S9 = appStoredFloat( (DOUBLE)M[1][2] * M[0][1] - (DOUBLE)M[1][1] * M[0][2] );
+		Result.M[3][2] = appStoredFloat( -(((B3 * M[0][0] - D3 * M[1][0]) + S9 * M[3][0]) * R) );
+		Result.M[3][3] = appStoredFloat( ((S7 * M[0][0] - S8 * M[1][0]) + S9 * M[2][0]) * R );
+
+		return Result;
+	}
+#else
 	inline FLOAT Determinant() const
 	{
 		return	M[0][0] * (
@@ -3772,6 +3847,7 @@ public:
 
 		return Result;
 	}
+#endif
 
 	FMatrix TransposeAdjoint() const
 	{
