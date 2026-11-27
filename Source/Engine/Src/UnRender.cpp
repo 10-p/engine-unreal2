@@ -759,8 +759,13 @@ FConvexVolume FLevelSceneNode::GetViewFrustum()
 		{
 			// Calculate the far clipping plane.
 
-			AZoneInfo*	ViewZoneInfo = Level->GetZoneActor(ViewZone);		
+			AZoneInfo*	ViewZoneInfo = Level->GetZoneActor(ViewZone);
+#if U2_RETAIL
+			// (Stock 0x103f9880: the view zone's own fog end; the fog blend's CurrentDistanceFogEnd is not used.)
+			FLOAT		FarClip = (ViewZoneInfo->bDistanceFog && (Viewport->Actor->ShowFlags & SHOW_DistanceFog)) ? ViewZoneInfo->DistanceFogEnd : FAR_CLIPPING_PLANE;
+#else
 			FLOAT		FarClip = (ViewZoneInfo->bDistanceFog && (Viewport->Actor->ShowFlags & SHOW_DistanceFog)) ? Max(ViewZoneInfo->DistanceFogEnd,Viewport->Actor->CurrentDistanceFogEnd) : FAR_CLIPPING_PLANE;
+#endif
 			FVector		Z = (Deproject(FPlane(0,0,0,NEAR_CLIPPING_PLANE)) - ViewOrigin).SafeNormal();
 
 			ViewFrustum.BoundingPlanes[4] = FPlane(ViewOrigin + Z * FarClip,Z);
