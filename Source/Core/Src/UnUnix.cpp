@@ -23,7 +23,7 @@
 #include <math.h>	// engine-uc2: appSqrt(FLOAT)
 
 // System includes.
-// ufront 2.33 (Windows/MinGW): this file is the platform layer for every non-MSVC target, Windows now
+// Windows/MinGW: this file is the platform layer for every non-MSVC target, Windows now
 // included. MinGW has unistd/dirent/utime/sys-time/sys-stat, but not the process, resource-limit or
 // name-resolution headers; Windows answers those through Win32 and WinSock.
 #ifdef _WIN32
@@ -71,7 +71,7 @@
 #endif
 
 // Stack traces via C runtime...
-// ufront 2.33: MinGW has no <execinfo.h> either -- backtrace()/backtrace_symbols() are a glibc extension.
+// MinGW has no <execinfo.h> either -- backtrace()/backtrace_symbols() are a glibc extension.
 #if ((MACOSX) || (__FreeBSD__) || defined(__EMSCRIPTEN__) || defined(_WIN32))
 #  define HAVE_EXECINFO_H 0
 #else
@@ -88,7 +88,7 @@
 #endif
 
 #ifdef _WIN32
-// ufront 2.33: MAXPATHLEN is a BSD/glibc spelling; the Win32 equivalent is MAX_PATH.
+// MAXPATHLEN is a BSD/glibc spelling; the Win32 equivalent is MAX_PATH.
 #  ifndef MAXPATHLEN
 #    define MAXPATHLEN MAX_PATH
 #  endif
@@ -1748,7 +1748,7 @@ CORE_API void appRequestExit( UBOOL Force )
 		// Notify the browser shell to return to the splash menu after cleanup.
 		// EM_ASM is a direct C++ -> JS call -- no console parsing needed.
 		//
-		// ufront 2.13.2: MAIN_THREAD_EM_ASM, not EM_ASM. Under -sPROXY_TO_PTHREAD this runs on the
+		// MAIN_THREAD_EM_ASM, not EM_ASM. Under -sPROXY_TO_PTHREAD this runs on the
 		// worker, where `window` does not exist and WorkerLocation is read-only -- the guard below would
 		// simply skip and the page would sit on a dead canvas forever (the E2E caught exactly that on
 		// unreal1: waitForURL timed out). Only the browser main thread can navigate. It is a plain
@@ -1809,7 +1809,7 @@ void* appGetDllHandle( const TCHAR* Filename )
 	// The PACKAGE path -- UObject::BindPackage asking "is this native package available?". BUILD_STATIC
 	// is ON, so every package that exists IS the main binary, and the sentinel says so.
 	//
-	// ! ufront 2.37 tried to make this HONEST -- probe for the registrant GLoaded<Package> and answer
+	// ! An attempt to make this HONEST -- probe for the registrant GLoaded<Package> and answer
 	// NULL for packages this build does not contain, which is exactly what the POSIX path below does and
 	// which looked strictly more correct. It CRASHED AT STARTUP, deterministically, 3/3, before the main
 	// menu finished building (a garbage UObject::GetFName). So something on this path depends on
@@ -1830,7 +1830,7 @@ void* appGetDllHandle( const TCHAR* Filename )
 		return((void*) -1);
 	#endif
 
-#ifndef _WIN32	// ufront 2.33: unreachable on Windows (sentinel above), and dlfcn does not exist there.
+#ifndef _WIN32	// unreachable on Windows (sentinel above), and dlfcn does not exist there.
 	check(Filename);
 	const TCHAR* PackageName = Filename;
 	TCHAR* Cur;
@@ -1993,7 +1993,7 @@ void appFreeDllHandle( void* DllHandle )
 		return;
 
 #ifdef _WIN32
-	// ufront 2.37: appGetDllHandle can hand back a real module now (it could only ever return the
+	// appGetDllHandle can hand back a real module now (it could only ever return the
 	// sentinel before, which is filtered out above), so release it properly.
 	FreeLibrary( (HMODULE)DllHandle );
 	return;
@@ -2027,11 +2027,11 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 #endif
 
 #ifdef _WIN32
-	// ufront 2.33 -- the sentinel means "it is in the exe". GetProcAddress on the module handle is the
+	// The sentinel means "it is in the exe". GetProcAddress on the module handle is the
 	// Win32 spelling of dlsym(RTLD_DEFAULT), and it resolves only EXPORTED names -- so the launcher links
 	// with --export-all-symbols (see CMakeLists.txt), which is what makes the package registrants
 	// (GLoaded<Package>) visible to this lookup.
-	// ufront 2.37 -- appGetDllHandle can now return a REAL module (OpenAL32.dll), so honour it. The
+	// appGetDllHandle can now return a REAL module (OpenAL32.dll), so honour it. The
 	// fall back to the exe keeps every pre-2.37 lookup answering exactly as it did: a library that
 	// loads but does not export the name behaves like the old sentinel rather than silently regressing.
 	{
@@ -2043,7 +2043,7 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 	}
 #endif
 
-#ifndef _WIN32	// ufront 2.33: unreachable on Windows (GetProcAddress above).
+#ifndef _WIN32	// unreachable on Windows (GetProcAddress above).
 	void* Result = NULL;
 
 	const char *Error;
@@ -2102,7 +2102,7 @@ void* appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 	appStrcat(LocalParms, Parms);
 
 #ifdef _WIN32
-	// ufront 2.33: _spawnlp via the shell is the Windows equivalent of fork-then-system. The returned
+	// _spawnlp via the shell is the Windows equivalent of fork-then-system. The returned
 	// handle is a process handle rather than a pid; appGetProcReturnCode's map is keyed on it either way.
 	intptr_t pid = _spawnlp( _P_NOWAIT, "cmd.exe", "cmd.exe", "/c", appToAnsi(LocalParms), (char*)NULL );
 	if( pid == -1 )
@@ -2138,7 +2138,7 @@ UBOOL appGetProcReturnCode( void* ProcHandle, INT* ReturnCode )
 static void HandleChild(int Signal)
 {
 #ifndef _WIN32
-	// ufront 2.33: SIGCHLD reaping is POSIX-only. Windows has no zombie processes to reap -- a spawned
+	// SIGCHLD reaping is POSIX-only. Windows has no zombie processes to reap -- a spawned
 	// child's exit code is read from its handle -- and this is only ever installed by the sigaction block
 	// in appPlatformInit, which is itself POSIX-only.
 	int Status;
@@ -2202,19 +2202,19 @@ static void HandleSignal( int Signal )
 			sig_text = "Signal: SIGILL [illegal instruction]";
 			SignalCritical++;
 			break;
-#ifndef _WIN32	// ufront 2.33: not defined by MinGW's <signal.h> -- no such signal on Windows.
+#ifndef _WIN32	// not defined by MinGW's <signal.h> -- no such signal on Windows.
 		case SIGTRAP:
 			sig_text = "Signal: SIGTRAP [trap]";
 			SignalCritical++;
 			break;
 #endif
-#ifndef _WIN32	// ufront 2.33: not defined by MinGW's <signal.h> -- no such signal on Windows.
+#ifndef _WIN32	// not defined by MinGW's <signal.h> -- no such signal on Windows.
 		case SIGIOT:
 			sig_text = "Signal: SIGIOT [iot trap]";
 			SignalCritical++;
 			break;
 #endif
-#ifndef _WIN32	// ufront 2.33: not defined by MinGW's <signal.h> -- no such signal on Windows.
+#ifndef _WIN32	// not defined by MinGW's <signal.h> -- no such signal on Windows.
 		case SIGBUS:
 			sig_text = "Signal: SIGBUS [bus error]";
 			SignalCritical++;
@@ -2397,7 +2397,7 @@ CORE_API void appArgv0(const char *argv0)
     buf[sizeof (buf) - 1] = '\0';  // null terminate, just in case.
 
     char realbuf[MAXPATHLEN];
-#ifdef _WIN32	// ufront 2.33: _fullpath is the Win32 realpath (note the reversed argument order).
+#ifdef _WIN32	// _fullpath is the Win32 realpath (note the reversed argument order).
     if (_fullpath(realbuf, buf, sizeof(realbuf)) == NULL)
 #else
     if (realpath(buf, realbuf) == NULL)
@@ -2517,7 +2517,7 @@ static bool FindBinaryInPath(FString &cmd)
         binpath += bin;
 
         char realized[MAXPATHLEN];
-#ifdef _WIN32	// ufront 2.33: see above.
+#ifdef _WIN32	// see above.
         if (_fullpath(realized, appToAnsi(*binpath), sizeof(realized)) != NULL)
 #else
         if (realpath(appToAnsi(*binpath), realized) != NULL)
@@ -2802,7 +2802,7 @@ CORE_API const TCHAR* appUserName()
 	static TCHAR Result[256]=TEXT("");
 	if( !Result[0] )
 	{
-#ifdef _WIN32	// ufront 2.33: no getlogin() on Windows.
+#ifdef _WIN32	// no getlogin() on Windows.
 		ANSICHAR NameBuf[256] = "";
 		DWORD NameLen = ARRAY_COUNT(NameBuf);
 		if( !GetUserNameA( NameBuf, &NameLen ) )
@@ -2869,7 +2869,7 @@ void appPlatformPreInit()
     check((long) GMacOSVer == osver);
 
 #elif defined(_WIN32)
-    // ufront 2.33 -- the engine only wants a human-readable OS string here.
+    // The engine only wants a human-readable OS string here.
     {
         OSVERSIONINFOA osvi;
         appMemzero( &osvi, sizeof(osvi) );
@@ -2907,7 +2907,7 @@ static void DoCPUID( int i, DWORD *A, DWORD *B, DWORD *C, DWORD *D )
 
 
 #ifndef _WIN32
-// ufront 2.33: <winnt.h> already defines LARGE_INTEGER (as a union, with the members the other way
+// <winnt.h> already defines LARGE_INTEGER (as a union, with the members the other way
 // round). Nothing here uses it on Windows, so take the platform's rather than redefine it.
 typedef struct
 {
@@ -2920,7 +2920,7 @@ typedef struct
 
 #ifdef _WIN32
 //
-// ufront 2.37 -- last-resort crash reporter for the Windows build.
+// Last-resort crash reporter for the Windows build.
 //
 // Windows had NO fault handler at all: the POSIX sigaction block below is skipped, and the guard/unguard
 // chain that 2.33 relied on only reports THROWN errors. A segfault therefore killed the process with no
@@ -2961,7 +2961,7 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 	debugf( NAME_Critical, TEXT("%s  code=0x%08x"), Name, (DWORD)Code );
 	// ! %08x TRUNCATES A 64-BIT BASE, and this is not cosmetic: on Win64 the PE's preferred base
 	// is 0x140000000, so the printed base was `0x40000000` and every rva computed from it sent
-	// addr2line to an address that resolves to nothing. Measured 2026-09-02 on the first x86-64
+	// addr2line to an address that resolves to nothing. Measured on the first x86-64
 	// Windows crash this engine has ever produced -- seven candidate frames, seven `?? ??:0`.
 	debugf( NAME_Critical, TEXT("Image base: 0x%016llx   (subtract this from the addresses below)"),
 	        (QWORD)(size_t)Base );
@@ -3414,7 +3414,7 @@ void appPlatformInit()
 	}
 
 #ifdef UT_NO_X86_INTRIN
-	// ** ufront 2.53 -- appCycles() COUNTS MICROSECONDS ON THIS PATH, so the conversion factor is fixed
+	// ** appCycles() COUNTS MICROSECONDS ON THIS PATH, so the conversion factor is fixed
 	// and the CPUSPEED= override above must not be allowed to scale it. Both are still needed:
 	// CPUSPEED= is what stops the `#else` branch a few lines up from appErrorf'ing out of the boot
 	// (there is no CPU-speed detection for wasm or arm), and it is what GMachineCPU reports -- but as a
@@ -3433,12 +3433,12 @@ void appPlatformInit()
 	unguard;
 
 #ifdef _WIN32
-	// ufront 2.33 skipped the POSIX process plumbing here:
+	// The POSIX process plumbing is skipped here:
 	//   * setrlimit(RLIMIT_NOFILE) -- Windows has no per-process descriptor limit to raise; the CRT's
 	//     _setmaxstdio ceiling only applies to stdio streams, which the engine does not use for packages.
 	//     Still true, still skipped.
 	//   * sigaction() crash handlers -- skipped with the note that "the guard/unguard chain still reports
-	//     the call site". * ufront 2.37: that is only true for a THROWN error. A hardware fault does not
+	//     the call site". * That is only true for a THROWN error. A hardware fault does not
 	//     unwind, so on Windows a segfault killed the process with NO output whatsoever -- the log simply
 	//     stopped mid-line, which reads exactly like a hang or a clean exit and is undiagnosable. That is
 	//     how the first Settings-menu crash report arrived: a truncated log ending in an unrelated
@@ -3762,7 +3762,7 @@ void appPlatformExit()
         ansiargs[args.Num()] = NULL;
 
 #ifdef _WIN32
-        // ufront 2.33: this is the "respawn the game after exit" path (GUnixSpawnOnExit). fork-then-execv
+        // this is the "respawn the game after exit" path (GUnixSpawnOnExit). fork-then-execv
         // becomes one _spawnv, and the parent then exits as it did before.
         _spawnv( _P_NOWAIT, cmd, ansiargs );
         _exit(0);

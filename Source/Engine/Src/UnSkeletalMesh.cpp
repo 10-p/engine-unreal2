@@ -9,7 +9,7 @@
 	software skinning and the rendering of build 829 - older than UT2003's
 	(Epic's source of that is the closest guide): linked animation objects
 	with bone links of their own, notifies as script functions, no LOD models,
-	no skin stream, no mesh-space blending, no animation by the owner's pose.
+	no skin stream, no mesh-space blending, no animation that follows its owner's pose.
 	XMP's implementation (Epic's later skeletal system) is not the retail one
 	and is gone; it is in the repository's history.
 =============================================================================*/
@@ -1340,7 +1340,7 @@ static void ComputeSkinVerts( FLevelSceneNode* SceneNode, USkeletalMesh* Mesh, U
 
 // (Stock 0x10433d70.) Poses the skeleton: per channel the bone keys (or a tween towards the sequence's first key)
 // into a heap, blended into the cached rotations and positions, then the bone coordinate systems (SpaceBases, and
-// a copy in CachedSpaceBases) with the scalers and controllers. Build 829's: no animation by the owner's pose, no
+// a copy in CachedSpaceBases) with the scalers and controllers. Build 829's: no animation that follows its owner's pose, no
 // mesh-space (bGlobalPose) blending; a channel flag (MeshAnimChannel 0x38) plays the sequence backwards.
 void USkeletalMeshInstance::GetFrame( AActor* Owner, FLevelSceneNode* SceneNode, FVector* ResultVerts, INT Size, INT& LODRequest, DWORD TaskFlag )
 {

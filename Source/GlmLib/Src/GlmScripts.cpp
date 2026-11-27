@@ -1480,7 +1480,7 @@ WDialogClass* RGemScripts::GemObjGetEditDialogClass( GlmUnsignedLong Index )
 // each). The object's attributes ScriptCount, ItemCount, ParamCount (records) and ValueCount give the counts.
 // (Stock 0x100f6f30.)
 //
-// Compared with the stock code instruction by instruction (2026-11-25), every read, seek, call and argument
+// Compared with the stock code instruction by instruction, every read, seek, call and argument
 // count is the stock's; the stock frame's slots (esp after the pushes, 0x6c bytes below the entry): +0x20
 // ScriptCount, +0x2c ItemCount, +0x30 ParamCount (ValueCount is read and dropped, 0x100f6fdf), +0x1c/+0x4c
 // the script's item count and first item (0x100f7066, 0x100f7088), +0x74/+0x38 its attribute count and first

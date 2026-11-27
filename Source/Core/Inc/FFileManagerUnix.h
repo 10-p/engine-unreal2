@@ -19,14 +19,14 @@
 #include <unistd.h>
 #include <limits.h>
 #include "FFileManagerGeneric.h"
-// ufront 2.33: Windows' mkdir takes no mode -- permissions are not a filesystem attribute there.
+// Windows' mkdir takes no mode -- permissions are not a filesystem attribute there.
 #ifdef _WIN32
 #  define UT_MKDIR(p) mkdir(p)
 #else
 #  define UT_MKDIR(p) mkdir((p), S_IRUSR | S_IWUSR | S_IXUSR)
 #endif
 
-// ufront 2.33 * THE ut2004 WINDOWS STARTUP CRASH. MinGW's open() defaults to TEXT mode, which translates
+// Binary mode on Windows: MinGW's open() defaults to TEXT mode, which translates
 // CRLF and stops at Ctrl-Z -- so read() returns FEWER bytes than asked for, every archive read "fails",
 // and the engine died reading its own ini before it could log a word. The fopen() calls in this file
 // already say "rb"; these open() calls said nothing. O_BINARY is 0 on POSIX (no text/binary distinction),
@@ -36,7 +36,7 @@
 #endif
 
 #ifndef _WIN32
-#include <pwd.h>	// ufront 2.33: no passwd database on Windows (see the home-dir lookup below)
+#include <pwd.h>	// no passwd database on Windows (see the home-dir lookup below)
 #endif
 #include <stdlib.h>
 #include <ctype.h>
@@ -423,7 +423,7 @@ public:
             return 0;
 
         struct tm tm;
-        // ufront 2.33: Windows spells the reentrant localtime `localtime_s`, with the arguments reversed
+        // Windows spells the reentrant localtime `localtime_s`, with the arguments reversed
         // and an errno_t return (0 == success).
 #ifdef _WIN32
         if (localtime_s(&tm, &statbuf.st_mtime) != 0)
@@ -702,7 +702,7 @@ public:
         unguard;
 	}
 	// --- gam
-	// ufront 2.37: the home-dir redirect is now OPT-IN, and the default is what every one of our
+	// The home-dir redirect is OPT-IN, and the default is what every one of our
 	// launchers already asked for. It used to be the other way round -- user files (log, User.ini,
 	// saves, the download cache) went to ~/.ut2004/System/ unless you remembered `-nohomedir` --
 	// which meant EVERY caller carried the flag (web ENGINE_OPTS_DEFAULT, the Android bridge, the
@@ -736,7 +736,7 @@ public:
 
 	    char *Home = getenv("HOME");
 #if defined(_WIN32)
-    	// ufront 2.33: Windows has no $HOME and no passwd database. USERPROFILE is its equivalent
+    	// Windows has no $HOME and no passwd database. USERPROFILE is its equivalent
     	// (C:\Users\<name>); fall back to the base dir, which is where we land by default anyway.
     	if ( Home == NULL )
     		Home = getenv("USERPROFILE");
@@ -744,7 +744,7 @@ public:
     		return(appBaseDir());
 #elif defined(__ANDROID__)
     	// bionic has no getpwent/setpwent/endpwent (no passwd-db enumeration). $HOME is provided
-    	// by the Android app shell (set in the JNI bridge, step 2.10b); fall back to cwd otherwise.
+    	// by the Android app shell (set in the JNI bridge); fall back to cwd otherwise.
     	if ( Home == NULL )
     		Home = (char*)".";
 #else

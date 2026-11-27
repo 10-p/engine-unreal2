@@ -259,7 +259,7 @@ def native_list(name):
     return out
 # The drop's FEAST library, and the switch to ours: Source/Feast (STATIC 'feast') is linked into every package whose
 # droplibs name it (UI, U2Dialog, ParticleSystems, GlmLib); U2_FEAST=stock links the drop's library instead.
-# (Ours is the default since 2026-11-25: identical output to the stock library on every expression and condition of
+# (Ours is the default: identical output to the stock library on every expression and condition of
 # the game, and the retail game runs the five goals with it.)
 FEAST_DROPLIB = 'Feast/Lib/feast_mtdll.lib'
 FEAST_OURS = os.environ.get('U2_FEAST', 'ours').lower() == 'ours'

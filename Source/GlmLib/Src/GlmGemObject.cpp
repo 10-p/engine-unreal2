@@ -743,7 +743,7 @@ void CGemAttrTable::AttrPostLoad()
 }
 GLM_HOOK( 0x100a67a0, CGemAttrTable::AttrPostLoad )
 
-// The live values back into the records (the owner is asked for values it makes first). (Stock 0x100a50b0.)
+// The live values back into the records, asking the owner first for the values it makes. (Stock 0x100a50b0.)
 void CGemAttrTable::AttrSyncRecords()
 {
 	for( GlmUnsignedLong i=0; i<mAttrs.mCount; i++ )
