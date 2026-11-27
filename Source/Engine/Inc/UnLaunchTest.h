@@ -19,7 +19,9 @@
 		-TESTRANDCHECK					every 10 ticks one random number is logged and the
 										generator seeded again with the tick, so two runs'
 										logs show in which 10 ticks their draws first differ
-										(for the C runtime's generator, which cannot be read)
+										(it changes the numbers drawn; without it the
+										generator's state is logged every 10 ticks and the
+										draws are left as they are)
 		-TESTPAWN=<ticks>				for the first <ticks> ticks (and before the first, as tick 0):
 										the player's pawn (location, velocity, physics, base) and,
 										the first time, the terrain vertices of the quad under it,
@@ -31,6 +33,12 @@
 										every actor of <Class> (or a subclass): its address and the
 										4-byte members at those offsets, as float and hex (layout
 										reads: stock DLLs too)
+		-TESTTRACE=<Actor>:<first>:<last>:<dx>,<dy>,<dz>[:<x>,<y>,<z>]
+										from tick <first> to <last>, the line check the level makes from
+										that actor's location (or from the start given as the floats'
+										hex bits) by that offset with its cylinder (and the level's BSP
+										alone), as hex: for looking only, a check moves the collision
+										hash's tag
 
 	The log gets one "TestRun:" line per event and, at the exit, the next value
 	of the random number generator: two runs that simulated the same thing print
@@ -40,9 +48,29 @@
 #ifndef _INC_UNLAUNCHTEST
 #define _INC_UNLAUNCHTEST
 
-// The random number generator's state (the MSVC build has the C runtime's, which cannot be read).
+// The random number generator's state. The MSVC build has the C runtime's (state = state*214013+2531011, each
+// number (state>>16)&0x7fff), which cannot be read: three numbers drawn give the state they came from, and the
+// generator is seeded with it again, so the run draws on as if nothing had been drawn.
 #if _MSC_VER
-#define LAUNCHTEST_RANDSTATE 0
+static INT LaunchTestRandState()
+{
+	DWORD R0 = appRand(), R1 = appRand(), R2 = appRand();
+	for( DWORD Unknown=0; Unknown<0x20000; Unknown++ )
+	{
+		DWORD S1 = (R0<<16) | (Unknown&0xffff) | ((Unknown&0x10000)<<15);
+		DWORD S2 = S1*214013u + 2531011u;
+		DWORD S3 = S2*214013u + 2531011u;
+		if( ((S2>>16)&0x7fff)==R1 && ((S3>>16)&0x7fff)==R2 )
+		{
+			// The state before the first of the three (0xb9b33155 is 214013's inverse modulo 2^32).
+			DWORD S0 = (S1 - 2531011u) * 0xb9b33155u;
+			appRandInit( (INT)S0 );
+			return (INT)S0;
+		}
+	}
+	return 0;
+}
+#define LAUNCHTEST_RANDSTATE LaunchTestRandState()
 #else
 #define LAUNCHTEST_RANDSTATE appRandPeek()
 #endif
@@ -70,10 +98,44 @@ struct FLaunchTestRun
 	FString			ProbeClass;
 	INT				ProbeFirst, ProbeLast;
 	TArray<INT>		ProbeOffsets;
+	FString			TraceActor;
+	INT				TraceFirst, TraceLast;
+	FVector			TraceDelta;
+	UBOOL			TraceHasStart;
+	DWORD			TraceStart[3];
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), CameraLog(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1)
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), CameraLog(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1),
+		TraceFirst(0), TraceLast(-1), TraceDelta(0,0,0), TraceHasStart(0)
 	{}
+
+	// -TESTTRACE: the level's line checks from an actor, through the engine's interfaces.
+	void Trace( UEngine* Engine )
+	{
+		if( Frame<TraceFirst || Frame>TraceLast || !Engine->Client || !Engine->Client->Viewports.Num() )
+			return;
+		UViewport* Viewport = Engine->Client->Viewports(0);
+		ULevel* Level = Viewport->Actor ? Viewport->Actor->XLevel : NULL;
+		for( INT i=0; Level && i<Level->Actors.Num(); i++ )
+		{
+			AActor* A = Level->Actors(i);
+			if( !A || appStricmp(A->GetName(),*TraceActor)!=0 )
+				continue;
+			FVector Start = A->Location;
+			if( TraceHasStart )
+				Start = FVector( *(FLOAT*)&TraceStart[0], *(FLOAT*)&TraceStart[1], *(FLOAT*)&TraceStart[2] );
+			FVector End = Start + TraceDelta, Extent = A->GetCylinderExtent();
+			FCheckResult Hit(1.f);
+			Level->SingleLineCheck( Hit, A, End, Start, TRACE_AllBlocking, Extent );
+			FCheckResult BspHit(1.f);
+			UBOOL BspFree = Level->Model->LineCheck( BspHit, NULL, End, Start, Extent, 0, 0 );
+			debugf( TEXT("TestRun: tick %i trace %s start %08x %08x %08x end %08x %08x %08x level time %08x loc %08x %08x %08x normal %08x %08x %08x %s bsp %i time %08x loc %08x %08x %08x"),
+				Frame, A->GetName(), *(DWORD*)&Start.X, *(DWORD*)&Start.Y, *(DWORD*)&Start.Z, *(DWORD*)&End.X, *(DWORD*)&End.Y, *(DWORD*)&End.Z,
+				*(DWORD*)&Hit.Time, *(DWORD*)&Hit.Location.X, *(DWORD*)&Hit.Location.Y, *(DWORD*)&Hit.Location.Z,
+				*(DWORD*)&Hit.Normal.X, *(DWORD*)&Hit.Normal.Y, *(DWORD*)&Hit.Normal.Z, Hit.Actor ? Hit.Actor->GetName() : TEXT("none"),
+				BspFree, *(DWORD*)&BspHit.Time, *(DWORD*)&BspHit.Location.X, *(DWORD*)&BspHit.Location.Y, *(DWORD*)&BspHit.Location.Z );
+		}
+	}
 
 	// -TESTPROBE: the members of every actor of a class, by offset.
 	void Probe( UEngine* Engine )
@@ -200,6 +262,33 @@ struct FLaunchTestRun
 				ProbeOffsets.AddItem( Off );
 			}
 		}
+		const TCHAR* TR = appStrfind( appCmdLine(), TEXT("TESTTRACE=") );
+		if( TR )
+		{
+			TR += 10;
+			while( *TR && *TR!=':' )
+			{
+				TCHAR C[2] = { *TR++, 0 };
+				TraceActor += C;
+			}
+			if( *TR==':' ) { TraceFirst = appAtoi( ++TR ); while( appIsDigit(*TR) ) TR++; }
+			if( *TR==':' ) { TraceLast = appAtoi( ++TR ); while( appIsDigit(*TR) ) TR++; }
+			for( INT k=0; k<3 && (*TR==':' || *TR==','); k++ )
+			{
+				TraceDelta[k] = appAtof( ++TR );
+				while( *TR && *TR!=',' && *TR!=':' && *TR!=' ' )
+					TR++;
+			}
+			for( INT k=0; k<3 && (*TR==':' || *TR==','); k++ )
+			{
+				TR++;
+				DWORD Bits = 0;
+				for( ; appIsDigit(*TR) || (*TR>='a' && *TR<='f') || (*TR>='A' && *TR<='F'); TR++ )
+					Bits = Bits*16 + (appIsDigit(*TR) ? *TR-'0' : (*TR|0x20)-'a'+10);
+				TraceStart[k] = Bits;
+				TraceHasStart = (k==2);
+			}
+		}
 		if( RandCheck )
 			debugf( TEXT("TestRun: before tick 0 rand %i"), appRand() );
 		appRandInit( 0 );
@@ -290,6 +379,7 @@ struct FLaunchTestRun
 		if( PawnTicks && Viewport && Viewport->Actor )
 			LogPawn( FindPawn(Viewport) );
 		Probe( Engine );
+		Trace( Engine );
 	}
 
 	// The player's pawn (in a cinematic the player's controller has none: then a pawn of a class named *Player*).
@@ -331,6 +421,7 @@ struct FLaunchTestRun
 				debugf( TEXT("TestRun: tick %i rand state %i"), Frame, LAUNCHTEST_RANDSTATE );
 		}
 		Probe( Engine );
+		Trace( Engine );
 		UViewport* Viewport = (Engine->Client && Engine->Client->Viewports.Num()) ? Engine->Client->Viewports(0) : NULL;
 		if( Frame<=PawnTicks && Viewport && Viewport->Actor )
 			LogPawn( FindPawn(Viewport) );
