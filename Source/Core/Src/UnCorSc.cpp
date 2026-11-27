@@ -2961,7 +2961,13 @@ void UObject::execDivide_VectorFloat( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT (B);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x1012ca10: each part times the unrounded reciprocal.)
+	DOUBLE RScale = 1.0/B;
+	*(FVector*)Result = FVector( (FLOAT)(A.X*RScale), (FLOAT)(A.Y*RScale), (FLOAT)(A.Z*RScale) );
+#else
 	*(FVector*)Result = A/B;
+#endif
 
 	unguardexecSlow;
 }	
@@ -3059,7 +3065,12 @@ void UObject::execDot_VectorVector( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR(B);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x1012d220: summed Z, Y, X.)
+	*(FLOAT*)Result = (FLOAT)(((DOUBLE)A.Z*B.Z + (DOUBLE)A.Y*B.Y) + (DOUBLE)A.X*B.X);
+#else
 	*(FLOAT*)Result = A|B;
+#endif
 
 	unguardexecSlow;
 }	
@@ -3115,7 +3126,14 @@ void UObject::execDivideEqual_VectorFloat( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(B);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x1012d630: each part times the unrounded reciprocal.)
+	DOUBLE RScale = 1.0/B;
+	*A = FVector( (FLOAT)(A->X*RScale), (FLOAT)(A->Y*RScale), (FLOAT)(A->Z*RScale) );
+	*(FVector*)Result = *A;
+#else
 	*(FVector*)Result = (*A /= B);
+#endif
 
 	unguardexecSlow;
 }	
@@ -3156,7 +3174,12 @@ void UObject::execVSize( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR(A);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x1012d970: the squares summed Z, Y, X.)
+	*(FLOAT*)Result = (FLOAT)appSqrt( ((DOUBLE)A.Z*A.Z + (DOUBLE)A.Y*A.Y) + (DOUBLE)A.X*A.X );
+#else
 	*(FLOAT*)Result = A.Size();
+#endif
 
 	unguardexecSlow;
 }	
@@ -3169,7 +3192,12 @@ void UObject::execVSizeSq( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR(A);
 	P_FINISH;
 
+#if U2_RETAIL
+	// (Stock 0x1012da20: summed Z, Y, X.)
+	*(FLOAT*)Result = (FLOAT)(((DOUBLE)A.Z*A.Z + (DOUBLE)A.Y*A.Y) + (DOUBLE)A.X*A.X);
+#else
 	*(FLOAT*)Result = A.SizeSquared();
+#endif
 
 	unguardexecSlow;
 }	
@@ -3584,7 +3612,14 @@ void UObject::execMirrorVectorByNormal( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	B = B.SafeNormal();
+#if U2_RETAIL
+	// (Stock 0x1012f360: the dot product summed Y, Z, X and stored; X's term stored, Y's and Z's not.)
+	FLOAT D = appStoredFloat( ((DOUBLE)A.Y*B.Y + (DOUBLE)A.Z*B.Z) + (DOUBLE)A.X*B.X );
+	*(FVector*)Result = FVector( (FLOAT)((DOUBLE)A.X - appStoredFloat( (2.0*B.X)*D )), (FLOAT)((DOUBLE)A.Y - (2.0*B.Y)*D ),
+		(FLOAT)((DOUBLE)A.Z - (2.0*B.Z)*D) );
+#else
 	*(FVector*)Result = A - 2.f * B * (B | A);
+#endif
 
 	unguardexecSlow;
 }
