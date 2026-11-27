@@ -969,10 +969,13 @@ void UParticleEmitter::HandleActorForce( AActor* Other, FLOAT DeltaTime )
 // Generates a list of sample points between 2 points. (stock 0x1031d4d0: retail has no path length)
 //
 // ControlPoints = Array of 4 FVectors (vert1, controlpoint1, controlpoint2, vert2)
+//
+// The coefficients and the first differences are computed as the stock's x87 code does: in DOUBLE (the game's
+// 53-bit x87), rounded to FLOAT (appStoredFloat) exactly where it stores them, q never rounded.
 void FBezier::Evaluate( FVector* ControlPoints, INT InNumPoints, TArray<FVector>* InResult )
 {
 	// var q is the change in t between successive evaluations.
-	FLOAT q = 1.f/(InNumPoints-1); // q is dependent on the number of GAPS = POINTS-1
+	DOUBLE q = 1.0/(InNumPoints-1); // q is dependent on the number of GAPS = POINTS-1
 
 	// recreate the names used in the derivation
 	FVector& P0 = ControlPoints[0];
@@ -981,25 +984,51 @@ void FBezier::Evaluate( FVector* ControlPoints, INT InNumPoints, TArray<FVector>
 	FVector& P3 = ControlPoints[3];
 
 	// coefficients of the cubic polynomial that we're FDing -
-	FVector a = P0;
-	FVector b = 3*(P1-P0);
-	FVector c = 3*(P2-2*P1+P0);
-	FVector d = P3-3*P2+3*P1-P0;
+	// b = 3*(P1-P0), c = 3*(P2-2*P1+P0), d = P3-3*P2+3*P1-P0
+	DOUBLE bX = appStoredFloat( 3.0*((DOUBLE)P1.X - P0.X) );
+	DOUBLE bY = 3.0*((DOUBLE)P1.Y - P0.Y);
+	DOUBLE bZ = 3.0*appStoredFloat( (DOUBLE)P1.Z - P0.Z );
+	DOUBLE cX = appStoredFloat( 3.0*appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)P2.X - 2.0*P1.X ) + P0.X ) );
+	DOUBLE cY = appStoredFloat( 3.0*appStoredFloat( ((DOUBLE)P2.Y - 2.0*P1.Y) + P0.Y ) );
+	DOUBLE cZ = appStoredFloat( 3.0*(((DOUBLE)P2.Z - 2.0*P1.Z) + P0.Z) );
+	DOUBLE dX = appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)P3.X - 3.0*P2.X ) + 3.0*P1.X ) - P0.X );
+	DOUBLE dY = appStoredFloat( ((DOUBLE)appStoredFloat( (DOUBLE)P3.Y - 3.0*P2.Y ) + 3.0*P1.Y) - P0.Y );
+	DOUBLE dZ = appStoredFloat( ((DOUBLE)appStoredFloat( (DOUBLE)P3.Z - appStoredFloat( 3.0*P2.Z ) ) + appStoredFloat( 3.0*P1.Z )) - P0.Z );
 
 	// initial values of the poly and the 3 diffs -
-	FVector S  = a;						// the poly value
-	FVector U  = b*q + c*q*q + d*q*q*q;	// 1st order diff (quadratic)
-	FVector V  = 2*c*q*q + 6*d*q*q*q;	// 2nd order diff (linear)
-	FVector W  = 6*d*q*q*q;				// 3rd order diff (constant)
+	// U = b*q + c*q*q + d*q*q*q (1st order diff, quadratic)
+	FVector S  = P0;					// the poly value
+	FVector U
+	(
+		appStoredFloat( ((DOUBLE)appStoredFloat( bX*q ) + appStoredFloat( cX*q*q )) + appStoredFloat( appStoredFloat( dX*q*q )*q ) ),
+		appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)appStoredFloat( bY*q ) + appStoredFloat( cY*q*q ) ) + appStoredFloat( dY*q*q*q ) ),
+		appStoredFloat( (DOUBLE)appStoredFloat( bZ*q + appStoredFloat( appStoredFloat( cZ*q )*q ) ) + appStoredFloat( appStoredFloat( dZ*q )*q*q ) )
+	);
+	// V = 2*c*q*q + 6*d*q*q*q (2nd order diff, linear)
+	DOUBLE SixDX = appStoredFloat( 6.0*dX ), SixDZ = appStoredFloat( 6.0*dZ );
+	FVector V
+	(
+		appStoredFloat( appStoredFloat( 2.0*cX*q )*q + appStoredFloat( SixDX*q )*q*q ),
+		appStoredFloat( (DOUBLE)appStoredFloat( appStoredFloat( 2.0*cY*q )*q ) + appStoredFloat( appStoredFloat( 6.0*dY*q )*q )*q ),
+		appStoredFloat( (DOUBLE)appStoredFloat( 2.0*cZ*q*q ) + appStoredFloat( appStoredFloat( 6.0*dZ*q*q )*q ) )
+	);
+	// W = 6*d*q*q*q (3rd order diff, constant)
+	FVector W
+	(
+		appStoredFloat( appStoredFloat( SixDX*q )*q*q ),
+		appStoredFloat( appStoredFloat( appStoredFloat( 6.0*dY*q )*q )*q ),
+		appStoredFloat( appStoredFloat( SixDZ*q*q )*q )
+	);
 
 	InResult->AddItem( P0 );	// first point on the curve is always P0.
 
 	for( INT i = 1 ; i < InNumPoints ; ++i )
 	{
 		// calculate the next value and update the deltas
-		S += U;			// update poly value
-		U += V;			// update 1st order diff value
-		V += W;			// update 2st order diff value
+		// (S, U and V rounded to FLOAT at every step, as the stock stores them.)
+		S = FVector( appStoredFloat( (DOUBLE)S.X + U.X ), appStoredFloat( (DOUBLE)S.Y + U.Y ), appStoredFloat( (DOUBLE)S.Z + U.Z ) );	// update poly value
+		U = FVector( appStoredFloat( (DOUBLE)U.X + V.X ), appStoredFloat( (DOUBLE)U.Y + V.Y ), appStoredFloat( (DOUBLE)U.Z + V.Z ) );	// update 1st order diff value
+		V = FVector( appStoredFloat( (DOUBLE)V.X + W.X ), appStoredFloat( (DOUBLE)V.Y + W.Y ), appStoredFloat( (DOUBLE)V.Z + W.Z ) );	// update 2st order diff value
 		// 3rd order diff is constant => no update needed.
 
 		InResult->AddItem( S );
