@@ -768,7 +768,15 @@ FConvexVolume FLevelSceneNode::GetViewFrustum()
 #endif
 			FVector		Z = (Deproject(FPlane(0,0,0,NEAR_CLIPPING_PLANE)) - ViewOrigin).SafeNormal();
 
+#if U2_RETAIL
+			// (Stock 0x103fa2d5: the far point's X and Z * FarClip stored, its Y not; W summed Y, Z, X.)
+			const DOUBLE	FarX = appStoredFloat( (DOUBLE)Z.X * FarClip + ViewOrigin.X ),
+							FarY = (DOUBLE)Z.Y * FarClip + ViewOrigin.Y,
+							FarZ = (DOUBLE)appStoredFloat( (DOUBLE)Z.Z * FarClip ) + ViewOrigin.Z;
+			ViewFrustum.BoundingPlanes[4] = FPlane( Z, appStoredFloat( (FarY * Z.Y + FarZ * Z.Z) + FarX * Z.X ) );
+#else
 			ViewFrustum.BoundingPlanes[4] = FPlane(ViewOrigin + Z * FarClip,Z);
+#endif
 			ViewFrustum.NumPlanes = 5;
 		}
 		else
@@ -1096,6 +1104,29 @@ FCameraSceneNode::FCameraSceneNode(UViewport* InViewport,AActor* CameraActor,FVe
 	unguard;
 }
 
+#if U2_RETAIL
+//
+//	The perspective projection as the stock's FPerspectiveMatrix(FOV, Width, Height, MinZ, MaxZ) (0x103f7580) builds
+//	it at the 53-bit x87: the tangent and MaxZ / (MaxZ - MinZ) unrounded, each element stored.
+//
+static FMatrix RetailPerspectiveMatrix( FLOAT FOV, FLOAT Width, FLOAT Height, FLOAT MinZ, FLOAT MaxZ )
+{
+	const DOUBLE	ZScale = (DOUBLE)MaxZ / ((DOUBLE)MaxZ - MinZ),
+					Tan = appTan( FOV );
+	FMatrix			Result;
+
+	for( INT i=0; i<4; i++ )
+		for( INT j=0; j<4; j++ )
+			Result.M[i][j] = 0.f;
+	Result.M[0][0] = appStoredFloat( 1.0 / Tan );
+	Result.M[1][1] = appStoredFloat( (Width / Tan) / Height );
+	Result.M[2][2] = appStoredFloat( ZScale );
+	Result.M[2][3] = 1.f;
+	Result.M[3][2] = appStoredFloat( -(MinZ * ZScale) );
+	return Result;
+}
+#endif
+
 //
 //	FCameraSceneNode::UpdateMatrices
 //
@@ -1143,6 +1174,16 @@ void FCameraSceneNode::UpdateMatrices()
 	}
 	else
 	{
+#if U2_RETAIL
+		// (Stock 0x103f8a40: the half angle (FOV * 0.5) * (PI / 180) stored, the matrix from the viewport's size.)
+		CameraToScreen = RetailPerspectiveMatrix(
+							appStoredFloat( (DOUBLE)ViewFOV * 0.5 * (PI / 180.0) ),
+							(FLOAT)Viewport->SizeX,
+							(FLOAT)Viewport->SizeY,
+							NEAR_CLIPPING_PLANE,
+							FAR_CLIPPING_PLANE
+							);
+#else
 		FLOAT		FOV		= ViewFOV * PI / 360.0f;
 		CameraToScreen = FPerspectiveMatrix(
 							FOV,
@@ -1152,6 +1193,7 @@ void FCameraSceneNode::UpdateMatrices()
 							NEAR_CLIPPING_PLANE,
 							FAR_CLIPPING_PLANE
 							);
+#endif
 	}
 
 	ScreenToCamera = CameraToScreen.Inverse();
