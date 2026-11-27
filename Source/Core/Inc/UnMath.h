@@ -1265,6 +1265,21 @@ public:
 	{
 		return (B + A) / 2.f;
 	}
+#if U2_RETAIL
+	// (Stock Core 0x10104a50 / 0x10104a70, which the stock modules call: the random number first, then
+	// (A - B) * R + B at the x87's precision, returned unrounded. Inlined, clang may keep the random number across
+	// the next call as a stored float.)
+	RETAIL_CORE_CALL FLOAT GetRand() const
+	{
+		const FLOAT R = appFrand();
+		return (A - B) * R + B;
+	}
+	RETAIL_CORE_CALL FLOAT GetSRand() const
+	{
+		const FLOAT R = appSRand();
+		return (A - B) * R + B;
+	}
+#else
 	FLOAT GetRand() const
 	{
 		return B + (A - B) * appFrand();	// order is irrelevant since appFrand() is equally distributed between 0 and 1.
@@ -1273,6 +1288,7 @@ public:
 	{
 		return B + (A - B) * appSRand();
 	}
+#endif
 	INT GetRandInt() const
 	{
 		return appRandRange( (INT)A, (INT)B );
