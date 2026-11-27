@@ -2607,10 +2607,17 @@ void UObject::execAtan( FFrame& Stack, RESULT_DECL )
 	guardSlow(UObject::execAtan);
 
 	P_GET_FLOAT(A);
+#if U2_RETAIL
+	// (Stock 0x1012b620: the retail Atan takes one parameter, Atan2 is a native of its own.)
+	P_FINISH;
+
+	*(FLOAT*)Result = appAtan(A);
+#else
     P_GET_FLOAT(B); //amb
 	P_FINISH;
 
     *(FLOAT*)Result = appAtan2(A,B); //amb: changed to atan2
+#endif
 
 	unguardexecSlow;
 }	
