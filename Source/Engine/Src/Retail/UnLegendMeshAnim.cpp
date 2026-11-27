@@ -345,7 +345,12 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 		{
 			if( BlendTime>0.f && bBlend )
 			{
+#if U2_RETAIL
+				// (Stock: the quotient unrounded, the sum stored.)
+				AnimBlend = appStoredFloat( (DOUBLE)DeltaSeconds / BlendTime + AnimBlend );
+#else
 				AnimBlend += DeltaSeconds / BlendTime;
+#endif
 				if( AnimBlend > 1.f )
 					AnimBlend = 1.f;
 			}
@@ -368,7 +373,11 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 		{
 			if( BlendTime>0.f && bBlend )
 			{
+#if U2_RETAIL
+				DeprecatedAnimBlend = appStoredFloat( DeprecatedAnimBlend - (DOUBLE)DeltaSeconds / BlendTime );
+#else
 				DeprecatedAnimBlend -= DeltaSeconds / BlendTime;
+#endif
 				if( DeprecatedAnimBlend < 0.f )
 					DeprecatedAnimBlend = 0.f;
 			}
@@ -388,6 +397,25 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 		UBOOL bAdvanceOld = 1;
 		if( Old && (Old->ProcessGetFlags() & 0x20) && AnimBlend<1.f )
 			bAdvanceOld = 0;
+#if U2_RETAIL
+		// (Stock: the step and the sum at the x87's precision, one store; the speed is Core's unrounded root, its
+		// product stored as the float Max takes.)
+		const FVector& V = Actor->Velocity;
+		if( bAdvance )
+		{
+			if( AnimRate >= 0.f )
+				AnimFrame = appStoredFloat( (DOUBLE)DeltaSeconds * AnimRate + AnimFrame );
+			else
+				AnimFrame = appStoredFloat( (DOUBLE)Max( 0.3f, appStoredFloat( -(appSqrt( ((DOUBLE)V.X*V.X + (DOUBLE)V.Y*V.Y) + (DOUBLE)V.Z*V.Z ) * AnimRate) ) ) * DeltaSeconds + AnimFrame );
+		}
+		if( bAdvanceOld )
+		{
+			if( DeprecatedAnimRate >= 0.f )
+				DeprecatedAnimFrame = appStoredFloat( (DOUBLE)DeltaSeconds * DeprecatedAnimRate + DeprecatedAnimFrame );
+			else
+				DeprecatedAnimFrame = appStoredFloat( (DOUBLE)Max( 0.3f, appStoredFloat( -(appSqrt( ((DOUBLE)V.X*V.X + (DOUBLE)V.Y*V.Y) + (DOUBLE)V.Z*V.Z ) * DeprecatedAnimRate) ) ) * DeltaSeconds + DeprecatedAnimFrame );
+		}
+#else
 		if( bAdvance )
 		{
 			if( AnimRate >= 0.f )
@@ -402,6 +430,7 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 			else
 				DeprecatedAnimFrame += Max( 0.3f, -(Actor->Velocity.Size() * DeprecatedAnimRate) ) * DeltaSeconds;
 		}
+#endif
 
 		// The notifications between the frame it was at and the one it is at now.
 		UBOOL bNotify = bAnimNotify;
@@ -445,7 +474,11 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 			{
 				FLOAT Frames = Instance->AnimGetFrameCount( Seq );
 				if( Frames > 1.f )
+#if U2_RETAIL
+					LastFrame = appStoredFloat( 1.0 - 1.0/Frames );
+#else
 					LastFrame = 1.f - 1.f/Frames;
+#endif
 			}
 		}
 		FLOAT OldLastFrame = 0.f;
@@ -456,7 +489,11 @@ bool ULegendMeshInstance::CLegendMeshTicker::Tick( FLOAT DeltaSeconds, INT Chann
 			{
 				FLOAT Frames = Instance->AnimGetFrameCount( Seq );
 				if( Frames > 1.f )
+#if U2_RETAIL
+					OldLastFrame = appStoredFloat( 1.0 - 1.0/Frames );
+#else
 					OldLastFrame = 1.f - 1.f/Frames;
+#endif
 			}
 		}
 
