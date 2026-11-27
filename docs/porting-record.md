@@ -218,6 +218,26 @@ section of their area as they go; the newest entry of a section goes last.
   defines too. Golem's blueprint origin rotation (`GlmAxisRotation`) took the C library's `sinf`/`cosf` natively (GCC
   made them glibc's `sincosf`); the stock code has `fsin`/`fcos` of the float there: the double functions rounded to
   float (`GlmFsin`, `GlmFcos`). XMP: no.
+- DETERMINISM: Core's maths as the stock Core computes it, where the stock modules call Core. The retail game runs
+  the x87 at 53 bits and the stock code rounds to float only where it stores; `appStoredFloat` (`UnMath.h`) is such a
+  store and read back, and the transcribed functions compute in `DOUBLE` with it at the stock's stores, so every
+  build, x87 or SSE, 32 or 64 bits, gets the stock's floats. Every stock module calls Core's `FMatrix::operator*`
+  (0x10107410: row 0 summed over k = 1, 0, 3, 2, the other rows over 3, 2, 0, 1), `FMatrix::Inverse` and
+  `Determinant` (0x10107de0, 0x10107d20: the determinant and its reciprocal unrounded, nine of the 2x2 terms and every
+  element stored) and `FRange::GetRand`/`GetSRand` (0x10104a50, 0x10104a70: the number drawn first, (A - B) * R + B
+  returned unrounded); ours were XMP's inline float code, which clang kept in registers or spilled where it chose
+  (and scheduled the next `appFrand` before this one's arithmetic). They are Core's now from the other modules too
+  (`RETAIL_CORE_CALL`, `__declspec(noinline)` under `U2_STOCK_ABI`). `TransformFPlane`'s C path (clang gets no
+  assembly) computes at 53 bits and stores once, as the stock's assembly. `FVector::Size` and `Size2D` (0x101037d0,
+  0x10108b80) return the x87 root unrounded, Visual C++ 7's float return in ST0, and their callers compare that value:
+  a falling pawn's 2D speed of sqrt(62499.9968) compared equal to a `GroundSpeed` of 250 in ours and less in the
+  stock, so `physFalling` took another air control (M08A1); under `U2_STOCK_ABI` they are naked x87 functions
+  (`UnMath.cpp`), the other builds keep the inline bodies. Script natives (`UnCorSc.cpp`): `Dot`, `VSize` and
+  `VSizeSq` sum Z, Y, X, the vector divisions multiply each part by the unrounded reciprocal, `MirrorVectorByNormal`
+  sums and stores as 0x1012f360; native 190 `Atan` (0x1012b620) reads one parameter, as the retail Core: ours read a
+  second (XMP's change to two), which met `EX_EndFunctionParms`, so `Atan(x)` was `atan2(x, 0)` in every build and
+  UtilGame's trajectories (`GetInverseTrajectory`: leaps, lobbed projectiles) went wrong. XMP: no (its `Atan` takes
+  two parameters).
 
 ## The stock binary ABI switch (`U2_STOCK_ABI`) vs the retail game (`U2_RETAIL`)
 
@@ -346,6 +366,32 @@ section of their area as they go; the newest entry of a section goes last.
   aliases were written 4 bytes early and 4 bytes short each, into the FStrings' pointers: the 64-bit game's aliases
   were broken and its exit aborted in `UInput::~UInput` (`free` of a bad pointer). Now `sizeof(FAlias)` and
   `STRUCT_OFFSET(FAlias,Command)`: the same constants at 32 bits (the wine object is unchanged). XMP: yes (same code).
+- MAPS A/B: the engine code the retail maps' fixed-tick runs parted on, transcribed from the stock with its sum
+  orders and stores (`DOUBLE` and `appStoredFloat`, Core's DETERMINISM entry), each function carrying its stock
+  address. Collision: the BSP line and box traces (`UnTrace.cpp`: `::LineCheck`, `ClipTo`, `BoxLineCheck`,
+  `UModel::LineCheck` and its box-hit truncation), the cylinder check `UPrimitive::LineCheck` (`UnPrim.cpp`, whole),
+  the static mesh line and swept-box checks and their triangle clips (`UnStaticMeshCollision.cpp`), the terrain's
+  `LineCheckWithQuad` (`UnTerrain.cpp`: every vector step stored, Core's `FPlane(A,B,C)`, an out-of-line
+  `FLinePlaneIntersection`). Movement: `AController::ApplyBasicTacticalMoves`, `APawn::moveToward`, `physWalking`'s
+  floor constant ((1.9 + 2.4) * 0.5 at 53 bits; ours folded it as floats), `AActor::LocalToWorld`'s closed form.
+  `AActor::GetNetBuoyancy` is the stock's, not XMP's: outside water it line-checks down through the brush of every
+  touched physics volume and takes half the most immersed part with that volume's fluid friction (M03B4's lift).
+  `APawn::stepUp` leaves its step vector unset for a walking pawn other than the player that runs into an actor
+  blocking navigation or stepping (Legend's test); the stock then reads its stack slot, where the `ULevel::MoveActor`
+  called just before at the same depth kept a vector of its own frame (traced under winedbg's gdb proxy): MoveActor
+  leaves that vector in `GRetailMoveActorFrame` as the stock writes it and stepUp starts from it (`UnLevAct.cpp`,
+  `UnPhysic.cpp`). Rendering, which decides what ticks (an emitter whose `IdleTime` stops it ticks only while drawn):
+  `FConvexVolume::SphereCheck`/`BoxCheck` take the stock's Visual C++ SSE path (four planes at a time in single
+  precision, the planes left over only while the volume is inside all the first ones; ours had it under
+  `__HAS_SSE__`, Visual C++ only), emulated with floats rounded one by one on every platform; `ExtrudePolygon`'s
+  sums; the view frustum's far plane is the view zone's own `DistanceFogEnd` (XMP's `Max` with the controller's is
+  not in the stock); the camera's projection is the stock's `FPerspectiveMatrix(FOV, Width, Height, MinZ, MaxZ)`
+  form. Cinematics: `FBezier::Evaluate` for matinee paths (`UnEmitter.cpp`) and `ASceneManager`'s `GetLocation`,
+  `GetRotation` and `Tick` (`UnSceneManager.cpp`). Particles (`ParticleSystems/Src/UnForces.cpp` and the
+  salamander's emission): the forces step with the stock's stores and time step. Golem channels
+  (`CLegendMeshTicker::Tick`, `Retail/UnLegendMeshAnim.cpp`) advance their frames, blends and last frame at 53 bits
+  and store once; the native builds rounded the step before the sum. Results: "Validation", MAPS A/B. XMP: no (the
+  retail engine's code; XMP's own builds are another set of DLLs).
 
 ## Golem (GlmLib) and FEAST
 
@@ -498,6 +544,11 @@ section of their area as they go; the newest entry of a section goes last.
   engine, which read a blueprint's entity factory and a model's attributes at Visual C++ offsets (Engine, S5b).
   `Src/GlmRagdoll.cpp`: natively the engine's Karma memory and pool tables are not copied over Golem's when they are
   the same tables (Karma, S5d). XMP: no.
+- MAPS A/B: `RGemBoneHierarchyNode::NodeGetCoords` (0x10097d20, `GlmGemNode.cpp`) composes a node's frame with its
+  parents' at 53 bits: the offset scaled by the parent's scale unrounded, its turned sums stored before the parent's
+  origin is added, every row summed in the stock's order and stored; ours kept the float expressions in registers.
+  From the stock's own local frames (m01c's ragdoll set-up, 21 chains) it gives the stock's results bit for bit.
+  XMP: no.
 
 ## U2AI, U2Dialog and the game packages
 
@@ -2062,3 +2113,30 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   Touch in m01a: the stick walked off the ledge onto the snow, FIRE held a second fired ten rounds (75 to 65), MENU
   opened the in-game menu. The exit (`GameActivity.onDestroy`, "Android"): the console's `quit`, a second start and
   the main menu's QUIT each end the `:game` process.
+- MAPS A/B (the stock-ABI build of every part against the stock DLLs, both under our launcher in wine, on the GPU
+  display). Method: `tools/test/map-ab.sh` (60 s, pictures at 5, 15, 30 and 60 s, the exit's random
+  number), `-TESTRANDCHECK` for the first differing ten ticks, then `-TESTRANDTICKS`, `-TESTPROBE` and `-TESTTRACE`
+  on the same actors in both runs, and the stock traced under winedbg's gdb proxy where a stored value had to be seen
+  (`APawn::stepUp`). Only all-stock or all-ours sets compare: a mixed set runs two C runtimes (MSVCR70 and msvcrt). The
+  plain run's random state is the C runtime's in both (the launcher recovers it from three draws), so plain runs
+  compare ten ticks at a time. All 47 maps with every part ours (the engine entries "MAPS A/B" and Core's
+  DETERMINISM): 46 end on the stock's random number with every ten-tick state equal: Atlantis 4600, CS_Intro 3197,
+  CS_Outro 27567, CS_Titles 28590, Entry 30095, TutA 9509, TutB 15382, m01a 27828, m01b 20346, M01d 30923, M03A1 32515,
+  M03A2 11432, M03A3 11510, M03B1 31034, M03B2 9769, M03B3 2128, M03B4 23592, M03B5 22502, m06_acheron 3647, m06_obolus
+  25406, M08A1 16544, M08A2 9310, M08B 21284, M09A 10376, M09B 22303, M09D 21936, M09E 23463, M09F 15669, M10_Avalon
+  15952, M11 30416, M12 884, MM_Sulferon_Defend 25933, MM_sulferon_Assault 18285, mm_marsh 5195, mm_waterfront 8205,
+  PA_Acheron 4572, PA_AvalonB 21611, PA_Hell 9009, PA_Janus 21821, PA_Sanctuary 30184, PD_Acheron 3708, PD_Avalon
+  14102, PD_Hell 18804, PD_NaKoja 18279, PD_Sanctuary 30276, PD_Sulferon 26271; pictures within 1 % but CS_Titles' (3 %,
+  its clouds) and M08A1's (1.9 %). M03A3, m06_acheron and m06_obolus vary from run to run in the stock itself; these
+  runs happened to agree. m01c (stock 6722, ours 9609) is equal to tick 1147: at 1148 a death becomes a ragdoll, whose
+  step runs the retail Karma's own functions (`MdtKeaAddConstraintForces`, `MdtKeaIntegrateSystem`, the LCP's
+  pivoting, the triangle-list intersections), which the SDK's libraries do not have (Karma, left by decision). The
+  m01a scripted fight (a Skaarj summoned at tick 1200, shot every 2 s, killed into a ragdoll at 1810, to 2400) ends on
+  the stock's 314 with all 240 ten-tick states equal. Native64 (1024x768, the native run tree's settings and the
+  page's shadow bitmap pool of 3): m01a 27828, TutA 9509 and M08A2 9310, the stock's, with every ten-tick state; the
+  fight 22582: the stock's Golem processes follow their channels only when the mesh is drawn, the native also draws
+  the Skaarj into its shadow bitmap every tick, and under wine the stock's shadow render targets fail for good at
+  41 s (`UShadowBitmapMaterial::Get` falls back to the blob shadow); natively skipping those refreshes after 41 s
+  (an experiment, not kept) gives the stock's 314 with every state. Stock-ABI build: `exports.py` as before (Core,
+  Fire, Legend, U2, U2AI, U2Dialog none missing; Engine 10, ParticleSystems 34, UI 58, the known lists),
+  `--vtables` Engine.h 280 and Core.h 52 as the DLLs, `--layout` Engine.h 237 laid out as the game.
