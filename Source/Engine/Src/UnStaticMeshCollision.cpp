@@ -547,8 +547,14 @@ public:
 
 		LocalStart = LocalPoint;
 		LocalEnd = Data->WorldToLocal.TransformFVector(End);
+#if U2_RETAIL
+		// (Stock 0x10441e30: the direction and its reciprocal stored as floats, each from the stored values.)
+		LocalDirection = FVector( appStoredFloat((DOUBLE)LocalEnd.X - LocalStart.X), appStoredFloat((DOUBLE)LocalEnd.Y - LocalStart.Y), appStoredFloat((DOUBLE)LocalEnd.Z - LocalStart.Z) );
+		LocalOneOverDirection = FVector( appStoredFloat(1.0 / LocalDirection.X), appStoredFloat(1.0 / LocalDirection.Y), appStoredFloat(1.0 / LocalDirection.Z) );
+#else
 		LocalDirection = (LocalEnd - LocalStart);
 		LocalOneOverDirection = FVector(1.0f / LocalDirection.X,1.0f / LocalDirection.Y,1.0f / LocalDirection.Z);
+#endif
 
 		unguard;
 	}
@@ -689,10 +695,21 @@ public:
 
 		WorldToLocal = Owner->WorldToLocal();
 
+#if U2_RETAIL
+		// (The stock stores the transformed ends, the direction and its reciprocal as floats and computes each from the
+		// stored values; our x87 code would carry the unrounded ends into the direction.)
+		FVector	S = WorldToLocal.TransformFVector(Start),
+				E = WorldToLocal.TransformFVector(End);
+		LocalStart = FVector( appStoredFloat(S.X), appStoredFloat(S.Y), appStoredFloat(S.Z) );
+		LocalEnd = FVector( appStoredFloat(E.X), appStoredFloat(E.Y), appStoredFloat(E.Z) );
+		LocalDirection = FVector( appStoredFloat((DOUBLE)LocalEnd.X - LocalStart.X), appStoredFloat((DOUBLE)LocalEnd.Y - LocalStart.Y), appStoredFloat((DOUBLE)LocalEnd.Z - LocalStart.Z) );
+		LocalOneOverDirection = FVector( appStoredFloat(1.0 / LocalDirection.X), appStoredFloat(1.0 / LocalDirection.Y), appStoredFloat(1.0 / LocalDirection.Z) );
+#else
 		LocalStart = WorldToLocal.TransformFVector(Start);
 		LocalEnd = WorldToLocal.TransformFVector(End);
 		LocalDirection = (LocalEnd - LocalStart);
 		LocalOneOverDirection = FVector(1.0f / LocalDirection.X,1.0f / LocalDirection.Y,1.0f / LocalDirection.Z);
+#endif
 	}
 
 	// Check (stock 0x10442500, compared: same)
@@ -711,8 +728,15 @@ public:
 
 			// Check the line against the node's plane.
 
+#if U2_RETAIL
+			// (Stock 0x10442500: both distances summed Z, Y, X and stored as floats.)
+			const FPlane&	P = Triangle->Plane;
+			FLOAT	StartDist = appStoredFloat( (((DOUBLE)LocalStart.Z * P.Z + (DOUBLE)LocalStart.Y * P.Y) + (DOUBLE)LocalStart.X * P.X) - P.W ),
+					EndDist = appStoredFloat( (((DOUBLE)LocalEnd.Z * P.Z + (DOUBLE)LocalEnd.Y * P.Y) + (DOUBLE)LocalEnd.X * P.X) - P.W );
+#else
 			FLOAT	StartDist = Triangle->Plane.PlaneDot(LocalStart),
 					EndDist = Triangle->Plane.PlaneDot(LocalEnd);
+#endif
 
 			if(StartDist > -0.001f && EndDist > -0.001f)
 				NodeIndex = Node->ChildIndices[1];
@@ -729,6 +753,19 @@ public:
 
 				// Calculate the line's point of intersection with the node's plane.
 
+#if U2_RETAIL
+				// (Stock: the time stored; the point's X and Y from the unrounded product, Z from the stored one; the
+				// side planes summed Z, Y, X at the 53-bit x87.)
+				FLOAT	Time = appStoredFloat( -((DOUBLE)StartDist / ((DOUBLE)EndDist - StartDist)) );
+				FVector	Intersection( appStoredFloat( (DOUBLE)Time * LocalDirection.X + LocalStart.X ),
+										appStoredFloat( (DOUBLE)Time * LocalDirection.Y + LocalStart.Y ),
+										appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)Time * LocalDirection.Z ) + LocalStart.Z ) );
+				#define SIDE_DOT(S) ((((DOUBLE)Intersection.Z * (S).Z + (DOUBLE)Intersection.Y * (S).Y) + (DOUBLE)Intersection.X * (S).X) - (S).W)
+				if(	SIDE_DOT(Triangle->SidePlanes[0]) < 0.0 &&
+					SIDE_DOT(Triangle->SidePlanes[1]) < 0.0 &&
+					SIDE_DOT(Triangle->SidePlanes[2]) < 0.0)
+				#undef SIDE_DOT
+#else
 				FLOAT	Time = -StartDist / (EndDist - StartDist);
 				FVector	Intersection = LocalStart + LocalDirection * Time;
 
@@ -737,6 +774,7 @@ public:
 				if(	Triangle->SidePlanes[0].PlaneDot(Intersection) < 0.0f &&
 					Triangle->SidePlanes[1].PlaneDot(Intersection) < 0.0f &&
 					Triangle->SidePlanes[2].PlaneDot(Intersection) < 0.0f)
+#endif
 				{
 					Result->Normal = Owner->LocalToWorld().TransformNormal(Triangle->Plane);
 					Result->Time = Time;
@@ -821,8 +859,20 @@ UBOOL UStaticMesh::LineCheck(FCheckResult& Result,AActor* Owner,FVector End,FVec
 		{
 			Result.Actor = Owner;
 			Result.Primitive = this;
+#if U2_RETAIL
+			// (Stock 0x104448e0: the bounds of the pull-back stored as floats; the hit location from the stored X
+			// difference and the stored products.)
+			FLOAT	OneOverSize = appStoredFloat( 1.0 / appStoredFloat( (End - Start).Size() ) ),
+					TenthOverSize = appStoredFloat( 0.1f / appStoredFloat( (End - Start).Size() ) );
+			Result.Time = appStoredFloat( Clamp<DOUBLE>( (DOUBLE)Result.Time - Clamp(0.1f,TenthOverSize,OneOverSize), 0.0, 1.0 ) );
+			FLOAT	DX = appStoredFloat( (DOUBLE)End.X - Start.X );
+			Result.Location = FVector( appStoredFloat( (DOUBLE)appStoredFloat( (DOUBLE)DX * Result.Time ) + Start.X ),
+										appStoredFloat( (DOUBLE)Start.Y + appStoredFloat( ((DOUBLE)End.Y - Start.Y) * Result.Time ) ),
+										appStoredFloat( (DOUBLE)Start.Z + appStoredFloat( ((DOUBLE)End.Z - Start.Z) * Result.Time ) ) );
+#else
 			Result.Time = Clamp(Result.Time - Clamp(0.1f,0.1f / (End - Start).Size(),1.0f / (End - Start).Size()),0.0f,1.0f);
 			Result.Location = Start + (End - Start) * Result.Time;
+#endif
 			Result.Normal.Normalize();
 		}
 	}
