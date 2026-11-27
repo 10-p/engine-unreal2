@@ -61,7 +61,48 @@
 	}
 	virtual FMatrix LocalToWorld() const
 	{
-#if 0
+#if U2_RETAIL
+		// As the stock's (0x10301f20), at the game's 53-bit x87: the scales, the pivot products and two of the rotation
+		// products stored as floats, the factors multiplied and summed in its order.
+		DOUBLE	SR	= GMath.SinTab(Rotation.Roll),
+				SP	= GMath.SinTab(Rotation.Pitch),
+				SY	= GMath.SinTab(Rotation.Yaw),
+				CR	= GMath.CosTab(Rotation.Roll),
+				CP	= GMath.CosTab(Rotation.Pitch),
+				CY	= GMath.CosTab(Rotation.Yaw);
+		DOUBLE	DX	= appStoredFloat( (DOUBLE)DrawScale3D.X * DrawScale ),
+				DY	= appStoredFloat( (DOUBLE)DrawScale3D.Y * DrawScale ),
+				DZ	= appStoredFloat( (DOUBLE)DrawScale3D.Z * DrawScale );
+		DOUBLE	CRSY = appStoredFloat( CR * SY ),
+				CYCR = appStoredFloat( CY * CR );
+		FMatrix Result;
+
+		Result.M[0][0] = appStoredFloat( DX * CY * CP );
+		Result.M[0][1] = appStoredFloat( DX * CP * SY );
+		Result.M[0][2] = appStoredFloat( DX * SP );
+		Result.M[0][3] = 0.f;
+
+		Result.M[1][0] = appStoredFloat( (CY * SP * SR - CRSY) * DY );
+		Result.M[1][1] = appStoredFloat( (SY * SP * SR + CYCR) * DY );
+		Result.M[1][2] = appStoredFloat( -(DY * CP * SR) );
+		Result.M[1][3] = 0.f;
+
+		Result.M[2][0] = appStoredFloat( -((CYCR * SP + SY * SR) * DZ) );
+		Result.M[2][1] = appStoredFloat( (CY * SR - CRSY * SP) * DZ );
+		Result.M[2][2] = appStoredFloat( DZ * CP * CR );
+		Result.M[2][3] = 0.f;
+
+		DOUBLE	DXPX = appStoredFloat( DX * PrePivot.X ),
+				DZPZ = appStoredFloat( DZ * PrePivot.Z ),
+				DYPY = appStoredFloat( DY * PrePivot.Y ),
+				T1   = appStoredFloat( DY * PrePivot.Y * CR + DZPZ * SR );
+		Result.M[3][0] = appStoredFloat( (((Location.X - DXPX * CY * CP) + DZPZ * CY * CR * SP) - DYPY * CY * SP * SR) + T1 * SY );
+		Result.M[3][1] = appStoredFloat( Location.Y - ((((DXPX * CP * SY) + T1 * CY) - DZPZ * CR * SY * SP) + DYPY * SY * SP * SR) );
+		Result.M[3][2] = appStoredFloat( Location.Z - (((DZPZ * CP * CR) + DXPX * SP) - DYPY * CP * SR) );
+		Result.M[3][3] = 1.f;
+
+		return Result;
+#elif 0
 		FTranslationMatrix LToW( -PrePivot );
 		FScaleMatrix TempScale( DrawScale3D * DrawScale );
 		FRotationMatrix TempRot( Rotation );

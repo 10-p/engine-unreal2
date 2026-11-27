@@ -3403,6 +3403,20 @@ public:
 
 	// Concatenation operator.
 
+#if U2_RETAIL
+	// As the stock Core's (0x10107410), which the stock modules call: at the 53-bit x87, row 0 summed over
+	// k = 1, 0, 3, 2 and the other rows over k = 3, 2, 0, 1, each element stored.
+	RETAIL_CORE_CALL FMatrix operator*(FMatrix Other) const
+	{
+		FMatrix	Result;
+		for( INT j=0; j<4; j++ )
+			Result.M[0][j] = appStoredFloat( (((DOUBLE)M[0][1] * Other.M[1][j] + (DOUBLE)M[0][0] * Other.M[0][j]) + (DOUBLE)M[0][3] * Other.M[3][j]) + (DOUBLE)M[0][2] * Other.M[2][j] );
+		for( INT i=1; i<4; i++ )
+			for( INT j=0; j<4; j++ )
+				Result.M[i][j] = appStoredFloat( (((DOUBLE)M[i][3] * Other.M[3][j] + (DOUBLE)M[i][2] * Other.M[2][j]) + (DOUBLE)M[i][0] * Other.M[0][j]) + (DOUBLE)M[i][1] * Other.M[1][j] );
+		return Result;
+	}
+#else
 	FORCEINLINE FMatrix operator*(FMatrix Other) const
 	{
 		FMatrix	Result;
@@ -3429,6 +3443,7 @@ public:
 
 		return Result;
 	}
+#endif
 
 	FORCEINLINE void operator*=(FMatrix Other)
 	{
@@ -3548,6 +3563,12 @@ public:
 			fstp dword ptr [edi + 8]	//	XYZWw
 			fstp dword ptr [edi + 12]
 		}
+#elif U2_RETAIL
+		// As the assembly above (the stock code): summed in this order at the 53-bit x87, each result stored.
+		Result.X = appStoredFloat( (((DOUBLE)P.X * M[0][0] + (DOUBLE)P.Y * M[1][0]) + (DOUBLE)P.Z * M[2][0]) + (DOUBLE)P.W * M[3][0] );
+		Result.Y = appStoredFloat( (((DOUBLE)P.X * M[0][1] + (DOUBLE)P.Y * M[1][1]) + (DOUBLE)P.Z * M[2][1]) + (DOUBLE)P.W * M[3][1] );
+		Result.Z = appStoredFloat( (((DOUBLE)P.X * M[0][2] + (DOUBLE)P.Y * M[1][2]) + (DOUBLE)P.Z * M[2][2]) + (DOUBLE)P.W * M[3][2] );
+		Result.W = appStoredFloat( (((DOUBLE)P.X * M[0][3] + (DOUBLE)P.Y * M[1][3]) + (DOUBLE)P.Z * M[2][3]) + (DOUBLE)P.W * M[3][3] );
 #else
 		Result.X = P.X * M[0][0] + P.Y * M[1][0] + P.Z * M[2][0] + P.W * M[3][0];
 		Result.Y = P.X * M[0][1] + P.Y * M[1][1] + P.Z * M[2][1] + P.W * M[3][1];
