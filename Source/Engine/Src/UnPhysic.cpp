@@ -2294,6 +2294,51 @@ void AActor::GetNetBuoyancy(FLOAT &NetBuoyancy, FLOAT &NetFluidFriction)
 {
 	guard(AActor::GetNetBuoyancy);
 
+#if U2_RETAIL
+	// As the stock (0x103e3ad0): in a water volume the immersed part of the collision height; elsewhere half of the
+	// most immersed part in any touched physics volume's brush (a line down the collision height from its top), with
+	// that volume's fluid friction. Nothing is set when no such volume is touched.
+	FCheckResult Hit(1.f);
+	APhysicsVolume* FrictionVolume = NULL;
+	DOUBLE Depth;
+	FVector Top( Location.X, Location.Y, Location.Z + CollisionHeight ),
+			Bottom( Location.X, Location.Y, Location.Z - CollisionHeight );
+	if( !PhysicsVolume->bWaterVolume )
+	{
+		FLOAT MinTime = 1.f;
+		for( INT i=0; i<Touching.Num(); i++ )
+		{
+			APhysicsVolume* Volume = Cast<APhysicsVolume>(Touching(i));
+			if( Volume && Volume->Brush )
+			{
+				// (The stock passes the actor's own physics volume as the owner.)
+				Volume->Brush->LineCheck( Hit, PhysicsVolume, Bottom, Top, FVector(0,0,0), 0, 0 );
+				if( Hit.Time < MinTime )
+				{
+					FrictionVolume = Volume;
+					MinTime = Hit.Time;
+				}
+			}
+		}
+		Depth = (1.0 - MinTime) * 0.5;
+	}
+	else
+	{
+		FrictionVolume = PhysicsVolume;
+		Depth = 1.0;
+		if( PhysicsVolume->Brush )
+		{
+			PhysicsVolume->Brush->LineCheck( Hit, PhysicsVolume, Bottom, Top, FVector(0,0,0), 0, 0 );
+			if( Hit.Time != 1.f )
+				Depth = 1.0 - Hit.Time;
+		}
+	}
+	if( FrictionVolume )
+	{
+		NetBuoyancy = Depth * Buoyancy;
+		NetFluidFriction = Depth * FrictionVolume->FluidFriction;
+	}
+#else
 	APhysicsVolume *WaterVolume = NULL;
 	FLOAT depth = 0.f;
 
@@ -2327,6 +2372,7 @@ void AActor::GetNetBuoyancy(FLOAT &NetBuoyancy, FLOAT &NetFluidFriction)
 		NetBuoyancy = 0.5f * Buoyancy;
 		NetFluidFriction = 0.5f * PhysicsVolume->FluidFriction;
 	}
+#endif
 	unguard;
 }
 
