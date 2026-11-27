@@ -12,6 +12,14 @@
 
 #include "GlmGemPrivate.h"
 
+// A value rounded to float as the stock's x87 code rounds it where it stores it (a cast alone does not round a value
+// the compiler keeps in an x87 register).
+static inline float GlmStoredFloat( double Value )
+{
+	volatile float Stored = (float)Value;
+	return Stored;
+}
+
 namespace GLM
 {
 
@@ -180,26 +188,29 @@ VCoords3 RGemBoneHierarchyNode::NodeGetCoords( bool InEntity )
 	float z0 = mCoords.r.vZ.x, z1 = mCoords.r.vZ.y, z2 = mCoords.r.vZ.z;
 	float tx = mCoords.t.x, ty = mCoords.t.y, tz = mCoords.t.z;
 	float sx = mCoords.s.x, sy = mCoords.s.y, sz = mCoords.s.z;
+	// (At the game's 53-bit x87, every new part rounded once where the stock stores it: the offset scaled by the
+	// parent's scale unrounded, its turned sums stored before the parent's origin is added; the rows summed in the
+	// stock's orders.)
 	for( REntNode* Node = mParent; Node; Node = Node->mParent )
 	{
 		VCoords3 P = Node->NodeGetCoords( false );
 		const float* p = &P.r.vX.x;
-		sx = sx*p[12];
-		sy = sy*p[13];
-		sz = sz*p[14];
-		float ux = tx*p[12], uy = ty*p[13], uz = tz*p[14];
-		tx = uy*p[3] + uz*p[6] + ux*p[0] + p[9];
-		ty = ux*p[1] + uy*p[4] + uz*p[7] + p[10];
-		tz = ux*p[2] + uy*p[5] + uz*p[8] + p[11];
-		float nz2 = z0*p[2] + z1*p[5] + z2*p[8];
-		float nz0 = z0*p[0] + z1*p[3] + z2*p[6];
-		float nz1 = z0*p[1] + z1*p[4] + z2*p[7];
-		float ny2 = y0*p[2] + y1*p[5] + y2*p[8];
-		float ny0 = y0*p[0] + y1*p[3] + y2*p[6];
-		float ny1 = y0*p[1] + y1*p[4] + y2*p[7];
-		float nx2 = x1*p[5] + x0*p[2] + x2*p[8];
-		float nx0 = x2*p[6] + x0*p[0] + x1*p[3];
-		float nx1 = x1*p[4] + x0*p[1] + x2*p[7];
+		double ux = (double)tx*p[12], uy = (double)ty*p[13], uz = (double)tz*p[14];
+		tx = GlmStoredFloat( (double)GlmStoredFloat( (ux*p[0] + uz*p[6]) + uy*p[3] ) + p[9] );
+		ty = GlmStoredFloat( (double)GlmStoredFloat( (uz*p[7] + uy*p[4]) + ux*p[1] ) + p[10] );
+		tz = GlmStoredFloat( (double)GlmStoredFloat( (uz*p[8] + uy*p[5]) + ux*p[2] ) + p[11] );
+		sx = GlmStoredFloat( (double)sx*p[12] );
+		sy = GlmStoredFloat( (double)sy*p[13] );
+		sz = GlmStoredFloat( (double)sz*p[14] );
+		float nz0 = GlmStoredFloat( ((double)z2*p[6] + (double)z1*p[3]) + (double)z0*p[0] );
+		float nz1 = GlmStoredFloat( ((double)z2*p[7] + (double)z1*p[4]) + (double)z0*p[1] );
+		float nz2 = GlmStoredFloat( ((double)z2*p[8] + (double)z1*p[5]) + (double)z0*p[2] );
+		float ny0 = GlmStoredFloat( ((double)y2*p[6] + (double)y1*p[3]) + (double)y0*p[0] );
+		float ny1 = GlmStoredFloat( ((double)y2*p[7] + (double)y1*p[4]) + (double)y0*p[1] );
+		float ny2 = GlmStoredFloat( ((double)y2*p[8] + (double)y1*p[5]) + (double)y0*p[2] );
+		float nx0 = GlmStoredFloat( ((double)x1*p[3] + (double)x0*p[0]) + (double)x2*p[6] );
+		float nx1 = GlmStoredFloat( ((double)x2*p[7] + (double)x0*p[1]) + (double)x1*p[4] );
+		float nx2 = GlmStoredFloat( ((double)x2*p[8] + (double)x0*p[2]) + (double)x1*p[5] );
 		x0 = nx0; x1 = nx1; x2 = nx2;
 		y0 = ny0; y1 = ny1; y2 = ny2;
 		z0 = nz0; z1 = nz1; z2 = nz2;
