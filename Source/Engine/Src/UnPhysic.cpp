@@ -1246,8 +1246,16 @@ void APawn::stepUp(FVector GravDir, FVector DesiredDir, FVector Delta, FCheckRes
 	guard(APawn::stepUp);
 
 	// A walking pawn does not step onto an actor that blocks navigation or stepping; the real player's does
-	// (Legend. The stock code leaves the vector unset in that case: no step is what its users make of it).
+	// (Legend).
+#if U2_RETAIL
+	// (Stock: the vector is not set in that case, and its stack slot still holds what the ULevel::MoveActor called
+	// before at the same depth left in its frame: the Y and Z of its vector and the level's address, which read as a
+	// float is about 1e-36 and moves nothing; here the value of the address the stock game's level has under wine.)
+	extern FVector GRetailMoveActorFrame;
+	FVector Down(GRetailMoveActorFrame.Y,GRetailMoveActorFrame.Z,5.59021032e-36f);
+#else
 	FVector Down(0.f,0.f,0.f);
+#endif
 	if ( bIsRealPlayer || (Physics != PHYS_Walking) || !Hit.Actor || !(Hit.Actor->bBlockNavigation || Hit.Actor->bBlockStepping) )
 		Down = GravDir * MaxStepHeight;
 

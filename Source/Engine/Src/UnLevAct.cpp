@@ -1328,6 +1328,20 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 // (Stock 0x103af160: Epic's of build 829 - Unreal Tournament 2003's source has it nearly so - with Legend's
 // offset on terrain.)
 //
+#if U2_RETAIL
+// A vector the stock MoveActor keeps in its stack frame (ebp-0x20): the end of the collision test, then the final
+// delta, the encroachment test's location, the last attached actor's turn motion. APawn::stepUp reads that stack
+// slot again as a vector it does not always set (UnPhysic.cpp): this holds what the last MoveActor left there.
+FVector GRetailMoveActorFrame(0.f,0.f,0.f);
+
+// What a MoveActor call leaves in GRetailMoveActorFrame: its own copy, kept whatever the calls inside it do.
+struct FRetailMoveActorFrame
+{
+	FVector V;
+	FRetailMoveActorFrame() : V(GRetailMoveActorFrame) {}
+	~FRetailMoveActorFrame() { GRetailMoveActorFrame = V; }
+};
+#endif
 UBOOL ULevel::MoveActor
 (
 	AActor*			Actor,
@@ -1342,6 +1356,9 @@ UBOOL ULevel::MoveActor
 {
 	guard(ULevel::MoveActor);
 	check(Actor!=NULL);
+#if U2_RETAIL
+	FRetailMoveActorFrame Frame;
+#endif
 	Hit = FCheckResult(1.f);
 	if( (Actor->bStatic || !Actor->bMovable) && !GIsEditor )
 		return 0;
@@ -1413,6 +1430,9 @@ UBOOL ULevel::MoveActor
 		}
 		if ( Actor->bCollideWorld )
 			TraceFlags |= TRACE_World;
+#if U2_RETAIL
+		Frame.V = Actor->Location + TestDelta;
+#endif
 		FirstHit = MultiLineCheck
 		(
 			GMem,
@@ -1472,10 +1492,17 @@ UBOOL ULevel::MoveActor
 			Hit.Time   = (FinalDeltaSize - TestAdjust) / DeltaSize;
 #endif
 		}
+#if U2_RETAIL
+		Frame.V = FinalDelta;
+#endif
 	}
 
 	// Abort if encroachment declined.
+#if U2_RETAIL
+	if( !bTest && !bNoFail && Actor->IsA(AMover::StaticClass()) && Actor->bCollideActors && CheckEncroachment( Actor, Frame.V = Actor->Location + FinalDelta, NewRotation, 0 ) )
+#else
 	if( !bTest && !bNoFail && Actor->IsA(AMover::StaticClass()) && Actor->bCollideActors && CheckEncroachment( Actor, Actor->Location + FinalDelta, NewRotation, 0 ) )
+#endif
 	{
 		unclock(MoveCycles);
 		Mark.Pop();
@@ -1526,6 +1553,9 @@ UBOOL ULevel::MoveActor
 						        + NewCoords.YAxis * (Coords.YAxis | Other->RelativeLocation)
 						        + NewCoords.ZAxis * (Coords.ZAxis | Other->RelativeLocation)
 						        - Other->RelativeLocation;
+#if U2_RETAIL
+					Frame.V = RotMotion;
+#endif
 				}
 
 				// move attached actor
