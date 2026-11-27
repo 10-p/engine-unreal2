@@ -22,6 +22,8 @@
 										(it changes the numbers drawn; without it the
 										generator's state is logged every 10 ticks and the
 										draws are left as they are)
+		-TESTRANDTICKS=<first>:<last>	the random state after every tick from <first> to <last>, not
+										only every tenth
 		-TESTPAWN=<ticks>				for the first <ticks> ticks (and before the first, as tick 0):
 										the player's pawn (location, velocity, physics, base) and,
 										the first time, the terrain vertices of the quad under it,
@@ -32,7 +34,8 @@
 										from tick <first> to <last> (0 = before the first tick), for
 										every actor of <Class> (or a subclass): its address and the
 										4-byte members at those offsets, as float and hex (layout
-										reads: stock DLLs too)
+										reads: stock DLLs too); the offset "s" adds the script's
+										state, function, code offset and latent action
 		-TESTTRACE=<Actor>:<first>:<last>:<dx>,<dy>,<dz>[:<x>,<y>,<z>]
 										from tick <first> to <last>, the line check the level makes from
 										that actor's location (or from the start given as the floats'
@@ -94,10 +97,12 @@ struct FLaunchTestRun
 	UBOOL			RandCheck;
 	UBOOL			CameraLog;
 	INT				PawnTicks;
+	INT				RandTickFirst, RandTickLast;
 	UBOOL			PawnTerrainDone;
 	FString			ProbeClass;
 	INT				ProbeFirst, ProbeLast;
 	TArray<INT>		ProbeOffsets;
+	UBOOL			ProbeState;
 	FString			TraceActor;
 	INT				TraceFirst, TraceLast;
 	FVector			TraceDelta;
@@ -105,7 +110,7 @@ struct FLaunchTestRun
 	DWORD			TraceStart[3];
 
 	FLaunchTestRun()
-	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), CameraLog(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1),
+	:	Enabled(0), Frame(0), ExitFrame(0), RandCheck(0), CameraLog(0), PawnTicks(0), PawnTerrainDone(0), ProbeFirst(0), ProbeLast(-1), ProbeState(0), RandTickFirst(0), RandTickLast(-1),
 		TraceFirst(0), TraceLast(-1), TraceDelta(0,0,0), TraceHasStart(0)
 	{}
 
@@ -164,11 +169,22 @@ struct FLaunchTestRun
 			if( !Match )
 				continue;
 			// (With the object's address, so that pointers among the probed members can be followed.)
-			FString Line = FString::Printf( TEXT("TestRun: tick %i probe %s @%08x"), Frame, AllObjects ? A->GetFullName() : A->GetName(), (DWORD)(PTRINT)A );
+			// (At most 24 members a line: the stock Core's log lines are short.)
+			FString Head = FString::Printf( TEXT("TestRun: tick %i probe %s @%08x"), Frame, AllObjects ? A->GetFullName() : A->GetName(), (DWORD)(PTRINT)A );
+			FString Line = Head;
+			FStateFrame* SF = A ? A->GetStateFrame() : NULL;
+			if( ProbeState && SF )
+				Line += FString::Printf( TEXT(" state=%s func=%s code=%i latent=%i"), SF->StateNode ? SF->StateNode->GetName() : TEXT("None"),
+					SF->Node ? SF->Node->GetName() : TEXT("None"), (SF->Code && SF->Node && SF->Node->Script.Num()) ? (INT)(SF->Code - &SF->Node->Script(0)) : -1, SF->LatentAction );
 			for( INT j=0; j<ProbeOffsets.Num(); j++ )
 			{
 				DWORD V = *(DWORD*)((BYTE*)A + ProbeOffsets(j));
 				Line += FString::Printf( TEXT(" %x=%.9g/%08x"), ProbeOffsets(j), *(FLOAT*)&V, V );
+				if( (j%24)==23 && j+1<ProbeOffsets.Num() )
+				{
+					debugf( TEXT("%s"), *Line );
+					Line = Head;
+				}
 			}
 			debugf( TEXT("%s"), *Line );
 		}
@@ -242,6 +258,14 @@ struct FLaunchTestRun
 		RandCheck = ParseParam( appCmdLine(), TEXT("TESTRANDCHECK") );
 		CameraLog = ParseParam( appCmdLine(), TEXT("TESTCAMERA") );
 		Parse( appCmdLine(), TEXT("TESTPAWN="), PawnTicks );
+		const TCHAR* RT = appStrfind( appCmdLine(), TEXT("TESTRANDTICKS=") );
+		if( RT )
+		{
+			RT += 14;
+			RandTickFirst = appAtoi( RT );
+			while( appIsDigit(*RT) ) RT++;
+			if( *RT==':' ) RandTickLast = appAtoi( RT+1 );
+		}
 		const TCHAR* P = appStrfind( appCmdLine(), TEXT("TESTPROBE=") );
 		if( P )
 		{
@@ -256,6 +280,12 @@ struct FLaunchTestRun
 			while( *P==':' || *P==',' )
 			{
 				P++;
+				if( *P=='s' )
+				{
+					ProbeState = 1;
+					P++;
+					continue;
+				}
 				INT Off = 0;
 				for( ; appIsDigit(*P) || (*P>='a' && *P<='f') || (*P>='A' && *P<='F'); P++ )
 					Off = Off*16 + (appIsDigit(*P) ? *P-'0' : (*P|0x20)-'a'+10);
@@ -410,7 +440,7 @@ struct FLaunchTestRun
 			debugf( TEXT("TestRun: x87 control word %04x"), CW );
 		}
 #endif
-		if( Frame<=ExitFrame && (Frame%10)==0 )
+		if( Frame<=ExitFrame && ((Frame%10)==0 || (!RandCheck && Frame>=RandTickFirst && Frame<=RandTickLast)) )
 		{
 			if( RandCheck )
 			{
