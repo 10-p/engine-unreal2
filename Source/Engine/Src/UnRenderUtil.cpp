@@ -37,6 +37,146 @@ FConvexVolume::FConvexVolume()
 	NumPlanes = 0;
 }
 
+#if U2_RETAIL
+//
+//	The stock tests (Visual C++ with its SSE code): with SSE and at least four planes, four planes at a time in single
+//	precision, and the planes left over only when the volume is inside all of the first ones; otherwise each plane
+//	on the x87 at the game's 53 bits.
+//
+
+#if U2_STOCK_ABI
+#define RETAIL_SSE_TESTS GIsSSE
+#else
+// (Natively every platform tests as the stock game does on a processor with SSE.)
+#define RETAIL_SSE_TESTS 1
+#endif
+
+// Single-precision operations as SSE does them (a float product or sum is exact in a DOUBLE, then rounded once).
+static inline FLOAT SseMul( FLOAT A, FLOAT B ) { return appStoredFloat( (DOUBLE)A * B ); }
+static inline FLOAT SseAdd( FLOAT A, FLOAT B ) { return appStoredFloat( (DOUBLE)A + B ); }
+static inline FLOAT SseSub( FLOAT A, FLOAT B ) { return appStoredFloat( (DOUBLE)A - B ); }
+
+//
+//  FConvexVolume::SphereCheck
+//	Stock 0x1040b540.
+//
+
+BYTE FConvexVolume::SphereCheck(FSphere Sphere)
+{
+	BYTE	ClippingFlags = CF_Inside;
+	INT		Index = 0;
+
+	if(RETAIL_SSE_TESTS && NumPlanes >= 4)
+	{
+		INT		Count = NumPlanes - NumPlanes % 4;
+		FLOAT	NegW = SseSub(0.f,Sphere.W);
+
+		for(;Index < Count;Index += 4)
+		{
+			UBOOL	Partial = 0,
+					Outside = 0;
+
+			for(INT Lane = 0;Lane < 4;Lane++)
+			{
+				const FPlane&	Plane = BoundingPlanes[Index + Lane];
+				FLOAT			Dist = SseSub(SseAdd(SseAdd(SseMul(Plane.X,Sphere.X),SseMul(Plane.Y,Sphere.Y)),SseMul(Plane.Z,Sphere.Z)),Plane.W);
+
+				Partial |= NegW < Dist;
+				Outside |= Sphere.W < Dist;
+			}
+
+			if(Partial)
+			{
+				ClippingFlags |= CF_Outside;
+
+				if(Outside)
+					return ClippingFlags & ~CF_Inside;
+			}
+		}
+
+		if(ClippingFlags != CF_Inside)
+			return ClippingFlags;
+	}
+
+	for(;Index < NumPlanes;Index++)
+	{
+		const FPlane&	Plane = BoundingPlanes[Index];
+		DOUBLE			Dist = ((DOUBLE)Sphere.Y * Plane.Y + (DOUBLE)Sphere.X * Plane.X) + (DOUBLE)Sphere.Z * Plane.Z - Plane.W;
+
+		if(Dist > -Sphere.W)
+		{
+			ClippingFlags |= CF_Outside;
+
+			if(Dist > Sphere.W)
+				return ClippingFlags & ~CF_Inside;
+		}
+	}
+
+	return ClippingFlags;
+}
+
+//
+//  FConvexVolume::BoxCheck
+//	Stock 0x1040b790: the push-out summed X, Y, Z in the SSE code and Z, Y, X on the x87.
+//
+
+BYTE FConvexVolume::BoxCheck(FVector Origin,FVector Extent)
+{
+	BYTE	ClippingFlags = CF_Inside;
+	INT		Index = 0;
+
+	if(RETAIL_SSE_TESTS && NumPlanes >= 4)
+	{
+		INT	Count = NumPlanes - NumPlanes % 4;
+
+		for(;Index < Count;Index += 4)
+		{
+			UBOOL	Partial = 0,
+					Outside = 0;
+
+			for(INT Lane = 0;Lane < 4;Lane++)
+			{
+				const FPlane&	Plane = BoundingPlanes[Index + Lane];
+				FLOAT			Dist = SseSub(SseAdd(SseAdd(SseMul(Plane.X,Origin.X),SseMul(Plane.Y,Origin.Y)),SseMul(Plane.Z,Origin.Z)),Plane.W),
+								PushOut = SseAdd(SseAdd(Abs(SseMul(Plane.X,Extent.X)),Abs(SseMul(Plane.Y,Extent.Y))),Abs(SseMul(Plane.Z,Extent.Z)));
+
+				Partial |= SseSub(0.f,PushOut) < Dist;
+				Outside |= PushOut < Dist;
+			}
+
+			if(Partial)
+			{
+				ClippingFlags |= CF_Outside;
+
+				if(Outside)
+					return ClippingFlags & ~CF_Inside;
+			}
+		}
+
+		if(ClippingFlags != CF_Inside)
+			return ClippingFlags;
+	}
+
+	for(;Index < NumPlanes;Index++)
+	{
+		const FPlane&	Plane = BoundingPlanes[Index];
+		DOUBLE			Dist = ((DOUBLE)Origin.X * Plane.X + (DOUBLE)Origin.Y * Plane.Y) + (DOUBLE)Origin.Z * Plane.Z - Plane.W,
+						PushOut = (Abs((DOUBLE)Extent.Z * Plane.Z) + Abs((DOUBLE)Extent.Y * Plane.Y)) + Abs((DOUBLE)Extent.X * Plane.X);
+
+		if(Dist > -PushOut)
+		{
+			ClippingFlags |= CF_Outside;
+
+			if(Dist > PushOut)
+				return ClippingFlags & ~CF_Inside;
+		}
+	}
+
+	return ClippingFlags;
+}
+
+#else
+
 //
 //  FConvexVolume::SphereCheck
 //
@@ -337,6 +477,8 @@ BYTE FConvexVolume::BoxCheck(FVector Origin,FVector Extent)
 
 	return ClippingFlags;
 }
+#endif
+
 #endif
 
 //

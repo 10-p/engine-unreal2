@@ -1046,7 +1046,13 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 static FConvexVolume* ExtrudePolygon(FRenderState& RenderState,FPoly& Polygon,UBOOL FarClip = 1)
 {
 	FConvexVolume*	Volume = new(GSceneMem) FConvexVolume;
+#if U2_RETAIL
+	// (Stock: the polygon plane's W summed Y, Z, X.)
+	FPlane			PolygonPlane = FPlane(Polygon.Normal.X,Polygon.Normal.Y,Polygon.Normal.Z,
+						(FLOAT)(((DOUBLE)Polygon.Vertex[0].Y * Polygon.Normal.Y + (DOUBLE)Polygon.Vertex[0].Z * Polygon.Normal.Z) + (DOUBLE)Polygon.Vertex[0].X * Polygon.Normal.X));
+#else
 	FPlane			PolygonPlane = FPlane(Polygon.Vertex[0],Polygon.Normal);
+#endif
 
 	Volume->BoundingPlanes[Volume->NumPlanes++] = PolygonPlane;
 
@@ -1066,7 +1072,17 @@ static FConvexVolume* ExtrudePolygon(FRenderState& RenderState,FPoly& Polygon,UB
 			FLOAT		FarClip = ViewZoneInfo->DistanceFogEnd;
 			FVector		Z = (RenderState.SceneNode->Deproject(FPlane(0,0,0,NEAR_CLIPPING_PLANE)) - RenderState.SceneNode->ViewOrigin).SafeNormal();
 
+#if U2_RETAIL
+			// (Stock: the far point's X and Z * FarClip stored, its Y and Z not; W summed Y, Z, X.)
+			const FVector&	ViewOrigin = RenderState.SceneNode->ViewOrigin;
+			DOUBLE			FarX = appStoredFloat((DOUBLE)Z.X * FarClip + ViewOrigin.X),
+							FarY = (DOUBLE)Z.Y * FarClip + ViewOrigin.Y,
+							FarZ = (DOUBLE)appStoredFloat((DOUBLE)Z.Z * FarClip) + ViewOrigin.Z;
+
+			Volume->BoundingPlanes[Volume->NumPlanes++] = FPlane(Z.X,Z.Y,Z.Z,(FLOAT)((FarY * Z.Y + FarZ * Z.Z) + FarX * Z.X));
+#else
 			Volume->BoundingPlanes[Volume->NumPlanes++] = FPlane(RenderState.SceneNode->ViewOrigin + Z * FarClip,Z);
+#endif
 		}
 	}
 
