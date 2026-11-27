@@ -37,6 +37,13 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` and `WebGLVersion` (compiled defaults True and 1), and the
   game pad's `UseGamepad`, `PadCursorSeconds` and `PadWalkTilt` (True, 2.0, 0.5; `Source/SDL2Drv/Src/SDL2Client.cpp`,
   BUILD.md "Game pads").
+- `[ufront.AutoFOV]` is the engine's own (`Source/Engine/Src/UnRender.cpp`): `AutoFOV` 0 draws every view with the
+  FOV it is given, 1 Hor+ (the horizontal FOV widened or narrowed so the view shows the height of a view of
+  `ReferenceAspect`), 2 Hor+ only for viewports wider than `ReferenceAspect` (the default); `ReferenceAspect`
+  1.333333. The world and an actor with its own FOV (the first-person weapon and its effects) are widened alike: the
+  weapon's effects drawn with the world's FOV are placed by the two FOVs' proportion. An ini without the section runs
+  on these values; `-ini:System:[ufront.AutoFOV]:AutoFOV=0` turns it off for one start. With `-UFRONTLOG` the log
+  has the mode and a `[AutoFOV]` line for each viewport size and FOV drawn.
 - `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
   `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,

@@ -512,7 +512,11 @@ void FDynamicActor::Render(FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lig
 	if( Actor->ActorFOV != 0.f )
 	{
 		SceneNode->Viewport->Actor->FovAngle = Actor->ActorFOV;
+#if U2_RETAIL
+		SceneNode->SetFOV(ufrontActorFov(Actor->ActorFOV,SceneNode->Viewport));
+#else
 		SceneNode->SetFOV(SceneNode->Viewport->Actor->FovAngle);
+#endif
 		RI->SetTransform(TT_WorldToCamera,SceneNode->WorldToCamera);
 		RI->SetTransform(TT_CameraToScreen,SceneNode->CameraToScreen);
 	}
@@ -620,7 +624,11 @@ void FDynamicActor::Render(FLevelSceneNode* SceneNode,TList<FDynamicLight*>* Lig
 	if( Actor->ActorFOV != 0.f )
 	{
 		SceneNode->Viewport->Actor->FovAngle = SavedFovAngle;
+#if U2_RETAIL
+		SceneNode->SetFOV(ufrontEffectiveFov(SavedFovAngle,SceneNode->Viewport->SizeX,SceneNode->Viewport->SizeY));
+#else
 		SceneNode->SetFOV(SceneNode->Viewport->Actor->FovAngle);
+#endif
 		RI->SetTransform(TT_WorldToCamera,SceneNode->WorldToCamera);
 		RI->SetTransform(TT_CameraToScreen,SceneNode->CameraToScreen);
 	}
@@ -1082,6 +1090,97 @@ void FLevelSceneNode::Render(FRenderInterface* RI)
 
 	unguard;
 }
+
+#if U2_RETAIL
+/*-----------------------------------------------------------------------------
+	AutoFOV.
+-----------------------------------------------------------------------------*/
+
+static UBOOL	GAutoFovParsed		= 0;
+static UBOOL	GAutoFovLog			= 0;
+static INT		GAutoFovMode		= AUTOFOV_Adaptive;
+static FLOAT	GAutoFovRef			= 4.f / 3.f;
+static INT		GAutoFovLastX		= -1;
+static INT		GAutoFovLastY		= -1;
+static FLOAT	GAutoFovLastBase	= -1.f;
+static INT		GAutoFovActorX		= -1;
+static INT		GAutoFovActorY		= -1;
+static FLOAT	GAutoFovActorLogged[4];
+static INT		GAutoFovActorNum	= 0;
+
+// [ufront.AutoFOV], read once: the -ini: switch of the command line has set it before the first view is drawn.
+static void ufrontParseAutoFov()
+{
+	guard(ufrontParseAutoFov);
+	GAutoFovParsed	= 1;
+	GAutoFovLog		= ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+	INT		Mode	= GAutoFovMode;
+	FLOAT	Ref		= GAutoFovRef;
+	GConfig->GetInt  ( TEXT("ufront.AutoFOV"), TEXT("AutoFOV"),         Mode );
+	GConfig->GetFloat( TEXT("ufront.AutoFOV"), TEXT("ReferenceAspect"), Ref  );
+	GAutoFovMode	= Clamp( Mode, (INT)AUTOFOV_Off, (INT)AUTOFOV_Adaptive );
+	GAutoFovRef		= Ref > 0.01f ? Ref : 4.f / 3.f;
+	if( GAutoFovLog )
+		debugf( NAME_Log, TEXT("[AutoFOV] mode=%i referenceAspect=%f"), GAutoFovMode, GAutoFovRef );
+	unguard;
+}
+
+FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL bLog )
+{
+	guard(ufrontEffectiveFov);
+	if( !GAutoFovParsed )
+		ufrontParseAutoFov();
+	if( GAutoFovMode == AUTOFOV_Off || SizeX <= 0 || SizeY <= 0 || BaseFov <= 0.f || BaseFov >= 180.f )
+		return BaseFov;
+
+	// A view of the reference aspect, to the ini's six digits, keeps its FOV exactly.
+	const DOUBLE	Ratio		= ((DOUBLE)SizeX / SizeY) / GAutoFovRef;
+	FLOAT			Effective	= BaseFov;
+	if( Abs(Ratio - 1.0) > 1e-4 && (Ratio > 1.0 || GAutoFovMode == AUTOFOV_HorPlus) )
+	{
+		Effective = Clamp( (FLOAT)(appAtan( appTan( BaseFov * (PI / 360.0) ) * Ratio ) * (360.0 / PI)), 1.f, 170.f );
+		if( GAutoFovMode == AUTOFOV_Adaptive )
+			Effective = Max( Effective, BaseFov );
+	}
+
+	if( bLog && (SizeX != GAutoFovLastX || SizeY != GAutoFovLastY || Abs(BaseFov - GAutoFovLastBase) > 0.5f) )
+	{
+		GAutoFovLastX		= SizeX;
+		GAutoFovLastY		= SizeY;
+		GAutoFovLastBase	= BaseFov;
+		if( GAutoFovLog )
+			debugf( NAME_Log, TEXT("[AutoFOV] viewport=%ix%i aspect=%f base=%f effective=%f"), SizeX, SizeY, (FLOAT)SizeX / SizeY, BaseFov, Effective );
+	}
+	return Effective;
+	unguard;
+}
+
+FLOAT ufrontActorFov( FLOAT ActorFov, UViewport* Viewport )
+{
+	guard(ufrontActorFov);
+	const FLOAT	Drawn = ufrontEffectiveFov( ActorFov, Viewport->SizeX, Viewport->SizeY );
+	if( GAutoFovLog && GAutoFovMode != AUTOFOV_Off )
+	{
+		// One line per FOV and viewport size, for the first few FOVs seen at a size.
+		if( Viewport->SizeX != GAutoFovActorX || Viewport->SizeY != GAutoFovActorY )
+		{
+			GAutoFovActorX		= Viewport->SizeX;
+			GAutoFovActorY		= Viewport->SizeY;
+			GAutoFovActorNum	= 0;
+		}
+		UBOOL Logged = 0;
+		for( INT i=0; i<GAutoFovActorNum; i++ )
+			Logged |= GAutoFovActorLogged[i] == ActorFov;
+		if( !Logged && GAutoFovActorNum < ARRAY_COUNT(GAutoFovActorLogged) )
+		{
+			GAutoFovActorLogged[GAutoFovActorNum++] = ActorFov;
+			debugf( NAME_Log, TEXT("[AutoFOV] actor viewport=%ix%i actorFov=%f drawFov=%f"), Viewport->SizeX, Viewport->SizeY, ActorFov, Drawn );
+		}
+	}
+	return Drawn;
+	unguard;
+}
+#endif
 
 //
 //	FCameraSceneNode::FCameraSceneNode

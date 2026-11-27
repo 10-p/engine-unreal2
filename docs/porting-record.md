@@ -392,6 +392,30 @@ section of their area as they go; the newest entry of a section goes last.
   (`CLegendMeshTicker::Tick`, `Retail/UnLegendMeshAnim.cpp`) advance their frames, blends and last frame at 53 bits
   and store once; the native builds rounded the step before the sum. Results: "Validation", MAPS A/B. XMP: no (the
   retail engine's code; XMP's own builds are another set of DLLs).
+- AUTOFOV: a viewport wider than 4:3 is drawn Hor+ (`[ufront.AutoFOV]`, Engine/Config/README.md; `UnRender.cpp`
+  `ufrontEffectiveFov`, `ufrontActorFov`), engine-ut2004's and engine-uc2's AutoFOV on this engine's paths. The FOV is
+  widened where each projection is made: the view's scene node (`UGameEngine::Draw`, the precache's too); an actor
+  with its own FOV (Legend's `ActorFOV`) in `FDynamicActor::Render`, and the view's FOV put back after it widened in
+  the same way (U2Weapon's effects that need the world's depth buffer are drawn there with the weapon's FOV);
+  `Canvas.DrawActor`, through which U2Weapon draws the weapon and its other first-person effects with the weapon's
+  `ActorFOV` (`DrawWeapon`, `DrawDecos`); `Canvas.Project` and `DeProject` (the rocket launcher's marks). The UI's own
+  projections (`UPlayerID`), particles, coronas and sprites take the scene node's matrices. Unlike those ports the
+  player's `FovAngle` is not changed for the frame: the HUD's script reads it inside the frame (`HandleTargetDetails`:
+  the sniper scope's rings and zoom bars, the rocket launcher's look-at cone), so script (the weapon's placement,
+  `Pawn.CalcDrawOffset` from `U2Weapon.Tick`, included), the mesh LOD and the projectors' visibility radius keep the
+  player's FOV and only the projections widen. Every FOV drawn takes the same factor in tangent: U2Weapon's effects
+  with `bWorldFOV` are mounted on the first-person mesh and drawn with the world's FOV, so they sit on the barrel only
+  while the weapon's and the world's FOV keep the stock's proportion (engine-ut2004's `WeaponScale` blend, tried,
+  left the muzzle flash where it was while the gun grew). A view of the reference aspect, to 1e-4, keeps its FOV
+  exactly. The UI's scale containers (the sniper scope, the menus' backgrounds) stretch to the viewport as in the
+  stock. A wider view draws more of the level and what is drawn ticks (emitters), so a fixed-tick run at 2:1 parts
+  from the 4:3 run, as a wider FOV at 4:3 would; the stock's own 2:1 view (AutoFOV=0) runs as 4:3 does. Results
+  (native 64-bit, fixed ticks in m01a): at 1024x768 the four runs end on their numbers (27828, 9509, 9310, the fight
+  22582 with its checkpoints) and the shots are AutoFOV=0's but for the ~70 pixels two identical runs differ by; at
+  1536x768 the middle 1024 columns are the 4:3 shot's (the world, the Skaarj, the gun, the crosshair) but for the
+  snow and the HUD's corners, and in a burst the muzzle flash leaves the barrel at both; the world 90 is drawn at
+  112.62, the weapon's 60 at 81.79. The web's AutoFOV tests (4:3 kept, a live resize to 24:9 widened, the off
+  switch) pass. XMP: could (the same paths).
 
 ## Golem (GlmLib) and FEAST
 

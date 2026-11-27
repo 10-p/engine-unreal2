@@ -1736,7 +1736,11 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 			// The level's geometry, as seen from the player.
 			if(Viewport->Lock(HitData,HitSize))
 			{
+#if U2_RETAIL
+				FPlayerSceneNode	SceneNode(Viewport,CameraActor,CameraLocation,CameraRotation,ufrontEffectiveFov(Viewport->Actor->FovAngle,Viewport->SizeX,Viewport->SizeY));
+#else
 				FPlayerSceneNode	SceneNode(Viewport,CameraActor,CameraLocation,CameraRotation,Viewport->Actor->FovAngle);
+#endif
 				Viewport->RI->SetPrecacheMode( PRECACHE_VertexBuffers );
 				SceneNode.Render(Viewport->RI);
 				Viewport->Unlock();
@@ -1762,7 +1766,12 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 	}
 	else if(Viewport->Lock(HitData,HitSize))
 	{
+#if U2_RETAIL
+		// AutoFOV: the view is drawn with the FOV widened for the viewport's aspect; the player's FovAngle stays.
+		FPlayerSceneNode	SceneNode(Viewport,CameraActor,CameraLocation,CameraRotation,ufrontEffectiveFov(Viewport->Actor->FovAngle,Viewport->SizeX,Viewport->SizeY,1));
+#else
 		FPlayerSceneNode	SceneNode(Viewport,CameraActor,CameraLocation,CameraRotation,Viewport->Actor->FovAngle);
+#endif
 
 		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,1,~DEPTH_COMPLEXITY_MASK(Viewport));
 

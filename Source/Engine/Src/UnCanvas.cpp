@@ -657,6 +657,10 @@ void UCanvas::execDrawActor( FFrame& Stack, RESULT_DECL )
 	if( ClearZ )
 		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,0,0);
 
+#if U2_RETAIL
+	// AutoFOV: widened like the world's view (an actor with its own FOV takes the same in FDynamicActor::Render).
+	DisplayFOV = ufrontActorFov( DisplayFOV, Viewport );
+#endif
 	FActorSceneNode(Viewport,Actor,CameraActor,CameraLocation,CameraRotation,DisplayFOV).Render(Viewport->RI);
 
 	Viewport->Actor->RendMap = SavedRendMap;
@@ -844,7 +848,12 @@ void UCanvas::execProject(FFrame& Stack,RESULT_DECL)
 
 	CameraActor->eventPlayerCalcView(ViewActor,CameraLocation,CameraRotation);
 
+#if U2_RETAIL
+	// AutoFOV: projected as the view is drawn, so a mark lands on what it marks.
+	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,ufrontEffectiveFov(CameraActor->FovAngle,Viewport->SizeX,Viewport->SizeY));
+#else
 	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
+#endif
 	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
 
 	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(V));
@@ -869,7 +878,11 @@ void UCanvas::execDeProject(FFrame& Stack,RESULT_DECL)
 
 	CameraActor->eventPlayerCalcView(ViewActor,CameraLocation,CameraRotation);
 
+#if U2_RETAIL
+	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,ufrontEffectiveFov(CameraActor->FovAngle,Viewport->SizeX,Viewport->SizeY));
+#else
 	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
+#endif
 	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
 
 	FPlane	P(CanvasUtil.CanvasToScreen.TransformFVector(V),NEAR_CLIPPING_PLANE);

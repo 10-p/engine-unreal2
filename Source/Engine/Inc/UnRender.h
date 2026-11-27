@@ -612,6 +612,30 @@ struct ENGINE_API HMaterialTree : public HHitProxy
 	HMaterialTree( UMaterial* InMaterial, DWORD InHwnd ) : Material(InMaterial), hWnd(InHwnd) {}
 };
 
+#if U2_RETAIL
+/*------------------------------------------------------------------------------------
+	AutoFOV: the field of view widened with the viewport's aspect.
+------------------------------------------------------------------------------------*/
+
+// FovAngle is the horizontal field of view, so a viewport wider than the reference aspect shows less height.
+// AutoFOV widens the horizontal FOV where a view is drawn, keeping the vertical one of the reference aspect;
+// script keeps the player's FovAngle (aim, the weapon's placement, the mouse). Every FOV drawn takes the same
+// factor in tangent, so the world and the first-person weapon keep the proportions the weapon's world-FOV effects
+// are placed by. [ufront.AutoFOV] in the system ini.
+enum EAutoFovMode
+{
+	AUTOFOV_Off			= 0,	// The FOV as given.
+	AUTOFOV_HorPlus		= 1,	// 2 atan( tan(FOV/2) * Aspect / ReferenceAspect ), narrower views included.
+	AUTOFOV_Adaptive	= 2,	// Hor+ for views wider than the reference, the FOV as given otherwise.
+};
+
+// The FOV a view of SizeX by SizeY is drawn with; bLog reports a change of size or FOV (-UFRONTLOG).
+FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL bLog=0 );
+
+// The FOV an actor with its own FOV (the first-person weapon and its effects) is drawn with in Viewport.
+FLOAT ufrontActorFov( FLOAT ActorFov, UViewport* Viewport );
+#endif
+
 #endif
 
 /*------------------------------------------------------------------------------------

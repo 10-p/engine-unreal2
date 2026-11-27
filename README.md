@@ -46,6 +46,10 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   the NDK's 64-bit ABIs wait for the LP64 work, BUILD.md "Android").
 * The launchers' test run (`Source/Engine/Inc/UnLaunchTest.h`): fixed ticks and random seed, screenshots and console
   commands at given ticks, the final random number, for A/B runs of two builds.
+* **AutoFOV**: a viewport wider than 4:3 is drawn with its horizontal field of view widened, so it shows the height a
+  4:3 view shows (Hor+): the world, the first-person weapon and its effects, and what `Canvas.Project` and
+  `Canvas.DeProject` place on the HUD, alike; script keeps the player's own FOV. A 4:3 view is drawn as the stock game
+  draws it. `[ufront.AutoFOV]` (Engine/Config/README.md).
 
 ## Building
 
