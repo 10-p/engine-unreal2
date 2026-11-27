@@ -1481,6 +1481,84 @@ static UMaterial* TerrainHitMaterial( ATerrainInfo* Info, INT X, INT Y )
 	return Info->Layers[0].Texture;
 }
 
+#if U2_RETAIL
+// The stock's out-of-line FLinePlaneIntersection (0x103867f0): the step's parts stored (X also kept unrounded for
+// the denominator), the plane's distance of the first point summed X, Z, Y; X's and Y's offsets stored, Z's not.
+static FVector RetailLinePlaneIntersection( const FVector& Point1, const FVector& Point2, const FPlane& Plane )
+{
+	DOUBLE StepX = (DOUBLE)Point2.X - Point1.X;
+	FLOAT StoredX = appStoredFloat( StepX );
+	FLOAT StepY = appStoredFloat( (DOUBLE)Point2.Y - Point1.Y );
+	FLOAT StepZ = appStoredFloat( (DOUBLE)Point2.Z - Point1.Z );
+	DOUBLE Ratio = ((DOUBLE)Plane.W - (((DOUBLE)Point1.X*Plane.X + (DOUBLE)Plane.Z*Point1.Z) + (DOUBLE)Plane.Y*Point1.Y))
+		/ (((DOUBLE)StepZ*Plane.Z + (DOUBLE)StepY*Plane.Y) + StepX*Plane.X);
+	FLOAT OffsetX = appStoredFloat( StoredX*Ratio );
+	FLOAT OffsetY = appStoredFloat( StepY*Ratio );
+	return FVector( appStoredFloat( (DOUBLE)OffsetX + Point1.X ), appStoredFloat( (DOUBLE)OffsetY + Point1.Y ), appStoredFloat( StepZ*Ratio + Point1.Z ) );
+}
+
+// One edge of a terrain triangle as the stock's quad check tests a point against it (inline in 0x10458a10): the
+// edge times Flip, crossed with the normal, the plane through the edge's start, every step stored.
+static FLOAT RetailTerrainEdgeDot( const FVector& From, const FVector& To, const FVector& N, INT Flip, const FVector& Point )
+{
+	FLOAT EdgeX = appStoredFloat( (DOUBLE)To.X - From.X ), EdgeY = appStoredFloat( (DOUBLE)To.Y - From.Y ), EdgeZ = appStoredFloat( (DOUBLE)To.Z - From.Z );
+	FLOAT PX = appStoredFloat( (DOUBLE)(FLOAT)Flip*EdgeX ), PY = appStoredFloat( (DOUBLE)(FLOAT)Flip*EdgeY ), PZ = appStoredFloat( (DOUBLE)(FLOAT)Flip*EdgeZ );
+	FLOAT NZ = appStoredFloat( (DOUBLE)N.Y*PX - (DOUBLE)N.X*PY );
+	FLOAT NY = appStoredFloat( (DOUBLE)N.X*PZ - (DOUBLE)N.Z*PX );
+	FLOAT NX = appStoredFloat( (DOUBLE)N.Z*PY - (DOUBLE)N.Y*PZ );
+	FLOAT W = appStoredFloat( ((DOUBLE)From.X*NX + (DOUBLE)From.Y*NY) + (DOUBLE)From.Z*NZ );
+	return appStoredFloat( (((DOUBLE)Point.X*NX + (DOUBLE)Point.Y*NY) + (DOUBLE)Point.Z*NZ) - W );
+}
+
+// One triangle of the quad as the stock checks it (0x10458a10): its normal from Core's three-point plane, the
+// crossing with the line through PlanePoint, the time along it and the three edges, every step stored; 1 when it
+// was hit.
+static UBOOL RetailTerrainTriangle( ATerrainInfo* Info, INT X, INT Y, FCheckResult& Result, const FVector& End, const FVector& Start,
+	const FVector& Extent, const FVector& A, const FVector& B, const FVector& C, const FVector& PlanePoint,
+	const FVector& EdgeA, const FVector& EdgeB, const FVector& EdgeC, INT Flip, const FVector& StartEnd )
+{
+	FPlane Tri( A, B, C );
+	FVector N( Tri.X, Tri.Y, Tri.Z );
+	if( !((((DOUBLE)N.X*StartEnd.X + (DOUBLE)N.Y*StartEnd.Y) + (DOUBLE)N.Z*StartEnd.Z) < -0.0001f) )
+		return 0;
+	FPlane Plane( N.X, N.Y, N.Z, appStoredFloat( ((DOUBLE)PlanePoint.X*N.X + (DOUBLE)PlanePoint.Y*N.Y) + (DOUBLE)PlanePoint.Z*N.Z ) );
+	FVector Int = RetailLinePlaneIntersection( End, Start, Plane );
+	if( Result.Actor )
+	{
+		FVector IntDelta( appStoredFloat( (DOUBLE)Int.X - Start.X ), appStoredFloat( (DOUBLE)Int.Y - Start.Y ), appStoredFloat( (DOUBLE)Int.Z - Start.Z ) );
+		FVector HitDelta( appStoredFloat( (DOUBLE)Result.Location.X - Start.X ), appStoredFloat( (DOUBLE)Result.Location.Y - Start.Y ), appStoredFloat( (DOUBLE)Result.Location.Z - Start.Z ) );
+		FLOAT IntDistSq = IntDelta.SizeSquared();
+		if( HitDelta.SizeSquared() <= IntDistSq )
+			return 0;
+	}
+	FLOAT DX = appStoredFloat( (DOUBLE)Int.X - Start.X ), DY = appStoredFloat( (DOUBLE)Int.Y - Start.Y ), DZ = appStoredFloat( (DOUBLE)Int.Z - Start.Z );
+	FLOAT T = appStoredFloat( (((DOUBLE)DX*StartEnd.X + (DOUBLE)DY*StartEnd.Y) + (DOUBLE)DZ*StartEnd.Z)
+		/ (((DOUBLE)StartEnd.X*StartEnd.X + (DOUBLE)StartEnd.Y*StartEnd.Y) + (DOUBLE)StartEnd.Z*StartEnd.Z) );
+	if( !(T >= 0.f && T <= 1.f) )
+		return 0;
+	FLOAT Dot1 = RetailTerrainEdgeDot( EdgeA, EdgeB, N, Flip, Int );
+	FLOAT Dot2 = RetailTerrainEdgeDot( EdgeB, EdgeC, N, Flip, Int );
+	FLOAT Dot3 = RetailTerrainEdgeDot( EdgeC, EdgeA, N, Flip, Int );
+	if( !(Dot1 <= Extent.X && Dot2 <= Extent.X && Dot3 <= Extent.X) )
+		return 0;
+
+	Result.Location = Int;
+	Result.Normal = N;
+	FVector V( appStoredFloat( (DOUBLE)End.X - Start.X ), appStoredFloat( (DOUBLE)End.Y - Start.Y ), appStoredFloat( (DOUBLE)End.Z - Start.Z ) );
+	FLOAT HX = appStoredFloat( (DOUBLE)Result.Location.X - Start.X ), HY = appStoredFloat( (DOUBLE)Result.Location.Y - Start.Y ), HZ = appStoredFloat( (DOUBLE)Result.Location.Z - Start.Z );
+	Result.Time = appStoredFloat( (((DOUBLE)HX*V.X + (DOUBLE)HY*V.Y) + (DOUBLE)HZ*V.Z) / (((DOUBLE)V.X*V.X + (DOUBLE)V.Y*V.Y) + (DOUBLE)V.Z*V.Z) );
+	FLOAT VSize = appStoredFloat( V.Size() );
+	Result.Time = Clamp( appStoredFloat( (DOUBLE)Result.Time - 0.5/VSize ), 0.f, 1.f );
+	FLOAT PZ = appStoredFloat( (DOUBLE)V.Z*Result.Time ), PY = appStoredFloat( (DOUBLE)V.Y*Result.Time ), PX = appStoredFloat( (DOUBLE)V.X*Result.Time );
+	Result.Location = FVector( appStoredFloat( (DOUBLE)Start.X + PX ), appStoredFloat( (DOUBLE)Start.Y + PY ), appStoredFloat( (DOUBLE)Start.Z + PZ ) );
+	Result.Actor = Info;
+	if( Info->Owner )
+		Result.Normal = Result.Normal.TransformVectorBy( Info->Owner->ToWorld() );
+	Result.Material = TerrainHitMaterial( Info, X, Y );
+	return 1;
+}
+#endif
+
 // (Stock 0x10458a10, compared: built without optimisation in the stock DLL; the same tests, planes and order. It
 // answers 1 when it hit, after filling Result. Unlike XMP's, no bDeleteMe test.)
 UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVector End, FVector Start, FVector Extent, INT CheckInvisibleQuads )
@@ -1492,6 +1570,38 @@ UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVect
 		return 0;
 #endif
 
+#if U2_RETAIL
+	// The stock's arithmetic: every vector step stored as a float (its code keeps no value in a register across a
+	// statement), the triangles' normals from Core's three-point plane.
+	if( !CheckInvisibleQuads && !GetQuadVisibilityBitmap( X, Y ) )
+		return 0;
+	{
+		INT Flip = Inverted ? -1 : 1;
+		UBOOL Turned = GetEdgeTurnBitmap( X, Y );
+		INT v1 = GetGlobalVertex(X,Y);
+		INT v2 = v1+1;
+		INT v3 = GetGlobalVertex(X+1,Y+1);
+		INT v4 = v3-1;
+		FLOAT ZOffset = appStoredFloat( (DOUBLE)(FLOAT)Flip * -Extent.Z );
+		FVector V1( Vertices(v1).X, Vertices(v1).Y, appStoredFloat( (DOUBLE)Vertices(v1).Z - ZOffset ) );
+		FVector V2( Vertices(v2).X, Vertices(v2).Y, appStoredFloat( (DOUBLE)Vertices(v2).Z - ZOffset ) );
+		FVector V3( Vertices(v3).X, Vertices(v3).Y, appStoredFloat( (DOUBLE)Vertices(v3).Z - ZOffset ) );
+		FVector V4( Vertices(v4).X, Vertices(v4).Y, appStoredFloat( (DOUBLE)Vertices(v4).Z - ZOffset ) );
+		FVector StartEnd( appStoredFloat( (DOUBLE)End.X - Start.X ), appStoredFloat( (DOUBLE)End.Y - Start.Y ), appStoredFloat( (DOUBLE)End.Z - Start.Z ) );
+
+		// Normal: 123, turned: 124; the plane through V1; the edges V1, V2, the third.
+		UBOOL Hit1 = Turned
+			? RetailTerrainTriangle( this, X, Y, Result, End, Start, Extent, V1, Inverted ? V4 : V2, Inverted ? V2 : V4, V1, V1, V2, V4, Flip, StartEnd )
+			: RetailTerrainTriangle( this, X, Y, Result, End, Start, Extent, V1, Inverted ? V3 : V2, Inverted ? V2 : V3, V1, V1, V2, V3, Flip, StartEnd );
+		// Normal: 134, turned: 423; the plane through V3; the edges from the first, the third and the fourth.
+		UBOOL Hit2 = Turned
+			? RetailTerrainTriangle( this, X, Y, Result, End, Start, Extent, V4, Inverted ? V3 : V2, Inverted ? V2 : V3, V3, V4, V2, V3, Flip, StartEnd )
+			: RetailTerrainTriangle( this, X, Y, Result, End, Start, Extent, V1, Inverted ? V4 : V3, Inverted ? V3 : V4, V3, V1, V3, V4, Flip, StartEnd );
+		return Hit1 || Hit2;
+	}
+#endif
+
+#if !U2_RETAIL
 	if( !CheckInvisibleQuads && !GetQuadVisibilityBitmap( X, Y ) )
 		return 0;
 
@@ -1642,6 +1752,7 @@ UBOOL ATerrainInfo::LineCheckWithQuad( INT X, INT Y, FCheckResult &Result, FVect
 	}
 
 	return ret;
+#endif
 	unguard;
 }
 
