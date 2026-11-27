@@ -214,11 +214,20 @@ template<class T> UBOOL ClipWithEdge(FVector I,FVector D,FVector N,FVector Axis,
 {
 	FVector A = (FVector(Axis) ^ D).UnsafeNormal();
 
+#if U2_RETAIL
+	// (Stock: both dot products summed Z, Y, X at the 53-bit x87, the plane's W stored.)
+	if( (((DOUBLE)A.Z * N.Z + (DOUBLE)A.Y * N.Y) + (DOUBLE)A.X * N.X) < 0.0 )
+		A *= -1.0f;
+
+	if(!ClipWithPlane(FPlane(A.X,A.Y,A.Z,appStoredFloat( ((DOUBLE)I.Z * A.Z + (DOUBLE)I.Y * A.Y) + (DOUBLE)I.X * A.X )),Clipee))
+		return 0;
+#else
 	if((N | A) < 0.0f)
 		A *= -1.0f;
 
 	if(!ClipWithPlane(FPlane(I,A),Clipee))
 		return 0;
+#endif
 
 	return 1;
 }
@@ -258,9 +267,17 @@ template<class T> UBOOL ClipWithTriangle(FCachedCollisionData* Data,FStaticMeshC
 
 	for(INT SideIndex = 0;SideIndex < 3;SideIndex++)
 	{
+#if U2_RETAIL
+		// (Stock 0x104434b0 / 0x10442890: the edge stored as floats and the normal crossed from the stored edge.)
+		const FVector&	Next = Vertices[(SideIndex + 1) % 3];
+		FVector	I = Vertices[SideIndex],
+				D( appStoredFloat( (DOUBLE)Next.X - I.X ), appStoredFloat( (DOUBLE)Next.Y - I.Y ), appStoredFloat( (DOUBLE)Next.Z - I.Z ) ),
+				N( appStoredFloat( (DOUBLE)Plane.Y * D.Z - (DOUBLE)Plane.Z * D.Y ), appStoredFloat( (DOUBLE)Plane.Z * D.X - (DOUBLE)Plane.X * D.Z ), appStoredFloat( (DOUBLE)Plane.X * D.Y - (DOUBLE)Plane.Y * D.X ) );
+#else
 		FVector	I = Vertices[SideIndex],
 				D = Vertices[(SideIndex + 1) % 3] - I,
 				N = Plane ^ D;
+#endif
 
 		if((D.Y != 0.0f || D.Z != 0.0f) && !ClipWithEdge(I,D,N,FVector(1,0,0),Clipee))
 			return 0;
@@ -304,6 +321,21 @@ public:
 
 	friend UBOOL ClipWithPlane(const FPlane& Plane,FClippedBox& Clipee)
 	{
+#if U2_RETAIL
+		// (Stock: at the 53-bit x87, the push-out's three products stored and summed Z, Y, X, the distance summed
+		// Y, Z, X; the best distance stored.)
+		DOUBLE	Dist = (((DOUBLE)Abs(appStoredFloat( (DOUBLE)Clipee.Extent.Z * Plane.Z )) + Abs(appStoredFloat( (DOUBLE)Clipee.Extent.Y * Plane.Y )))
+					+ Abs(appStoredFloat( (DOUBLE)Clipee.Extent.X * Plane.X )))
+				- ((((DOUBLE)Clipee.Point.Y * Plane.Y + (DOUBLE)Clipee.Point.Z * Plane.Z) + (DOUBLE)Plane.X * Clipee.Point.X) - Plane.W);
+
+		if(Dist < Clipee.BestDist)
+		{
+			Clipee.HitNormal = Plane;
+			Clipee.BestDist = appStoredFloat( Dist );
+		}
+
+		return Dist > 0.0;
+#else
 		FLOAT	Dist = FBoxPushOut(Plane,Clipee.Extent) - Plane.PlaneDot(Clipee.Point);
 
 		if(Dist < Clipee.BestDist)
@@ -313,6 +345,7 @@ public:
 		}
 
 		return Dist > 0.0f;
+#endif
 	}
 };
 
@@ -490,6 +523,39 @@ public:
 
 	friend UBOOL ClipWithPlane(const FPlane& Plane,FClippedLine& Clipee)
 	{
+#if U2_RETAIL
+		// (Stock: at the 53-bit x87, the push-out's three products stored and summed Z, Y, X, the distances summed
+		// Y, Z, X, the end's distance stored and that stored value used for the time; the times stored.)
+		DOUBLE	PushOut = ((DOUBLE)Abs(appStoredFloat( (DOUBLE)Clipee.Extent.Z * Plane.Z )) + Abs(appStoredFloat( (DOUBLE)Clipee.Extent.Y * Plane.Y )))
+					+ Abs(appStoredFloat( (DOUBLE)Plane.X * Clipee.Extent.X )),
+				StartDist = (((DOUBLE)Clipee.Start.Y * Plane.Y + (DOUBLE)Clipee.Start.Z * Plane.Z) + (DOUBLE)Plane.X * Clipee.Start.X) - Plane.W,
+				EndDistExact = (((DOUBLE)Clipee.End.Y * Plane.Y + (DOUBLE)Clipee.End.Z * Plane.Z) + (DOUBLE)Plane.X * Clipee.End.X) - Plane.W;
+		FLOAT	EndDist = appStoredFloat( EndDistExact );
+		DOUBLE	Approach = StartDist - EndDistExact;
+
+		if(Approach > 0.00001f)
+		{
+			DOUBLE	Time = (PushOut - StartDist) / (EndDist - StartDist);
+
+			if(Time > Clipee.T0)
+			{
+				Clipee.T0 = appStoredFloat( Time );
+				Clipee.HitNormal = Plane;
+				Clipee.Hit = 1;
+			}
+		}
+		else if(Approach < -0.00001f)
+		{
+			DOUBLE	Time = (PushOut - StartDist) / (EndDist - StartDist);
+
+			if(Time < Clipee.T1)
+				Clipee.T1 = appStoredFloat( Time );
+		}
+		else if(StartDist > PushOut && EndDist > PushOut)
+			return 0;
+
+		return Clipee.T0 < Clipee.T1 && Clipee.T1 > 0.0f;
+#else
 		FLOAT	PushOut = FBoxPushOut(Plane,Clipee.Extent),
 				StartDist = Plane.PlaneDot(Clipee.Start),
 				EndDist = Plane.PlaneDot(Clipee.End);
@@ -516,6 +582,7 @@ public:
 			return 0;
 
 		return Clipee.T0 < Clipee.T1 && Clipee.T1 > 0.0f;
+#endif
 	}
 };
 
