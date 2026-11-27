@@ -322,7 +322,12 @@ BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 		 && (Square(Location.X - Controller->MoveTarget->Location.X) + Square(Location.Y - Controller->MoveTarget->Location.Y) < Square(CollisionRadius)) )
 		 Controller->MoveTarget->eventTouch(this);
 
+#if U2_RETAIL
+	// (Stock: the distance stored.)
+	FLOAT Distance = appStoredFloat( Direction.Size() );
+#else
 	FLOAT Distance = Direction.Size();
+#endif
 	INT bGlider = ( !bCanStrafe && ((Physics == PHYS_Flying) || (Physics == PHYS_Swimming)) );
 
 	// close enough to where the whole move ends (Legend)
@@ -381,7 +386,12 @@ BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 		if ( (Controller->MoveAtFinalDestinationDistance <= 0.f) && Controller->MoveTarget && Controller->MoveTarget->IsA(APawn::StaticClass()) )
 		{
 			APawn* Target = (APawn*)Controller->MoveTarget;
+#if U2_RETAIL
+			// (Stock 0x103db70f: summed as (0.8 * MeleeRange + the target's radius) + the radius.)
+			if ( (Target->Health > 0) && (Distance < ((DOUBLE)MeleeRange * 0.8f + Target->CollisionRadius) + CollisionRadius) )
+#else
 			if ( (Target->Health > 0) && (Distance < CollisionRadius + Target->CollisionRadius + 0.8f * MeleeRange) )
+#endif
 			{
 				Controller->MoveTimer = -1.f;
 				if ( !GoalActor )
@@ -390,6 +400,26 @@ BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 			}
 		}
 
+#if U2_RETAIL
+		// (Stock 0x103db757: the speed stored; the velocity's direction from Core's division and its difference
+		// from Direction stored; the factor ((1 - dot) * speed) * 0.2, the dot summed X, Z, Y, stored and multiplied
+		// out of line, each product stored; the overshoot test as (AvgPhysicsTime * speed) * 1.4.)
+		FLOAT speed = appStoredFloat( Velocity.Size() );
+
+		if ( !bGlider && (speed > 100.f) )
+		{
+			FVector VelDir = Velocity/speed;
+			FVector Diff( appStoredFloat( (DOUBLE)VelDir.X - Direction.X ), appStoredFloat( (DOUBLE)VelDir.Y - Direction.Y ),
+				appStoredFloat( (DOUBLE)VelDir.Z - Direction.Z ) );
+			FLOAT Factor = appStoredFloat( (1.0 - (((DOUBLE)VelDir.X*Direction.X + (DOUBLE)VelDir.Z*Direction.Z) + (DOUBLE)VelDir.Y*Direction.Y))
+				* speed * 0.2f );
+			Acceleration = FVector( appStoredFloat( (DOUBLE)Acceleration.X - appStoredFloat( (DOUBLE)Factor*Diff.X ) ),
+				appStoredFloat( (DOUBLE)Acceleration.Y - appStoredFloat( (DOUBLE)Factor*Diff.Y ) ),
+				appStoredFloat( (DOUBLE)Acceleration.Z - appStoredFloat( (DOUBLE)Factor*Diff.Z ) ) );
+		}
+		if ( Distance >= (DOUBLE)AvgPhysicsTime * speed * 1.4 )
+			return MR_Continue;
+#else
 		FLOAT speed = Velocity.Size(); 
 
 		if ( !bGlider && (speed > 100.f) )
@@ -399,6 +429,7 @@ BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 		}
 		if ( Distance >= 1.4 * AvgPhysicsTime * speed )
 			return MR_Continue;
+#endif
 
 		// slow pawn as it nears its destination to prevent overshooting
 		if ( !bReducedSpeed ) //haven't reduced speed yet
@@ -407,7 +438,11 @@ BYTE APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 			DesiredSpeed = 0.5 * DesiredSpeed;
 		}
 		if ( speed > 0 )
+#if U2_RETAIL
+			DesiredSpeed = Min(DesiredSpeed, appStoredFloat( 200.0/speed ));
+#else
 			DesiredSpeed = Min(DesiredSpeed, 200.f/speed);
+#endif
 		if ( !bGlider || (Controller->MoveAtFinalDestinationDistance > 0.f) )
 			return MR_Continue;
 

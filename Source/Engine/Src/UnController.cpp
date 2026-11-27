@@ -1031,6 +1031,27 @@ void AController::ApplyBasicTacticalMoves()
 	}
 	if( Pawn->Physics != PHYS_Walking )
 		return;
+#if U2_RETAIL
+	// (Stock: the distance compared unrounded and then stored; the factor (Side * Dist) * 1.2 stored; the sideways
+	// direction (Dir.Y, -Dir.X, 0) times it added to the destination unrounded.)
+	FVector ToDest( appStoredFloat( (DOUBLE)Destination.X - Pawn->Location.X ), appStoredFloat( (DOUBLE)Destination.Y - Pawn->Location.Y ),
+		appStoredFloat( (DOUBLE)Destination.Z - Pawn->Location.Z ) );
+	DOUBLE DistD = appSqrt( ((DOUBLE)ToDest.X*ToDest.X + (DOUBLE)ToDest.Y*ToDest.Y) + (DOUBLE)ToDest.Z*ToDest.Z );
+	if( DistD < 120.f )
+	{
+		TacticalMoveType = 0;
+		return;
+	}
+	FLOAT Dist = appStoredFloat( DistD );
+	if( !bNoTact )
+	{
+		FLOAT Side = bTacticalDir ? 1.f : -1.f;
+		FVector Dir = ToDest.SafeNormal();
+		FLOAT Scale = appStoredFloat( (DOUBLE)Side * Dist * 1.2f );
+		Destination = FVector( appStoredFloat( (DOUBLE)Destination.X + (DOUBLE)Dir.Y*Scale ),
+			appStoredFloat( (DOUBLE)Destination.Y + (DOUBLE)-Dir.X*Scale ), Destination.Z );
+	}
+#else
 	FLOAT Dist = (Destination - Pawn->Location).Size();
 	if( Dist < 120.f )
 	{
@@ -1043,6 +1064,7 @@ void AController::ApplyBasicTacticalMoves()
 		FVector Dir = (Destination - Pawn->Location).SafeNormal();
 		Destination += (Dir ^ FVector(0.f,0.f,1.f)) * (Side * Dist * 1.2f);
 	}
+#endif
 	unguard;
 }
 
