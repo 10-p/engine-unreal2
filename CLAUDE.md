@@ -10,7 +10,7 @@ never in git. What the engine changes: [`README.md`](./README.md); how to build 
 
 | Path | What | Rule |
 |---|---|---|
-| `engine-u2/` | this repository (no remote); worktrees of it sit beside it | commits only with the owner's go-ahead |
+| `engine-u2/` | this repository (`origin`: GitHub `10-p/engine-unreal2`, private); worktrees of it sit beside it | commit and push only when asked; source only, the game's content is never tracked (`.gitignore`) |
 | `retail/` | the retail game (Steam): `System/`, `Maps/`, `textures/`, ... | read-only; never committed |
 | `source-drops/U2XMP_all/depot` | the XMP source drop, the baseline (`tools/dev/import-xmp-sources.py` made the first commit) | read-only |
 | `deps/` | local checkouts of the fetched libraries (`U2_DEPS_DIR`, BUILD.md "Fetched libraries") | read-only to the build |

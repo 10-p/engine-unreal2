@@ -1,3 +1,51 @@
-.merge-notes/
+# engine-u2 holds the port's source only. The game's content stays out of tree: the retail game (<repo>/../retail)
+# is read where it is, and run trees are made beside the repository (tools/dev/mkrun-u2.sh, run/).
+
+# Build trees, one per preset or stock-ABI build. Regenerable; includes FetchContent checkouts under build-*/_deps/.
 build-*/
 __pycache__/
+*.pyc
+.merge-notes/
+
+# Game content must never enter this repo. These guard against an accidental in-tree drop: the retail game's
+# packages, maps, meshes, scripts, dialogue, sounds, music and textures, saves and caches.
+*.u
+*.un2
+*.utx
+*.usx
+*.uax
+*.ukx
+*.umx
+*.ugx
+*.upx
+*.gem
+*.u2s
+*.dlg
+*.con
+*.ogg
+*.dds
+*.usa
+*.uxx
+/System/
+/Maps/
+/Meshes/
+/StaticMeshes/
+/Prefabs/
+/Scripts/
+/Dialog/
+/Voice/
+/Sounds/
+/Music/
+/Textures/
+/textures/
+/Help/
+/UIScripts/
+/Save/
+/Cache/
+/directx9c/
+
+# No blanket *.a / *.lib / *.dll / *.bmp rule: the prebuilt libraries under Thirdparty/ and the editor's resources
+# under Source/*/Src/Res/ are tracked on purpose.
+
+# Per-machine local overrides.
+.claude/settings.local.json
