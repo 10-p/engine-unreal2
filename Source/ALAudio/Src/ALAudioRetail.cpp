@@ -1029,6 +1029,10 @@ void UALAudioSubsystem::Update( FSceneNode* SceneNode )
 	// (Native: the music stream is fed whatever the viewport.)
 	UpdateMusicStream();
 #endif
+#if defined(__EMSCRIPTEN__)
+	// The streams' requested chunks are read here, on the engine thread: the web runs no file streaming thread.
+	appServiceFileStreams();
+#endif
 
 	if( !Viewport )
 		return;

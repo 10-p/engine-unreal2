@@ -794,6 +794,11 @@ struct FAppThrowfCatcher
 #define APP_THROWF_CATCHER FAppThrowfCatcher AppThrowfCatcher;
 #define APP_THROWF_ECHO(Reason) ( GAppThrowfCatchers() ? 0 : ( printf( "[appThrowf] %s\n", Reason ), fflush( stdout ) ) )
 #define APP_THROWF_RETHROW(Error) ( APP_THROWF_ECHO( Error ), throw( Error ) )
+// The page's file layer serves the engine thread alone, so the web runs no file streaming thread: ALAudio's Update
+// reads the streams' requested chunks (appServiceFileStreams) and FFileStream::Destroy closes them itself.
+CORE_API void appServiceFileStreams();
+CORE_API void appFinishFileStreams();
+#define FILE_STREAM_WAIT_THREAD() appFinishFileStreams()
 // The garbage collector's reachability walk (FArchiveTagUsed, UnObj.cpp) keeps the objects still to serialize in a
 // worklist instead of recursing down the object graph, whose depth passes a browser thread's stack.
 #define TAG_USED_SERIALIZE(Obj) Worklist.AddItem( Obj )
@@ -819,6 +824,7 @@ struct FAppThrowfCatcher
 #define APP_THROWF_CATCHER
 #define APP_THROWF_ECHO(Reason)
 #define APP_THROWF_RETHROW(Error) throw( Error )
+#define FILE_STREAM_WAIT_THREAD() while (Destroyed == 1) appSleep(1)
 #define TAG_USED_SERIALIZE(Obj) Obj->Serialize( *this )
 #define TAG_USED_SERIALIZED(Obj) (Obj->GetFlags() & RF_DebugSerialize)
 #define TAG_USED_WORKLIST

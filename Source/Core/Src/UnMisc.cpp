@@ -1876,8 +1876,8 @@ void FFileStream::Destroy()
 	{
 		Destroyed = 1;
 		debugf(TEXT("Waiting for file streaming thread to finish..."));
-		while (Destroyed == 1)
-			appSleep(1);
+		FILE_STREAM_WAIT_THREAD();
+
 		if ( Streams )
 		{
 			delete [] Streams;

@@ -1684,6 +1684,17 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   never reached them. SDL2Drv's viewport now asks the program first through `GSDL2ProgramExec` (`SDL2Drv.h`), which
   the launcher sets once the engine exists (`SDLLaunch.cpp` `ProgramExec`); `ucc-bin` sets none. Every native target
   and the web. XMP: the same.
+- WEB: the file streaming thread read through the page's file layer beside the engine thread. Core's
+  `FileStreamingThread` (`UnUnix.cpp`, the PC design) reads the Ogg chunks of streamed music and speech on its own
+  pthread, and every pthread that touches WasmFS builds its file backend from the same bootstrap message, so both
+  threads called the same read channel, which takes one call at a time (the frontend's `sync-channel.js`). Two reads
+  at once could take each other's bytes or leave one waiting for an answer the other took: a cut-scene's music
+  starting while the engine read a file over the network made `Cutscene.ui` parse without its sections ("UI Class not
+  found: CutsceneText", every run once the title music was on the device ahead of its cut-scene), and a thread left
+  waiting is a load that never ends. The web runs no streaming thread now: ALAudio's `Update` reads the requested
+  chunks on the engine thread (`appServiceFileStreams`) and `FFileStream::Destroy` closes the streams itself
+  (`FILE_STREAM_WAIT_THREAD`, `Core/Inc/Core.h`; the stock-ABI build keeps its wait loop, the same tokens), as
+  engine-ut2004 pumps its stream manager from its audio `Update`. XMP: the same.
 
 ## Validation: how each target was checked
 

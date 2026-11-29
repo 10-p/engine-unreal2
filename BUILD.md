@@ -382,6 +382,9 @@ tools/web/page-serve.sh         # serves it: http://localhost:24781/
   files that catch as part of their work (root `CMakeLists.txt`, `_u2_web_eh`: the package loader and linker, the map
   load, the sound table, FEAST, Golem's agent compiler, the renderer's draw guard); the rest of the engine has no
   landing pads.
+- **One thread reads files.** The page's file layer serves the engine thread alone (one read at a time), so the web
+  runs no file streaming thread: ALAudio's `Update` reads the chunks of streamed music and speech
+  (`appServiceFileStreams`, `Core/Src/UnUnix.cpp`), and no other thread opens a file.
 - **The page tools** (`tools/web/`, run from this repository with the frontend checked out beside it):
   `page-assemble.sh [stage|assemble|auto]` stages the retail game as links in `<repo>/../web-assets/unreal2`, makes
   the frontend's file and dependency manifests, its bundles and app, and assembles `serve-web-unreal2` in the

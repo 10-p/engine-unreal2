@@ -4149,25 +4149,29 @@ FScopeCriticalSection::~FScopeCriticalSection()
 #pragma pack (pop)
 #endif
 
+#if !defined(__EMSCRIPTEN__)
 static pthread_t FileStreamingThreadId;
+#endif
 
-static void* FileStreamingThread( void* Arg )
+// One pass over the streams: each requested chunk read into its stream's data.
+static void ServiceFileStreams()
 {
-	while (GFileStream->Destroyed == 0)
+	for (INT i=0; i<GFileStream->MaxStreams; i++)
 	{
-		for (INT i=0; i<GFileStream->MaxStreams; i++)
-		{
-			FScopeCriticalSection sl( GFileStream->CriticalSection );
+		FScopeCriticalSection sl( GFileStream->CriticalSection );
 
-			if (GFileStream->Streams[i].Used && GFileStream->Streams[i].ChunksRequested )
-			{
-				GFileStream->Read( i, GFileStream->Streams[i].ChunkSize );
-				GFileStream->Streams[i].ChunksRequested--;
-				GFileStream->Streams[i].Data = ((BYTE*) GFileStream->Streams[i].Data) + GFileStream->Streams[i].ChunkSize;
-			}
+		if (GFileStream->Streams[i].Used && GFileStream->Streams[i].ChunksRequested )
+		{
+			GFileStream->Read( i, GFileStream->Streams[i].ChunkSize );
+			GFileStream->Streams[i].ChunksRequested--;
+			GFileStream->Streams[i].Data = ((BYTE*) GFileStream->Streams[i].Data) + GFileStream->Streams[i].ChunkSize;
 		}
-		usleep(1000);
 	}
+}
+
+// The streams closed at shutdown, then the stream marked destroyed.
+static void CloseFileStreams()
+{
 	for (INT i=0; i<GFileStream->MaxStreams; i++)
 	{
 		FScopeCriticalSection sl( GFileStream->CriticalSection );
@@ -4176,8 +4180,36 @@ static void* FileStreamingThread( void* Arg )
 			GFileStream->Destroy(i);
 	}
 	GFileStream->Destroyed = 2;
+}
+
+#if !defined(__EMSCRIPTEN__)
+static void* FileStreamingThread( void* Arg )
+{
+	while (GFileStream->Destroyed == 0)
+	{
+		ServiceFileStreams();
+		usleep(1000);
+	}
+	CloseFileStreams();
 	return NULL;
 }
+#endif
+
+#if defined(__EMSCRIPTEN__)
+// The page's file layer serves one thread, the engine's (its read channel takes one call at a time), so the web
+// runs no streaming thread: ALAudio's Update reads the requested chunks on the engine thread, and
+// FFileStream::Destroy closes the streams itself (FILE_STREAM_WAIT_THREAD, Core.h).
+CORE_API void appServiceFileStreams()
+{
+	if( GFileStream && GFileStream->Destroyed == 0 )
+		ServiceFileStreams();
+}
+CORE_API void appFinishFileStreams()
+{
+	if( GFileStream )
+		CloseFileStreams();
+}
+#endif
 
 // Started from appPlatformInit (after appInit created GFileStream), as on PC. FFileStream::Destroy()
 // waits for this thread to set Destroyed=2, so if it cannot start, the stream is marked destroyed now.
@@ -4186,6 +4218,9 @@ static void StartFileStreamingThread()
 	guard(StartFileStreamingThread);
 	if( GFileStream == NULL )
 		return;
+#if defined(__EMSCRIPTEN__)
+	debugf( NAME_Init, TEXT("File streams are read on the engine thread") );
+#else
 	if( pthread_create( &FileStreamingThreadId, NULL, FileStreamingThread, NULL ) == 0 )
 		pthread_detach( FileStreamingThreadId );
 	else
@@ -4193,6 +4228,7 @@ static void StartFileStreamingThread()
 		debugf( NAME_Warning, TEXT("Could not start the file streaming thread (%s); streaming disabled."), appGetSystemErrorMessage() );
 		FFileStream::Destroyed = 2;
 	}
+#endif
 	unguard;
 }
 
