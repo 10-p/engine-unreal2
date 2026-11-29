@@ -13,6 +13,8 @@
 	- EAX (Creative's Windows extension) only where __EAX__ is defined: never
 	  natively.
 	- Paths of .ogg files ("..\Music\", "..\Voice\") go through appUnixPath.
+	- In a language other than int a voice file is read from
+	  ..\Voice\<language>\ when it is there (VoicePath).
 	- The music stream (SetMusicStream, MusicStream*), which the stock DLL does
 	  not have: the portable DirectMusic replacement plays through it.
 =============================================================================*/
@@ -78,6 +80,19 @@ static FILE* OpenOggFile( const TCHAR* Filename )
 #else
 	return fopen( appUnixPath(TCHAR_TO_ANSI(Filename)), "rb" );
 #endif
+}
+
+// The path of a voice file of ..\Voice: in a language other than int, ..\Voice\<language>\<file> when it exists,
+// else ..\Voice\<file>.
+static FString VoicePath( const FString& Filename )
+{
+	if( appStricmp( UObject::GetLanguage(), TEXT("int") )!=0 )
+	{
+		FString Localized = FString::Printf( TEXT("%s%s\\%s"), AL_VOICE_PATH, UObject::GetLanguage(), *Filename );
+		if( GFileManager->FileSize( *Localized ) >= 0 )
+			return Localized;
+	}
+	return FString(AL_VOICE_PATH) + Filename;
 }
 
 /*------------------------------------------------------------------------------------
@@ -904,7 +919,7 @@ FLOAT UALAudioSubsystem::GetOggDuration( FString Filename )
 	guard(UALAudioSubsystem::GetOggDuration);
 	if( Filename != TEXT("") )
 	{
-		FString Path = FString(AL_VOICE_PATH) + Filename;
+		FString Path = VoicePath( Filename );
 		FILE* File = OpenOggFile( *Path );
 		if( !File )
 			debugf( NAME_DevSound, TEXT("Failed to open Ogg File: %s"), *Path );
@@ -937,7 +952,7 @@ USound* UALAudioSubsystem::PlayVoice( FString Filename, AActor* Actor, FLOAT Vol
 	StopVoice( Actor );
 	if( Filename != TEXT("") )
 	{
-		FString Path = FString(AL_VOICE_PATH) + Filename;
+		FString Path = VoicePath( Filename );
 		USound* Voice = new( UObject::GetTransientPackage() )USound( *Path, SF_Streaming );
 		RegisterSound( Voice );
 		PlaySound( Actor, 2*SLOT_None | 1, Voice, Actor->Location, Volume, Radius, Pitch, SF_Streaming, 0.f, 100.f );
@@ -970,7 +985,7 @@ void UALAudioSubsystem::StopVoice( AActor* Actor )
 void UALAudioSubsystem::StopVoiceFile( FString Filename )
 {
 	guard(UALAudioSubsystem::StopVoiceFile);
-	FString Path = FString(AL_VOICE_PATH) + Filename;
+	FString Path = VoicePath( Filename );
 	for( INT i=0; i<Sources.Num(); i++ )
 	{
 		if( Sources(i).Sound && Path == Sources(i).Sound->Filename )

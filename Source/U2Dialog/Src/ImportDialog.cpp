@@ -2,7 +2,9 @@
 	ImportDialog.cpp: reading dialog files, from the stock U2Dialog.dll.
 
 	A dialog file (<DialogPath>\<directory>\<name>.<DialogExt>, in the retail
-	game ..\Dialog\<map>\*.dlg) is a text file of sections like an .ini file,
+	game ..\Dialog\<map>\*.dlg; in a language other than int the directory
+	<language>\<directory> when it has any, as ..\Dialog\frt\<map>\*.dlg)
+	is a text file of sections like an .ini file,
 	read through the config cache. A section is one object: a dialog node, a
 	controller, or the engine's own section "Root" that lists the file's
 	controllers ("Controller=") and conversations ("Conversation=", the root
@@ -130,6 +132,41 @@ static FString& GetDialogExt()
 	unguard;
 }
 
+// The dialog files of a folder below the dialog path, with their paths.
+static void FindDialogFilesIn( const FString& Folder, TArray<FString>& Files )
+{
+	guard(ImportDialog::FindDialogFilesIn);
+	FString Wildcard, Path;
+	Path = GetDialogPath();
+	Path += TEXT("\\");
+	Path += Folder;
+	Path += TEXT("\\");
+	Wildcard = Path;
+	Wildcard += TEXT("*.");
+	Wildcard += GetDialogExt();
+	Files = GFileManager->FindFiles( *Wildcard, 1, 0 );
+	for( INT i=0; i<Files.Num(); i++ )
+		Files(i).Insert( Path, 0 );
+	unguard;
+}
+
+// The folder below the dialog path that a directory's files are read from: in a language other than int,
+// <language>\<directory> when it holds dialog files, else the directory.
+static FString GetDialogFolder( const FString& Directory )
+{
+	guard(ImportDialog::GetDialogFolder);
+	if( appStricmp( UObject::GetLanguage(), TEXT("int") )!=0 )
+	{
+		FString Folder = FString::Printf( TEXT("%s\\%s"), UObject::GetLanguage(), *Directory );
+		TArray<FString> Files;
+		FindDialogFilesIn( Folder, Files );
+		if( Files.Num() )
+			return Folder;
+	}
+	return Directory;
+	unguard;
+}
+
 /*-----------------------------------------------------------------------------
 	Objects.
 -----------------------------------------------------------------------------*/
@@ -200,21 +237,11 @@ static ADialog* ImportDialog( AActor* Allocator, UClass* Class, FString Name )
 	ADialogEngine.
 -----------------------------------------------------------------------------*/
 
-// The dialog files of a directory, with their paths.
+// The dialog files of a directory, in the folder GetDialogFolder chooses, with their paths.
 void ADialogEngine::FindDialogFiles( FString Directory, TArray<FString>& Files )
 {
 	guard(ImportDialog::FindDialogFiles);
-	FString Wildcard, Path;
-	Path = GetDialogPath();
-	Path += TEXT("\\");
-	Path += Directory;
-	Path += TEXT("\\");
-	Wildcard = Path;
-	Wildcard += TEXT("*.");
-	Wildcard += GetDialogExt();
-	Files = GFileManager->FindFiles( *Wildcard, 1, 0 );
-	for( INT i=0; i<Files.Num(); i++ )
-		Files(i).Insert( Path, 0 );
+	FindDialogFilesIn( GetDialogFolder( Directory ), Files );
 	unguard;
 }
 
@@ -252,10 +279,11 @@ void ADialogEngine::LoadDialogFiles( FString Directory, FString File )
 	FString RootName;
 	TArray<FString> Files;
 
+	// (A node of another file, "File.Node", is read from the same folder.)
 	FString OldDirectory = GetGDirectory();
-	GetGDirectory() = Directory;
+	GetGDirectory() = GetDialogFolder( Directory );
 
-	FindDialogFiles( Directory, Files );
+	FindDialogFilesIn( GetGDirectory(), Files );
 
 	if( File != TEXT("") )
 	{
