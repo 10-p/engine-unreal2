@@ -1893,7 +1893,7 @@ void FOpenGLRenderInterface::DrawPrimitive(EPrimitiveType PrimitiveType,INT Firs
 		}
 
 		try
-		{
+		{ APP_THROWF_CATCHER
 			UBOOL	NoIndexBuffer	= CurrentState->IndexBuffer == NULL;
 			_WORD*	IndexBuffer		= NoIndexBuffer ? NULL : (_WORD*) CurrentState->IndexBuffer->GetIndexData();
 			GLuint	IndexBufferATI	= NoIndexBuffer ? 0 : (GLuint) ((PTRINT) CurrentState->IndexBuffer->GetIndexData());

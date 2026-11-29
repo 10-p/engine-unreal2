@@ -1697,7 +1697,7 @@ void UObject::ConditionalShutdownAfterError()
 	{
 		SetFlags( RF_ErrorShutdown );
 		try
-		{
+		{ APP_THROWF_CATCHER
 			ShutdownAfterError();
 		}
 		catch( ... )
@@ -1723,7 +1723,7 @@ void UObject::StaticShutdownAfterError()
 		Shutdown = 1;
 		debugf( NAME_Exit, TEXT("Executing UObject::StaticShutdownAfterError") );
 		try
-		{
+		{ APP_THROWF_CATCHER
 			for( INT i=0; i<GObjObjects.Num(); i++ )
 				if( GObjObjects(i) )
 					GObjObjects(i)->ConditionalShutdownAfterError();
@@ -2775,7 +2775,7 @@ ULinkerLoad* UObject::GetPackageLinker
 
 	// Try to load the linker.
 	try
-	{
+	{ APP_THROWF_CATCHER
 		// See if the linker is already loaded.
 		TCHAR NewFilename[256]=TEXT("");
 		if( Result )
@@ -2966,7 +2966,7 @@ UObject* UObject::StaticLoadObject( UClass* ObjectClass, UObject* InOuter, const
 	UObject* Result=NULL;
 	BeginLoad();
 	try
-	{
+	{ APP_THROWF_CATCHER
 		// Create a new linker object which goes off and tries load the file.
 		ULinkerLoad* Linker = NULL;
 		ResolveName( InOuter, InName, 1, 1 );
@@ -3016,7 +3016,7 @@ UClass* UObject::StaticLoadClass( UClass* BaseClass, UObject* InOuter, const TCH
 	guard(UObject::StaticLoadClass);
 	check(BaseClass);
 	try
-	{
+	{ APP_THROWF_CATCHER
 		UClass* Class = LoadObject<UClass>( InOuter, InName, Filename, LoadFlags | LOAD_Throw, Sandbox );
 		if( Class && !Class->IsChildOf(BaseClass) )
 			appThrowf( LocalizeError(TEXT("LoadClassMismatch"),TEXT("Core")), Class->GetFullName(), BaseClass->GetFullName() );
@@ -3045,7 +3045,7 @@ UObject* UObject::LoadPackage( UObject* InOuter, const TCHAR* Filename, DWORD Lo
 	// Try to load.
 	BeginLoad();
 	try
-	{
+	{ APP_THROWF_CATCHER
 		// Create a new linker object which goes off and tries load the file.
 		ULinkerLoad* Linker = GetPackageLinker( InOuter, Filename ? Filename : InOuter->GetName(), LoadFlags | LOAD_Throw, NULL, NULL );
         if( !Linker )

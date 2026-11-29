@@ -783,9 +783,17 @@ public:
 -----------------------------------------------------------------------------*/
 
 #if defined(__EMSCRIPTEN__)
-// appThrowf names its reason on the console before it throws ("[appThrowf] <reason>"), so a throw nothing catches
-// still says what it was.
-#define APP_THROWF_ECHO(Reason) ( printf( "[appThrowf] %s\n", Reason ), fflush( stdout ) )
+// A throw nothing catches names its reason on the console ("[appThrowf] <reason>"), its only trace on the web. A try
+// block that can take an appThrowf counts itself open (APP_THROWF_CATCHER); a throw while one is open stays quiet.
+inline INT& GAppThrowfCatchers() { static INT Open = 0; return Open; }
+struct FAppThrowfCatcher
+{
+	FAppThrowfCatcher() { GAppThrowfCatchers()++; }
+	~FAppThrowfCatcher() { GAppThrowfCatchers()--; }
+};
+#define APP_THROWF_CATCHER FAppThrowfCatcher AppThrowfCatcher;
+#define APP_THROWF_ECHO(Reason) ( GAppThrowfCatchers() ? 0 : ( printf( "[appThrowf] %s\n", Reason ), fflush( stdout ) ) )
+#define APP_THROWF_RETHROW(Error) ( APP_THROWF_ECHO( Error ), throw( Error ) )
 // The garbage collector's reachability walk (FArchiveTagUsed, UnObj.cpp) keeps the objects still to serialize in a
 // worklist instead of recursing down the object graph, whose depth passes a browser thread's stack.
 #define TAG_USED_SERIALIZE(Obj) Worklist.AddItem( Obj )
@@ -808,7 +816,9 @@ public:
 	}
 #define TAG_USED_DRAIN(Ar) (Ar).DrainWorklist()
 #else
+#define APP_THROWF_CATCHER
 #define APP_THROWF_ECHO(Reason)
+#define APP_THROWF_RETHROW(Error) throw( Error )
 #define TAG_USED_SERIALIZE(Obj) Obj->Serialize( *this )
 #define TAG_USED_SERIALIZED(Obj) (Obj->GetFlags() & RF_DebugSerialize)
 #define TAG_USED_WORKLIST

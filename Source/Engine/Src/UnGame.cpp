@@ -1080,7 +1080,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	UObject* MapParent = NULL;
 	guard(VerifyPackages);
 	try
-	{
+	{ APP_THROWF_CATCHER
 		BeginLoad();
 		if( Pending )
 		{

@@ -1671,6 +1671,15 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (`-ini:System:[Engine.LevelInfo]:ObjectPoolPrecacheList=(ObjectClass=Class'Engine.ShadowBitmapMaterial',NumObjects=3)`).
   XMP: no.
 
+- WEB: the web log echoed every `appThrowf`, the caught ones too: a boot printed about 11,000 `[appThrowf] Failed to
+  find object` lines, the UI's own lookups that the loader catches and the native build throws silently. Now only a
+  throw nothing catches prints its line (the frontend's contract for the crash reason: `lib/appthrowf-test.js`). Each
+  try block that can take an `appThrowf` in the files compiled with exceptions counts itself open while it runs
+  (`APP_THROWF_CATCHER` on its opening brace: `UnObj.cpp` six, `UnLinker.cpp` two, `UnGame.cpp`'s map load,
+  `USoundTable.cpp`, the GL draw guard), `APP_THROWF_ECHO` prints only when none is, and the linker's rethrow goes
+  through `APP_THROWF_RETHROW`, which prints when no other handler is open (`Core/Inc/Core.h`; the macros are empty
+  or the old statement elsewhere, so the stock-ABI objects are the same but their time stamps). XMP: the same.
+
 ## Validation: how each target was checked
 
 - S0 (GCC hygiene), 2026-11-25. Census: `g++ -fsyntax-only -m32` of every retail source set as build.py lists it

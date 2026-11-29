@@ -424,7 +424,7 @@ void ULinkerLoad::Verify()
 		if( Cast<UPackage>(LinkerRoot) )
 			Cast<UPackage>(LinkerRoot)->PackageFlags &= ~PKG_BrokenLinks;
 		try
-		{
+		{ APP_THROWF_CATCHER
 			// Validate all imports and map them to their remote linkers.
 			guard(ValidateImports);
 			for( INT i=0; i<Summary.ImportCount; i++ )
@@ -438,7 +438,7 @@ void ULinkerLoad::Verify()
 		#endif
 		{
 			GObjLoaders.RemoveItem( this );
-			throw( Error );
+			APP_THROWF_RETHROW( Error );
 		}
 	}
 	Verified=1;
@@ -509,7 +509,7 @@ void ULinkerLoad::VerifyImport( INT i )
 		check(Import.ClassPackage==NAME_Core);
 		UPackage* TmpPkg = CreatePackage( NULL, *Import.ObjectName );
 		try
-		{
+		{ APP_THROWF_CATCHER
 			Import.SourceLinker = GetPackageLinker( TmpPkg, NULL, LOAD_Throw | (LoadFlags & LOAD_Propagate), NULL, NULL );
 		}
 		catch( const TCHAR* Error )//oldver

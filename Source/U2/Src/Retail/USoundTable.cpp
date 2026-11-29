@@ -88,7 +88,7 @@ void USoundTable::Initialize( FString VoicePackage )
 	if( VoicePackage != TEXT("") )
 	{
 		try
-		{
+		{ APP_THROWF_CATCHER
 			BeginLoad();
 			ULinkerLoad* Linker = GetPackageLinker( NULL, *VoicePackage, LOAD_NoFail, NULL, NULL );
 			if( !Linker )
