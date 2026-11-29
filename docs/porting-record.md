@@ -623,7 +623,17 @@ section of their area as they go; the newest entry of a section goes last.
   a time because the localized sets lack lines the English has (the European discs lack 68 to 84 of the Steam
   release's voice files, none of them named by a dialog). The checks are the file manager's `FindFiles` and
   `FileSize` (natively case-insensitive through `appUnixPath`; on the web WasmFS entries of the page's manifest, so a
-  missing file is a lookup and no request). In `int` no call is added. XMP: no (the retail game's dialogue).
+  missing file is a lookup and no request). In `int` no call is added. Results (native 64-bit, TutA for 170 s headless
+  with OpenAL's null device, every file call traced): `int` opens the three dialog files of `Dialog/TutA` and the 14
+  voice lines the cut-scene plays, and its 556 calls under `Dialog/` and `Voice/` (listings, case lookups, stats,
+  opens) are the baseline engine's (`native` before the change), call for call; `frt`, `est` and `itt` open the same
+  three files from `Dialog/<language>/TutA` and the same 14 lines from `Voice/<language>/` and no English one, where
+  the baseline engine in `frt` reads the English ones; with `Dialog/frt/TutA` and two French lines taken away, `frt`
+  reads the English folder, those two lines in English and the other twelve in French, with no error. The stock-ABI
+  `U2Dialog.dll` links with its 299 exports, and only `ImportDialog.cpp`'s code differs from the baseline's. On the
+  web (the frontend's `unreal2` target serving the language files) each language opens the same files through the
+  page's file system, nothing of another language, and a localized file that is not served is never requested.
+  XMP: no (the retail game's dialogue).
 
 ## Karma
 
