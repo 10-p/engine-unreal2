@@ -612,6 +612,28 @@ section of their area as they go; the newest entry of a section goes last.
   `ScriptIntFromPointer`/`ScriptIntToPointer` (`UnForces.cpp`); a value a 32-bit build saved reads as no reference at
   64 bits, where the stock code read a stale address. No retail map has a spring or a tarp (`grep -a` of the maps).
   XMP: yes.
+- LANGUAGES: conversations and speech in the game's language. The European release (French, Spanish, Italian)
+  installs its dialog files and voice lines over the English ones, at the same paths; the stock engine reads them
+  from one place in every language (`[Core.System] DialogPath`, ALAudio's `..\Voice\`), so one tree could hold one
+  language. In a language other than `int` a dialog folder is now read from `<DialogPath>\<language>\<folder>` when
+  that holds dialog files (`ImportDialog.cpp` `GetDialogFolder`; `FindDialogFiles`, `LoadDialogFiles` and the
+  `File.Node` names of other files of the folder take the same one), a folder at a time because a conversation's
+  files name each other's nodes; and each voice line from `..\Voice\<language>\<path>` when that file is there, else
+  the English one (`ALAudioRetail.cpp` `VoicePath`, for `GetOggDuration`, `PlayVoice` and `StopVoiceFile`), a file at
+  a time because the localized sets lack lines the English has (the European discs lack 68 to 84 of the Steam
+  release's voice files, none of them named by a dialog). The checks are the file manager's `FindFiles` and
+  `FileSize` (natively case-insensitive through `appUnixPath`; on the web WasmFS entries of the page's manifest, so a
+  missing file is a lookup and no request). In `int` no call is added. Results (native 64-bit, TutA for 170 s headless
+  with OpenAL's null device, every file call traced): `int` opens the three dialog files of `Dialog/TutA` and the 14
+  voice lines the cut-scene plays, and its 556 calls under `Dialog/` and `Voice/` (listings, case lookups, stats,
+  opens) are the baseline engine's (`native` before the change), call for call; `frt`, `est` and `itt` open the same
+  three files from `Dialog/<language>/TutA` and the same 14 lines from `Voice/<language>/` and no English one, where
+  the baseline engine in `frt` reads the English ones; with `Dialog/frt/TutA` and two French lines taken away, `frt`
+  reads the English folder, those two lines in English and the other twelve in French, with no error. The stock-ABI
+  `U2Dialog.dll` links with its 299 exports, and only `ImportDialog.cpp`'s code differs from the baseline's. On the
+  web (the frontend's `unreal2` target serving the language files) each language opens the same files through the
+  page's file system, nothing of another language, and a localized file that is not served is never requested.
+  XMP: no (the retail game's dialogue).
 
 ## Karma
 
