@@ -263,7 +263,15 @@ void FOpenGLRenderInterface::Clear(UBOOL UseColor,FColor Color,UBOOL UseDepth,FL
 		ClearFlags |= GL_STENCIL_BUFFER_BIT;
 	}
 
+	// GL clears depth only while depth writes are on, D3D's Clear whatever the material's ZWrite: a shadow's render
+	// follows the last shadow's blur, which writes no depth, and would test against that shadow's depth.
+	if( (ClearFlags & GL_DEPTH_BUFFER_BIT) && !CurrentState->ZWrite )
+		RenDev->glDepthMask( GL_TRUE );
+
 	RenDev->glClear( ClearFlags );
+
+	if( (ClearFlags & GL_DEPTH_BUFFER_BIT) && !CurrentState->ZWrite )
+		RenDev->glDepthMask( GL_FALSE );
 
 	unguard;
 }

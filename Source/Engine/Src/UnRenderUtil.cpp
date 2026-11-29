@@ -866,13 +866,13 @@ void FLineBatcher::GetRawStreamData(void ** Dest, INT FirstVertex )
 
 FCanvasUtil::FCanvasUtil(UViewport* Viewport,FRenderInterface* InRI)
 {
-	// (Stock 0x1040e290: the size is the viewport's. The stock code has only the Direct3D half-pixel form.)
+	// Stock 0x1040e290 has Direct3D's half-pixel shift; on OpenGL it leaves a target-sized tile's last row and column.
 	RI = InRI;
 
 	FLOAT	SizeX = Viewport->SizeX,
 			SizeY = Viewport->SizeY;
 
-#if U2_RETAIL
+#if U2_STOCK_ABI
 	CanvasToScreen = FTranslationMatrix(FVector(-SizeX / 2.0f - 0.5f,-SizeY / 2.0f - 0.5f,0.0f)) * FScaleMatrix(FVector(2.0f / SizeX,-2.0f / SizeY,1.0f));
 #else
 	if( GIsOpenGL )
