@@ -40,7 +40,8 @@ fi
 cd "$FE"
 if [ "$MODE" != assemble ]; then
   node packages/glue/bin/generate-manifest.cjs "$STAGE" targets/unreal2/file-manifest.json --exclude-from targets/unreal2/target.json
-  node packages/glue/bin/generate-deps.cjs "$STAGE" targets/unreal2/file-manifest.json targets/unreal2/dependency-manifest.json --quiet
+  node packages/glue/bin/generate-deps.cjs "$STAGE" targets/unreal2/file-manifest.json targets/unreal2/dependency-manifest.json \
+    --rules-from targets/unreal2/target.json --quiet
   ( cd packages/glue
     E=../../node_modules/esbuild/bin/esbuild
     node $E src/index.js --bundle --format=iife --global-name=ufrontGlue --outfile=dist/ufront-glue.js
