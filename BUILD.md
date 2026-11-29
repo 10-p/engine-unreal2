@@ -149,7 +149,7 @@ of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_
 sets a config value at start (`[Engine.Engine] Language` too: the log's `Language:` line names the one in use); `-FLUSHLOG` writes every log line at once; `-UFRONTLOG` adds the diagnostic lines (the render device's information at every change of resolution, its gamma path, AutoFOV's `[AutoFOV]` lines); `-OPENGLRENDERER` (Linux) or `-GL4ESRENDERER`
 (Android, web) selects that render device for the run. Its console commands (`Src/SDLLaunchCommands.cpp`, the
 frontend engines' set): `WHEREAMI`, `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]` (the local player of a standalone game)
-and `FPSLOG [<seconds>]` (`[Engine.GameEngine] FpsLogSeconds`: the frame rate in the log), and on the web `FLUSHCONFIG` (the inis written out now). The test run of `Source/Engine/Inc/UnLaunchTest.h`
+and `FPSLOG [<seconds>]` (`[Engine.GameEngine] FpsLogSeconds`: the frame rate in the log), and on the web `FLUSHCONFIG` (the inis written out now), from the page or typed on the game's console (Tab, or `~`; SDL2Drv's viewport asks the launcher first, `GSDL2ProgramExec`): `WHEREAMI` prints the position and view that `TELEPORT` takes back. The test run of `Source/Engine/Inc/UnLaunchTest.h`
 (`-TESTRUN` with `-TESTSHOTS=`, `-TESTEXEC=`, `-TESTEXIT=`, `-TESTCAMERA`, `-TESTPAWN=`, `-TESTPROBE=`, `-TESTTRACE=`,
 `-TESTRANDCHECK`, `-TESTRANDTICKS=`, `-TESTRANDTRACE=`; the header describes each) runs the same in both launchers. The default inis the engine starts from are in `Engine/Config`
 ([Engine/Config/README.md](Engine/Config/README.md)); a `User.ini` without the game pad's bindings gets the `Joy` keys

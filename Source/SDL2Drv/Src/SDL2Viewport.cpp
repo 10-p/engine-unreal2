@@ -863,6 +863,8 @@ USDL2Viewport::USDL2Viewport()
 static USDL2Viewport* GPendingShot = NULL;
 #endif
 
+SDL2DRV_API UBOOL (*GSDL2ProgramExec)( const TCHAR* Cmd, FOutputDevice& Ar ) = NULL;
+
 void USDL2Viewport::Destroy()
 {
     guard(USDL2Viewport::Destroy);
@@ -955,6 +957,10 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         }
     }
 #endif
+    if( GSDL2ProgramExec && GSDL2ProgramExec( Cmd, Ar ) )
+    {
+        return 1;
+    }
     if( UViewport::Exec( Cmd, Ar ) )
     {
         return 1;

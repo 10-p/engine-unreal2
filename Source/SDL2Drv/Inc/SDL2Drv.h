@@ -36,6 +36,10 @@
     Declarations.
 -----------------------------------------------------------------------------*/
 
+// The program's own console commands (the launcher's WHEREAMI, TELEPORT, FPSLOG, FLUSHCONFIG), set by the program and
+// asked first by the viewport's Exec, so a line typed on the game's console reaches them too.
+extern SDL2DRV_API UBOOL (*GSDL2ProgramExec)( const TCHAR* Cmd, FOutputDevice& Ar );
+
 // Classes.
 class USDL2Viewport;
 class USDL2Client;

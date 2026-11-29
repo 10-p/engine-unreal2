@@ -1679,6 +1679,11 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   `USoundTable.cpp`, the GL draw guard), `APP_THROWF_ECHO` prints only when none is, and the linker's rethrow goes
   through `APP_THROWF_RETHROW`, which prints when no other handler is open (`Core/Inc/Core.h`; the macros are empty
   or the old statement elsewhere, so the stock-ABI objects are the same but their time stamps). XMP: the same.
+- The launcher's commands (`WHEREAMI`, `TELEPORT`, `FPSLOG`, `FLUSHCONFIG`) answered only the page's
+  `ue_exec_command` and the test run: a line typed on the game's console goes to the viewport (`Player->Exec`) and
+  never reached them. SDL2Drv's viewport now asks the program first through `GSDL2ProgramExec` (`SDL2Drv.h`), which
+  the launcher sets once the engine exists (`SDLLaunch.cpp` `ProgramExec`); `ucc-bin` sets none. Every native target
+  and the web. XMP: the same.
 
 ## Validation: how each target was checked
 

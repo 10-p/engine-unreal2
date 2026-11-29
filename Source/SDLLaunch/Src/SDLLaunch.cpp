@@ -295,6 +295,18 @@ static void AddPadBindings()
 #endif
 
 /*-----------------------------------------------------------------------------
+	The launcher's commands on the game's console.
+-----------------------------------------------------------------------------*/
+
+// SDL2Drv.h: asked first by the viewport's Exec, which every line typed on the game's console reaches.
+extern UBOOL (*GSDL2ProgramExec)( const TCHAR* Cmd, FOutputDevice& Ar );
+static UEngine* GProgramEngine = NULL;
+static UBOOL ProgramExec( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	return LaunchCheatExec( GProgramEngine, Cmd, Ar ) || LaunchFpsLogExec( Cmd, Ar ) || LaunchConfigExec( Cmd, Ar );
+}
+
+/*-----------------------------------------------------------------------------
 	Engine startup (UnEngineWin.h's InitEngine without its Win32 dialogs).
 -----------------------------------------------------------------------------*/
 
@@ -637,6 +649,9 @@ int main( int argc, char* argv[] )
 		UEngine* Engine = InitEngine();
 		if( Engine )
 		{
+			GProgramEngine = Engine;
+			GSDL2ProgramExec = ProgramExec;
+
 			// Optionally Exec an exec file.
 			FString Temp;
 			if( Parse(appCmdLine(), TEXT("EXEC="), Temp) )
