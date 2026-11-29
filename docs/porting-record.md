@@ -1696,6 +1696,14 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (`FILE_STREAM_WAIT_THREAD`, `Core/Inc/Core.h`; the stock-ABI build keeps its wait loop, the same tokens), as
   engine-ut2004 pumps its stream manager from its audio `Update`. XMP: the same.
 
+- The default inis start the options menus at their highest where the retail file has less
+  (`Engine/Config/Default.ini`, and the Android and web sets made from it): 16 shadow bitmaps in `[Engine.LevelInfo]
+  ObjectPoolPrecacheList` (Max Visible Shadows), `[SDL2Drv.SDL2Client]` `ShadowResolution=512`,
+  `ShadowCullDistance=4096`, `ShadowTraceDistance=2048`, `LightSourceShadows=True`, and `[U2.U2GameInfo]`
+  `RagdollDetailLevel=3`, `MaxRagdollDeaths=5`. The page's game has the native reference tree's pool of 16 now, so the
+  frontend's determinism spec runs both with it, with no pool switch: TutA ends on 6876, the stock's, and m01a, M08A2
+  and the combat run keep their numbers. XMP: no.
+
 ## Validation: how each target was checked
 
 - S0 (GCC hygiene), 2026-11-25. Census: `g++ -fsyntax-only -m32` of every retail source set as build.py lists it

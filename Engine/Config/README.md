@@ -2,7 +2,7 @@
 
 | File | What |
 |---|---|
-| `Default.ini`, `DefUser.ini` | the native set: the retail game's own `System/Default.ini` and `DefUser.ini` with the native devices (below), LF line endings |
+| `Default.ini`, `DefUser.ini` | the native set: the retail game's own `System/Default.ini` and `DefUser.ini` with the native devices and the options menus' highest settings (below), LF line endings |
 | `android/Default.ini`, `android/DefUser.ini` | the Android set, generated from the native set by `tools/dev/sync-android-ini.py` (`--check` fails when they are not what it writes): the render device is `GL4ESDrv.GL4ESRenderDevice` |
 | `web/Default.ini`, `web/DefUser.ini` | the web set, generated from the native set by `tools/dev/sync-web-ini.py` (`--check`): the render device is `GL4ESDrv.GL4ESRenderDevice`, and `[SDL2Drv.SDL2Client] StartupFullscreen=False` (a browser gives fullscreen to a player's gesture only) |
 | the rest (`U2XMP.ini`, `User.ini`, `UnrealEd.ini`, `UDNHelpTopics.ini`, `UnrealEdTips.ini`, the `.int` files) | the XMP source drop's, as imported; no build of the retail game reads them |
@@ -44,6 +44,13 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   weapon's effects drawn with the world's FOV are placed by the two FOVs' proportion. An ini without the section runs
   on these values; `-ini:System:[ufront.AutoFOV]:AutoFOV=0` turns it off for one start. With `-UFRONTLOG` the log
   has the mode and a `[AutoFOV]` line for each viewport size and FOV drawn.
+- The options menus' settings start at their highest where the retail file has less (the menus: `UIScripts/U2Menus.ui`,
+  their setters `U2.CodeMonkey`): `[Engine.LevelInfo] ObjectPoolPrecacheList` has 16 shadow bitmaps (Max Visible
+  Shadows); `[SDL2Drv.SDL2Client]` `ShadowResolution=512` (Ultra High), `ShadowCullDistance=4096`,
+  `ShadowTraceDistance=2048`, `LightSourceShadows=True`; `[U2.U2GameInfo]` `RagdollDetailLevel=3` (Ragdoll Hits
+  Detail High), `MaxRagdollDeaths=5`. `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
+  256 at 1024 and 512. The rest of the two pages (gore, fluid surfaces, actor detail, particle and deco-layer density,
+  texture and skin detail, blur shadows) is at its highest in the retail file already.
 - `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
   `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
