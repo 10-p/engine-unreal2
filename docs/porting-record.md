@@ -1088,6 +1088,20 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   RGBA colours through `GIsOpenGL`, and its unlock exchange stays). The web build takes the same path: WebGL has no
   BGRA vertex arrays and gl4es on it exports none, so OpenGLDrv finds none and GL4ESDrv does not ask.
 
+- Characters' shadows broke up, went transparent and flickered as the characters moved (TutA's marines on the control
+  tower's deck, and every shadow once a level had several), and most shadows had a thin dark line beside them. Two
+  OpenGL differences from Direct3D, both on every target. First, `UShadowBitmapMaterial::Get` draws the character into
+  a temporary target shared by the shadows of its size and clears its colour and depth first, but `glClear` leaves the
+  depth buffer alone while depth writes are off, and they are off after the last shadow's blur (`ZWrite` 0), where
+  Direct3D's `Clear` takes no notice of the state: each shadow was depth-tested against the last one's depth, and lost
+  the parts behind it. `FOpenGLRenderInterface::Clear` turns depth writes on for a depth clear when the state has them
+  off (`OpenGLRenderInterface.cpp`). Second, the retail `FCanvasUtil` (stock 0x1040e290) maps the canvas with
+  Direct3D's half-pixel shift, which on OpenGL moves every tile half a pixel, so the blur's tiles, as large as the
+  shadow texture, left its last column and row at the clear's black, and the projector drew that edge as a line. On
+  OpenGL (`GIsOpenGL`) the native builds map the canvas without the shift, as XMP's code did; the stock-ABI build
+  keeps the stock's mapping (the retail Core has no `GIsOpenGL`) (`Engine/Src/UnRenderUtil.cpp`). XMP: the canvas, as
+  it was; the clear, the same.
+
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
 Reference: the stock retail `ALAudio.dll`, decompiled whole into `analysis/ghidra/ALAudio.dll.c` (its own Ghidra
@@ -1717,6 +1731,14 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   chunks on the engine thread (`appServiceFileStreams`) and `FFileStream::Destroy` closes the streams itself
   (`FILE_STREAM_WAIT_THREAD`, `Core/Inc/Core.h`; the stock-ABI build keeps its wait loop, the same tokens), as
   engine-ut2004 pumps its stream manager from its audio `Update`. XMP: the same.
+
+- The default inis start the options menus at their highest where the retail file has less
+  (`Engine/Config/Default.ini`, and the Android and web sets made from it): 16 shadow bitmaps in `[Engine.LevelInfo]
+  ObjectPoolPrecacheList` (Max Visible Shadows), `[SDL2Drv.SDL2Client]` `ShadowResolution=512`,
+  `ShadowCullDistance=4096`, `ShadowTraceDistance=2048`, `LightSourceShadows=True`, and `[U2.U2GameInfo]`
+  `RagdollDetailLevel=3`, `MaxRagdollDeaths=5`. The page's game has the native reference tree's pool of 16 now, so the
+  frontend's determinism spec runs both with it, with no pool switch: TutA ends on 6876, the stock's, and m01a, M08A2
+  and the combat run keep their numbers. XMP: no.
 
 ## Validation: how each target was checked
 

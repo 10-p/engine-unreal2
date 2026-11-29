@@ -63,7 +63,8 @@ path, and nothing committed names a path outside the work folder.
   record kept as history: entries are appended to the section of their area, never rewritten.
 - **Names** follow behaviour. CMake options shared with the other ports take the `UE_` prefix (`UE_ALLOW_64BIT`),
   this engine's own switches `U2_` (`U2_RETAIL`, `U2_DEPS_DIR`); ini sections and keys players save keep their names.
-- **Default inis:** `Engine/Config/Default.ini` and `DefUser.ini` are the retail game's own with the native devices;
+- **Default inis:** `Engine/Config/Default.ini` and `DefUser.ini` are the retail game's own with the native devices
+  and the options menus' highest settings;
   `Engine/Config/android/` and `Engine/Config/web/` are generated from them (`tools/dev/sync-android-ini.py`,
   `tools/dev/sync-web-ini.py`, `--check`). All are LF.
 - **The web build** (the `wasm` presets) belongs to the frontend's page: `vendor/glue/` is written by the frontend's
