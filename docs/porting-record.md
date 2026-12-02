@@ -635,6 +635,27 @@ section of their area as they go; the newest entry of a section goes last.
   page's file system, nothing of another language, and a localized file that is not served is never requested.
   XMP: no (the retail game's dialogue).
 
+- CHEATS ON BY DEFAULT: the retail cheats are script. `U2.CheatManager`, an exec manager of the player's controller
+  (`UPlayer::Exec` asks the controller's `ExecManagers` before the controller), has `God`, `Ghost`, `Fly`, `Walk`,
+  `Summon`, `PlayersOnly`, `AllAmmo`, `SloMo`, `KillPawns`, `ViewClass` and the rest; the game's controller class,
+  `U2.U2PlayerNetTestController`, derives from `U2.U2PlayerTestController`, which adds `Sum`, `Goodies`, `KillNPCs`,
+  `FreezeNPC`, `Damage`, `SetHealth`, `Where`, `GotoActor`, `Teleport` (to the spot looked at) and more. Each asks
+  `OKToCheat`, which the test controller answers with `Engine.PlayerController`'s `globalconfig bool bCheatsEnabled`
+  (`[Engine.PlayerController]` of `User.ini`), absent from the retail inis and so false; the console command
+  `BeMyMonkey` toggles it and saves it. `DefUser.ini` (and the Android and web sets) has `bCheatsEnabled=True`, so a
+  new `User.ini` has the cheats on; one made from an older `DefUser.ini` keeps the class's false, and the retail game
+  writes `bCheatsEnabled=false` into it when it saves the controller's settings. With the flag on the retail controller
+  also logs `cheats enabled on startup` at each level's start (`PostBeginPlay`, `DM`) and lets Jump while ducking go
+  prone (`U2PlayerNetTestController.HandleMove`). The launcher's `WHEREAMI` and `TELEPORT <x> <y> <z>` do not ask
+  the flag; `TELEPORT` alone is the test controller's. No engine code changes. Results (the web page, a fresh browser
+  profile, m01a at 1920x1080): `GET PlayerController bCheatsEnabled` answers `True` and the log has `cheats enabled
+  on startup`; the player teleported 300 units up falls back to the ground in 4 s, after `ghost` or `fly` hovers there
+  (`WHEREAMI` 300 units up after 4 s) and after `walk` falls again; after `god` a `Damage 5000` on the player leaves
+  it alive; `summon U2Pawns.U2SkaarjMedium` logs `Fabricate U2Pawns.U2SkaarjMedium` and the Skaarj (`Where`) moves;
+  after `playersonly` (`PlayersOnly: True`) it stands still for 4 s while the player walks 400 units, and moves
+  again after the second (`PlayersOnly: False`); `god` typed on the game's console (Tab) turns it off, and the next
+  `Damage 5000` kills the player. XMP: no.
+
 ## Karma
 
 - S4 check: a defect of the recovered Karma (`metoolkit-karma-decomp` 69ec365, also in ef0d77d), to be fixed in that

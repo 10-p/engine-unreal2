@@ -63,6 +63,11 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
 the retail file's commented-out joystick lines: `Joy1` to `Joy9`, `Joy11`, `Joy12`, `JoyX`, `JoyY`, `JoyU`, `JoyV`
 (BUILD.md "Game pads"). The launcher adds those of them a `User.ini` does not have (`Source/SDLLaunch/Src/SDLLaunch.cpp`),
 so a game folder whose `User.ini` was made before them gets them, where its `DefUser.ini` is this one (Android, the web).
+`[Engine.PlayerController]` has `bCheatsEnabled=True`: the game's own cheats answer from the first start, as after the
+retail console command `BeMyMonkey` (`U2.CheatManager`'s `God`, `Ghost`, `Fly`, `Walk`, `Summon`, `PlayersOnly`, ... and
+`U2.U2PlayerTestController`'s, which ask `OKToCheat`, that flag). A `User.ini` made from an older `DefUser.ini` keeps
+cheats off: without the key the class's default, false, applies, and a game that saved the controller's settings wrote
+`bCheatsEnabled=false` there.
 
 ## Changing them
 
