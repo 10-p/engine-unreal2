@@ -44,6 +44,9 @@ mktree() {  # <tree> <stock|ours>
   ln -sfn "$game/textures" "$t/Textures"
   rm -f "$t"/System/*.log "$t"/System/Shot*.bmp "$t/System/GlmStock.dll"
   cp -r "$game/System/." "$t/System/"
+  # A game folder never started has no Unreal2.ini or User.ini: they are made from Default.ini and DefUser.ini.
+  [ -e "$game/System/Unreal2.ini" ] || cp "$t/System/Default.ini" "$t/System/Unreal2.ini"
+  [ -e "$game/System/User.ini" ] || cp "$t/System/DefUser.ini" "$t/System/User.ini"
   sed -i 's/^StartupFullscreen=True/StartupFullscreen=False/' "$t/System/Unreal2.ini"
   # No mouse look: the GPU display (tools/test/private-display.sh) is a window on the desktop, and a pointer
   # passing over it turns the player's view in one run and not in the other.

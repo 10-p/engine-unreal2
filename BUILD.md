@@ -185,14 +185,16 @@ AXIS <name> <value>` drives an SDL virtual pad (SDL's button and axis names; axe
 ### Run trees
 
 ```bash
-tools/dev/mkrun-u2.sh build-native native         # <repo>/../run/native: content linked, System copied, programs beside it
+tools/dev/mkrun-u2.sh build-native native         # <repo>/../run/native: content and System linked, inis copied, programs beside it
 cd ../run/native/System && ./unreal2-bin TutA -windowed
 ./ucc-bin verifyclasses
 ```
 
 `mkrun-u2.sh <build dir> <name> [--link]` links the retail game's content folders (`<repo>/../retail`, or
-`$U2_RETAIL_GAME`), copies its `System/` and puts the build's programs and `libopenal.so.1` beside it (`--link` links
-them instead). Its header says which ini values it changes for comparable pictures.
+`$U2_RETAIL_GAME`) and the files of its `System/`, copies its inis (`Unreal2.ini` and `User.ini` made from `Default.ini`
+and `DefUser.ini` when the game folder has none, as the engine makes them) and puts the build's programs and
+`libopenal.so.1` beside them (`--link` links them instead). Its header says which ini values it changes for comparable
+pictures.
 
 ## The stock-ABI build
 

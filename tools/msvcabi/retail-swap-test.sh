@@ -20,6 +20,9 @@ for d in Dialog Help Maps Meshes Music Prefabs Scripts Sounds StaticMeshes UIScr
 done
 ln -sfn "$game/textures" "$tree/Textures"
 cp -r "$game/System/." "$tree/System/"
+# A game folder never started has no Unreal2.ini or User.ini: they are made from Default.ini and DefUser.ini.
+[ -e "$game/System/Unreal2.ini" ] || cp "$tree/System/Default.ini" "$tree/System/Unreal2.ini"
+[ -e "$game/System/User.ini" ] || cp "$tree/System/DefUser.ini" "$tree/System/User.ini"
 sed -i 's/^StartupFullscreen=True/StartupFullscreen=False/' "$tree/System/Unreal2.ini"
 cp "$game/System/UCC.exe" "$tree/System/UCCstock.exe"
 for part in "$@"; do

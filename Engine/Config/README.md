@@ -19,11 +19,11 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
 - **Web:** the web link preloads `web/` into the program's `/System` (`Source/SDLLaunch/CMakeLists.txt`); on a first
   start the engine makes `Unreal2.ini` and `User.ini` from them, and the frontend's page keeps those in the browser
   (its descriptor leaves the game folder's own inis out of what it serves).
-- **Native:** a run tree takes the game's own `System/` (`tools/dev/mkrun-u2.sh`), and the launcher replaces the
-  Windows devices its inis name (`Source/SDLLaunch/Src/SDLLaunch.cpp`: `WinDrv.*` becomes `SDL2Drv.SDL2Client`,
-  `D3DDrv.*` `OpenGLDrv.OpenGLRenderDevice`; `-NoReplaceViewport`, `-NoReplaceRenderDevice` keep the ini's).
-  `Default.ini` here is that replacement written out: copied into a game's `System/` with `Unreal2.ini` removed, the
-  engine starts from it.
+- **Native:** a run tree links the game's own `System/` files and copies its inis (`tools/dev/mkrun-u2.sh`), and the
+  launcher replaces the Windows devices its inis name (`Source/SDLLaunch/Src/SDLLaunch.cpp`: `WinDrv.*` becomes
+  `SDL2Drv.SDL2Client`, `D3DDrv.*` `OpenGLDrv.OpenGLRenderDevice`; `-NoReplaceViewport`, `-NoReplaceRenderDevice` keep
+  the ini's). `Default.ini` here is that replacement written out: copied into a game's `System/` with `Unreal2.ini`
+  removed, the engine starts from it.
 
 ## What differs from the retail game's files
 

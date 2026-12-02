@@ -37,6 +37,9 @@ mktree() {  # <tree> <stock|ours>
   ln -sfn "$game/textures" "$t/Textures"
   rm -rf "$t/Save"; rm -f "$t"/System/*.log "$t"/System/Shot*.bmp "$t/System/GlmStock.dll"
   cp -r "$game/System/." "$t/System/"
+  # A game folder never started has no Unreal2.ini or User.ini: they are made from Default.ini and DefUser.ini.
+  [ -e "$game/System/Unreal2.ini" ] || cp "$t/System/Default.ini" "$t/System/Unreal2.ini"
+  [ -e "$game/System/User.ini" ] || cp "$t/System/DefUser.ini" "$t/System/User.ini"
   sed -i 's/^StartupFullscreen=True/StartupFullscreen=False/' "$t/System/Unreal2.ini"
   cp "$repo/build-retail/Unreal2.exe" "$t/System/Unreal2.exe" || return 1
   if [ "$2" = ours ]; then
