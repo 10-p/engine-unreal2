@@ -1180,6 +1180,47 @@ FLOAT ufrontActorFov( FLOAT ActorFov, UViewport* Viewport )
 	return Drawn;
 	unguard;
 }
+
+/*-----------------------------------------------------------------------------
+	UI scale.
+-----------------------------------------------------------------------------*/
+
+static UBOOL	GUIScaleParsed	= 0;
+static UBOOL	GUIScaleLog		= 0;
+static FLOAT	GUIScaleIni		= 0.f;
+static INT		GUIScaleLastX	= -1;
+static INT		GUIScaleLastY	= -1;
+
+FLOAT ufrontUIScale( INT SizeX, INT SizeY )
+{
+	guard(ufrontUIScale);
+
+	// [ufront.UIScale], read once: the -ini: switch of the command line has set it before the first frame.
+	if( !GUIScaleParsed )
+	{
+		GUIScaleParsed	= 1;
+		GUIScaleLog		= ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+		GConfig->GetFloat( TEXT("ufront.UIScale"), TEXT("UIScale"), GUIScaleIni );
+		if( GUIScaleLog )
+			debugf( NAME_Log, TEXT("[UIScale] UIScale=%g (0: by the viewport's height)"), GUIScaleIni );
+	}
+	if( SizeX <= 0 || SizeY <= 0 )
+		return 1.f;
+
+	FLOAT Scale = GUIScaleIni > 0.f ? Min( GUIScaleIni, 8.f ) : (FLOAT)appFloor( SizeY / 1080.f + 0.5f );
+	Scale = Max( 1.f, Min( Scale, Min( SizeX / 640.f, SizeY / 480.f ) ) );
+	if( GUIScaleIni <= 0.f )
+		Scale = Max( 1.f, (FLOAT)appFloor( Scale ) );
+
+	if( GUIScaleLog && (SizeX != GUIScaleLastX || SizeY != GUIScaleLastY) )
+	{
+		GUIScaleLastX = SizeX;
+		GUIScaleLastY = SizeY;
+		debugf( NAME_Log, TEXT("[UIScale] viewport=%ix%i scale=%g canvas=%ix%i"), SizeX, SizeY, Scale, appRound( SizeX / Scale ), appRound( SizeY / Scale ) );
+	}
+	return Scale;
+	unguard;
+}
 #endif
 
 //

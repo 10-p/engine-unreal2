@@ -1,5 +1,6 @@
 #include "UI.h"
 #include "ImportUI.h"
+#include "UnUIScale.h"
 
 #define NOTIFY_ALL 1
 #define MouseToggle 0
@@ -462,6 +463,11 @@ void UMouseCursor::SetConsole( UUIConsole* C )
 	{
 		MinX = 0;			MinY = 0;
 		MaxX = C->FrameX;	MaxY = C->FrameY;
+#if U2_RETAIL
+		// The viewport's pixels in the UI's units (the UI scale).
+		MaxX /= ufrontCanvasScaleX( C->Viewport );
+		MaxY /= ufrontCanvasScaleY( C->Viewport );
+#endif
 		NOTE(debugf(TEXT("%s) Auto-constraining to %dx%d"),*GetFullName(),(INT)MaxX,(INT)MaxY));
 	}
 
@@ -496,14 +502,21 @@ FPoint UMouseCursor::GetScreenCoordsI()
 	UConsole* C = GetConsole();
 	UViewport* V = C->Viewport;
 
+#if U2_RETAIL
+	// The viewport's pixels in the UI's units (the UI scale).
+	const FLOAT ScaleX = ufrontCanvasScaleX( V ), ScaleY = ufrontCanvasScaleY( V );
+#else
+	const FLOAT ScaleX = 1.f, ScaleY = 1.f;
+#endif
+
 	if( bAutoConstrain )	// Fix ARL: Move this into a separate function.
 	{
 		MinX = 0;			MinY = 0;
-		MaxX = C->FrameX;	MaxY = C->FrameY;
+		MaxX = C->FrameX / ScaleX;	MaxY = C->FrameY / ScaleY;
 	}
 
 	if( V->bWindowsMouseAvailable )
-		MousePos = FPoint(V->WindowsMouseX,V->WindowsMouseY);
+		MousePos = FPoint(V->WindowsMouseX / ScaleX,V->WindowsMouseY / ScaleY);
 
 	return MousePos;
 

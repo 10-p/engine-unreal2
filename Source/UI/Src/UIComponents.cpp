@@ -8,6 +8,7 @@
 
 #include "UI.h"
 #include "ImportUI.h"
+#include "UnUIScale.h"
 
 
 /*
@@ -1919,6 +1920,11 @@ void UPlayerID::Update(UPDATE_DEF)
 
 				FCanvasUtil CanvasUtil(Frame->Viewport,Frame->Viewport->RI);
 				FVector Screen = CanvasUtil.ScreenToCanvas.TransformFVector(Frame->Project(Loc));
+#if U2_RETAIL
+				// The viewport's pixels in the UI's units (the UI scale).
+				Screen.X /= ufrontCanvasScaleX( Frame->Viewport );
+				Screen.Y /= ufrontCanvasScaleY( Frame->Viewport );
+#endif
 				C->SetLocation( FPoint(Screen.X,Screen.Y) + C->GetLocation() - GetScreenCoords() );
 			}
 		}
@@ -2158,8 +2164,14 @@ void UScaleContainer::Update(UPDATE_DEF)
 	guard(UScaleContainer::Update);
 	NOTE0(debugf(TEXT("(%s)UScaleContainer::Update"), *GetFullName() ));
 
+#if U2_RETAIL
+	// The viewport's size in the UI's units (the UI scale): the renderer scales those up to its pixels.
+	FDimension Scale(	Frame->Viewport->SizeX/ufrontCanvasScaleX(Frame->Viewport)/RelativeSize.Width,
+						Frame->Viewport->SizeY/ufrontCanvasScaleY(Frame->Viewport)/RelativeSize.Height	);
+#else
 	FDimension Scale(	Frame->Viewport->SizeX/RelativeSize.Width,
 						Frame->Viewport->SizeY/RelativeSize.Height	);
+#endif
 
 	NOTE(debugf(TEXT("(%s)UScaleContainer::Update: Scale=%s RelativeSize=%s"),*GetFullName(),*Scale.String(),*RelativeSize.String()));
 
