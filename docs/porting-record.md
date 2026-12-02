@@ -416,6 +416,33 @@ section of their area as they go; the newest entry of a section goes last.
   snow and the HUD's corners, and in a burst the muzzle flash leaves the barrel at both; the world 90 is drawn at
   112.62, the weapon's 60 at 81.79. The web's AutoFOV tests (4:3 kept, a live resize to 24:9 widened, the off
   switch) pass. XMP: could (the same paths).
+- UI SCALE: the retail UI (Legend's `UI` package: the HUD, the menus, the console, the subtitles, all of them
+  `UIScripts/*.ui` components) is laid out in the viewport's pixels from fixed sizes, with bitmap fonts of fixed sizes,
+  and nothing scales it: `[UI.UIConsole]` `ScaleX`, `ScaleY`, `OffsetX`, `OffsetY` place its root in a part of the
+  viewport, the scale containers (`ScaleContainer`: the sniper scope, the logo) stretch their 640x480 to 1024x768
+  layouts over the viewport, and no menu, ini key or command changes the rest, so at 3840x2160 the UI is a quarter
+  of its size at 1920x1080. Its faces have no larger sizes to take (`HUD_Fonts` Micro10, Micro12, EuroExt14,
+  `UI_Fonts` up to Micro16, `SubTFonts` EE14 to EE20 and Micro18 to Micro22). The scale is the canvas's: script places
+  parts of the HUD in canvas pixels (`Canvas.Project`, `Canvas.SizeX`: the use reticle's brackets in
+  `U2UseManagerPlayer.RenderOverlays`, clamped to the root's size; the Takkra's target brackets; the rocket launcher's
+  marks) and the UI reads them through accessors, so the canvas and the UI share one space. `UCanvas::Update` makes the
+  viewport's canvas the viewport's size over `ufrontUIScale` (`[ufront.UIScale]`, `UnRender.cpp`); the canvas's tiles,
+  strings and portals and `Canvas.Project`/`DeProject` map its units onto the viewport's pixels (`ScaleToViewport`);
+  the UI's renderer (`FDefaultUIRenderer`), its root, its scale containers and player IDs, the menus' free mouse
+  (`UMouseCursor`, from `WindowsMouseX`/`Y`; the captured mouse moves it in its own units as before), the pad's menu
+  cursor and the stat display take the same units (`ufrontCanvasScaleX`/`Y`, `Engine/Inc/UnUIScale.h`: the
+  viewport's size over the canvas's, inline, so no DLL imports anything new). Other canvas utilities (camera effects,
+  the precache, scripted textures) keep their target's pixels. The fonts are drawn larger as they are, filtered.
+  One script reads the root's size as the screen's resolution: the Video options' current resolution
+  (`CodeMonkey.GetRes`, and `SETRES` with it when only the bit depth changes) is the UI's size. Results (the web page
+  at 3840x2160 and 1920x1080, a fresh profile): the log has `[UIScale] viewport=3840x2160 scale=2 canvas=1920x1080`;
+  the main menu, the difficulty page, the HUD, the quick and the full console at 3840x2160 are the 1920x1080 ones at
+  twice the size (the OCR boxes of the menu's words twice the 1920x1080 ones, at the same place on the screen), where
+  the engine without the scale draws them at their 1920x1080 pixel size; the same mouse motion puts the menus' cursor on NEW GAME at
+  both sizes, a click there opens the difficulty page at 3840x2160, and the free mouse highlights the item under the
+  pointer; TutA's use reticle frames the Commander and the dialogue's choices are drawn at twice the size. The
+  stock-ABI `Engine.dll` and `UI.dll` link with the baseline's exports, and of their objects only those of the six
+  changed sources differ in code. XMP: could (the same classes).
 
 ## Golem (GlmLib) and FEAST
 
@@ -634,6 +661,27 @@ section of their area as they go; the newest entry of a section goes last.
   web (the frontend's `unreal2` target serving the language files) each language opens the same files through the
   page's file system, nothing of another language, and a localized file that is not served is never requested.
   XMP: no (the retail game's dialogue).
+
+- CHEATS ON BY DEFAULT: the retail cheats are script. `U2.CheatManager`, an exec manager of the player's controller
+  (`UPlayer::Exec` asks the controller's `ExecManagers` before the controller), has `God`, `Ghost`, `Fly`, `Walk`,
+  `Summon`, `PlayersOnly`, `AllAmmo`, `SloMo`, `KillPawns`, `ViewClass` and the rest; the game's controller class,
+  `U2.U2PlayerNetTestController`, derives from `U2.U2PlayerTestController`, which adds `Sum`, `Goodies`, `KillNPCs`,
+  `FreezeNPC`, `Damage`, `SetHealth`, `Where`, `GotoActor`, `Teleport` (to the spot looked at) and more. Each asks
+  `OKToCheat`, which the test controller answers with `Engine.PlayerController`'s `globalconfig bool bCheatsEnabled`
+  (`[Engine.PlayerController]` of `User.ini`), absent from the retail inis and so false; the console command
+  `BeMyMonkey` toggles it and saves it. `DefUser.ini` (and the Android and web sets) has `bCheatsEnabled=True`, so a
+  new `User.ini` has the cheats on; one made from an older `DefUser.ini` keeps the class's false, and the retail game
+  writes `bCheatsEnabled=false` into it when it saves the controller's settings. With the flag on the retail controller
+  also logs `cheats enabled on startup` at each level's start (`PostBeginPlay`, `DM`) and lets Jump while ducking go
+  prone (`U2PlayerNetTestController.HandleMove`). The launcher's `WHEREAMI` and `TELEPORT <x> <y> <z>` do not ask
+  the flag; `TELEPORT` alone is the test controller's. No engine code changes. Results (the web page, a fresh browser
+  profile, m01a at 1920x1080): `GET PlayerController bCheatsEnabled` answers `True` and the log has `cheats enabled
+  on startup`; the player teleported 300 units up falls back to the ground in 4 s, after `ghost` or `fly` hovers there
+  (`WHEREAMI` 300 units up after 4 s) and after `walk` falls again; after `god` a `Damage 5000` on the player leaves
+  it alive; `summon U2Pawns.U2SkaarjMedium` logs `Fabricate U2Pawns.U2SkaarjMedium` and the Skaarj (`Where`) moves;
+  after `playersonly` (`PlayersOnly: True`) it stands still for 4 s while the player walks 400 units, and moves
+  again after the second (`PlayersOnly: False`); `god` typed on the game's console (Tab) turns it off, and the next
+  `Damage 5000` kills the player. XMP: no.
 
 ## Karma
 

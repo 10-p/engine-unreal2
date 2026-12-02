@@ -185,7 +185,7 @@ static FString VARARGS DrawStat( UCanvas* Canvas, FColor Color, INT X, const TCH
 {\
 	PosX += SECTIONSPACE;\
 	NumLines = 1;\
-	if( PosX > Canvas->Viewport->SizeX )\
+	if( PosX > Canvas->SizeX )\
 	{\
 		RowHeight += ROWSPACE + MaxLines*LINEHEIGHT;\
 		NumLines = 0;\
@@ -222,6 +222,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 	GStatsCycles = 0;
 	clock(GStatsCycles);
 
+	// Laid out on the canvas, the viewport's size divided by the UI scale (UnUIScale.h).
 	FString		Result, Line;
 	UCanvas*	Canvas	= Viewport->Canvas;
 	ULevel*		Level	= Viewport->Actor->GetLevel();
@@ -305,14 +306,14 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 
 			Line = FString::Printf( TEXT("%4u FPS  %4.0f AVG"), FrameRate, TotalFrameRate / (FLOAT)NumFrameSamples );
 			Canvas->WrappedStrLenf( Font, Width, Height, *Line );
-			Canvas->CurX = (Viewport->SizeX - Width - 16) / 2;
+			Canvas->CurX = (Canvas->SizeX - Width - 16) / 2;
 			Canvas->CurY = Height;
 			Canvas->WrappedPrintf( Font, 0, *Line );
 			Result += Line;
 
 			Line = FString::Printf( TEXT("LastSec: %4.0f  Min: %4.0f  Max: %4.0f"), AverageFPS, MinLastSec, MaxLastSec );
 			Canvas->WrappedStrLenf( Font, Width, Height, *Line );
-			Canvas->CurX = (Viewport->SizeX - Width - 16) / 2;
+			Canvas->CurX = (Canvas->SizeX - Width - 16) / 2;
 			Canvas->CurY = Height * 2;
 			Canvas->WrappedPrintf( Font, 0, *Line );
 			Result += Line;
@@ -786,7 +787,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 
 		// The render device's lines, indented.
 		Canvas->OrgX = 32.0f;
-		Canvas->ClipX = Viewport->SizeX - 32;
+		Canvas->ClipX = Canvas->SizeX - 32;
 		FString DeviceStats = Viewport->RenDev->GetStats( Mode, PerFrame );
 		Result += DeviceStats;
 		while( DeviceStats.InStr(TEXT("\n")) != -1 )
@@ -796,15 +797,15 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 			DeviceStats = DeviceStats.Mid( Left.Len()+1 );
 		}
 		Canvas->OrgX = 0.0f;
-		Canvas->ClipX = Viewport->SizeX;
+		Canvas->ClipX = Canvas->SizeX;
 
 		Result += DrawStat( Canvas, StatWhite, 16, TEXT("Loki memory:") );
 		FString LokiStats = Loki::SmallObject::GetStats();
 		Canvas->OrgX = 32.0f;
-		Canvas->ClipX = Viewport->SizeX - 32;
+		Canvas->ClipX = Canvas->SizeX - 32;
 		DrawStat( Canvas, StatGreen, 16, *LokiStats );
 		Canvas->OrgX = 0.0f;
-		Canvas->ClipX = Viewport->SizeX;
+		Canvas->ClipX = Canvas->SizeX;
 	}
 
 	Canvas->CurY += 8.0f;
@@ -812,7 +813,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 	{
 		Result += DrawStat( Canvas, StatWhite, 16, TEXT("Matinee:") );
 		Canvas->OrgX = 32.0f;
-		Canvas->ClipX = Viewport->SizeX - 32;
+		Canvas->ClipX = Canvas->SizeX - 32;
 
 		Result += DrawStat( Canvas, StatGreen, 16, TEXT("Scenes: %d\n"), RETAIL_MATINEE_RUNNING_SCENES );
 
@@ -841,7 +842,7 @@ FString FStats::Render( UViewport* Viewport, UEngine* Engine )
 		}
 
 		Canvas->OrgX = 0.0f;
-		Canvas->ClipX = Viewport->SizeX;
+		Canvas->ClipX = Canvas->SizeX;
 	}
 
 	// Nobody counts frames: the counters are this frame's alone and start again.

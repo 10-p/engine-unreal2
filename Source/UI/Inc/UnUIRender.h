@@ -15,6 +15,7 @@
 #endif
 
 #include "UnUIRenderTypes.h"
+#include "UnUIScale.h"
 
 // Fix ARL: Dynamically tweak sizes based on usage?
 
@@ -44,11 +45,20 @@ public:
 								* FScaleMatrix			(	FVector	(	2.0f / Viewport->SizeX
 																	,	-2.0f / Viewport->SizeY
 																	,	1.0f));
+#if U2_RETAIL
+		// The UI is laid out in the units of the viewport's canvas (the UI scale) and drawn scaled up to its pixels.
+		const FLOAT ScaleX = ufrontCanvasScaleX( Viewport ), ScaleY = ufrontCanvasScaleY( Viewport );
+		LocalToWorld = FScaleMatrix( FVector(ScaleX,ScaleY,1.0f) ) * LocalToWorld;
+#endif
 		RI->SetTransform(TT_LocalToWorld,LocalToWorld);
 		RI->SetTransform(TT_WorldToCamera,FMatrix::Identity);
 		RI->SetTransform(TT_CameraToScreen,FMatrix::Identity);
 
+#if U2_RETAIL
+		new(ClipStack)FRectangle(0,0,Viewport->SizeX / ScaleX,Viewport->SizeY / ScaleY);
+#else
 		new(ClipStack)FRectangle(0,0,Viewport->SizeX,Viewport->SizeY);
+#endif
 		Clip = &ClipStack.Last();
 
 		ScaleStack.AddItem(FMatrix::Identity);

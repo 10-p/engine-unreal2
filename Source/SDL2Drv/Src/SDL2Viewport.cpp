@@ -17,6 +17,7 @@
 
 #include "SDL2Drv.h"
 #include "UnCon.h"
+#include "UnUIScale.h"
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/em_asm.h>   // WebPadPressed (a pad's first press)
 #endif
@@ -529,7 +530,8 @@ static FLOAT PadAxis( FLOAT Value )
 
 // The menu's cursor moved by the pad for this tick (X, Y: -1 to 1, screen right and down), across the viewport's
 // width in PadCursorSeconds at full tilt. The free mouse places the cursor (UMouseCursor reads WindowsMouseX/Y while
-// the mouse is not captured), the captured one moves it MouseSpeed times its axes: both are moved.
+// the mouse is not captured), the captured one moves it MouseSpeed times its axes in the UI's units (the UI scale,
+// UnUIScale.h): both are moved.
 static void MovePadCursor( USDL2Viewport* V, FLOAT X, FLOAT Y, FLOAT DeltaSeconds )
 {
     USDL2Client* C = V->GetOuterUSDL2Client();
@@ -542,9 +544,9 @@ static void MovePadCursor( USDL2Viewport* V, FLOAT X, FLOAT Y, FLOAT DeltaSecond
     }
     const FLOAT Speed = C->MouseSpeed > 0.f ? C->MouseSpeed : 1.f;
     if( DX != 0.f )
-        V->CauseInputEvent( IK_MouseX, IST_Axis, +DX / Speed );
+        V->CauseInputEvent( IK_MouseX, IST_Axis, +DX / Speed / ufrontCanvasScaleX( V ) );
     if( DY != 0.f )
-        V->CauseInputEvent( IK_MouseY, IST_Axis, -DY / Speed );  // screen down is the mouse's Y negative
+        V->CauseInputEvent( IK_MouseY, IST_Axis, -DY / Speed / ufrontCanvasScaleY( V ) );  // screen down is the mouse's Y negative
 }
 
 // After the tick's events: the triggers and the sticks from the pad's state. The sticks are rates: the bindings'

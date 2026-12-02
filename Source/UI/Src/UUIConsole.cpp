@@ -178,8 +178,15 @@ void UUIConsole::PostRender( FSceneNode* Frame )
 		bRendering=1;
 		FrameIndex++;
 		FDefaultUIRenderer Ren(Viewport);
+#if U2_RETAIL
+		// The UI's size: the viewport's in the units of its canvas (the UI scale).
+		const FLOAT SizeX = Frame->Viewport->SizeX / ufrontCanvasScaleX( Frame->Viewport ), SizeY = Frame->Viewport->SizeY / ufrontCanvasScaleY( Frame->Viewport );
+		Root->SetLocationC(SizeX*OffsetX,SizeY*OffsetY);
+		Root->SetSizeC(SizeX*ScaleX,SizeY*ScaleY);
+#else
 		Root->SetLocationC(Frame->Viewport->SizeX*OffsetX,Frame->Viewport->SizeY*OffsetY);
 		Root->SetSizeC(Frame->Viewport->SizeX*ScaleX,Frame->Viewport->SizeY*ScaleY);
+#endif
 		if( Frame->Viewport->Precaching ){}
 			//Root->Precache(Frame,&Ren);
 		else

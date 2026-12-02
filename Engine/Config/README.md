@@ -44,6 +44,14 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   weapon's effects drawn with the world's FOV are placed by the two FOVs' proportion. An ini without the section runs
   on these values; `-ini:System:[ufront.AutoFOV]:AutoFOV=0` turns it off for one start. With `-UFRONTLOG` the log
   has the mode and a `[AutoFOV]` line for each viewport size and FOV drawn.
+- `[ufront.UIScale]` is the engine's own (`Source/Engine/Inc/UnUIScale.h`, `Source/Engine/Src/UnRender.cpp`): the
+  viewport's canvas is the viewport's size divided by the scale, so the HUD, the menus, the console, the subtitles
+  and what script draws on the canvas are laid out on it and drawn that much larger, and the menus' mouse follows.
+  `UIScale` 0 (the default) picks a whole scale from the viewport's height, one step per 1080 rows rounded (1 up to
+  1619 rows, 2 from 1620 to 2699, so 2 at 3840x2160); another value is the scale, at most 8, and 1 draws them at the
+  viewport's pixels as the stock game does. The canvas stays at least 640x480. An ini without the section runs on 0;
+  `-ini:System:[ufront.UIScale]:UIScale=1` turns it off for one start. With `-UFRONTLOG` the log has the value and a
+  `[UIScale]` line for each viewport size.
 - The options menus' settings start at their highest where the retail file has less (the menus: `UIScripts/U2Menus.ui`,
   their setters `U2.CodeMonkey`): `[Engine.LevelInfo] ObjectPoolPrecacheList` has 16 shadow bitmaps (Max Visible
   Shadows); `[SDL2Drv.SDL2Client]` `ShadowResolution=512` (Ultra High), `ShadowCullDistance=4096`,
@@ -63,6 +71,11 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
 the retail file's commented-out joystick lines: `Joy1` to `Joy9`, `Joy11`, `Joy12`, `JoyX`, `JoyY`, `JoyU`, `JoyV`
 (BUILD.md "Game pads"). The launcher adds those of them a `User.ini` does not have (`Source/SDLLaunch/Src/SDLLaunch.cpp`),
 so a game folder whose `User.ini` was made before them gets them, where its `DefUser.ini` is this one (Android, the web).
+`[Engine.PlayerController]` has `bCheatsEnabled=True`: the game's own cheats answer from the first start, as after the
+retail console command `BeMyMonkey` (`U2.CheatManager`'s `God`, `Ghost`, `Fly`, `Walk`, `Summon`, `PlayersOnly`, ... and
+`U2.U2PlayerTestController`'s, which ask `OKToCheat`, that flag). A `User.ini` made from an older `DefUser.ini` keeps
+cheats off: without the key the class's default, false, applies, and a game that saved the controller's settings wrote
+`bCheatsEnabled=false` there.
 
 ## Changing them
 

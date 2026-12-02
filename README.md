@@ -50,6 +50,12 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   4:3 view shows (Hor+): the world, the first-person weapon and its effects, and what `Canvas.Project` and
   `Canvas.DeProject` place on the HUD, alike; script keeps the player's own FOV. A 4:3 view is drawn as the stock game
   draws it. `[ufront.AutoFOV]` (Engine/Config/README.md).
+* **UI scale**: on a large viewport the HUD, the menus, the console and what script draws on the canvas are drawn
+  larger. The viewport's canvas is its size divided by a whole scale picked from its height (2 at 3840x2160); script,
+  the UI and the menus' mouse work in its units, and the canvas and the UI's renderer draw them scaled up to the
+  viewport's pixels. `[ufront.UIScale]` (Engine/Config/README.md).
+* **Cheats on**: `DefUser.ini` enables the game's own cheats (`god`, `ghost`, `fly`, `walk`, `summon`,
+  `playersonly`, ...) from the first start, as the retail console command `BeMyMonkey` does (Engine/Config/README.md).
 * **Conversations and speech in the game's language**: in a language other than `int` (`[Engine.Engine] Language`)
   a dialog folder is read from `Dialog/<language>/<folder>` when that holds dialog files, and each voice line from
   `Voice/<language>/<path>` when that file is there, else the English one (`Source/U2Dialog/Src/ImportDialog.cpp`,

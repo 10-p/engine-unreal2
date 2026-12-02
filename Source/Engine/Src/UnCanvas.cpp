@@ -14,10 +14,26 @@
 
 #include "EnginePrivate.h"
 #include "UnRender.h"
+#include "UnUIScale.h"
 
 // The time the canvas takes is the level's (ULevel::CanvasCycles), not the script's that called it.
 #define CANVAS_CLOCK	UnClockScriptCycles(); clock(Viewport->Actor->GetLevel()->CanvasCycles);
 #define CANVAS_UNCLOCK	unclock(Viewport->Actor->GetLevel()->CanvasCycles); ClockScriptCycles();
+
+// Makes CanvasUtil take the canvas's units: the viewport's canvas is the UI scale's size (UCanvas::Update), drawn
+// scaled up to the viewport's pixels.
+static void ScaleToViewport( UCanvas* Canvas, FCanvasUtil& CanvasUtil )
+{
+#if U2_RETAIL
+	if( Canvas != Canvas->Viewport->Canvas )
+		return;
+	const FLOAT ScaleX = ufrontCanvasScaleX( Canvas->Viewport ), ScaleY = ufrontCanvasScaleY( Canvas->Viewport );
+	if( ScaleX == 1.f && ScaleY == 1.f )
+		return;
+	CanvasUtil.CanvasToScreen = FScaleMatrix( FVector(ScaleX,ScaleY,1.f) ) * CanvasUtil.CanvasToScreen;
+	CanvasUtil.ScreenToCanvas = CanvasUtil.CanvasToScreen.Inverse();
+#endif
+}
 
 /*-----------------------------------------------------------------------------
 	UCanvas scaled sprites.
@@ -49,6 +65,7 @@ void UCanvas::DrawTile
 		return;
 
 	FCanvasUtil	CanvasUtil(Viewport,Viewport->RI);
+	ScaleToViewport( this, CanvasUtil );
 
 	// A plain texture is drawn with the canvas' style.
 	if( Material->IsA(UTexture::StaticClass()) )
@@ -262,7 +279,7 @@ static INT DrawString
 
 	TArray<FCanvasUtil> CanvasUtils;
 	for( INT t=0; t<Font->Textures.Num(); t++ )
-		new(CanvasUtils)FCanvasUtil(Canvas->Viewport,Canvas->Viewport->RI);
+		ScaleToViewport( Canvas, *new(CanvasUtils)FCanvasUtil(Canvas->Viewport,Canvas->Viewport->RI) );
 
 	// Draw all characters in string.
 	INT LineX = 0;
@@ -568,8 +585,15 @@ void UCanvas::Update()
 	eventReset();
 
 	// Copy size parameters from viewport.
+#if U2_RETAIL
+	// The UI scale: the canvas is the viewport's size divided by it, drawn scaled up (ScaleToViewport).
+	const FLOAT Scale = ufrontUIScale( Viewport->SizeX, Viewport->SizeY );
+	ClipX = SizeX = Scale != 1.f ? Max( 1, appRound( Viewport->SizeX / Scale ) ) : Viewport->SizeX;
+	ClipY = SizeY = Scale != 1.f ? Max( 1, appRound( Viewport->SizeY / Scale ) ) : Viewport->SizeY;
+#else
 	ClipX = SizeX = Viewport->SizeX;
 	ClipY = SizeY = Viewport->SizeY;
+#endif
 
 	unguard;
 }
@@ -761,7 +785,9 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 	FLOAT	SavedFovAngle = Viewport->Actor->FovAngle;
 
 	// Clear the portal viewport.
-	FCanvasUtil(Viewport,Viewport->RI).DrawTile(
+	FCanvasUtil PortalUtil(Viewport,Viewport->RI);
+	ScaleToViewport( this, PortalUtil );
+	PortalUtil.DrawTile(
 		X,Y,
 		X + Width,Y + Height,
 		0,0,
@@ -770,7 +796,19 @@ void UCanvas::execDrawPortal( FFrame& Stack, RESULT_DECL )
 		NULL,
 		FColor(0,0,0)
 		);
+	PortalUtil.Flush();
 
+#if U2_RETAIL
+	// The portal in the viewport's pixels.
+	if( this == Viewport->Canvas )
+	{
+		const FLOAT ScaleX = ufrontCanvasScaleX( Viewport ), ScaleY = ufrontCanvasScaleY( Viewport );
+		X		= appRound( X * ScaleX );
+		Y		= appRound( Y * ScaleY );
+		Width	= appRound( Width * ScaleX );
+		Height	= appRound( Height * ScaleY );
+	}
+#endif
 	Viewport->RI->SetViewport(X,Y,Width,Height);
 
 	// Render the scene.
@@ -855,6 +893,7 @@ void UCanvas::execProject(FFrame& Stack,RESULT_DECL)
 	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
 #endif
 	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
+	ScaleToViewport( this, CanvasUtil );
 
 	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(V));
 
@@ -884,6 +923,7 @@ void UCanvas::execDeProject(FFrame& Stack,RESULT_DECL)
 	FCameraSceneNode	SceneNode(Viewport, ViewActor, CameraLocation, CameraRotation,CameraActor->FovAngle);
 #endif
 	FCanvasUtil			CanvasUtil(Viewport, Viewport->RI);
+	ScaleToViewport( this, CanvasUtil );
 
 	FPlane	P(CanvasUtil.CanvasToScreen.TransformFVector(V),NEAR_CLIPPING_PLANE);
 	FVector Direction = SceneNode.Deproject(P);
