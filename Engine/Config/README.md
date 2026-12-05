@@ -34,7 +34,7 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `SDL2Drv.SDL2Client`.
 - `[WinDrv.WindowsClient]` is `[SDL2Drv.SDL2Client]`, without the DirectInput joystick settings (`UseJoystick`,
   `DeadZoneXYZ`, `DeadZoneRUV`, `InvertVertical`, `ScaleXYZ`, `ScaleRUV`), which SDL2Drv does not have.
-  `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` and `WebGLVersion` (compiled defaults True and 1), and the
+  `[SDL2Drv.SDL2Client]` also reads `BorderlessFullscreen` (compiled default True), and the
   game pad's `UseGamepad`, `PadCursorSeconds` and `PadWalkTilt` (True, 2.0, 0.5; `Source/SDL2Drv/Src/SDL2Client.cpp`,
   BUILD.md "Game pads").
 - `[ufront.AutoFOV]` is the engine's own (`Source/Engine/Src/UnRender.cpp`): `AutoFOV` 0 draws every view with the
