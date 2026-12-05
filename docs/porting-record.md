@@ -1570,6 +1570,16 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   ("invalid instruction"; the NDK's aarch64 clang and Emscripten's refuse it too). It is now x86 only (`__i386__` or
   `__x86_64__`). The stock-ABI target (`i686-pc-windows-msvc`) defines `__i386__`: `build.py --retail --files
   Launch.cpp Launch` before and after gives the same object but the COFF time stamp. XMP: the same.
+- A device (Retroid Pocket 6, Snapdragon 8 Gen 2, Android 13; armeabi-v7a): the script VM stopped in Entry's first
+  `EX_VectorConst` with SIGBUS (`BUS_ADRALN`). The code stores its operands with no padding, and 32-bit ARM's
+  floating-point, doubleword and multiple-register loads fault on an address not aligned for them (plain 32- and 16-bit
+  loads do not; the emulator's translation faults on none, so S9's runs could not see it). Every read of an operand in
+  the code goes through `ReadScriptCode<T>` (`Core/Inc/UnScript.h`: a copy; the cast under `U2_STOCK_ABI`, as Golem's
+  `GlmReadUnaligned`): `FFrame::Read*`, `P_GET_SKIP_OFFSET`, and in `Core/Src/UnCorSc.cpp` the bool variable's property,
+  the Unicode string constant's end, the range and vector constants. The script disassembler (`ucc make -disasm`,
+  `UStruct::SerializeExprDisasm`) keeps the stock reads. The engine's own SIGBUS handler hides the fault's address:
+  `adb shell setprop debug.unreal2.nofault 1` leaves the signal to the OS, whose crash dump with the backtrace goes to
+  logcat (tag DEBUG). XMP: the same.
 
 ## Web (Emscripten: the browser, through the frontend's page)
 

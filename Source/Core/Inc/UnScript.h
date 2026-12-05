@@ -20,6 +20,24 @@ BYTE CORE_API GRegisterNative( INT iNative, const Native& Func );
 extern CORE_API Native GCasts[];
 BYTE CORE_API GRegisterCast( INT CastCode, const Native& Func );
 
+//
+// The value of type T at a position in a script's code. The code stores its operands with no padding, so an operand
+// can sit at any address. The stock code reads it through a cast, which x86 allows; C++ does not, and a CPU whose
+// loads of some types need an aligned address (32-bit ARM: its floating-point, doubleword and multiple-register loads
+// fault on one that is not) cannot. The copy reads it at any address; with its size known it is the same single load
+// where alignment does not matter.
+//
+template< class T > inline T ReadScriptCode( const BYTE* At )
+{
+#if U2_STOCK_ABI
+	return *(const T*)At;
+#else
+	T Result;
+	appMemcpy( &Result, At, sizeof(T) );
+	return Result;
+#endif
+}
+
 
 //
 // Registering a native function.
@@ -87,7 +105,7 @@ BYTE CORE_API GRegisterCast( INT CastCode, const Native& Func );
 #define P_GET_DYNARRAY(typ,var)       TArray<typ> var=0;                   Stack.Step( Stack.Object, &var    );
 #define P_GET_DYNARRAY_REALREF(typ,var)                                    Stack.Step( Stack.Object,  NULL   ); if( GPropObject )GPropObject->NetDirty(GProperty); TArray<typ> var = *(TArray<typ>*)GPropAddr;
 #define P_GET_DYNARRAY_REF(typ,var)   TArray<typ>  var##T=0; GPropAddr=0;  Stack.Step( Stack.Object,  NULL   ); if( GPropObject )GPropObject->NetDirty(GProperty); TArray<typ>* var = GPropAddr ? (TArray<typ>*)GPropAddr: &var##T;
-#define P_GET_SKIP_OFFSET(var)        _WORD var; {checkSlow(*Stack.Code==EX_Skip); Stack.Code++; var=*(_WORD*)Stack.Code; Stack.Code+=2; }
+#define P_GET_SKIP_OFFSET(var)        _WORD var; {checkSlow(*Stack.Code==EX_Skip); Stack.Code++; var=ReadScriptCode<_WORD>(Stack.Code); Stack.Code+=2; }
 //DEBUGGER
 #define P_FINISH                      if(!Stack.Native){ Stack.Code++; if(*Stack.Code==EX_DebugInfo) Stack.Step( Stack.Object, NULL ); }
 
@@ -162,7 +180,7 @@ FORCEINLINE void FFrame::Step( UObject* Context, RESULT_DECL )
 inline INT FFrame::ReadInt()
 {
 	INT Result;
-	Result = *(INT*)Code;
+	Result = ReadScriptCode<INT>( Code );
 	Code += sizeof(INT);
 	return Result;
 }
@@ -171,11 +189,11 @@ inline UObject* FFrame::ReadObject()
 	UObject* Result;
 
 #if SERIAL_POINTER_INDEX
-	INT Slot = *(INT*)Code;
+	INT Slot = ReadScriptCode<INT>( Code );
 	// (a bytecode object slot holds the object's index: UnObjBas.h)
 	Result = SerialIndexPointer( Slot );
 #else
-	Result = *(UObject**)Code;
+	Result = ReadScriptCode<UObject*>( Code );
 #endif
 
 	Code += sizeof(INT);
@@ -184,14 +202,14 @@ inline UObject* FFrame::ReadObject()
 inline FLOAT FFrame::ReadFloat()
 {
 	FLOAT Result;
-	Result = *(FLOAT*)Code;
+	Result = ReadScriptCode<FLOAT>( Code );
 	Code += sizeof(FLOAT);
 	return Result;
 }
 inline INT FFrame::ReadWord()
 {
 	INT Result;
-	Result = *(_WORD*)Code;
+	Result = ReadScriptCode<_WORD>( Code );
 	Code += sizeof(_WORD);
 	return Result;
 }
@@ -199,21 +217,21 @@ inline INT FFrame::ReadWord()
 // (retail) The name and the object at the code position, without moving on. (Stock 0x10102fa0, 0x10102fb0.)
 inline FName FFrame::ReadNamePassive() const
 {
-	return *(FName*)Code;
+	return ReadScriptCode<FName>( Code );
 }
 inline UObject* FFrame::ReadObjectPassive() const
 {
 #if SERIAL_POINTER_INDEX
-	return SerialIndexPointer( *(INT*)Code );
+	return SerialIndexPointer( ReadScriptCode<INT>( Code ) );
 #else
-	return *(UObject**)Code;
+	return ReadScriptCode<UObject*>( Code );
 #endif
 }
 #endif
 inline FName FFrame::ReadName()
 {
 	FName Result;
-	Result = *(FName*)Code;
+	Result = ReadScriptCode<FName>( Code );
 	Code += sizeof(FName);
 	return Result;
 }
