@@ -444,6 +444,18 @@ section of their area as they go; the newest entry of a section goes last.
   stock-ABI `Engine.dll` and `UI.dll` link with the baseline's exports, and of their objects only those of the six
   changed sources differ in code. XMP: could (the same classes).
 
+- The player was stopped in open passages by volumes meant for the other characters (M01a: the doorway at
+  -6154.6 -331.2, `BlockingVolumeNPC0`; `BlockingVolumeNPC` is an empty script subclass of `BlockingVolume` placed with
+  bBlockActors on and bBlockPlayers off). `AActor::IsBlockedBy` (stock 0x1031a110) chooses between a blocker's
+  bBlockPlayers and bBlockActors by `GetPlayerPawn()`, which the retail `AActor.h` had as an inline `return NULL`
+  (XMP's is virtual; the retail engine has no slot for it), so every pawn, the player's included, was judged by
+  bBlockActors. The stock Engine.dll exports it as a plain member (`?GetPlayerPawn@AActor@@QBEPAVAPawn@@XZ`, 0x1031a060):
+  the actor itself when it is a pawn whose controller is a player controller with a player, else NULL. It is that now
+  (`Engine/Src/UnActor.cpp`, `Engine/Inc/Retail/AActor.h`), in every build. Checked natively: walking forward from
+  -6773.9 -277.4 -417.3 the player stopped at -6155.2 and slid along the volume, and now walks through into the room
+  below; the m01a, TutA and M08A2 fixed-tick runs at 1024x768 end on their numbers (27828, 9509, 9310), and the fight
+  ends where the old code ends it. XMP: no (its pawns answer through the virtual).
+
 ## Golem (GlmLib) and FEAST
 
 - S0: `GlmCore.h`: `GLM_LAYOUT` (the stock Golem layouts, 32-bit MSVC) is empty without `U2_STOCK_ABI`. The rest of

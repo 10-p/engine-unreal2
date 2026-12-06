@@ -34,7 +34,7 @@
 
 	// AActor interface.
 	class ULevel* GetLevel() const;
-	APawn* GetPlayerPawn() const {return NULL;}		// (virtual in XMP; no slot in retail)
+	APawn* GetPlayerPawn() const;		// (virtual in XMP; no slot in retail: stock 0x1031a060, UnActor.cpp)
 	virtual UBOOL IsPlayer() const {return false;}																// 29
 	UBOOL IsOwnedBy( const AActor *TestOwner ) const;
 	UBOOL IsBlockedBy( const AActor* Other ) const;
