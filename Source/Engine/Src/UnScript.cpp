@@ -605,9 +605,9 @@ void AActor::execGetBoneCoords( FFrame& Stack, RESULT_DECL )
 		}
 		else
 		{
-			*(FCoords*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetBoneCoords(0);
-			//debugf(TEXT("Warning: Invalid bone index (%i) for GetBoneRotation."),BoneIdx);
-			//*(FCoords*)Result = GMath.UnitCoords;
+			// Stock 0x104204f0: no such bone gives the unit coords, with a warning (XMP gives bone 0's).
+			debugf( TEXT("Warning: Invalid bone index (%i) for GetBoneRotation."), BoneIdx );
+			*(FCoords*)Result = GMath.UnitCoords;
 		}
 	}	
 	unguardexecSlow;

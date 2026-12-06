@@ -6,6 +6,6 @@
 =============================================================================*/
 
 	AUdpLink();
-	void PostScriptDestroyed();
+	void Destroy();
 	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );	
 	FSocketData GetSocketData();

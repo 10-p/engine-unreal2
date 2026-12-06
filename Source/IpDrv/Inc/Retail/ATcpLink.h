@@ -6,7 +6,7 @@
 =============================================================================*/
 
 	ATcpLink();
-	void PostScriptDestroyed();
+	void Destroy();
 	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );	
 
 	void CheckConnectionAttempt();

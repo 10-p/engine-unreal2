@@ -879,6 +879,14 @@ void UCanvas::execProject(FFrame& Stack,RESULT_DECL)
 	P_GET_VECTOR(V);
 	P_FINISH;
 
+	// (Stock: a canvas without a viewport gives the vector back as it is, with a warning.)
+	if( !Viewport )
+	{
+		*(FVector*)Result = V;
+		debugf( TEXT("UCanvas::execProject: Unable to get viewport") );
+		return;
+	}
+
 	APlayerController*	CameraActor		= Viewport->Actor;
 	FVector				CameraLocation	= CameraActor->Location;
 	FRotator			CameraRotation	= CameraActor->Rotation;
@@ -909,6 +917,14 @@ void UCanvas::execDeProject(FFrame& Stack,RESULT_DECL)
 	guard(UCanvas::execDeProject);
 	P_GET_VECTOR(V);
 	P_FINISH;
+
+	// (Stock: a canvas without a viewport gives the vector back as it is, with a warning.)
+	if( !Viewport )
+	{
+		*(FVector*)Result = V;
+		debugf( TEXT("UCanvas::execProject: Unable to get viewport") );
+		return;
+	}
 
 	APlayerController*	CameraActor		= Viewport->Actor;
 	FVector				CameraLocation	= CameraActor->Location;

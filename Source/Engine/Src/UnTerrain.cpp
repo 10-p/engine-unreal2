@@ -1282,6 +1282,7 @@ void ATerrainInfo::SetupSectors()
 			}
 			if( EdgeTurnBitmap.Num() < BitmapSize )
 			{
+				debugf( TEXT("expanding edgeturn bitmap") );
 				INT OldNum = EdgeTurnBitmap.Num();
 				EdgeTurnBitmap.Add( BitmapSize-OldNum );
 				appMemset( &EdgeTurnBitmap(OldNum), 0, (BitmapSize-OldNum) * sizeof(DWORD) );

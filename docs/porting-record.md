@@ -2368,3 +2368,24 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   it runs headless (a private Xvfb, `WINEDLLOVERRIDES="mscoree,mshtml="`), but a make rebuilds a package from text
   and loses what no `#exec` makes (U2.u: 107 textures, 18 by `#exec`). Cooker: `tools/cook/cook.py`, the sets in
   `patches/` (README there), the web artifact's overlay by `-DU2_COOKED`.
+- Missing-code pass against the stock DLLs, 2026-12-06. The stock-ABI build (`build.py --retail`, a clean output
+  folder: its reuse of objects does not notice a change of switches) of the eleven game DLLs, Ghidra's FuncFacts on
+  both sides and `facts.py`; texts only the stock has, less guard names, assertion texts, paths and bare names;
+  functions whose stock body is much larger and uses fields or calls ours does not (named functions only: a short
+  name, an ordinal, a constructor or an assignment pairs functions that are not the same); `vtables.py --compare` for
+  slots where the stock and ours hold different functions; `exports.py` for functions ours lacks. Most differences
+  were the two compilers (inlining, unrolling, string pooling that hides a text inside a longer one, exceptions) or
+  XMP's rewording; each was checked against the stock body. Fixed: `ATcpLink::Destroy` and `AUdpLink::Destroy` (stock
+  0x10704dd0, 0x1070d880) closed no socket: the retail headers declared XMP's `PostScriptDestroyed`, which has no
+  slot in the retail actor and which nothing calls, so a link actor's sockets stayed open after it went (found by
+  the exports and by slot 11 of both tables); `AActor::execGetBoneCoords` gives the unit coords and a warning for a
+  bone the mesh has not (stock 0x104204f0; XMP gave bone 0's); `UCanvas::execProject`/`execDeProject` give the vector
+  back with a warning on a canvas without a viewport (ours dereferenced it); the stock's log lines in
+  `ATerrainInfo::SetupSectors` and `ULevel::Exec` DEMOREC. Equivalent on inspection: SpawnPlayActor's travel import,
+  ValidateRefs, physFlying, FindCoverSpot, the login's versions (600, 2001), FURL's sticky options, terrain line
+  checks (`RetailTerrainTriangle`), ShiftParticles (the stock's loop unrolled), RefreshScriptProcesses,
+  ADecoration::processLanded, FindDialogFiles, the net timeouts and bunch checks. Differs, unreachable:
+  `FStaticRenderTarget` answers `GetTextureInterface` with itself where the stock answers `GetRenderTargetInterface`
+  (slots 4 and 6); nothing in the game's content or scripts creates a URenderTarget. Not ported: IpDrv's
+  `UMasterServerCommandlet` and `UUpdateServerCommandlet` (Legend's server tools; no source). m01a to tick 530 ends on
+  the same random state (32610) with no script warning.
