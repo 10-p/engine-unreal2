@@ -22,8 +22,9 @@ runs in a run tree of links under `<cooked folder>/.run`. `<cooked folder>/cooke
 
 | set | files | what it does |
 |---|---|---|
-| `corpses` | `U2/U2Pawn.uc` | A body's cleanup starts a minute after it comes to rest. Retail patch 1403 starts it after 2 s (5 s while the body still holds dropped energy) "for performance reasons"; before that patch a body lasted 30 s from death (`TimeBeforeCarcassDestroyed`), within the zone's `MaxCarcasses`, code the script still carries commented out. |
-| `player-speed` | `U2/CodeMonkey.uc`, `U2/U2GameInfo.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Game gets a **Player Speed** slider, 1.00 to 3.00 in steps of 0.10, kept as `[U2.CodeMonkey] PlayerSpeed` in `User.ini`. `U2GameInfo.ScaleMovementSpeeds` multiplies the player's running, swimming and climbing speed by it on every spawn, and moving the slider applies it at once. A saved game keeps the speeds it was saved with until either happens. |
+| `corpses` | `U2/U2Pawn.uc`, `U2/CodeMonkey.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Game gets **Ragdoll Cleanup Seconds** under Max Ragdoll Deaths: a body's cleanup starts that many seconds after it comes to rest, 5 to 300 in steps of 5, 60 by default (`[U2.CodeMonkey] RagdollCleanup` in `User.ini`). Retail patch 1403 starts it after 2 s (5 s while the body still holds dropped energy) "for performance reasons"; before that patch a body lasted 30 s from death (`TimeBeforeCarcassDestroyed`), within the zone's `MaxCarcasses`, code the script still carries commented out. Max Ragdoll Deaths (bodies that ragdoll at once; past it a death is a canned animation) goes to 20, and `Engine/Config/Default.ini` starts it there. Karma puts a body at rest to sleep (`MdtWorldSetAutoDisable`, `KarmaSupport.cpp`): a still body costs its actor's tick and its drawing, not its physics. |
+| `player-speed` | `U2/CodeMonkey.uc`, `U2/U2GameInfo.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Game gets a **Player Speed** slider (its last row), 1.00 to 3.00 in steps of 0.10, kept as `[U2.CodeMonkey] PlayerSpeed` in `User.ini`. `U2GameInfo.ScaleMovementSpeeds` multiplies the player's running, swimming and climbing speed by it on every spawn, and moving the slider applies it at once. A saved game keeps the speeds it was saved with until either happens. |
+| `ui-scale` | `U2/CodeMonkey.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > HUD gets **UI Scale**: Auto, 1x, 2x or 3x, the engine's `[ufront.UIScale] UIScale` (0, 1, 2, 3) through its `UISCALE` command (`Source/Engine/Inc/UnUIScale.h`); Auto is 2x from 1620 rows of screen and 3x from 4320 (8K). |
 
 ## How a package is recompiled
 
@@ -43,11 +44,13 @@ added to a class with subclasses in another package (whose offsets it would move
 
 ## Writing a patch
 
-Export the retail class (`ucc-bin batchexport U2.u class uc <dir>`), edit a copy, and write the diff with paths
+Export the retail class (`ucc-bin batchexport U2.u class uc <dir>`; a package's classes without script text, the
+native ones of `Engine.u`, are skipped), edit a copy, and write the diff with paths
 relative to the game folder for a file, `<Package>/<Class>.uc` for a class:
 
 ```
 diff -u --label a/U2/U2Pawn.uc --label b/U2/U2Pawn.uc <export>/U2Pawn.uc <edited>/U2Pawn.uc > patches/<set>/U2/U2Pawn.uc.diff
 ```
 
-Line ends do not matter (the cooker compares lines without them). A new set goes into `sets.txt`.
+Line ends do not matter (the cooker compares lines without them). A new set goes into `sets.txt`; a diff of a file
+an earlier set also changes is made against the text that set leaves, as the cooker applies them in order.

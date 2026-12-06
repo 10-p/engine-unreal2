@@ -1,0 +1,57 @@
+--- a/UIScripts/U2Menus.ui
++++ b/UIScripts/U2Menus.ui
+@@ -1160,10 +1160,11 @@
+ Component=OptionDescription:04/78/ActorDetail
+ Component=OptionDescription:05/104/RagdollDetail
+ Component=OptionDescription:06/130/RagdollDeaths
+-Component=OptionDescription:07/156/DecoLayerDensity
+-Component=OptionDescription:08/182/Particle density
+-Component=OptionDescription:09/208/ViewBob
+-Component=OptionDescription:10/234/Dodging
++Component=OptionDescription:07/156/RagdollCleanup
++Component=OptionDescription:08/182/DecoLayerDensity
++Component=OptionDescription:09/208/Particle density
++Component=OptionDescription:10/234/ViewBob
++Component=OptionDescription:11/260/Dodging
+ 
+ [OptionWidgets_GAME]
+ Class=FixedSizeContainer
+@@ -1200,28 +1201,34 @@
+ 	ListItem=RagdollOff,CodeMonkey,SetRagdoll0
+ 	CurrentAccess=CodeMonkey,GetRagdollIndex
+ Component=U2Slider:130
+-	Range=0,5
++	Range=0,20
+ 	Step=1
+ 	Format=ByteFormat
+ 	Object=CodeMonkey
+ 	Variable=RagdollDeaths
+ Component=U2Slider:156
++	Range=5,300
++	Step=5
++	Format=Int1Format
++	Object=CodeMonkey
++	Variable=RagdollCleanup
++Component=U2Slider:182
+ 	Range=0,1
+ 	Format=Float2Format
+ 	Object=CodeMonkey
+ 	Variable=DecoLayerDensity
+-Component=U2Slider:182
++Component=U2Slider:208
+ 	Range=0,255
+ 	Step=1
+ 	Format=ByteFormat
+ 	Object=CodeMonkey
+ 	Variable=ParticleDensity
+-Component=U2SliderN:208
++Component=U2SliderN:234
+ 	Range=0,0.15
+ 	Format=Float2Format
+ 	Object=CodeMonkey
+ 	Variable=ViewBob
+-Component=U2Slider:234
++Component=U2Slider:260
+ 	Range=0,1
+ 	Format=Float2Format
+ 	Object=CodeMonkey

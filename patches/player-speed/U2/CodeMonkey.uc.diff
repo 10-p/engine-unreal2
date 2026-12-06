@@ -1,23 +1,14 @@
 --- a/U2/CodeMonkey.uc
 +++ b/U2/CodeMonkey.uc
-@@ -16,7 +16,7 @@
- // How to use this class:
- //------------------------------------------------------------------------------
- 
--class CodeMonkey extends UIHelper;
-+class CodeMonkey extends UIHelper config(User);
- 
- var localized string EmptySlotText;
- var localized string QuickSaveText;
-@@ -33,6 +33,7 @@
- var bool bPendingSuperUpdateShadow;
+@@ -34,6 +34,7 @@
  
  var bool bNoResetMenus;
+ var config float RagdollCleanup;	// (ufront corpses patch) the Ragdoll Cleanup option: seconds before a body is cleaned up, 5 to 300
 +var config float PlayerSpeed;		// (ufront player-speed patch) the Player Speed option: the player's movement speed times this, 1 to 3
  
  var bool bLastHUDState;
  var bool bLockHUDState;
-@@ -74,6 +75,16 @@
+@@ -75,6 +76,16 @@
  
  function SetDodging(float F)				{ GetPlayerOwner().PlayerInput.DoubleClickTime=F; GetPlayerOwner().PlayerInput.SaveConfig(); }
  function float GetDodging()					{ return GetPlayerOwner().PlayerInput.DoubleClickTime; }

@@ -56,7 +56,7 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   their setters `U2.CodeMonkey`): `[Engine.LevelInfo] ObjectPoolPrecacheList` has 16 shadow bitmaps (Max Visible
   Shadows); `[SDL2Drv.SDL2Client]` `ShadowResolution=512` (Ultra High), `ShadowCullDistance=4096`,
   `ShadowTraceDistance=2048`, `LightSourceShadows=True`; `[U2.U2GameInfo]` `RagdollDetailLevel=3` (Ragdoll Hits
-  Detail High), `MaxRagdollDeaths=5`. `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
+  Detail High), `MaxRagdollDeaths=20` (the top of the corpses patch set's Max Ragdoll Deaths, `patches/`). `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
   256 at 1024 and 512. The rest of the two pages (gore, fluid surfaces, actor detail, particle and deco-layer density,
   texture and skin detail, blur shadows) is at its highest in the retail file already.
 - `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
