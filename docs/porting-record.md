@@ -1171,6 +1171,14 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   asked for three; the retail one now does too (`TCN_3DCoords`). Checked natively at that spot: streaks before, the
   rock texture after.
 
+- A static projector that alpha-blends its texture with the base material had none drew its whole area opaque, white
+  (M03A1 from 8618.6 7335.7 -1101.3: the lichen projector `Mission_03T.Projectors.LichAlph_U10A700ds_v6` on the
+  terrain). With no base material the projected stage blends the texture with the vertex colour, which holds the
+  attenuation in every channel (white inside the projector), and the attenuation stage for alpha-blended projectors
+  then replaced the alpha with the attenuation alone, dropping the texture's alpha, where XMP's D3DDrv multiplies
+  them (`D3DTOP_MODULATE`). OpenGLDrv's `SetProjectorMaterial` now multiplies too (`GL_MODULATE`); every target, XMP's
+  code as well. Checked natively at that spot: the white patch is the lichen over the terrain now.
+
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
 Reference: the stock retail `ALAudio.dll`, decompiled whole into `analysis/ghidra/ALAudio.dll.c` (its own Ghidra
