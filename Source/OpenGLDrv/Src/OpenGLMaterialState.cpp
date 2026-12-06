@@ -2333,10 +2333,13 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 	Stage0.ColorScale	= 2.0f;
 	Stage0.AlphaArg1	= GL_TEXTURE;
 	Stage0.AlphaOp		= GL_REPLACE;
+	// The matrix reads all three world coordinates (stock: the camera-space position, D3DTSS_TCI_CAMERASPACEPOSITION):
+	// a layer mapped on a vertical plane takes its V from Z.
 	FOpenGLModifierInfo LayerModifier;
 	LayerModifier.ModifyTextureTransforms	= 1;
 	LayerModifier.Matrix					= TerrainMaterial->TextureMatrix;
 	LayerModifier.TexCoordSource			= TCS_WorldCoords;
+	LayerModifier.TexCoordCount				= TCN_3DCoords;
 	ApplyTexModifier( Stage0, &LayerModifier );
 
 	// Stage 1: the alpha map; its colour modulates the layer, doubled (UT2003 ignores it); its alpha is the layer's,

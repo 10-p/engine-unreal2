@@ -1163,6 +1163,14 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   armour before, a dark silhouette after; `GLGOLEMDEBUG` logs the shadow's draws with flags 0x1 and the caller's
   material. XMP: no Golem.
 
+- Terrain layers mapped on a vertical plane were smeared into streaks (M09A's cliffs from 10724.4 16793.6 -12726.8):
+  the retail `SetTerrainMaterial` (`Source/OpenGLDrv/Src/OpenGLMaterialState.cpp`) generated the layer's texture
+  coordinates from the world position with two coordinates, X and Y, so the layer's matrix never saw Z, which the
+  layers mapped on the XZ and YZ planes take their U or V from (M03A1's two rock layers, for one). The stock device
+  generates the camera-space position (`D3DTSS_TCI_CAMERASPACEPOSITION`, three coordinates) and XMP's terrain material
+  asked for three; the retail one now does too (`TCN_3DCoords`). Checked natively at that spot: streaks before, the
+  rock texture after.
+
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
 Reference: the stock retail `ALAudio.dll`, decompiled whole into `analysis/ghidra/ALAudio.dll.c` (its own Ghidra
