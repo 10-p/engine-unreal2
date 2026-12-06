@@ -2449,3 +2449,12 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
     from it). It does not reach programs an engine builds itself (UC2's `UC2GLFFProgram`, this engine's lightmap
     programs), gl4es's variants of them, nor ARB-program states: those are built as before. UT2004 also asks
     `glGetError` every frame (`UGL4ESRenderDevice::Unlock`), the synchronous wait this engine skips on the web.
+- The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
+  every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
+  `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at
+  0.25 ms an event and 39 ms once, behind a garbage collection there. `SDL2Viewport.cpp` defines the function itself
+  (the link takes it in place of Emscripten's JavaScript one) and answers "#canvas" from the engine's memory, where
+  the main thread keeps the box (`ufrontWatchCanvasCssSize`, before SDL's window: a ResizeObserver and a window resize
+  listener ahead of SDL's); any other target, and the canvas before its box is written, are asked of the main thread
+  as before. The goals spec's menu moves (NEW GAME, NORMAL, then the title cut-scene) still land: some 300 pointer
+  events answered from memory and none asked. UT2004 and UC2 use the same SDL2 port and can take the same code.
