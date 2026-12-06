@@ -41,6 +41,10 @@ state's and class's byte code and every property's flags with the shipped ones; 
 compiles to the shipped byte code. One property flag bit (`0x80000000`, four static arrays) is in no text, so the
 commandlet carries it from the loaded property to the recompiled one.
 
+A cooked package can be smaller than the shipped one: a texture of no LOD set keeps only its first mip once loaded
+(stock `UTexture::PostLoad`, 0x10468880, as ours), so the save writes it so (Engine.u's default and fallback
+textures and its MediumFont pages, about 50 KB), which the game never reads anyway.
+
 A patch may not change what another package's classes compile to: only the patched package is saved, so a property
 added to a class with subclasses in another package (whose offsets it would move) stops the commandlet.
 
