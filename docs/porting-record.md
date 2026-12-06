@@ -2407,7 +2407,7 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
     box (removed); refreshing its render data every tick, the shadows off, and the wind's and the forces' stock code
     were ruled out first.
   - A browser profile of the live site (debug engine) showed the hitches are gl4es building fixed-function programs
-    at draw time (about 500, some 15 ms each of synchronous WebGL waits; not yet addressed), and a normal frame spent
+    at draw time (about 500, some 15 ms each of synchronous WebGL waits; the next entry), and a normal frame spent
     a third of its time reading the clock for the statistics timers (on the web `appCycles` is `clock_gettime`, a
     call into JavaScript): on the web `clock`/`unclock` read it only while a STAT display is on (`GStatClocks`, set
     by STAT, cleared by STAT DEFAULT/RESET). The spot light's cutoff and exponent (a 40-step search with `appPow`
@@ -2417,3 +2417,35 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
     from 1620 rows and 3 only from 4320. Max Ragdoll Deaths defaults to 20 (`Engine/Config`). `batchexport` of a
     package's classes skips the ones without script text (it stopped at Engine.u's first native class), so the
     cooker can patch Engine classes.
+- Fixed-function programs built in the background on the web, 2026-12-06.
+  - gl4es builds a GLSL program for each fixed-function state it meets, at the draw that first needs it, and asks
+    after each step how it went; on WebGL each question waits for the browser's GPU process to build the program.
+    The state includes each light slot's use and kind (directional, spot): a lit mesh here takes up to 8 lights
+    (`UnRenderVisibility.cpp`; UT2004 4 under dramatic lighting), so the light combinations of Golem meshes and
+    static meshes keep making programs all through a level. M08A1's first minute (test run, `FpsLogSeconds=2`):
+    150 programs, 120 without the slots' kinds, 77 without the slots at all; frames up to 185 ms while the driver's
+    shader cache is empty (a player's first visit; `__GL_SHADER_DISK_CACHE=0` for NVIDIA's), up to 63 ms once it holds
+    them.
+    The map-start precache is the same as UT2004's (the level's geometry with the default material, every loaded
+    material as a tile): it warms no lit state in either engine.
+  - Our gl4es fork's `LIBGL_ASYNCPROGRAMS` (branch `feat/async-programs`) builds them in the background and skips the
+    draws that need one until it is built; `GL4ESDrv.cpp` sets it on the web. A fence placed after the link tells
+    when it is done (WebGL 2, `-WEBGL=2`). WebGL 1, which the page still creates by default, has no fences: the
+    branch's second commit places an empty `EXT_disjoint_timer_query` query there instead, for WebGL 1 pages only.
+    `KHR_parallel_shader_compile` is not used: Chrome on Linux over Vulkan does not have it, and over ANGLE's OpenGL
+    back end the questions asked after its answer still waited up to 115 ms. The builds get a quarter of the time,
+    at most 4 ms at once (a burst of new programs spreads over the next frames); a draw into a render target waits
+    for its program.
+  - The same minute, the worst frame and the 1 % low of each 2 s after the load: with the driver's shader cache empty,
+    97 to 185 ms and 8 to 10 fps before, 24 to 76 ms and 17 to 54 fps after; with it warm, 26 to 63 ms and 20 to
+    40 fps before, 16 to 53 ms and 22 to 63 fps after; the steady state unchanged (about 10 ms). After the load no
+    frame spent more than 8 ms on programs (a scratch count, removed), and the shots at ticks 900 and 1500 are the
+    synchronous build's. Left: the load's precache frame builds its render-target programs waiting (65 ms of them,
+    behind the loading screen), and the first seconds keep frames of 40 ms and more (warm, not program builds).
+  - UT2004 and UC2 can take it the same way, a `setenv( "LIBGL_ASYNCPROGRAMS", "1", 1 )` under `__EMSCRIPTEN__` in
+    their gl4es environment (engine-ut2004 `GL4ESRenderDevice.cpp` `SetRes`, a WebGL 1 context, so with the timer
+    query commit; engine-uc2 `UC2GL4ESDrv.cpp` `BindingInit`, WebGL 2 with a WebGL 1 fallback). First check that
+    their render targets are framebuffer objects (a draw to the screen may be skipped, so no texture may be copied
+    from it). It does not reach programs an engine builds itself (UC2's `UC2GLFFProgram`, this engine's lightmap
+    programs), gl4es's variants of them, nor ARB-program states: those are built as before. UT2004 also asks
+    `glGetError` every frame (`UGL4ESRenderDevice::Unlock`), the synchronous wait this engine skips on the web.
