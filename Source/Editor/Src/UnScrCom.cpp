@@ -816,6 +816,38 @@ INT FScriptCompiler::GetToken( FToken& Token, const FPropertyBase* Hint, INT NoC
 				return 1;
 			}
 		}
+#if U2_RETAIL
+		// Legend's class constants: ClassName.ConstName is that class's (or a parent's) named constant, expanded as a
+		// named constant is (U2DeathMatch: GotoState( Controller.GameEndedState )); a variable of that name in scope
+		// keeps its meaning (Pawn's Controller.Pawn), and a name after the dot that is no constant of the class leaves
+		// the identifier as it was.
+		if( !NoConsts && TopNode && PeekSymbol(TEXT(".")) )
+		{
+			UClass* ConstClass = FindObject<UClass>( ANY_PACKAGE, Token.Identifier );
+			if( ConstClass && !FindField( TopNode, Token.Identifier, UProperty::StaticClass() ) )
+			{
+				FRetryPoint BeforeDot; InitRetry( BeforeDot );
+				MatchSymbol( TEXT(".") );
+				FToken ConstToken;
+				UConst* Const = NULL;
+				if( GetIdentifier( ConstToken, 1 ) )
+					Const = Cast<UConst>( FindField( ConstClass, ConstToken.Identifier, UConst::StaticClass() ) );
+				if( Const )
+				{
+					FRetryPoint AfterConst; InitRetry( AfterConst );
+					Input    = *Const->Value;
+					InputPos = 0;
+					FToken Value;
+					if( !GetToken( Value, Hint ) || Value.TokenType!=TOKEN_Const )
+						appThrowf( TEXT("Error in constant %s.%s"), ConstClass->GetName(), ConstToken.Identifier );
+					PerformRetry( AfterConst, 0, 1 );
+					Token = Value;
+					return 1;
+				}
+				PerformRetry( BeforeDot, 0, 1 );
+			}
+		}
+#endif
 		return 1;
 	}
 	else if( (c>='0' && c<='9') || ((c=='+' || c=='-') && (p>='0' && p<='9')) && !NoConsts )
@@ -1187,7 +1219,7 @@ void FScriptCompiler::RequireIdentifier( FName Match, const TCHAR* Tag )
 {
 	guardSlow(FScriptCompiler::RequireSymbol);
 	if( !MatchIdentifier(Match) )
-		appThrowf( TEXT("Missing '%s' in %s"), Match, Tag );
+		appThrowf( TEXT("Missing '%s' in %s"), *Match, Tag );
 	unguardSlow;
 }
 
@@ -1510,6 +1542,84 @@ UStruct* FScriptCompiler::CompileStruct( UStruct* Scope )
 //
 // Compile a constant definition.
 //
+#if U2_RETAIL
+//
+// Legend's ranged numbers, after '<': min, max and the optional interval (an int's is 1), then '>'. The property
+// gets CPF_HasMinMax and the range (UIntProperty/UFloatProperty MinValue, MaxValue, Interval: network replication
+// sends the steps between them).
+//
+void FScriptCompiler::GetNumberRange( FPropertyBase& VarProperty, UBOOL bFloat )
+{
+	guard(FScriptCompiler::GetNumberRange);
+	FLOAT Values[3] = { 0.f, 0.f, 1.f };
+	INT Count = 0;
+	for( ; ; )
+	{
+		UBOOL Negative = MatchSymbol( TEXT("-") );
+		FToken Number;
+		if( !GetToken(Number) || Number.TokenType!=TOKEN_Const || (Number.Type!=CPT_Int && Number.Type!=CPT_Float) )
+			appThrowf( TEXT("Missing number in the range of a ranged %s"), bFloat ? TEXT("float") : TEXT("int") );
+		if( Count>=3 )
+			appThrowf( TEXT("A ranged number takes min, max and an interval") );
+		FLOAT Value = Number.Type==CPT_Int ? (FLOAT)Number.Int : Number.Float;
+		Values[Count++] = Negative ? -Value : Value;
+		if( MatchSymbol(TEXT(">")) )
+			break;
+		RequireSymbol( TEXT(","), TEXT("ranged number") );
+	}
+	if( Count<2 )
+		appThrowf( TEXT("A ranged number takes at least min and max") );
+	VarProperty.PropertyFlags |= CPF_HasMinMax;
+	VarProperty.RangeMin      = Values[0];
+	VarProperty.RangeMax      = Values[1];
+	VarProperty.RangeInterval = Values[2];
+	unguard;
+}
+
+//
+// Legend's names by constant: 'state @ ImpaledState' is the state named by the value of the name constant ImpaledState
+// (U2PlayerController declares const ImpaledState = 'Impaled': the state is Impaled), 'extends @ CantMoveState' extends
+// the state the constant CantMoveState names, and '@ BeginLabel:' in state code is the label BeginLabel names; the
+// constant is the class's or a parent's. Token becomes the name.
+//
+void FScriptCompiler::NameFromConst( FToken& Token )
+{
+	guard(FScriptCompiler::NameFromConst);
+	UConst* Const = Cast<UConst>( FindField( Class, Token.Identifier, UConst::StaticClass(), TEXT("'@'") ) );
+	if( !Const )
+		appThrowf( TEXT("'@%s': no name constant %s"), Token.Identifier, Token.Identifier );
+	FString Value = Const->Value;
+	while( Value.Len() && appIsSpace( (*Value)[0] ) )
+		Value = Value.Mid( 1 );
+	while( Value.Len() && appIsSpace( (*Value)[Value.Len()-1] ) )
+		Value = Value.LeftChop( 1 );
+	if( Value.Len()<3 || (*Value)[0]!='\'' || (*Value)[Value.Len()-1]!='\'' )
+		appThrowf( TEXT("'@%s': the constant is not a name (%s)"), Token.Identifier, *Const->Value );
+	FString Name = Value.Mid( 1, Value.Len()-2 );
+	appStrncpy( Token.Identifier, *Name, NAME_SIZE );
+	Token.TokenName = FName( *Name );
+	unguard;
+}
+
+//
+// Whether a statement that starts with Token is Legend's '@ Const:' label; if it is, Token becomes the label.
+//
+UBOOL FScriptCompiler::NameConstLabel( FToken& Token )
+{
+	guard(FScriptCompiler::NameConstLabel);
+	if( !Token.Matches(TEXT("@")) )
+		return 0;
+	FToken Label;
+	if( !GetIdentifier(Label) )
+		appThrowf( TEXT("'@': missing a name constant") );
+	NameFromConst( Label );
+	RequireSymbol( TEXT(":"), TEXT("'@' label") );
+	Token = Label;
+	return 1;
+	unguard;
+}
+#endif
+
 void FScriptCompiler::CompileConst( UStruct* Scope )
 {
 	guard(FScriptCompiler::CompileConst);
@@ -1567,7 +1677,7 @@ void FScriptCompiler::CompileConst( UStruct* Scope )
 	else
 	{
 		// Format constant.
-		appStrncpy( Value, Start, Min(1024,Input+InputPos-Start+1) );
+		appStrncpy( Value, Start, Min(1024,(INT)(Input+InputPos-Start+1)) );
 	}
 
 	// Create constant.
@@ -3503,6 +3613,8 @@ void FScriptCompiler::CompileDirective()
 		FToken Identifier;
 		if( !GetRawToken(Identifier) )
 			appThrowf( TEXT("'Call': missing command line") );
+		if( (Booting || Directive.Matches(TEXT("AlwaysCall"))) && !GEditor )
+			appThrowf( TEXT("'#%s' needs the editor engine (ucc make), which this build has not"), Directive.Identifier );
 		if( Booting || Directive.Matches(TEXT("AlwaysCall")) )
 		{
 			UTextBuffer* Text = ImportObject<UTextBuffer>( GEditor->Level, UObject::GetTransientPackage(), NAME_None, 0, Identifier.String, NULL, NULL, NULL, Warn );
@@ -3532,6 +3644,8 @@ void FScriptCompiler::CompileDirective()
 		if( !GetRawToken(Identifier) )
 			appThrowf( TEXT("'#Exec': missing command line") );
 
+		if( (Booting || Directive.Matches( TEXT("ForceExec"))) && !GEditor )
+			appThrowf( TEXT("'#%s' needs the editor engine (ucc make), which this build has not"), Directive.Identifier );
 		if( Booting || Directive.Matches( TEXT("ForceExec")) )
 		{
 			GEditor->Bootstrapping++;
@@ -3802,7 +3916,14 @@ UBOOL FScriptCompiler::GetVarType
 			ObjectFlags |= RF_Final;
 			IsVariable  = 1;
 		}
-		#if 0 //NEW (mdf) disable protected since the code for using these across packages hasn't been merged in
+		#if U2_RETAIL	// (the retail compiler takes protected variables, which Legend's scripts have: Engine.GameInfo's
+						// Difficulty first; XMP's left them out, as below)
+		else if( Specifier.Matches(NAME_Protected) )
+		{
+			ObjectFlags &= ~RF_Public;
+			IsVariable  = 1;
+		}
+		#elif 0 //NEW (mdf) disable protected since the code for using these across packages hasn't been merged in
 		else if( Specifier.Matches(NAME_Protected) )
 		{
 			ObjectFlags &= ~RF_Public;
@@ -3819,11 +3940,13 @@ UBOOL FScriptCompiler::GetVarType
 			Flags      |= CPF_EditConst;
 			IsVariable  = 1;
 		}
+#if !U2_RETAIL	// (XMP's specifiers: the retail language has no editconstarray, editinlinenotify, deprecated)
 		else if( Specifier.Matches(NAME_EditConstArray) )
 		{
 			Flags      |= CPF_EditConstArray;
 			IsVariable  = 1;
 		}
+#endif
 		else if( Specifier.Matches(NAME_Input) )
 		{
 			Flags      |= CPF_Input;
@@ -3869,6 +3992,7 @@ UBOOL FScriptCompiler::GetVarType
 			Flags      |= CPF_EditInline | CPF_EditInlineUse;
 			IsVariable  = 1;
 		}
+#if !U2_RETAIL
 		else if( Specifier.Matches(NAME_EditInlineNotify) )
 		{
 			Flags      |= CPF_EditInline | CPF_EditInlineNotify;
@@ -3879,6 +4003,14 @@ UBOOL FScriptCompiler::GetVarType
 			Flags      |= CPF_Deprecated;
 			IsVariable  = 1;
 		}		
+#else
+		else if( Specifier.Matches(TEXT("depreciated")) )
+		{
+			// Legend's spelling (Engine.Texture's DetailTexture, EnvironmentMap, EnvMapTransformType, Specular).
+			Flags      |= CPF_Deprecated;
+			IsVariable  = 1;
+		}
+#endif
 		else if( Specifier.Matches(NAME_Skip) )
 		{
 			Flags     |= CPF_SkipParm;
@@ -3929,6 +4061,10 @@ UBOOL FScriptCompiler::GetVarType
 	{
 		// Intrinsic Int type.
 		VarProperty = FPropertyBase(CPT_Int);
+#if U2_RETAIL
+		if( MatchSymbol(TEXT("<")) )
+			GetNumberRange( VarProperty, 0 );
+#endif
 	}
 	else if( VarType.Matches(NAME_Bool) )
 	{
@@ -3939,6 +4075,10 @@ UBOOL FScriptCompiler::GetVarType
 	{
 		// Intrinsic Real type
 		VarProperty = FPropertyBase(CPT_Float);
+#if U2_RETAIL
+		if( MatchSymbol(TEXT("<")) )
+			GetNumberRange( VarProperty, 1 );
+#endif
 	}
 	else if( VarType.Matches(NAME_Name) )
 	{
@@ -4061,7 +4201,11 @@ UBOOL FScriptCompiler::GetVarType
 	VarProperty.PropertyFlags |= Flags;
 
 	// Make sure the overrides are allowed here.
+#if U2_RETAIL	// (a range is the type's, allowed wherever the type is: Legend's ranged parameters, ServerMoveEx's)
+	if( VarProperty.PropertyFlags & Disallow & ~CPF_HasMinMax )
+#else
 	if( VarProperty.PropertyFlags & Disallow )
+#endif
 		appThrowf( TEXT("Specified type modifiers not allowed here") );
 
 	return 1;
@@ -4186,6 +4330,15 @@ UProperty* FScriptCompiler::GetVarNameAndDim
 		else if( VarProperty.Type==CPT_Int )
 		{
 			NewProperty = new(NewScope,VarToken.Identifier,ObjectFlags)UIntProperty;
+#if U2_RETAIL
+			if( VarProperty.PropertyFlags & CPF_HasMinMax )
+			{
+				UIntProperty* IntProperty = Cast<UIntProperty>( NewProperty );
+				IntProperty->MinValue = appRound( VarProperty.RangeMin );
+				IntProperty->MaxValue = appRound( VarProperty.RangeMax );
+				IntProperty->Interval = appRound( VarProperty.RangeInterval );
+			}
+#endif
 		}
 		else if( VarProperty.Type==CPT_Bool )
 		{
@@ -4194,6 +4347,15 @@ UProperty* FScriptCompiler::GetVarNameAndDim
 		else if( VarProperty.Type==CPT_Float )
 		{
 			NewProperty = new(NewScope,VarToken.Identifier,ObjectFlags)UFloatProperty;
+#if U2_RETAIL
+			if( VarProperty.PropertyFlags & CPF_HasMinMax )
+			{
+				UFloatProperty* FloatProperty = Cast<UFloatProperty>( NewProperty );
+				FloatProperty->MinValue = VarProperty.RangeMin;
+				FloatProperty->MaxValue = VarProperty.RangeMax;
+				FloatProperty->Interval = VarProperty.RangeInterval;
+			}
+#endif
 		}
 		else if( VarProperty.Type==CPT_ObjectReference )
 		{
@@ -4227,7 +4389,12 @@ UProperty* FScriptCompiler::GetVarNameAndDim
 		{
 			CastChecked<UArrayProperty>(Array)->Inner = NewProperty;
 			// Copy some of the property flags to the inner property.
+#if U2_RETAIL
+			// (Not localized: Legend's compiler left the inner of a localized array<string> without it.)
+			NewProperty->PropertyFlags |= (VarProperty.PropertyFlags&CPF_PropagateToArrayInner&~CPF_Localized);
+#else
 			NewProperty->PropertyFlags |= (VarProperty.PropertyFlags&CPF_PropagateToArrayInner);
+#endif
 			NewProperty = Array;
 		}
 		NewProperty->ArrayDim      = VarProperty.ArrayDim;
@@ -4449,6 +4616,7 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 				// Replication is native.
 				Class->ClassFlags |= CLASS_NativeReplication;
 			}
+#if !U2_RETAIL	// (XMP's class specifiers: the retail language has no dependson, instanced)
 			else if( Token.Matches(NAME_DependsOn) )
 			{
                 RequireSymbol(TEXT("("), TEXT("dependsOn") );
@@ -4457,6 +4625,7 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
                     appThrowf( TEXT("dependsOn: Missing dependent name") );
                 RequireSymbol(TEXT(")"), TEXT("dependsOn") );
 			}
+#endif
 			else if( Token.Matches(NAME_PerObjectConfig) )
 			{
 				// Don't export to C++ header.
@@ -4467,11 +4636,13 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 				// Hide all editable properties.
 				Class->ClassFlags |= CLASS_Abstract;
 			}
+#if !U2_RETAIL
 			else if( Token.Matches(NAME_Instanced) )
 			{
 				// UObjectProperty's of this class are instanced.
 				Class->ClassFlags |= CLASS_AutoInstancedProps;
 			}
+#endif
 			else if( Token.Matches(NAME_Guid) )
 			{
 				// Get the class's GUID.
@@ -4661,7 +4832,9 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 	||	Token.Matches(NAME_Native) 
 	||	Token.Matches(NAME_Final) 
 	||	Token.Matches(NAME_Private) 
-	#if 0 //NEW (mdf) disable protected since the code for using these across packages hasn't been merged in
+	#if U2_RETAIL	// (the retail compiler takes protected functions, which Legend's scripts declare; XMP's left them out)
+	||	Token.Matches(NAME_Protected) 
+	#elif 0 //NEW (mdf) disable protected since the code for using these across packages hasn't been merged in
 	||	Token.Matches(NAME_Protected) 
 	#endif
 	||	Token.Matches(NAME_Public) 
@@ -4670,8 +4843,10 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 	||	Token.Matches(NAME_Singular)
 	||	Token.Matches(NAME_Static)
 	||	Token.Matches(NAME_Exec)
+#if !U2_RETAIL	// (XMP's delegates and interfaces)
 	||  Token.Matches(NAME_Delegate)
 	||	Token.Matches(NAME_Interface)
+#endif
 	|| (Token.Matches(NAME_Event) && (TopNest->Allow & ALLOW_Function) )
 	|| (Token.Matches(NAME_Simulated) && !PeekIdentifier(NAME_State)) )
 	{
@@ -4770,12 +4945,14 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 			{
 				FuncInfo.FunctionFlags |= FUNC_Exec;
 			}
+#if !U2_RETAIL	// (XMP's delegates)
 			else if( Token.Matches(NAME_Delegate) )
 			{
 				CheckAllow( TEXT("'Function'"),ALLOW_Function);
 				NestName = TEXT("delegate");
 				FuncInfo.FunctionFlags |= FUNC_Delegate;
 			}
+#endif
 			else if( Token.Matches(NAME_Final) )
 			{
 				// This is a final (prebinding, non-overridable) function or operator.
@@ -4795,10 +4972,12 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 			{
 				FuncInfo.FunctionFlags |= FUNC_Public;
 			}
+#if !U2_RETAIL	// (XMP's interfaces)
 			else if( Token.Matches(NAME_Interface) )
 			{
 				FuncInfo.FunctionFlags |= FUNC_Interface;
 			}
+#endif
 			else break;
 			GetToken(Token);
 		}
@@ -5073,7 +5252,11 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 					FuncInfo.FunctionFlags |= (Function->FunctionFlags & FUNC_FuncInherit);
 
 					// Balk if required specifiers differ.
+#if U2_RETAIL	// (the retail compiler lets an override be final: U2AI's U2NPCControllerScriptable makes Controller's events final)
+					if( (Function->FunctionFlags&FUNC_FuncOverrideMatch&~FUNC_Final) != (FuncInfo.FunctionFlags&FUNC_FuncOverrideMatch&~FUNC_Final) )
+#else
 					if( (Function->FunctionFlags&FUNC_FuncOverrideMatch) != (FuncInfo.FunctionFlags&FUNC_FuncOverrideMatch) )
+#endif
 						appThrowf( TEXT("Function '%s' specifiers differ from original"), Function->GetName() );
 
 					// Are we overriding a function?
@@ -5252,8 +5435,15 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 
 		// Get name and default parent state.
 		FToken NameToken;
+#if U2_RETAIL
+		UBOOL NameConst = MatchSymbol( TEXT("@") );
+#endif
 		if( !GetIdentifier(NameToken) )
 			appThrowf( TEXT("Missing state name") );
+#if U2_RETAIL
+		if( NameConst )
+			NameFromConst( NameToken );
+#endif
 		UState* ParentState = Cast<UState>(FindField( TopNode, NameToken.Identifier, UState::StaticClass(), TEXT("'state'") ));
 		if( ParentState && ParentState->GetOwnerClass()==Class )
 			appThrowf( TEXT("Duplicate state '%s'"), NameToken.Identifier );
@@ -5264,8 +5454,15 @@ INT FScriptCompiler::CompileDeclaration( FToken& Token, UBOOL& NeedSemicolon )
 			FToken ParentToken;
 			if( ParentState )
 				appThrowf( TEXT("'Extends' not allowed here: state '%s' overrides version in parent class"), NameToken.Identifier );
+#if U2_RETAIL
+			UBOOL ParentConst = MatchSymbol( TEXT("@") );
+#endif
 			if( !GetIdentifier(ParentToken) )
 				appThrowf( TEXT("Missing parent state name") );
+#if U2_RETAIL
+			if( ParentConst )
+				NameFromConst( ParentToken );
+#endif
 			ParentState = Cast<UState>(FindField( TopNode, ParentToken.Identifier, UState::StaticClass(), TEXT("'state'") ));
 			if( !ParentState )
 				appThrowf( TEXT("'extends': Parent state '%s' not found"), ParentToken.Identifier );
@@ -5842,7 +6039,11 @@ void FScriptCompiler::CompileCommand( FToken& Token, UBOOL& NeedSemicolon )
 		NeedSemicolon=0;
 		unguard;
 	}
-	else if( MatchSymbol(TEXT(":")) )
+	else if( MatchSymbol(TEXT(":"))
+#if U2_RETAIL
+		|| NameConstLabel( Token )
+#endif
+		)
 	{
 		// A label.
 		guard(Label);
@@ -6100,6 +6301,12 @@ void FScriptCompiler::CompileSecondPass( UStruct* Node )
 			{
 				appThrowf( TEXT("Missing 'Reliable' or 'Unreliable'") );
 			}
+#if U2_RETAIL
+			// Legend's 'reliable toall if': the server calls the functions on every client that has the actor's
+			// channel (U2Weapon.ClientTraceImpact, U2Weapons' leech projectiles).
+			if( MatchIdentifier(NAME_ToAll) )
+				FunctionFlags |= FUNC_ToAll;
+#endif
 
 			// Compile conditional expression.
 			RequireIdentifier( NAME_If, TEXT("Replication statement") );
@@ -6275,6 +6482,8 @@ UBOOL FScriptCompiler::CompileScript
 #if 0 //OLD (mdf) we use -debug to control debug/release builds not debugger	
 	//bEmitDebugInfo = ParseParam( appCmdLine(), TEXT("DEBUG") );
 #endif
+	// No debugger records (EX_DebugInfo): the shipped packages carry none, and nothing else sets the switch.
+	bEmitDebugInfo = 0;
 
 	// Message.
 	if( !ParseParam( appCmdLine(), TEXT("SILENTBUILD") ) )
@@ -6437,7 +6646,7 @@ UBOOL FScriptCompiler::CompileScript
 	{
 		// All errors are critical when booting.
 		guard(CompileError);
-		if( GEditor->Bootstrapping )
+		if( GEditor && GEditor->Bootstrapping )
 		{
 			Warn->Log( NAME_Error, ErrorMsg );
 			return 0; 
@@ -6513,6 +6722,7 @@ static UBOOL ParseScripts( TArray<UClass*>& AllClasses, FScriptCompiler& Compile
         {
 			if( (*It)->GetSuperClass()==Class)
             {
+#if !U2_RETAIL	// (XMP's dependson: the retail UClass has no DependentOn)
                 // Manual dependency support.
                 for (INT nameIdx=0; nameIdx<(*It)->DependentOn.Num(); nameIdx++)
                 {
@@ -6527,6 +6737,7 @@ static UBOOL ParseScripts( TArray<UClass*>& AllClasses, FScriptCompiler& Compile
 						return 0;
 					}
                 }
+#endif
                 if (!ParseScripts( AllClasses, Compiler, *It, MakeAll, Booting, MakeSubclasses))
 				    return 0;
             }
@@ -6666,7 +6877,18 @@ static void SaveRecursiveFields( FTransactionBase* Tr, UField* Field )
 //
 UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBOOL MakeAll, UBOOL Booting, UBOOL MakeSubclasses )
 {
-	guard(UEditorEngine::MakeScripts);
+	return MakeScriptsWith( Trans, Results, BaseClass, Warn, MakeAll, Booting, MakeSubclasses, 0 );
+}
+
+//
+// The make itself, for the editor engine (its transactor and results buffer) and for the tools build, which has no
+// editor engine (UScriptPatchCommandlet: no transactor, its own results buffer). Trans and Results may be NULL.
+// OnlyMarked: compile the classes the caller marked unparsed (and what that brings: their subclasses), not every class
+// whose text has no dependency record (the shipped packages have none).
+//
+EDITOR_API UBOOL MakeScriptsWith( UTransactor* Trans, UTextBuffer* Results, UClass* BaseClass, FFeedbackContext* Warn, UBOOL MakeAll, UBOOL Booting, UBOOL MakeSubclasses, UBOOL OnlyMarked )
+{
+	guard(MakeScriptsWith);
 	FMemMark Mark(GMem);
 	FTransactionBase* Transaction = Trans ? Trans->CreateInternalTransaction() : NULL;
 	FScriptCompiler	Compiler( Warn );
@@ -6691,6 +6913,7 @@ UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBO
 	{
 		if
 		(	(*It)->ScriptText
+		&&	!OnlyMarked
 		&&	((*It)->Dependencies.Num()==0 || (*It)->GetScriptTextCRC()!=(*It)->Dependencies(0).ScriptTextCRC || MakeAll) )
 		{
 			if( Compiler.ShowDep )
@@ -6754,7 +6977,7 @@ UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBO
 			if( (*It)->Defaults.Num() && (*It)->DefaultPropText==TEXT("") )
 			{
 				FStringOutputDevice Ar;
-				ExportProperties( Ar, *It, &(*It)->Defaults(0), 0, (*It)->GetSuperClass(), (*It)->GetSuperClass() ? (BYTE*)(*It)->GetSuperClass()->GetDefaultObject() : NULL );
+				UObject::ExportProperties( Ar, *It, &(*It)->Defaults(0), 0, (*It)->GetSuperClass(), (*It)->GetSuperClass() ? (BYTE*)(*It)->GetSuperClass()->GetDefaultObject() : NULL );
 				(*It)->DefaultPropText = Ar;
 			}
 		}

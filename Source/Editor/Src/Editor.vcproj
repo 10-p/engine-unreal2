@@ -250,6 +250,12 @@
 				RelativePath=".\UnEditor.cpp">
 			</File>
 			<File
+				RelativePath=".\UnEdProps.cpp">
+			</File>
+			<File
+				RelativePath=".\UScriptPatchCommandlet.cpp">
+			</File>
+			<File
 				RelativePath=".\UnMeshEd.cpp">
 			</File>
 			<File

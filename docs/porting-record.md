@@ -2335,3 +2335,36 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (an experiment, not kept) gives the stock's 314 with every state. Stock-ABI build: `exports.py` as before (Core,
   Fire, Legend, U2, U2AI, U2Dialog none missing; Engine 10, ParticleSystems 34, UI 58, the known lists),
   `--vtables` Engine.h 280 and Core.h 52 as the DLLs, `--layout` Engine.h 237 laid out as the game.
+
+## Script patches: the native script compiler and the cooker
+
+- Script compiler and cooker, 2026-12-06. The native tools build had no script compiler: build.py's `EditorExport`
+  (the Editor subset ucc-bin links for `batchexport`) left out `UnScrCom.cpp`, and the compiler's driver was a member
+  of the editor engine, which the tools build does not have. Now `UnScrCom.cpp` is in the subset with `UnEdProps.cpp`
+  (`ImportProperties`, moved out of `UnEditor.cpp`, `GEditor` optional) and `UScriptPatchCommandlet.cpp`; the driver
+  is a free function, `MakeScriptsWith` (`UEditorEngine::MakeScripts` forwards to it; `OnlyMarked` compiles only the
+  classes marked uncompiled, as the shipped packages carry no dependency records). XMP's compiler lacked parts of
+  Legend's dialect, each found by `ucc-bin Editor.ScriptPatch <Package> -verify` (recompile from the package's own
+  text, compare byte code and property flags with the shipped): `protected`; `state @ C`, `extends @ C` and the
+  state-code label `@ C:`, each named by the value of the name constant C; `int<min,max[,step]>` and
+  `float<min,max,step>` (CPF_HasMinMax, the property's MinValue/MaxValue/Interval); an override that adds `final`;
+  `Class.Constant`; `reliable toall if` (FUNC_ToAll 0x00100000, the bit `AActor::ProcessRemoteFunction` already
+  read; FUNC_Delegate is 0 in the retail build, which has no delegates); `depreciated` (CPF_Deprecated); 255 stays
+  an int constant cast to byte (`GetConstByte`'s `< 255`, as Unreal's); a localized `array<string>`'s inner property
+  is not localized. XMP never set `bEmitDebugInfo` (its only assignment is commented out), so the compiler wrote
+  debugger records (EX_DebugInfo) by whatever the stack held; it is 0 now. Two XMP faults on error paths fixed:
+  `RequireIdentifier` passed an FName to `%s`; `#exec` without an editor engine now stops with a message. Result:
+  every script package (Core, Engine, Fire, Editor, IpDrv, UWeb, UI, ParticleSystems, Legend, Environment,
+  U2Dialog, U2, U2Decorations, U2Weapons, U2AI, U2AIOld, U2Pawns, U2CTF, U2XMP, U2_Atlantis, U2_M01, U2_M07, U2Test,
+  U2Vehicles) recompiles to the shipped byte code, 0 structs differing (U2 8096, Engine 9615, Core 1113, ...). The
+  property flag bit 0x80000000 of four static arrays (U2.DamageFilter.Filter, U2.U2AnimSpriteEffect.SpriteAnim,
+  Legend.TracerStreak.SegmentTypes, U2Decorations.BreakableItem.BreakParticleEffectsRefs) is in no text and nothing
+  in the sources sets it; the commandlet carries it over. A patch recompiles the whole package: the first cook
+  recompiled only the changed classes, and the classes left as loaded kept byte code naming the changed classes' old
+  fields, which the save wrote as missing objects (m01a: 14 "Accessed null class context" in
+  `AssetsHelperGeneric.HandleLandedOnTexture`, then a crash in `UUIConsole::execSetOwner` at tick ~270). With the
+  whole package recompiled, the cooked U2.u (both sets, `[U2.CodeMonkey] PlayerSpeed=1.5`) runs m01a to tick 530 with
+  no script warning and the shipped package's final random state (32610). Wine's `UCC.exe make` was the other route:
+  it runs headless (a private Xvfb, `WINEDLLOVERRIDES="mscoree,mshtml="`), but a make rebuilds a package from text
+  and loses what no `#exec` makes (U2.u: 107 textures, 18 by `#exec`). Cooker: `tools/cook/cook.py`, the sets in
+  `patches/` (README there), the web artifact's overlay by `-DU2_COOKED`.

@@ -207,7 +207,8 @@ NATIVE = {
     'EditorExport': dict(src=['Source/Editor/Src/' + f for f in ('Editor.cpp', 'UBatchExportCommandlet.cpp', 'UnEdExp.cpp',
                                                                  'UnEdTran.cpp', 'UBrushBuilder.cpp', 'UnEdFact.cpp',
                                                                  'UnParams.cpp', 'UnPrefab.cpp', 'UnEdCnst.cpp',
-                                                                 'UnEditorExport.cpp')],
+                                                                 'UnEditorExport.cpp', 'UnScrCom.cpp',
+                                                                 'UnEdProps.cpp', 'UScriptPatchCommandlet.cpp')],
                          exclude=[], inc=['Source/Editor/Src', 'Source/Editor/Inc'] + ENGINE_INC),
     # The GL4ES binding of OpenGLDrv (Android).
     'GL4ESDrv': dict(src=['Source/GL4ESDrv/Src/*.cpp'], exclude=[],

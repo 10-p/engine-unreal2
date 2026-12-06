@@ -613,7 +613,8 @@ u2_package(UI DEPS Engine Feast)
 u2_package(U2 DEPS UI Legend ParticleSystems)
 u2_package(U2AI DEPS Engine)
 u2_package(U2Dialog DEPS UI Feast)
-# The Editor package's exporters and batchexport only (build.py EditorExport): ucc-bin's level export.
+# The Editor package's exporters, batchexport and the script compiler with Editor.ScriptPatch (build.py EditorExport):
+# ucc-bin's level export and the script patches' compile (patches/README.md).
 u2_package(Editor LIST EditorExport DEPS Engine DEFINES U2_EDITOR_EXPORT=1)
 
 # The client: SDL2 windowing and input, the OpenGL renderer (no GL library is linked: the driver binds every entry
