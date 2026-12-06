@@ -2395,3 +2395,25 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   the object serves as one, as in the stock; a renderer now takes a URenderTarget for a render target. Nothing in the
   game creates one. `vtables.py --compare` Engine: 311 classes with the stock's tables, none differing; m01a to tick
   530 unchanged (32610).
+- Particle systems' light, the web's frame cost, the options, 2026-12-06.
+  - MM_sulferon_Assault's dust column went thick and nearly invisible by turns (natively too, under software GL:
+    not gl4es). The column's two lights (a sunlight and SunLight3) faded in and out of its light list although both
+    were considered every frame: a static light's visibility is a line check from the actor's bounding-sphere centre
+    (GetRelevantLights), and ours put that centre in the middle of the particles, which the wind carries to some 26000
+    units up, where the check to the sun went in and out of the world. Stock 0x1004a610 returns
+    `FSphere( GetRenderBoundingBox(Owner).GetExtent().Size() )`: the size converted to an INT picks FSphere's
+    zeroing constructor, a point at the generator's origin; ours does the same now. 31 shots in a row of the column
+    thick, against 12 of 31 before. Found by shots every 4 ticks and a scratch log of the column's lights, leaves and
+    box (removed); refreshing its render data every tick, the shadows off, and the wind's and the forces' stock code
+    were ruled out first.
+  - A browser profile of the live site (debug engine) showed the hitches are gl4es building fixed-function programs
+    at draw time (about 500, some 15 ms each of synchronous WebGL waits; not yet addressed), and a normal frame spent
+    a third of its time reading the clock for the statistics timers (on the web `appCycles` is `clock_gettime`, a
+    call into JavaScript): on the web `clock`/`unclock` read it only while a STAT display is on (`GStatClocks`, set
+    by STAT, cleared by STAT DEFAULT/RESET). The spot light's cutoff and exponent (a 40-step search with `appPow`
+    for every lit mesh each frame) are computed once for each `LightCone` value; the web skips the per-frame
+    `glGetError` of `Unlock`, a synchronous call to the browser's GPU process.
+  - `UISCALE <n>` sets and saves `[ufront.UIScale] UIScale` (the HUD options' UI Scale, the ui-scale set); Auto is 2
+    from 1620 rows and 3 only from 4320. Max Ragdoll Deaths defaults to 20 (`Engine/Config`). `batchexport` of a
+    package's classes skips the ones without script text (it stopped at Engine.u's first native class), so the
+    cooker can patch Engine classes.
