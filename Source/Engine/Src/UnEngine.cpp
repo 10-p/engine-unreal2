@@ -355,6 +355,10 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		// net statistics' flag here and bShowNetStats the animation statistics'.)
 		UBOOL& bNetFlag  = bShowAnimStats;
 		UBOOL& bAnimFlag = bShowNetStats;
+#if __EMSCRIPTEN__
+		// (The web: any STAT display turns the statistics timers' clock reads on; STAT DEFAULT/RESET turns them off.)
+		GStatClocks = 1;
+#endif
 		if( ParseCommand(&Cmd,TEXT("ANIM")) )
 		{
 			bAnimFlag = !bAnimFlag;
@@ -362,6 +366,9 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		}
 		else if( ParseCommand(&Cmd,TEXT("DEFAULT")) || ParseCommand(&Cmd,TEXT("RESET")))
 		{
+#if __EMSCRIPTEN__
+			GStatClocks			= 0;
+#endif
 			bAnimFlag			= 0;
 			bShowRenderStats	= 0;
 			bShowQuickStats		= 0;

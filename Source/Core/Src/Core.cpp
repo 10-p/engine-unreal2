@@ -195,6 +195,9 @@ CORE_API FLOAT					GAudioDefaultRadius=80.f;		/* Default radius for PlayOwnedSou
 CORE_API TArray<FEdLoadError>	GEdLoadErrors;					/* For keeping track of load errors in the editor */
 CORE_API UDebugger*				GDebugger=NULL;					//DEBUGGER /* Unrealscript Debugger */
 CORE_API UBOOL					GIsBenchmarking=0;				/* Whether we are in benchmark mode or not */
+#if __EMSCRIPTEN__
+CORE_API UBOOL					GStatClocks=0;					/* The statistics timers read the clock: a STAT display is on */
+#endif
 CORE_API QWORD					GMakeCacheIDIndex=0;			/* Cache ID */
 CORE_API TCHAR                  GBuildLabel[1024]	= TEXT("No Label");
 CORE_API TCHAR                  GMachineOS[1024]	= TEXT("No OS");
