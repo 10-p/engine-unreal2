@@ -1,0 +1,20 @@
+--- a/UIScripts/U2Menus.ui
++++ b/UIScripts/U2Menus.ui
+@@ -1376,6 +1376,7 @@
+ Component=OptionDescription:07/156/LightSourceShadows
+ Component=OptionDescription:08/182/Blob Shadows
+ Component=OptionDescription:09/208/Blur Shadows
++Component=OptionDescription:10/234/BlobUnderShadows
+ 
+ [OptionWidgets_SHADOWS]
+ Class=FixedSizeContainer
+@@ -1427,6 +1428,9 @@
+ Component=U2CheckBox:208
+ 	Object=CodeMonkey
+ 	Variable=BlurShadows
++Component=U2CheckBox:234
++	Object=CodeMonkey
++	Variable=BlobUnderShadows
+ Location=%0%,%1%
+ Register=OptionWidgets_SHADOWS
+ 

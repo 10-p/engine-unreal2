@@ -1,0 +1,11 @@
+--- a/U2/CodeMonkey.uc
++++ b/U2/CodeMonkey.uc
+@@ -420,6 +420,8 @@
+ 
+ function SetBlobShadows(bool B)				{ GetClient().BlobShadows=B; UpdateShadows(); GetClient().SaveConfig(); CustomShadows(); }
+ function bool GetBlobShadows()				{ return GetClient().BlobShadows; }
++function SetBlobUnderShadows(bool B)		{ class'ShadowProjector'.default.bBlobUnderShadows=B; class'ShadowProjector'.static.StaticSaveConfig(); UpdateShadows(); }
++function bool GetBlobUnderShadows()			{ return class'ShadowProjector'.default.bBlobUnderShadows; }
+ 
+ function SetBlurShadows(bool B)				{ GetClient().BlurShadows=B; UpdateShadows(); GetClient().SaveConfig(); /*CustomShadows();*/ }
+ function bool GetBlurShadows()				{ return GetClient().BlurShadows; }

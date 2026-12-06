@@ -9,7 +9,8 @@ Each patch set (patches/<set>/, patches/README.md) holds unified diffs against t
   <set>/<path>.diff                 any other text file of the game folder (UIScripts/U2Menus.ui, System/U2Menus.int)
 The sets apply in patches/sets.txt order, each diff exactly (a context line that does not match stops the cook).
 A package whose classes changed is recompiled in place by `ucc-bin Editor.ScriptPatch` (its textures, sounds and
-every other object stay the shipped ones); a text file is written with the retail file's line ends.
+every other object stay the shipped ones), in the game's build order, each with the cooked ones before it in place;
+a text file is written with the retail file's line ends.
 
 <out> gets the changed files at their game paths and cooked.json, the list
 [{assetPath, path, size, sha256}] that the web artifact's meta.json `scripts` takes (tools/web/emit-artifact-meta.mjs
@@ -148,8 +149,12 @@ def main():
                                            f'{s}/{rel}.diff')
                 print(f'applied {s}/{rel}.diff')
 
+    # The packages in the order the game builds them ([Editor.EditorEngine] EditPackages), each compiled with the
+    # cooked ones before it in place of the shipped files (a patch of U2 may name what a patch of Engine adds).
+    order = re.findall(r'(?im)^EditPackages=(\w+)', open(os.path.join(game, 'System', 'Default.ini'), encoding='latin-1').read())
+    patched = {k[0] for k in texts if isinstance(k, tuple)}
+    packages = [p for p in order if p in patched] + sorted(patched - set(order))
     cooked = []
-    packages = sorted({k[0] for k in texts if isinstance(k, tuple)})
     for pkg in packages:
         classes = os.path.join(work, 'patched', pkg)
         for key, (text, crlf) in texts.items():
@@ -158,6 +163,8 @@ def main():
         target = os.path.join(out, 'System', pkg + '.u')
         os.makedirs(os.path.dirname(target), exist_ok=True)
         ucc(system, ['Editor.ScriptPatch', pkg, classes, target], os.path.join(work, f'compile-{pkg}.log'))
+        os.remove(os.path.join(system, pkg + '.u'))
+        shutil.copy(target, os.path.join(system, pkg + '.u'))
         cooked.append(f'System/{pkg}.u')
         print(f'compiled System/{pkg}.u')
     for key, (text, crlf) in texts.items():

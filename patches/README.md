@@ -11,6 +11,7 @@ tools/cook/cook.py --game <retail game folder> --ucc <native build folder with u
 It needs the native `ucc-bin` (the UCC target of a native build). It exports each patched class's retail text
 (`ucc-bin batchexport <Package>.u class uc`), applies the sets of `sets.txt` in order, each diff exactly (a context
 line that does not match stops the cook), recompiles each changed package in place with `ucc-bin Editor.ScriptPatch`
+in the game's build order, each with the ones cooked before it (a patch of U2 may use what a patch of Engine adds),
 and writes the changed menu and text files with the retail files' line ends. The game folder is only read: `ucc-bin`
 runs in a run tree of links under `<cooked folder>/.run`. `<cooked folder>/cooked.json` lists what it made.
 
@@ -25,6 +26,7 @@ runs in a run tree of links under `<cooked folder>/.run`. `<cooked folder>/cooke
 | `corpses` | `U2/U2Pawn.uc`, `U2/CodeMonkey.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Game gets **Ragdoll Cleanup Seconds** under Max Ragdoll Deaths: a body's cleanup starts that many seconds after it comes to rest, 5 to 300 in steps of 5, 60 by default (`[U2.CodeMonkey] RagdollCleanup` in `User.ini`). Retail patch 1403 starts it after 2 s (5 s while the body still holds dropped energy) "for performance reasons"; before that patch a body lasted 30 s from death (`TimeBeforeCarcassDestroyed`), within the zone's `MaxCarcasses`, code the script still carries commented out. Max Ragdoll Deaths (bodies that ragdoll at once; past it a death is a canned animation) goes to 20, and `Engine/Config/Default.ini` starts it there. Karma puts a body at rest to sleep (`MdtWorldSetAutoDisable`, `KarmaSupport.cpp`): a still body costs its actor's tick and its drawing, not its physics. |
 | `player-speed` | `U2/CodeMonkey.uc`, `U2/U2GameInfo.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Game gets a **Player Speed** slider (its last row), 1.00 to 3.00 in steps of 0.10, kept as `[U2.CodeMonkey] PlayerSpeed` in `User.ini`. `U2GameInfo.ScaleMovementSpeeds` multiplies the player's running, swimming and climbing speed by it on every spawn, and moving the slider applies it at once. A saved game keeps the speeds it was saved with until either happens. |
 | `ui-scale` | `U2/CodeMonkey.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > HUD gets **UI Scale**: Auto, 1x, 2x or 3x, the engine's `[ufront.UIScale] UIScale` (0, 1, 2, 3) through its `UISCALE` command (`Source/Engine/Inc/UnUIScale.h`); Auto is 2x from 1620 rows of screen and 3x from 4320 (8K). |
+| `blob-shadows` | `Engine/ShadowProjector.uc`, `Engine/Pawn.uc`, `U2/CodeMonkey.uc`, `UIScripts/U2Menus.ui`, `System/U2Menus.int` | Options > Shadows gets **Blob Under Shadows** (off by default, `[Engine.ShadowProjector] bBlobUnderShadows` in the system ini): each character with a projected shadow gets a blob shadow straight down under it as well, in the pawn's second shadow (`ShadowB`, which only the retail script's commented-out dynamic shadows used). An experiment: retail draws one or the other. |
 
 ## How a package is recompiled
 

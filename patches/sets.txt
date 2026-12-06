@@ -2,3 +2,4 @@
 corpses
 player-speed
 ui-scale
+blob-shadows
