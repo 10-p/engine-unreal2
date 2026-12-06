@@ -563,7 +563,8 @@ static const TCHAR* CullName( ECullMode Cull )
 //	priority is the pass, with the batch's Unreal material (a material that is not a plain bitmap: all its own
 //	passes) or its Golem material (one pass: the bitmap on unit 0, the Golem material's blending, flags, colours and
 //	stage 0 operations). LightDirection is not read. Flags: 0x200000 wireframe, 0x20 the vertex cache thrashed
-//	(both: no texture from the Golem stage, one pass), 1 draw with the material the caller set.
+//	(both: no texture from the Golem stage, one pass), 1 draw every batch with the material the caller set (the
+//	shadow bitmap's render interface passes it, its shadow colour set).
 //
 void FOpenGLRenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles )
 {
@@ -687,7 +688,7 @@ void FOpenGLRenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT
 			UBOOL		bUnreal	= UMat && !UMat->IsA(UBitmapMaterial::StaticClass());
 			if( Flags & 1 )
 			{
-				bUnreal = 1;	// (the stock engine never passes it) the material the caller set
+				bUnreal = 1;	// the material the caller set (a shadow's render interface: UnShadowProjector.cpp)
 				if( !CurrentState->NumMaterialPasses )
 					continue;
 			}

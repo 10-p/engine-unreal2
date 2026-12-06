@@ -1150,6 +1150,19 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   keeps the stock's mapping (the retail Core has no `GIsOpenGL`) (`Engine/Src/UnRenderUtil.cpp`). XMP: the canvas, as
   it was; the clear, the same.
 
+- Characters' shadows showed the character itself, in its own colours, as a projector would cast it (M09B: the
+  mercenary behind the first door, from 1204.3 14506.2 92.0). The shadow's render interface
+  (`FShadowBitmapRenderInterface`, `Engine/Src/UnShadowProjector.cpp`) passed the Golem draw on unchanged, so the
+  device drew every batch with the batch's own material into the shadow's target, where every other draw there gets
+  the shadow's grey with its darkness in the alpha. The stock wrapper's slot 31 (stock 0x1042b4e0, in the vtable at
+  0x10534ff8 that `UShadowBitmapMaterial::Get`, stock 0x1042c240, gives its render interface) sets the shadow's
+  material (`SetMaterial(NULL,NULL,NULL)`) and passes the draw on with flag 1, which the device's `DrawGolemMesh`
+  already honoured (every batch with the caller's material). The wrapper now does the same in every build, the
+  stock-ABI build included (it is the stock code). The device's comment that the stock engine never passes flag 1 is
+  corrected (`OpenGLGolem.cpp`). Checked in the web build at that spot: the door showed the mercenary's helmet and
+  armour before, a dark silhouette after; `GLGOLEMDEBUG` logs the shadow's draws with flags 0x1 and the caller's
+  material. XMP: no Golem.
+
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
 Reference: the stock retail `ALAudio.dll`, decompiled whole into `analysis/ghidra/ALAudio.dll.c` (its own Ghidra

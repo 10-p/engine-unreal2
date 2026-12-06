@@ -361,7 +361,7 @@ public:
 		RI->DrawPrimitive(PrimitiveType,FirstIndex,NumPrimitives,MinIndex,MaxIndex);
 	}
 
-	// (Retail only: Legend's dynamic streams and the Golem mesh draw; passed on as they come.)
+	// (Retail only: Legend's dynamic streams, passed on as they come, and the Golem mesh draw.)
 	virtual INT LockDynamicStreamEx( TArray<FVertexStream*>* Streams, INT FirstVertex, INT NumVertices, TArray<BYTE*>* OutData, UBOOL* OutDiscarded, UBOOL bNoOverwrite )
 	{
 		return RI->LockDynamicStreamEx( Streams, FirstVertex, NumVertices, OutData, OutDiscarded, bNoOverwrite );
@@ -377,9 +377,12 @@ public:
 		RI->SetVertexShaderEx( Shader, Streams );
 	}
 
+	// Stock 0x1042b4e0: every batch of the mesh drawn in the shadow's colour, the material set here (flag 1: the
+	// device draws each batch with the caller's material instead of the batch's own).
 	virtual void DrawGolemMesh( class ULegendMeshInstance* Instance, FLOAT Detail, FVector LightDirection, DWORD Flags, INT* OutTriangles )
 	{
-		RI->DrawGolemMesh( Instance, Detail, LightDirection, Flags, OutTriangles );
+		SetMaterial( NULL, NULL, NULL );
+		RI->DrawGolemMesh( Instance, Detail, LightDirection, Flags | 1, OutTriangles );
 	}
 
 	virtual void SetPointSprite( UBOOL EnablePointSprite )
