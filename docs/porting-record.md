@@ -2458,3 +2458,12 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   listener ahead of SDL's); any other target, and the canvas before its box is written, are asked of the main thread
   as before. The goals spec's menu moves (NEW GAME, NORMAL, then the title cut-scene) still land: some 300 pointer
   events answered from memory and none asked. UT2004 and UC2 use the same SDL2 port and can take the same code.
+- The precache's back buffer cleared, 2026-12-06. On the web the owner saw, at a map's start, a frame or a few of the
+  world and the weapon in the default material, which UT2004 and UC2 never show. The precache's first pass draws the
+  level from the player's view with the default material (`PRECACHE_VertexBuffers`) and its second draws every
+  material as a 1x1 tile, so the back buffer keeps that picture (UT2004's second pass draws the scene in its own
+  materials); a frame clears depth only before it draws, and the web's back buffer keeps its pixels from one frame to
+  the next, so a loading bar presented on what is there, or a part of a frame not drawn over, shows it. The second
+  pass now clears it to black. Not caught on film (m01a at about 30 shots a second, before and after), so the cause is
+  the code's, not a picture's. A combat test run since (m01a, the driver's shader cache empty, every enemy class
+  summoned first, a minute of fire, weapon changes and waves): after its first 4 s no 2 s had a frame above 27 ms.

@@ -1770,6 +1770,12 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 					if( !It->IsIn(UObject::GetTransientPackage()) )
 						FCanvasUtil(Viewport,Viewport->RI).DrawTile(0,0,1,1,0,0,1,1,1,*It,FColor(255,255,255,255));
 
+				// The first pass leaves the level drawn with the default material in the back buffer, and a frame
+				// clears only depth before it draws: cleared here, a part of the next frames that is not drawn over,
+				// or a loading bar presented on what is there, shows black instead of that (a web page's back buffer
+				// keeps its pixels from frame to frame). UT2004's last pass draws the scene in its own materials.
+				Viewport->RI->Clear( 1, FColor(0,0,0), 1, 1.0f, 1, ~DEPTH_COMPLEXITY_MASK(Viewport) );
+
 				Viewport->Unlock();
 			}
 
