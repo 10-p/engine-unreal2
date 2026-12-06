@@ -10,6 +10,7 @@
 #include "UnNet.h"
 #include "UnLinker.h"
 #include "FTimerManager.h"
+#include "UnUIScale.h"
 
 #include "SafeBuild.h"	// IP_Checking support. (requires wsock32.lib)
 
@@ -515,6 +516,18 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			Ar.Logf( TEXT("Open failed: %s"), *Error );
 		return 1;
 	}
+#if U2_RETAIL
+	else if( ParseCommand( &Str, TEXT("UISCALE") ) )
+	{
+		// The UI scale (UnUIScale.h): UISCALE <n> sets and saves it (0: by the viewport's height); either way the
+		// setting is printed (the HUD options' UI Scale reads it).
+		FString Value;
+		if( ParseToken( Str, Value, 0 ) )
+			ufrontSetUIScale( appAtof( *Value ) );
+		Ar.Logf( TEXT("%g"), ufrontUIScaleSetting() );
+		return 1;
+	}
+#endif
 	else if( ParseCommand( &Str, TEXT("START") ) )
 	{
 		FString Error;

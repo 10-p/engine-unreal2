@@ -1,0 +1,30 @@
+--- a/System/U2Menus.int
++++ b/System/U2Menus.int
+@@ -70,6 +70,7 @@
+ OptionDescriptionGame Difficulty=Game Difficulty:
+ OptionDescriptionRagdollDetail=Ragdoll Hits Detail:
+ OptionDescriptionRagdollDeaths=Max Ragdoll Deaths:
++OptionDescriptionUIScale=UI Scale:
+ OptionDescriptionRagdollCleanup=Ragdoll Cleanup Seconds:
+ OptionDescriptionActorDetail=Actor Detail:
+ OptionDescriptionFluidSurfaceDetail=FluidSurface Detail:
+@@ -192,6 +193,10 @@
+ RagdollLow=Low
+ RagdollMedium=Medium
+ RagdollHigh=High
++UIScaleAuto=Auto
++UIScale1=1x
++UIScale2=2x
++UIScale3=3x
+ FluidHigh=High
+ FluidLow=Low
+ ActorDetailLow=Low
+@@ -276,7 +281,7 @@
+ MouseOver_HUD_03=Check this box to enable crosshair effects.
+ MouseOver_HUD_04=Check this box to enable subtitles.
+ MouseOver_HUD_05=Check this box to automatically display mission objectives.
+-MouseOver_HUD_06=
++MouseOver_HUD_06=Choose how large the HUD, menus and console are drawn -- Auto is 2x from 4K and 3x at 8K.
+ MouseOver_HUD_07=
+ MouseOver_HUD_08=
+ MouseOver_HUD_09=
