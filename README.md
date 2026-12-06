@@ -120,7 +120,8 @@ functions exported under Visual C++ 7's block numbers; an `FString` passed throu
 ## Checks
 
 Both launchers take the test run (`Source/Engine/Inc/UnLaunchTest.h`): `-TESTRUN` fixes every tick at 1/30 s and the
-random seed, `-TESTSHOTS=<ticks>` takes screenshots, `-TESTEXEC=<tick>:<command>` runs a console command,
+random seed, `-TESTSHOTS=<ticks>` takes screenshots, `-TESTEXEC=<tick>:<command>` runs a console command (and
+`KEY <n>` presses input key n for one tick, `KEYHOLD <n> <ticks>` holds it, as a walk needs),
 `-TESTEXIT=<tick>` ends the run and logs the generator's next number. `tools/test/ab.py` gives two builds the same
 test run on private Xvfb displays (`tools/test/xrun.sh`; a `.exe` under wine) and fails when a shot differs by more
 than a threshold or when the two runs end on different random numbers; `tools/test/map-ab.sh` and `save-ab.sh` do the
