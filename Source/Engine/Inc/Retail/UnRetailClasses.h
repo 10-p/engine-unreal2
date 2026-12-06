@@ -152,6 +152,12 @@ public:
 	virtual QWORD GetCacheId();
 	virtual INT GetRevision();
 
+	// A render target, not a texture: the stock table answers GetTextureInterface (slot 4) with NULL and
+	// GetRenderTargetInterface (slot 6) with the object itself (Engine.dll 0x10302220, 0x103010e0). FRenderTarget
+	// adds nothing to FBaseTexture, so the object serves as one.
+	virtual FTexture* GetTextureInterface() { return NULL; }
+	virtual FRenderTarget* GetRenderTargetInterface() { return (FRenderTarget*)(FBaseTexture*)this; }
+
 	virtual INT GetWidth();
 	virtual INT GetHeight();
 	virtual INT GetFirstMip();

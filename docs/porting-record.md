@@ -2389,3 +2389,9 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (slots 4 and 6); nothing in the game's content or scripts creates a URenderTarget. Not ported: IpDrv's
   `UMasterServerCommandlet` and `UUpdateServerCommandlet` (Legend's server tools; no source). m01a to tick 530 ends on
   the same random state (32610) with no script warning.
+- FStaticRenderTarget matched to the stock, 2026-12-06. Its stock table answers GetTextureInterface (slot 4) with
+  NULL and GetRenderTargetInterface (slot 6) with the object itself (`xor eax,eax` at 0x10302220, `mov eax,ecx` at
+  0x103010e0); ours inherited FTexture's answers, the other way round. FRenderTarget adds nothing to FBaseTexture, so
+  the object serves as one, as in the stock; a renderer now takes a URenderTarget for a render target. Nothing in the
+  game creates one. `vtables.py --compare` Engine: 311 classes with the stock's tables, none differing; m01a to tick
+  530 unchanged (32610).
