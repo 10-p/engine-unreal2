@@ -56,6 +56,11 @@ engine-uc2, a port of the same engine generation (`tools/dev/merge-port.py`); th
   viewport's pixels. `[ufront.UIScale]` (Engine/Config/README.md).
 * **Cheats on**: `DefUser.ini` enables the game's own cheats (`god`, `ghost`, `fly`, `walk`, `summon`,
   `playersonly`, ...) from the first start, as the retail console command `BeMyMonkey` does (Engine/Config/README.md).
+* **Paste**: Ctrl+V (Ctrl+Shift+V too) and Shift+Insert type the clipboard's text where typed characters go (the
+  console's line, the menus' text fields), as the keys type it: Latin-1 without control characters, at most 1024
+  characters. Natively and on Android the keys read the system clipboard (SDL); on the web the page's paste event
+  brings the text (no permission prompt), typed after the key events before it (`Source/SDL2Drv/Src/SDL2Viewport.cpp`,
+  `SDL2Paste.js`).
 * **Conversations and speech in the game's language**: in a language other than `int` (`[Engine.Engine] Language`)
   a dialog folder is read from `Dialog/<language>/<folder>` when that holds dialog files, and each voice line from
   `Voice/<language>/<path>` when that file is there, else the English one (`Source/U2Dialog/Src/ImportDialog.cpp`,

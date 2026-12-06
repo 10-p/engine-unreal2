@@ -1789,6 +1789,79 @@ void USDL2Viewport::TypeKey( INT Char )
     unguard;
 }
 
+// The most characters one paste types: more than any text field of the game holds, and a bound on the work a
+// clipboard of any size can cause.
+#define PASTE_MAX_CHARACTERS 1024
+
+//
+// Pasted text (UTF-8; NULL: none), typed as the keys type it: each Latin-1 character but the control characters, at
+// most PASTE_MAX_CHARACTERS, through TypeKey, so it goes where typed characters go (the console's line, the menus'
+// text fields: the UI console's key listeners) and nowhere when nothing takes typing. The text is never logged.
+//
+void USDL2Viewport::TypePaste( const char* Utf8 )
+{
+    guard(USDL2Viewport::TypePaste);
+    INT Typed = 0;
+    for( const BYTE* p = (const BYTE*)(Utf8 ? Utf8 : ""); *p && Typed < PASTE_MAX_CHARACTERS; )
+    {
+        INT Char = *p++;
+        if( Char >= 0xc0 && Char < 0xe0 && (*p & 0xc0) == 0x80 )
+            Char = ((Char & 0x1f) << 6) | (*p++ & 0x3f);
+        else if( Char >= 0x80 )
+        {
+            // Outside Latin-1 (or malformed): skip the sequence.
+            while( (*p & 0xc0) == 0x80 )
+                p++;
+            continue;
+        }
+        if( Char < 0x20 || Char == 0x7f )
+            continue;
+        TypeKey( Char );
+        Typed++;
+    }
+    unguard;
+}
+
+#if !defined(__EMSCRIPTEN__)
+// The keys that paste: Ctrl+V (Ctrl+Shift+V too) and Shift+Insert, with neither Alt nor the system key.
+static UBOOL IsPasteKey( const SDL_Keysym& K )
+{
+    UBOOL Ctrl = (K.mod & KMOD_CTRL) != 0, Shift = (K.mod & KMOD_SHIFT) != 0;
+    if( K.mod & (KMOD_ALT|KMOD_GUI) )
+        return 0;
+    return (K.sym == SDLK_v && Ctrl) || (K.sym == SDLK_INSERT && Shift && !Ctrl);
+}
+#endif
+
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+#include <pthread.h>
+
+// SDL2Paste.js: the page's paste events go to Callback on Thread with the pasted text (UTF-8, NUL-terminated), cut to
+// what MaxChars typed characters can need.
+extern "C" void u2_web_listen_paste( bool (*Callback)( int EventType, void* Text, void* UserData ), pthread_t Thread,
+    int MaxChars );
+
+// The UTF-8 text of each paste the page handed over since the last UpdateInput. Only the engine's thread touches it:
+// the pastes arrive on it through Emscripten's proxying queue, as its key events do.
+static TArray<FString> GWebPastes;
+
+static bool WebPasteArrived( int EventType, void* Text, void* UserData )
+{
+    new(GWebPastes) FString( (const ANSICHAR*)Text );
+    return 0;
+}
+
+//
+// The page's paste events, typed by UpdateInput (USDL2Client::Init, on the engine's thread).
+//
+void USDL2Viewport::ListenWebPastes()
+{
+    guard(USDL2Viewport::ListenWebPastes);
+    u2_web_listen_paste( WebPasteArrived, pthread_self(), PASTE_MAX_CHARACTERS );
+    unguard;
+}
+#endif
+
 //
 // Update input: SDL's events (stock UWindowsViewport::UpdateInput 0x11104430 reads DirectInput's mouse; the keys
 // come through the window procedure, 0x11105c60).
@@ -1899,6 +1972,16 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             // The control characters WM_CHAR follows these keys with (SDL's text input has only printable ones).
             if( Key == IK_Backspace || Key == IK_Tab || Key == IK_Escape )
                 TypeKey( Key );
+#if !defined(__EMSCRIPTEN__)
+            // The paste keys type the system clipboard after their press, which goes on as every press does. (On the
+            // web the page's paste event brings the text: below.)
+            if( IsPasteKey( Ev.key.keysym ) )
+            {
+                char* Clip = SDL_GetClipboardText();
+                TypePaste( Clip );
+                SDL_free( Clip );
+            }
+#endif
             break;
         }
 
@@ -2078,6 +2161,13 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             Actor->aLookUp += AndroidGyroAxis( PitchUnits, UnitsPerAxis );
         }
     }
+#endif
+
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+    // The page's pastes (Ctrl+V, Shift+Insert, the browser's menu), after the key events that came before them.
+    for( INT i=0; i<GWebPastes.Num(); i++ )
+        TypePaste( *GWebPastes(i) );
+    GWebPastes.Empty();
 #endif
 
     unguard;

@@ -983,6 +983,19 @@ Reference: the stock retail `WinDrv.dll`, decompiled whole into `analysis/ghidra
   30 ticks (253 degrees a second), at half tilt 106, up to the pitch limit; RT fires; Start opens the main menu, the
   stick moves the cursor onto LOAD GAME and A opens it, B goes back and B closes it; the left stick's X strafes right;
   D-pad up selects weapon 1.
+- PASTE: the console took no pasted text. The stock WinDrv never read the clipboard; engine-uc2's paste (its
+  `Source/SDL2Drv/Src/SDL2Paste.js`, `USDL2Viewport::Paste`) is the model, the target here being whatever takes
+  typed characters (the UI console's key listeners: the console's line, the menus' text fields) rather than a chosen
+  field. `USDL2Viewport::TypePaste` (#if U2_RETAIL, `SDL2Viewport.cpp`) types UTF-8 text through `TypeKey` as
+  `SDL_TEXTINPUT` does: Latin-1 without control characters, at most 1024 characters. Natively (and on Android) Ctrl+V,
+  Ctrl+Shift+V and Shift+Insert read `SDL_GetClipboardText` after their press, which goes on as every press does. On
+  the web SDL never sees the clipboard: `SDL2Paste.js` (linked with `--js-library`) listens to the page's paste event,
+  whose text needs no permission (the frontend's key guard leaves the paste keys' default to the browser), and hands
+  it to the engine's thread as Emscripten hands its input events (`_emscripten_run_callback_on_thread`); the viewport
+  types it after that frame's events (`USDL2Viewport::ListenWebPastes`, from `USDL2Client::Init`). A paste into a field
+  of the page's own stays the page's. Checked in the web build: m01a, the console open, a paste of a TELEPORT line
+  shows in the console's line and Enter runs it. Natively the keys were not exercised (a private Xvfb display gave the
+  game no key events); the path is SDL's clipboard read and the same typing. XMP: could (the same viewport).
 
 ## Rendering (OpenGLDrv, GL4ES): the retail render interface and Golem drawing
 

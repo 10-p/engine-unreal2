@@ -157,6 +157,11 @@ void USDL2Client::Init( UEngine* InEngine )
 
     // Enable text input events for console/chat.
     SDL_EventState(SDL_TEXTINPUT, SDL_ENABLE);
+#if U2_RETAIL && defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+    // A paste on the page comes as the page's paste event, whose text the page gives without asking for permission:
+    // the viewport types it (USDL2Viewport::TypePaste).
+    USDL2Viewport::ListenWebPastes();
+#endif
 
     // Initialize scancode-to-EInputKey mapping table.
     USDL2Viewport::InitKeyMap();

@@ -78,6 +78,8 @@ if(EMSCRIPTEN)
     "SHELL:--js-library ${_web_glue}/wasmfs-shim.js"
     "SHELL:--js-library ${_web_glue}/webgl-shim.js"
     "SHELL:--js-library ${_web_glue}/net-shim.js"
+    # The page's paste events, typed into the game's text fields (SDL2Drv).
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js"
     # The web inis (Engine/Config/web, tools/dev/sync-web-ini.py), from which the engine makes Unreal2.ini and
     # User.ini on a first start; the frontend's manifest leaves the game folder's own out.
     "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini@/System/Default.ini"
@@ -87,6 +89,7 @@ if(EMSCRIPTEN)
   set_property(TARGET SDLLaunch APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini ${CMAKE_SOURCE_DIR}/Engine/Config/web/DefUser.ini
     ${_web_glue}/wasmfs-shim.js ${_web_glue}/webgl-shim.js ${_web_glue}/net-shim.js
+    ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js
     ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs)
 
   # Emscripten's client-side vertex arrays (FULL_ES2) copy a draw through 2 MB temporary buffers; a level's large
