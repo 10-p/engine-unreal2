@@ -1672,6 +1672,16 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   ("invalid instruction"; the NDK's aarch64 clang and Emscripten's refuse it too). It is now x86 only (`__i386__` or
   `__x86_64__`). The stock-ABI target (`i686-pc-windows-msvc`) defines `__i386__`: `build.py --retail --files
   Launch.cpp Launch` before and after gives the same object but the COFF time stamp. XMP: the same.
+- A device (Retroid Pocket 6, Snapdragon 8 Gen 2, Android 13; armeabi-v7a): the script VM stopped in Entry's first
+  `EX_VectorConst` with SIGBUS (`BUS_ADRALN`). The code stores its operands with no padding, and 32-bit ARM's
+  floating-point, doubleword and multiple-register loads fault on an address not aligned for them (plain 32- and 16-bit
+  loads do not; the emulator's translation faults on none, so S9's runs could not see it). Every read of an operand in
+  the code goes through `ReadScriptCode<T>` (`Core/Inc/UnScript.h`: a copy; the cast under `U2_STOCK_ABI`, as Golem's
+  `GlmReadUnaligned`): `FFrame::Read*`, `P_GET_SKIP_OFFSET`, and in `Core/Src/UnCorSc.cpp` the bool variable's property,
+  the Unicode string constant's end, the range and vector constants. The script disassembler (`ucc make -disasm`,
+  `UStruct::SerializeExprDisasm`) keeps the stock reads. The engine's own SIGBUS handler hides the fault's address:
+  `adb shell setprop debug.unreal2.nofault 1` leaves the signal to the OS, whose crash dump with the backtrace goes to
+  logcat (tag DEBUG). XMP: the same.
 
 ## Web (Emscripten: the browser, through the frontend's page)
 
@@ -2335,6 +2345,16 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (an experiment, not kept) gives the stock's 314 with every state. Stock-ABI build: `exports.py` as before (Core,
   Fire, Legend, U2, U2AI, U2Dialog none missing; Engine 10, ParticleSystems 34, UI 58, the known lists),
   `--vtables` Engine.h 280 and Core.h 52 as the DLLs, `--layout` Engine.h 237 laid out as the game.
+- Devices (the owner's goal 5 of 2026-12-05: the two phones), 2026-12-05. `android-emu-test.sh` through an adb
+  shim naming the phone (`exec adb -s <serial> "$@"` first on PATH), the retail game pushed to `/sdcard/Unreal2`.
+  Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740, Android 13), armeabi-v7a: SIGBUS (`BUS_ADRALN`) in Entry's first
+  `EX_VectorConst` (above, "ARM"); with the VM's reads by copy: PASS (TutA up, the instructor's dialogue drawn,
+  alive at 180 s). Retroid Pocket 2+ (Unisoc T310, PowerVR GE8300, 1.8 GB, Android 9), armeabi-v7a: "MisingIni"
+  until the test granted the storage permissions (no All files access before Android 11), then the level line
+  missing from the end's log dump (logd expired the app's early lines); with both fixed in the test: PASS (TutA
+  up, the instructor's dialogue drawn, alive at 240 s). Native (GCC, build-native, the run tree made again): TutA to
+  its tick-4600 exit, the shots as before. Web (`wasm-perf` with the VM's reads by copy, the frontend's E2E for
+  unreal2): 83 passed, 16 skipped, 0 failed, as the run before it.
 
 ## Script patches: the native script compiler and the cooker
 
