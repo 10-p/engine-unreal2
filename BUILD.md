@@ -130,7 +130,11 @@ and the calls through untyped function pointers that a wasm build checks).
 ALAudio plays through OpenAL Soft (`10-p/openal-soft-web`): on Linux `libopenal.so.1` beside the program, on Android
 `libopenal.so` in the APK (OpenSL ES). It is loaded when the audio device starts, after the engine's allocator
 exists. `[ALAudio.ALAudioSubsystem] UseHRTF` (off when absent) asks OpenAL Soft for HRTF, or for none, when ALAudio
-makes its context; the log says what was asked and what the library did (`ALAudio: HRTF is ACTIVE`). The game's DirectMusic music (`Music/*.con`) plays through U2Music (`Thirdparty/U2Music`), a portable player
+makes its context; the log says what was asked and what the library did (`ALAudio: HRTF is ACTIVE`).
+`[ALAudio.ALAudioSubsystem] UseEAX` (True in the shipped inis; the game's Options > Audio "EAX 3.0" box sets it and
+restarts the audio) uses OpenAL Soft's EAX 3.0, built in on every target (`ALSOFT_EAX`): each zone's reverb from its
+I3DL2 listener and the occlusion of sounds, as the retail game on an EAX card; the log says `ALAudio: using EAX`.
+`Thirdparty/OpenAL/Inc/eax.h` spells its properties `int`, the 32 bits OpenAL Soft reads on every ABI. The game's DirectMusic music (`Music/*.con`) plays through U2Music (`Thirdparty/U2Music`), a portable player
 of the containers' scripts, segments and waves, fed to ALAudio as a stream (`U2_PORTABLE_MUSIC=1` on Engine).
 
 ### Render devices

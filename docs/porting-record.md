@@ -2482,6 +2482,16 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   the meshes between that and the cone (characters, the first-person weapon) took light native OpenGL gives them none
   of. Seen on m01b under Light76/Light77: `TELEPORT 5288.0 -1838.0 -304.3 16836 0`, the weapon darker with the fix and
   the level unchanged. The engine takes the fix at its next configure (`GL4ES_GIT_TAG "ufront"`).
+- EAX on every target and on by default, 2026-12-07. OpenAL Soft (the ufront fork, `ALSOFT_EAX` on Linux, Android
+  and the web) offers EAX 3.0, but `ALAudioRetail.cpp` compiled its EAX code on Windows only and the retail
+  `Default.ini` had `UseEAX=False`. It now defines `__EAX__` everywhere, as engine-ut2004 did (its 2.61): the property
+  sets' GUIDs are the file's own `static const` objects, since the web links openal-soft, which defines objects of
+  the same names, into the program (wasm-ld: duplicate symbol); `eax.h` spells its `long` fields `int`, since
+  openal-soft reads 32 bits on every ABI, and `static_assert`s hold the sizes. A test program against openal-soft's
+  null device took the listener and an occlusion back unchanged on x86_64 and i386; with the old header, x86_64
+  (the layout of Android arm64) got "Unsupported property set id" for every call. The three default inis have
+  `UseEAX=True`. On the web a combat run in m01b logs `ALAudio: using EAX` with no openal-soft error, and the mixer's
+  worst chunk took 1.66 ms with EAX and 1.67 without.
 - The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
   every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
   `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at

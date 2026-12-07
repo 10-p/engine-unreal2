@@ -68,6 +68,9 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `ReduceMouseLag`, `UseHardwareGamma` False. `[GL4ESDrv.GL4ESRenderDevice] AsyncShaders` (the web, read at the start;
   no file names it, so False: the launcher's Advanced "Async shader compilation" seeds it) has gl4es build new
   fixed-function programs in the background (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`).
+- `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives
+  every target the zones' reverb and the sounds' occlusion (BUILD.md "Audio and music"). An `Unreal2.ini` made
+  before keeps its own value; the game's Options > Audio "EAX 3.0" box changes it.
 
 `DefUser.ini` is the retail game's file (LF line endings) with the game pad's bindings in `[Engine.Input]` in place of
 the retail file's commented-out joystick lines: `Joy1` to `Joy9`, `Joy11`, `Joy12`, `JoyX`, `JoyY`, `JoyU`, `JoyV`
