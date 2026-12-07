@@ -2474,6 +2474,14 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   new set of lights is a new program it waits for, skipped. `GL4ESDrv.cpp` now reads
   `[GL4ESDrv.GL4ESRenderDevice] AsyncShaders` (False when absent) and sets `LIBGL_ASYNCPROGRAMS` from it at its start;
   the launcher's Advanced "Async shader compilation" (ufront target data `asyncShaders`) seeds the key.
+- Spot lights keep their cone on the web and Android, 2026-12-07 (gl4es `ufront` 5b16452, no change here). gl4es
+  refreshed a program's cached spot cutoff cosine only when the cutoff had NOT changed, so it stayed 0 and every spot
+  lit the whole half-space in front of it, faded only by its exponent: `OpenGLRenderInterface.cpp`'s retail-D3D cone
+  (43.4 degrees for the default LightCone 128, 12.3 for 9) was lost. The engine hands a spot to an actor whose centre
+  lies within acos((1 - LightCone/256)^2) of its axis (`UnRenderVisibility.cpp` CalcSortKey; 75.5 degrees for 128), so
+  the meshes between that and the cone (characters, the first-person weapon) took light native OpenGL gives them none
+  of. Seen on m01b under Light76/Light77: `TELEPORT 5288.0 -1838.0 -304.3 16836 0`, the weapon darker with the fix and
+  the level unchanged. The engine takes the fix at its next configure (`GL4ES_GIT_TAG "ufront"`).
 - The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
   every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
   `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at
