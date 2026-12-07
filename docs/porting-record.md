@@ -2469,6 +2469,11 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
     from it). It does not reach programs an engine builds itself (UC2's `UC2GLFFProgram`, this engine's lightmap
     programs), gl4es's variants of them, nor ARB-program states: those are built as before. UT2004 also asks
     `glGetError` every frame (`UGL4ESRenderDevice::Unlock`), the synchronous wait this engine skips on the web.
+- Async shader compilation as a setting, off by default, 2026-12-07. With it on, the owner found the weapon blinking too
+  often to keep it so: its lighting changes all the time (muzzle flashes, projectiles, the level's lights), and each
+  new set of lights is a new program it waits for, skipped. `GL4ESDrv.cpp` now reads
+  `[GL4ESDrv.GL4ESRenderDevice] AsyncShaders` (False when absent) and sets `LIBGL_ASYNCPROGRAMS` from it at its start;
+  the launcher's Advanced "Async shader compilation" (ufront target data `asyncShaders`) seeds the key.
 - The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
   every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
   `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at

@@ -131,11 +131,16 @@ static void InitGL4ES()
 	// workaround on by itself for ARM and Imagination GPUs, and its check can index the bound textures out of range.
 	setenv( "LIBGL_FBOUNBIND",		"0", 1 );
 #if defined(__EMSCRIPTEN__)
-	// A new fixed-function program is built in the background and the draws that need it are skipped until it is,
-	// instead of the frame waiting on the browser's GPU process for each one: the lit meshes' light combinations make
-	// new programs all through a level. gl4es does so where it can tell a link is done without waiting for it (its
-	// USAGE.md), and builds as before elsewhere.
-	setenv( "LIBGL_ASYNCPROGRAMS",	"1", 1 );
+	// [GL4ESDrv.GL4ESRenderDevice] AsyncShaders (False when absent; the launcher's "Async shader compilation"): a new
+	// fixed-function program is built in the background and the draws that need it are skipped until it is, instead of
+	// the frame waiting on the browser's GPU process for each one (the lit meshes' light combinations make new programs
+	// all through a level). gl4es does so where it can tell a link is done without waiting for it (its USAGE.md).
+	{
+		UBOOL AsyncShaders = 0;
+		GConfig->GetBool( TEXT("GL4ESDrv.GL4ESRenderDevice"), TEXT("AsyncShaders"), AsyncShaders );
+		setenv( "LIBGL_ASYNCPROGRAMS", AsyncShaders ? "1" : "0", 1 );
+		debugf( NAME_Init, TEXT("GL4ESDrv: async shader compilation %s"), AsyncShaders ? TEXT("on") : TEXT("off") );
+	}
 #endif
 #if defined(__ANDROID__)
 	// The Android emulator's OpenGL ES translator advertises GL_EXT_texture_format_BGRA8888 and then uploads BGRA
