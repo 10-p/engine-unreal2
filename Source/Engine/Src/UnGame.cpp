@@ -2209,8 +2209,7 @@ static FString UfrontSaveDateNow()
 	}
 	return Date;
 }
-// At start: a slot whose file is gone loses its name, a save made before the names were kept gets one (its
-// Description read the Load page's way, its loader reset after), and every slot has its line.
+// At start: a slot whose file is gone loses its row, and every slot has its line.
 static void UfrontSyncSaveSlotNames()
 {
 	guard(UfrontSyncSaveSlotNames);
@@ -2218,24 +2217,13 @@ static void UfrontSyncSaveSlotNames()
 	{
 		FString Name;
 		UBOOL Known = GConfig->GetString( TEXT("ufront.SaveGames"), *UfrontSaveSlotKey(Slot), Name );
-		if( !UfrontSaveSlotExists(Slot) )
+		if( !Known )
+			UfrontSetSaveSlotName( Slot, TEXT("") );
+		else if( Name.Len() && !UfrontSaveSlotExists(Slot) )
 		{
-			if( Name.Len() || !Known )
-				UfrontSetSaveSlotName( Slot, TEXT("") );
-			continue;
+			UfrontSetSaveSlotName( Slot, TEXT("") );
+			debugf( NAME_Log, TEXT("ufront: save slot %i has no file: its row is cleared"), Slot );
 		}
-		if( Name.Len() )
-			continue;
-		ULevelDesc* Desc = (ULevelDesc*)UObject::StaticLoadObject( ULevelDesc::StaticClass(), NULL,
-			*FString::Printf(TEXT("Save%i.Description"),Slot), NULL, LOAD_NoWarn | LOAD_Quiet, NULL );
-		if( Desc )
-		{
-			UfrontSetSaveSlotName( Slot, *UfrontSaveSlotRow(Slot, Desc->MapName, Desc->SaveDate) );
-			debugf( NAME_Log, TEXT("ufront: save slot %i named from its description: \"%s\""), Slot, *UfrontSaveSlotName(Slot) );
-			UObject::ResetLoaders( Desc->GetOuter(), 0, 1 );
-		}
-		else
-			UfrontSetSaveSlotName( Slot, *UfrontSaveSlotRow(Slot, FString::Printf(TEXT("Saved game %i"),Slot), TEXT("")) );
 	}
 	GConfig->Flush( 0 );
 	unguard;
@@ -2247,7 +2235,12 @@ static void UfrontNameSaveSlot( ULevel* Level, INT Slot )
 	if( Slot < 0 || Slot >= UFRONT_SAVE_SLOTS )
 		return;
 	if( Slot == 0 )
-		UfrontSetSaveSlotName( 1, *UfrontSaveSlotName(0) );
+	{
+		FString Previous = UfrontSaveSlotName( 0 );
+		UfrontSetSaveSlotName( 1, *Previous );
+		if( Previous.Len() )
+			debugf( NAME_Log, TEXT("ufront: save slot 1 is \"%s\" (the previous quick save)"), *Previous );
+	}
 	FString MapName;
 	ULevelDesc* Desc = Level->GetLevelDesc();
 	if( Desc && Desc->MapName.Len() )
