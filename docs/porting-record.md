@@ -2492,6 +2492,16 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (the layout of Android arm64) got "Unsupported property set id" for every call. The three default inis have
   `UseEAX=True`. On the web a combat run in m01b logs `ALAudio: using EAX` with no openal-soft error, and the mixer's
   worst chunk took 1.66 ms with EAX and 1.67 without.
+- Spot lights in cut-scenes on the web and Android, 2026-12-08 (gl4es `ufront` 238ed62, no change here). M03B1's
+  intro: from 1:22 the landing ship (AtlantisDropshipBIG0, lit by hardware lights) turned white on the web, where the
+  retail game and the native build keep it dim blue. The ship flies into the pad's spotlights (Spotlight7/8,
+  LE_Spotlight, LightCone 24, brightness 255); leaving those two out of `SetLight` gave a normal ship, and the native
+  build (OpenGLDrv on Mesa's llvmpipe, `-TESTSHOTS`) drew it right with the same lights, so the difference was
+  gl4es's. During a letterboxed cut-scene `FLevelSceneNode` sets `Viewport->ScaleY = CinematicsRatio` and rebuilds the
+  view matrix (`UnRender.cpp`), so camera space is stretched and a spot direction reaches GL longer than 1 (gl4es
+  measured 1.56-1.57). GL's lighting normalizes the spot direction; gl4es's fixed-function shader did not, so the
+  falloff was pow(1.57 cos, 26) for these narrow spots. gl4es now normalizes it (its commit gives the camera's zoom
+  as the stretch's cause; it is the letterbox's ratio). The web's M03B1 frames at the landing match native's.
 - The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
   every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
   `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at
