@@ -52,6 +52,13 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   viewport's pixels as the stock game does. The canvas stays at least 640x480. An ini without the section runs on 0;
   `-ini:System:[ufront.UIScale]:UIScale=1` turns it off for one start. With `-UFRONTLOG` the log has the value and a
   `[UIScale]` line for each viewport size.
+- `[ufront.SaveGames]` is the engine's own, written, never read for play (`Source/Engine/Src/UnGame.cpp`): `SlotNames[0]`
+  to `SlotNames[9]`, each save slot's row as the Load page shows it (the map's name and the save's date, `QuickSave:`
+  before slots 0 and 1, the quick save and the one before it), blank for a slot with no `Save/Save<n>.usa`. The engine
+  sets a slot's row after each `SaveGame <n>` and, at its start, blanks a slot whose file is gone and names a save that
+  has none from the save's own description (`Save<n>.Description`, read as the Load page reads it). ufront's launcher
+  lists the saves from it before the engine runs. A `-TESTRUN` start writes no ini (`UnLaunchTest.h` detaches both),
+  so a test run's saves are named only by a later start.
 - The options menus' settings start at their highest where the retail file has less (the menus: `UIScripts/U2Menus.ui`,
   their setters `U2.CodeMonkey`): `[Engine.LevelInfo] ObjectPoolPrecacheList` has 16 shadow bitmaps (Max Visible
   Shadows); `[SDL2Drv.SDL2Client]` `ShadowResolution=512` (Ultra High), `ShadowCullDistance=4096`,

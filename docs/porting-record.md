@@ -2502,6 +2502,16 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   measured 1.56-1.57). GL's lighting normalizes the spot direction; gl4es's fixed-function shader did not, so the
   falloff was pow(1.57 cos, 26) for these narrow spots. gl4es now normalizes it (its commit gives the camera's zoom
   as the stretch's cause; it is the letterbox's ratio). The web's M03B1 frames at the landing match native's.
+- Save slot names for the launcher, 2026-12-08. ufront's launcher lists a game's saves from its ini before the engine
+  runs (Unreal 1 and OldSkool name their slots in config arrays); this game keeps a save's summary inside the file,
+  the level's `Description` (a LevelDesc: map name, date, health...), which the Load page reads with
+  `DynamicLoadObject("Save<n>.Description")`. `UnGame.cpp` now copies the Load page's row into
+  `[ufront.SaveGames] SlotNames[0..9]` (Engine/Config/README.md): after each successful `SaveGame <n>` (the quick
+  save's old row moving to slot 1 with its file), and at the start, where a slot whose file is gone is blanked and a
+  save without a row is named from its description the Load page's way, its loader reset after. Natively: a save made
+  before the rows (a blank `SlotNames[3]`) was named "Hell - Descent" at the start, and the same start's
+  `m01a?load=3` loaded it (`Possessed PlayerPawn: ... Save3.`). A `-TESTRUN` start writes no ini (the test harness
+  detaches it), so the rows a save writes are seen in normal starts only.
 - The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
   every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
   `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at
