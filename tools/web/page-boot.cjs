@@ -75,7 +75,9 @@ async function serving() {
     }
     const profile = fs.mkdtempSync(path.join(W, '.cache', 'web-boot-profile-'));
     const context = await chromium.launchPersistentContext(profile, {
-        headless: true,
+        // As the E2E launches: the GPU args carry --headless=new, the browser that keeps the pointer unlocked, so
+        // moves and clicks reach the menus as the mouse; headless: true is the headless shell, which locks it.
+        headless: false,
         args: GPU_LAUNCH_ARGS,
         viewport: { width: VW, height: VH },
     });

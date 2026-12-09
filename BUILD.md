@@ -404,7 +404,8 @@ tools/web/page-serve.sh         # serves it: http://localhost:24781/
   the frontend's file and dependency manifests, its bundles and app, and assembles `serve-web-unreal2` in the
   frontend (`U2_RETAIL_GAME`, `U2_FRONTEND`, `U2_ARTIFACT`, `U2_DEBUG_ARTIFACT` name other folders);
   `page-serve.sh [port] [--tls]` serves it; `page-boot.cjs` boots it in headless Chromium on the GPU, presses Start
-  and runs scripted steps (keys, the mouse, console commands, pictures), its header lists them. The frontend's own
+  and runs scripted steps (keys, the mouse, console commands, pictures), its header lists them; it launches the
+  browser as the E2E does, so the pointer stays unlocked and the mouse steps drive the menus. The frontend's own
   E2E (`packages/e2e/unreal2-wasm-*.spec.js`) is the check of a build.
 
 ## Layout
