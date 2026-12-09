@@ -10,6 +10,7 @@
 #include "UnNet.h"
 #include "UnLinker.h"
 #include "FTimerManager.h"
+#include "UnUIScale.h"
 
 #include "SafeBuild.h"	// IP_Checking support. (requires wsock32.lib)
 
@@ -271,6 +272,10 @@ static FString GEngineHeader;
 ENGINE_API void DMSendEvents( ULevel* Level );
 ENGINE_API void DMShutdown();
 
+#if U2_RETAIL
+static void UfrontSyncSaveSlotNames();
+#endif
+
 void UGameEngine::Init()
 {
 	guard(UGameEngine::Init);
@@ -328,6 +333,10 @@ void UGameEngine::Init()
 			else
 				LevelLoadingController = (APlayerController*)GEntry->SpawnActor( APlayerController::StaticClass(), NAME_None, FVector(0,0,0), FRotator(0,0,0) );
 		}
+#if U2_RETAIL
+		// The save slots' names for the launcher, in step with the files.
+		UfrontSyncSaveSlotNames();
+#endif
 	}
 
 	// Create default URL.
@@ -515,6 +524,18 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			Ar.Logf( TEXT("Open failed: %s"), *Error );
 		return 1;
 	}
+#if U2_RETAIL
+	else if( ParseCommand( &Str, TEXT("UISCALE") ) )
+	{
+		// The UI scale (UnUIScale.h): UISCALE <n> sets and saves it (0: by the viewport's height); either way the
+		// setting is printed (the HUD options' UI Scale reads it).
+		FString Value;
+		if( ParseToken( Str, Value, 0 ) )
+			ufrontSetUIScale( appAtof( *Value ) );
+		Ar.Logf( TEXT("%g"), ufrontUIScaleSetting() );
+		return 1;
+	}
+#endif
 	else if( ParseCommand( &Str, TEXT("START") ) )
 	{
 		FString Error;
@@ -1757,6 +1778,12 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 					if( !It->IsIn(UObject::GetTransientPackage()) )
 						FCanvasUtil(Viewport,Viewport->RI).DrawTile(0,0,1,1,0,0,1,1,1,*It,FColor(255,255,255,255));
 
+				// The first pass leaves the level drawn with the default material in the back buffer, and a frame
+				// clears only depth before it draws: cleared here, a part of the next frames that is not drawn over,
+				// or a loading bar presented on what is there, shows black instead of that (a web page's back buffer
+				// keeps its pixels from frame to frame). UT2004's last pass draws the scene in its own materials.
+				Viewport->RI->Clear( 1, FColor(0,0,0), 1, 1.0f, 1, ~DEPTH_COMPLEXITY_MASK(Viewport) );
+
 				Viewport->Unlock();
 			}
 
@@ -2125,6 +2152,111 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	Saving the game.
 -----------------------------------------------------------------------------*/
 
+#if U2_RETAIL
+//
+// The save slots' names in the engine's ini: [ufront.SaveGames] SlotNames[0..9], one line a slot, blank for a slot with
+// no save, which the launcher's save list reads before the engine starts (ufront target data `saveGames`). The game
+// itself keeps a save's summary inside its file (the level's Description, a LevelDesc, which the Load page reads with
+// DynamicLoadObject("Save<n>.Description")); this is a copy of the row that page shows: slots 0 and 1, the quick save
+// and the one before it, read "QuickSave: <map>", the others "<map>", then the save's date.
+//
+#define UFRONT_SAVE_SLOTS 10
+static FString UfrontSaveSlotKey( INT Slot )
+{
+	return FString::Printf( TEXT("SlotNames[%i]"), Slot );
+}
+static FString UfrontSaveSlotName( INT Slot )
+{
+	FString Name;
+	GConfig->GetString( TEXT("ufront.SaveGames"), *UfrontSaveSlotKey(Slot), Name );
+	return Name;
+}
+static void UfrontSetSaveSlotName( INT Slot, const TCHAR* Name )
+{
+	GConfig->SetString( TEXT("ufront.SaveGames"), *UfrontSaveSlotKey(Slot), Name );
+}
+static UBOOL UfrontSaveSlotExists( INT Slot )
+{
+	TCHAR Filename[256];
+	appSprintf( Filename, TEXT("%s") PATH_SEPARATOR TEXT("Save%i.usa"), *GSys->SavePath, Slot );
+	return GFileManager->FileSize( Filename ) > 0;
+}
+// A row as the Load page shows it: the quick saves' prefix, the map's name, the save's date.
+static FString UfrontSaveSlotRow( INT Slot, const FString& MapName, const FString& SaveDate )
+{
+	FString Row = MapName.Len() ? MapName : FString(TEXT("Untitled"));
+	if( SaveDate.Len() )
+		Row = Row + TEXT(", ") + SaveDate;
+	if( Slot <= 1 )
+		Row = FString(Localize( TEXT("CodeMonkey"), TEXT("QuickSaveText"), TEXT("U2"), NULL, 1 )) + TEXT(" ") + Row;
+	return Row;
+}
+// Now, in the game's date format (U2Menus.int [General] DateFormat), as CodeMonkey.ConstructDate writes a save's date.
+static FString UfrontSaveDateNow()
+{
+	INT Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec;
+	appSystemTime( Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec );
+	FString Date = Localize( TEXT("General"), TEXT("DateFormat"), TEXT("U2Menus"), NULL, 1 );
+	if( !Date.Len() )
+		Date = TEXT("YEAR.MONTH.DAY - HOUR:MINUTE:SECOND");
+	const TCHAR* Words[6]	= { TEXT("YEAR"), TEXT("MONTH"), TEXT("DAY"), TEXT("HOUR"), TEXT("MINUTE"), TEXT("SECOND") };
+	INT Values[6]			= { Year, Month, Day, Hour, Min, Sec };
+	for( INT i=0; i<6; i++ )
+	{
+		INT At = Date.InStr( Words[i] );
+		if( At >= 0 )
+			Date = Date.Left(At) + FString::Printf( TEXT("%02i"), Values[i] ) + Date.Mid( At + appStrlen(Words[i]) );
+	}
+	return Date;
+}
+// At start: a slot whose file is gone loses its row, and every slot has its line.
+static void UfrontSyncSaveSlotNames()
+{
+	guard(UfrontSyncSaveSlotNames);
+	for( INT Slot=0; Slot<UFRONT_SAVE_SLOTS; Slot++ )
+	{
+		FString Name;
+		UBOOL Known = GConfig->GetString( TEXT("ufront.SaveGames"), *UfrontSaveSlotKey(Slot), Name );
+		if( !Known )
+			UfrontSetSaveSlotName( Slot, TEXT("") );
+		else if( Name.Len() && !UfrontSaveSlotExists(Slot) )
+		{
+			UfrontSetSaveSlotName( Slot, TEXT("") );
+			debugf( NAME_Log, TEXT("ufront: save slot %i has no file: its row is cleared"), Slot );
+		}
+	}
+	GConfig->Flush( 0 );
+	unguard;
+}
+// After a save: its slot's name (the quick save's previous one, now in slot 1, keeps its own).
+static void UfrontNameSaveSlot( ULevel* Level, INT Slot )
+{
+	guard(UfrontNameSaveSlot);
+	if( Slot < 0 || Slot >= UFRONT_SAVE_SLOTS )
+		return;
+	if( Slot == 0 )
+	{
+		FString Previous = UfrontSaveSlotName( 0 );
+		UfrontSetSaveSlotName( 1, *Previous );
+		if( Previous.Len() )
+			debugf( NAME_Log, TEXT("ufront: save slot 1 is \"%s\" (the previous quick save)"), *Previous );
+	}
+	FString MapName;
+	ULevelDesc* Desc = Level->GetLevelDesc();
+	if( Desc && Desc->MapName.Len() )
+		MapName = Desc->MapName;
+	else if( Level->GetLevelInfo()->Title.Len() )
+		MapName = Level->GetLevelInfo()->Title;
+	else
+		MapName = Level->GetOuter()->GetName();
+	FString Row = UfrontSaveSlotRow( Slot, MapName, UfrontSaveDateNow() );
+	UfrontSetSaveSlotName( Slot, *Row );
+	GConfig->Flush( 0 );
+	debugf( NAME_Log, TEXT("ufront: save slot %i is \"%s\""), Slot, *Row );
+	unguard;
+}
+#endif
+
 //
 // Save the current game state to a file.
 //
@@ -2162,6 +2294,7 @@ void UGameEngine::SaveGame( INT Position )
 			appSprintf( Previous, TEXT("%s") PATH_SEPARATOR TEXT("Save%i.usa"), *GSys->SavePath, 1 );
 			GFileManager->Move( Previous, Backup, 1, 0, 0 );
 		}
+		UfrontNameSaveSlot( GLevel, Position );
 
 		// Copy the hub stack.
 		INT i;

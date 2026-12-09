@@ -51,6 +51,13 @@ class UBatchExportCommandlet : public UCommandlet
 		{
 			if( It->IsA(Class) && It->IsIn(Package) )
 			{
+				// A class the package keeps no script text for (Engine.u has some) has none to export as .uc.
+				UClass* AsClass = Cast<UClass>( *It );
+				if( AsClass && !AsClass->ScriptText && Ext==TEXT("uc") )
+				{
+					GWarn->Logf( TEXT("Skipped %s: no script text"), It->GetFullName() );
+					continue;
+				}
 				FString Filename = Path * It->GetName() + TEXT(".") + Ext;
 				if( UExporter::ExportToFile(*It, NULL, *Filename, 1, 0) )
 					GWarn->Logf( TEXT("Exported %s to %s"), It->GetFullName(), *Filename );

@@ -10,7 +10,8 @@
 										console commands at those ticks (natively ';'
 										separates them too); "KEY <n>" presses
 										input key n (EInputKey) at the tick and lets it go
-										at the next (the last switch: it runs to the end of
+										at the next, "KEYHOLD <n> <ticks>" holds it that many
+										ticks (the last switch: it runs to the end of
 										the command line)
 		-TESTEXIT=<frame>				leave the game at that tick
 		-TESTRANDTRACE=<file>			(Linux, Android) every random number's callers, one line each
@@ -94,6 +95,7 @@ struct FLaunchTestRun
 	TArray<INT>		ExecFrames;
 	TArray<FString>	ExecCommands;
 	TArray<INT>		ReleaseKeys;
+	TArray<INT>		ReleaseFrames;	// (the tick each of ReleaseKeys is let go at)
 	UBOOL			RandCheck;
 	UBOOL			CameraLog;
 	INT				PawnTicks;
@@ -456,19 +458,35 @@ struct FLaunchTestRun
 		if( Frame<=PawnTicks && Viewport && Viewport->Actor )
 			LogPawn( FindPawn(Viewport) );
 		for( INT i=0; i<ReleaseKeys.Num() && Viewport; i++ )
+		{
+			if( ReleaseFrames(i)>Frame )
+				continue;
 			Engine->InputEvent( Viewport, (EInputKey)ReleaseKeys(i), IST_Release );
-		ReleaseKeys.Empty();
+			ReleaseKeys.Remove( i );
+			ReleaseFrames.Remove( i-- );
+		}
 		for( INT i=0; i<ExecFrames.Num(); i++ )
 		{
 			if( ExecFrames(i)!=Frame || !Viewport )
 				continue;
 			debugf( TEXT("TestRun: tick %i exec '%s'"), Frame, *ExecCommands(i) );
 			const TCHAR* Cmd = *ExecCommands(i);
-			if( ParseCommand( &Cmd, TEXT("KEY") ) )
+			if( ParseCommand( &Cmd, TEXT("KEYHOLD") ) )
+			{
+				INT Key = appAtoi( Cmd );
+				while( appIsDigit(*Cmd) )
+					Cmd++;
+				INT Ticks = Max( 1, appAtoi( Cmd ) );
+				Engine->InputEvent( Viewport, (EInputKey)Key, IST_Press );
+				ReleaseKeys.AddItem( Key );
+				ReleaseFrames.AddItem( Frame + Ticks );
+			}
+			else if( ParseCommand( &Cmd, TEXT("KEY") ) )
 			{
 				INT Key = appAtoi( Cmd );
 				Engine->InputEvent( Viewport, (EInputKey)Key, IST_Press );
 				ReleaseKeys.AddItem( Key );
+				ReleaseFrames.AddItem( Frame + 1 );
 			}
 			else
 				Viewport->Exec( Cmd, *GLog );

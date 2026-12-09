@@ -511,11 +511,11 @@ void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 	UBoolProperty* Property;
 
 #if SERIAL_POINTER_INDEX
-	INT Slot = *(INT*)Stack.Code;
+	INT Slot = ReadScriptCode<INT>( Stack.Code );
 	// (a bytecode object slot holds the object's index: UnObjBas.h)
 	Property = (UBoolProperty*)SerialIndexPointer( Slot );
 #else
-	Property = *(UBoolProperty**)Stack.Code;
+	Property = ReadScriptCode<UBoolProperty*>( Stack.Code );
 #endif
 
 	(this->*GNatives[B])( Stack, NULL );
@@ -1045,7 +1045,7 @@ void UObject::execUnicodeStringConst( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execStringConst);
 	*(FString*)Result = appFromUnicode((UNICHAR*)Stack.Code);
-	while( *(_WORD*)Stack.Code )
+	while( ReadScriptCode<_WORD>( Stack.Code ) )
 		Stack.Code+=sizeof(_WORD);
 	Stack.Code+=sizeof(_WORD);
 	unguardexecSlow;
@@ -2780,7 +2780,7 @@ IMPLEMENT_FUNCTION( UObject, EX_RotationConst, execRotationConst );
 void UObject::execRangeConst( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execRangeConst);
-	*(FRange*)Result = *(FRange*)Stack.Code;
+	*(FRange*)Result = ReadScriptCode<FRange>( Stack.Code );
 	Stack.Code += sizeof(FRange);
 	unguardexecSlow;
 }
@@ -2789,7 +2789,7 @@ IMPLEMENT_FUNCTION( UObject, EX_RangeConst, execRangeConst );
 void UObject::execVectorConst( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execVectorConst);
-	*(FVector*)Result = *(FVector*)Stack.Code;
+	*(FVector*)Result = ReadScriptCode<FVector>( Stack.Code );
 	Stack.Code += sizeof(FVector);
 	unguardexecSlow;
 }

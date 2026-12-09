@@ -52,11 +52,17 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   viewport's pixels as the stock game does. The canvas stays at least 640x480. An ini without the section runs on 0;
   `-ini:System:[ufront.UIScale]:UIScale=1` turns it off for one start. With `-UFRONTLOG` the log has the value and a
   `[UIScale]` line for each viewport size.
+- `[ufront.SaveGames]` is the engine's own, written, never read for play (`Source/Engine/Src/UnGame.cpp`): `SlotNames[0]`
+  to `SlotNames[9]`, each save slot's row as the Load page shows it (the map's name and the save's date, `QuickSave:`
+  before slots 0 and 1, the quick save and the one before it), blank for a slot with no `Save/Save<n>.usa`. The engine
+  sets a slot's row after each `SaveGame <n>` (a quick save first moves slot 0's row to slot 1, as it moves the file)
+  and, at its start, blanks the row of a slot whose file is gone. ufront's launcher lists the saves from it before the
+  engine runs. A `-TESTRUN` start writes no ini (`UnLaunchTest.h` detaches both), so a test run's saves get no row.
 - The options menus' settings start at their highest where the retail file has less (the menus: `UIScripts/U2Menus.ui`,
   their setters `U2.CodeMonkey`): `[Engine.LevelInfo] ObjectPoolPrecacheList` has 16 shadow bitmaps (Max Visible
   Shadows); `[SDL2Drv.SDL2Client]` `ShadowResolution=512` (Ultra High), `ShadowCullDistance=4096`,
   `ShadowTraceDistance=2048`, `LightSourceShadows=True`; `[U2.U2GameInfo]` `RagdollDetailLevel=3` (Ragdoll Hits
-  Detail High), `MaxRagdollDeaths=5`. `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
+  Detail High), `MaxRagdollDeaths=20` (the top of the corpses patch set's Max Ragdoll Deaths, `patches/`). `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
   256 at 1024 and 512. The rest of the two pages (gore, fluid surfaces, actor detail, particle and deco-layer density,
   texture and skin detail, blur shadows) is at its highest in the retail file already.
 - `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
@@ -65,7 +71,12 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
   (GL4ESDrv 0); `UseBGRAVertexArrays` True (GL4ESDrv False: the driver exchanges red and blue of vertex colours at
   upload, as on a context without BGRA vertex arrays); `UsePixelShaders`, `ForceCompression`, `UseVSync`,
-  `ReduceMouseLag`, `UseHardwareGamma` False.
+  `ReduceMouseLag`, `UseHardwareGamma` False. `[GL4ESDrv.GL4ESRenderDevice] AsyncShaders` (the web, read at the start;
+  no file names it, so False: the launcher's Advanced "Async shader compilation" seeds it) has gl4es build new
+  fixed-function programs in the background (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`).
+- `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives
+  every target the zones' reverb and the sounds' occlusion (BUILD.md "Audio and music"). An `Unreal2.ini` made
+  before keeps its own value; the game's Options > Audio "EAX 3.0" box changes it.
 
 `DefUser.ini` is the retail game's file (LF line endings) with the game pad's bindings in `[Engine.Input]` in place of
 the retail file's commented-out joystick lines: `Joy1` to `Joy9`, `Joy11`, `Joy12`, `JoyX`, `JoyY`, `JoyU`, `JoyV`

@@ -27,17 +27,31 @@ ATcpLink::ATcpLink()
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Destroy (stock 0x10704dd0): the sockets close when the object goes. (The retail actor has no
+// PostScriptDestroyed slot, so XMP's override, which closed them there, was never called.)
+//
+void ATcpLink::Destroy()
+{
+	guard(ATcpLink::Destroy);
+#else
 //
 // PostScriptDestroyed.
 //
 void ATcpLink::PostScriptDestroyed()
 {
 	guard(ATcpLink::PostScriptDestroyed);
+#endif
 	if( GetSocket() != INVALID_SOCKET )
 		closesocket(GetSocket());
 	if( RemoteSocket != INVALID_SOCKET )
 		closesocket(RemoteSocket);
+#if U2_RETAIL
+	Super::Destroy();
+#else
 	Super::PostScriptDestroyed();
+#endif
 	unguard;
 }
 

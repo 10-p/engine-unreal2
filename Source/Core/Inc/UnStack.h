@@ -70,7 +70,13 @@ enum EFunctionFlags
 	FUNC_Public			= 0x00020000,	// Function is accessible in all classes (if overridden, parameters much remain unchanged).
 	FUNC_Private		= 0x00040000,	// Function is accessible only in the class it is defined in (cannot be overriden, but function name may be reused in subclasses.  IOW: if overridden, parameters don't need to match, and Super.Func() cannot be accessed since it's private.)
 	FUNC_Protected		= 0x00080000,	// Function is accessible only in the class it is defined in and subclasses (if overridden, parameters much remain unchanged).
+#if U2_RETAIL
+	// (The retail game has no delegates: Legend's compiler gives their bit to 'toall'.)
+	FUNC_Delegate		= 0,
+	FUNC_ToAll			= 0x00100000,	// (Legend) 'reliable toall if': the server calls it on every client that has the actor's channel.
+#else
 	FUNC_Delegate		= 0x00100000,	// Function is actually a delegate.
+#endif
 	FUNC_Multicast		= 0x00200000,	// Function is replicated to all clients for which the context actor is relevant
 	FUNC_Interface		= 0x00400000,	// Funtion can be called from UI scripts.
 

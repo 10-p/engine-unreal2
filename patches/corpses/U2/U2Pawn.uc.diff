@@ -1,0 +1,16 @@
+--- a/U2/U2Pawn.uc
++++ b/U2/U2Pawn.uc
+@@ -2458,10 +2458,9 @@
+ 		if( bQuickCarcassCleanup && !bSinkCarcass )
+ 		{			
+ 			//2003.01.31 (mdf) quickly start cleaning up carcass for performance reasons
+-			if( DroppedEnergy == None )
+-				CleanupDelay = 2.0;
+-			else
+-				CleanupDelay = 5.0;
++			// (ufront corpses patch: the cleanup starts the Ragdoll Cleanup option's seconds after the body comes to
++			// rest, energy dropped or not: CodeMonkey.)
++			CleanupDelay = class'CodeMonkey'.static.RagdollCleanupSeconds();
+ 				
+ 			AddTimer( CleanupCarcassTimerName, CleanupDelay );
+ 		}

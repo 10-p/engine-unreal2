@@ -1,0 +1,29 @@
+--- a/U2/CodeMonkey.uc
++++ b/U2/CodeMonkey.uc
+@@ -16,7 +16,7 @@
+ // How to use this class:
+ //------------------------------------------------------------------------------
+ 
+-class CodeMonkey extends UIHelper;
++class CodeMonkey extends UIHelper config(User);
+ 
+ var localized string EmptySlotText;
+ var localized string QuickSaveText;
+@@ -33,6 +33,7 @@
+ var bool bPendingSuperUpdateShadow;
+ 
+ var bool bNoResetMenus;
++var config float RagdollCleanup;	// (ufront corpses patch) the Ragdoll Cleanup option: seconds before a body is cleaned up, 5 to 300
+ 
+ var bool bLastHUDState;
+ var bool bLockHUDState;
+@@ -261,6 +262,9 @@
+ 
+ function SetRagdollDeaths(float F)			{ U2GameInfo(GetPlayerOwner().Level.Game).MaxRagdollDeaths=F; GetPlayerOwner().Level.Game.SaveConfig(); }
+ function float GetRagdollDeaths()			{ return U2GameInfo(GetPlayerOwner().Level.Game).MaxRagdollDeaths; }
++function SetRagdollCleanup(float F)			{ RagdollCleanup=F; default.RagdollCleanup=F; SaveConfig(); }
++function float GetRagdollCleanup()			{ return RagdollCleanupSeconds(); }
++static function float RagdollCleanupSeconds()	{ if( default.RagdollCleanup >= 5.0 ) return FMin( default.RagdollCleanup, 300.0 ); return 60.0; }
+ 
+ function SetFluidSurfaceHigh()				{ GetClient().FluidSurfaceDetail=1; GetClient().SaveConfig(); }
+ function SetFluidSurfaceLow()				{ GetClient().FluidSurfaceDetail=0; GetClient().SaveConfig(); }

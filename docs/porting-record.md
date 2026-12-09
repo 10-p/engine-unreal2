@@ -444,6 +444,18 @@ section of their area as they go; the newest entry of a section goes last.
   stock-ABI `Engine.dll` and `UI.dll` link with the baseline's exports, and of their objects only those of the six
   changed sources differ in code. XMP: could (the same classes).
 
+- The player was stopped in open passages by volumes meant for the other characters (M01a: the doorway at
+  -6154.6 -331.2, `BlockingVolumeNPC0`; `BlockingVolumeNPC` is an empty script subclass of `BlockingVolume` placed with
+  bBlockActors on and bBlockPlayers off). `AActor::IsBlockedBy` (stock 0x1031a110) chooses between a blocker's
+  bBlockPlayers and bBlockActors by `GetPlayerPawn()`, which the retail `AActor.h` had as an inline `return NULL`
+  (XMP's is virtual; the retail engine has no slot for it), so every pawn, the player's included, was judged by
+  bBlockActors. The stock Engine.dll exports it as a plain member (`?GetPlayerPawn@AActor@@QBEPAVAPawn@@XZ`, 0x1031a060):
+  the actor itself when it is a pawn whose controller is a player controller with a player, else NULL. It is that now
+  (`Engine/Src/UnActor.cpp`, `Engine/Inc/Retail/AActor.h`), in every build. Checked natively: walking forward from
+  -6773.9 -277.4 -417.3 the player stopped at -6155.2 and slid along the volume, and now walks through into the room
+  below; the m01a, TutA and M08A2 fixed-tick runs at 1024x768 end on their numbers (27828, 9509, 9310), and the fight
+  ends where the old code ends it. XMP: no (its pawns answer through the virtual).
+
 ## Golem (GlmLib) and FEAST
 
 - S0: `GlmCore.h`: `GLM_LAYOUT` (the stock Golem layouts, 32-bit MSVC) is empty without `U2_STOCK_ABI`. The rest of
@@ -971,6 +983,19 @@ Reference: the stock retail `WinDrv.dll`, decompiled whole into `analysis/ghidra
   30 ticks (253 degrees a second), at half tilt 106, up to the pitch limit; RT fires; Start opens the main menu, the
   stick moves the cursor onto LOAD GAME and A opens it, B goes back and B closes it; the left stick's X strafes right;
   D-pad up selects weapon 1.
+- PASTE: the console took no pasted text. The stock WinDrv never read the clipboard; engine-uc2's paste (its
+  `Source/SDL2Drv/Src/SDL2Paste.js`, `USDL2Viewport::Paste`) is the model, the target here being whatever takes
+  typed characters (the UI console's key listeners: the console's line, the menus' text fields) rather than a chosen
+  field. `USDL2Viewport::TypePaste` (#if U2_RETAIL, `SDL2Viewport.cpp`) types UTF-8 text through `TypeKey` as
+  `SDL_TEXTINPUT` does: Latin-1 without control characters, at most 1024 characters. Natively (and on Android) Ctrl+V,
+  Ctrl+Shift+V and Shift+Insert read `SDL_GetClipboardText` after their press, which goes on as every press does. On
+  the web SDL never sees the clipboard: `SDL2Paste.js` (linked with `--js-library`) listens to the page's paste event,
+  whose text needs no permission (the frontend's key guard leaves the paste keys' default to the browser), and hands
+  it to the engine's thread as Emscripten hands its input events (`_emscripten_run_callback_on_thread`); the viewport
+  types it after that frame's events (`USDL2Viewport::ListenWebPastes`, from `USDL2Client::Init`). A paste into a field
+  of the page's own stays the page's. Checked in the web build: m01a, the console open, a paste of a TELEPORT line
+  shows in the console's line and Enter runs it. Natively the keys were not exercised (a private Xvfb display gave the
+  game no key events); the path is SDL's clipboard read and the same typing. XMP: could (the same viewport).
 
 ## Rendering (OpenGLDrv, GL4ES): the retail render interface and Golem drawing
 
@@ -1149,6 +1174,35 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   OpenGL (`GIsOpenGL`) the native builds map the canvas without the shift, as XMP's code did; the stock-ABI build
   keeps the stock's mapping (the retail Core has no `GIsOpenGL`) (`Engine/Src/UnRenderUtil.cpp`). XMP: the canvas, as
   it was; the clear, the same.
+
+- Characters' shadows showed the character itself, in its own colours, as a projector would cast it (M09B: the
+  mercenary behind the first door, from 1204.3 14506.2 92.0). The shadow's render interface
+  (`FShadowBitmapRenderInterface`, `Engine/Src/UnShadowProjector.cpp`) passed the Golem draw on unchanged, so the
+  device drew every batch with the batch's own material into the shadow's target, where every other draw there gets
+  the shadow's grey with its darkness in the alpha. The stock wrapper's slot 31 (stock 0x1042b4e0, in the vtable at
+  0x10534ff8 that `UShadowBitmapMaterial::Get`, stock 0x1042c240, gives its render interface) sets the shadow's
+  material (`SetMaterial(NULL,NULL,NULL)`) and passes the draw on with flag 1, which the device's `DrawGolemMesh`
+  already honoured (every batch with the caller's material). The wrapper now does the same in every build, the
+  stock-ABI build included (it is the stock code). The device's comment that the stock engine never passes flag 1 is
+  corrected (`OpenGLGolem.cpp`). Checked in the web build at that spot: the door showed the mercenary's helmet and
+  armour before, a dark silhouette after; `GLGOLEMDEBUG` logs the shadow's draws with flags 0x1 and the caller's
+  material. XMP: no Golem.
+
+- Terrain layers mapped on a vertical plane were smeared into streaks (M09A's cliffs from 10724.4 16793.6 -12726.8):
+  the retail `SetTerrainMaterial` (`Source/OpenGLDrv/Src/OpenGLMaterialState.cpp`) generated the layer's texture
+  coordinates from the world position with two coordinates, X and Y, so the layer's matrix never saw Z, which the
+  layers mapped on the XZ and YZ planes take their U or V from (M03A1's two rock layers, for one). The stock device
+  generates the camera-space position (`D3DTSS_TCI_CAMERASPACEPOSITION`, three coordinates) and XMP's terrain material
+  asked for three; the retail one now does too (`TCN_3DCoords`). Checked natively at that spot: streaks before, the
+  rock texture after.
+
+- A static projector that alpha-blends its texture with the base material had none drew its whole area opaque, white
+  (M03A1 from 8618.6 7335.7 -1101.3: the lichen projector `Mission_03T.Projectors.LichAlph_U10A700ds_v6` on the
+  terrain). With no base material the projected stage blends the texture with the vertex colour, which holds the
+  attenuation in every channel (white inside the projector), and the attenuation stage for alpha-blended projectors
+  then replaced the alpha with the attenuation alone, dropping the texture's alpha, where XMP's D3DDrv multiplies
+  them (`D3DTOP_MODULATE`). OpenGLDrv's `SetProjectorMaterial` now multiplies too (`GL_MODULATE`); every target, XMP's
+  code as well. Checked natively at that spot: the white patch is the lichen over the terrain now.
 
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
@@ -1618,6 +1672,16 @@ ALAudio (our `ALAudioSubsystem.cpp`) is a later Epic version of the same code.
   ("invalid instruction"; the NDK's aarch64 clang and Emscripten's refuse it too). It is now x86 only (`__i386__` or
   `__x86_64__`). The stock-ABI target (`i686-pc-windows-msvc`) defines `__i386__`: `build.py --retail --files
   Launch.cpp Launch` before and after gives the same object but the COFF time stamp. XMP: the same.
+- A device (Retroid Pocket 6, Snapdragon 8 Gen 2, Android 13; armeabi-v7a): the script VM stopped in Entry's first
+  `EX_VectorConst` with SIGBUS (`BUS_ADRALN`). The code stores its operands with no padding, and 32-bit ARM's
+  floating-point, doubleword and multiple-register loads fault on an address not aligned for them (plain 32- and 16-bit
+  loads do not; the emulator's translation faults on none, so S9's runs could not see it). Every read of an operand in
+  the code goes through `ReadScriptCode<T>` (`Core/Inc/UnScript.h`: a copy; the cast under `U2_STOCK_ABI`, as Golem's
+  `GlmReadUnaligned`): `FFrame::Read*`, `P_GET_SKIP_OFFSET`, and in `Core/Src/UnCorSc.cpp` the bool variable's property,
+  the Unicode string constant's end, the range and vector constants. The script disassembler (`ucc make -disasm`,
+  `UStruct::SerializeExprDisasm`) keeps the stock reads. The engine's own SIGBUS handler hides the fault's address:
+  `adb shell setprop debug.unreal2.nofault 1` leaves the signal to the OS, whose crash dump with the backtrace goes to
+  logcat (tag DEBUG). XMP: the same.
 
 ## Web (Emscripten: the browser, through the frontend's page)
 
@@ -2281,3 +2345,188 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   (an experiment, not kept) gives the stock's 314 with every state. Stock-ABI build: `exports.py` as before (Core,
   Fire, Legend, U2, U2AI, U2Dialog none missing; Engine 10, ParticleSystems 34, UI 58, the known lists),
   `--vtables` Engine.h 280 and Core.h 52 as the DLLs, `--layout` Engine.h 237 laid out as the game.
+- Devices (the owner's goal 5 of 2026-12-05: the two phones), 2026-12-05. `android-emu-test.sh` through an adb
+  shim naming the phone (`exec adb -s <serial> "$@"` first on PATH), the retail game pushed to `/sdcard/Unreal2`.
+  Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740, Android 13), armeabi-v7a: SIGBUS (`BUS_ADRALN`) in Entry's first
+  `EX_VectorConst` (above, "ARM"); with the VM's reads by copy: PASS (TutA up, the instructor's dialogue drawn,
+  alive at 180 s). Retroid Pocket 2+ (Unisoc T310, PowerVR GE8300, 1.8 GB, Android 9), armeabi-v7a: "MisingIni"
+  until the test granted the storage permissions (no All files access before Android 11), then the level line
+  missing from the end's log dump (logd expired the app's early lines); with both fixed in the test: PASS (TutA
+  up, the instructor's dialogue drawn, alive at 240 s). Native (GCC, build-native, the run tree made again): TutA to
+  its tick-4600 exit, the shots as before. Web (`wasm-perf` with the VM's reads by copy, the frontend's E2E for
+  unreal2): 83 passed, 16 skipped, 0 failed, as the run before it.
+
+## Script patches: the native script compiler and the cooker
+
+- Script compiler and cooker, 2026-12-06. The native tools build had no script compiler: build.py's `EditorExport`
+  (the Editor subset ucc-bin links for `batchexport`) left out `UnScrCom.cpp`, and the compiler's driver was a member
+  of the editor engine, which the tools build does not have. Now `UnScrCom.cpp` is in the subset with `UnEdProps.cpp`
+  (`ImportProperties`, moved out of `UnEditor.cpp`, `GEditor` optional) and `UScriptPatchCommandlet.cpp`; the driver
+  is a free function, `MakeScriptsWith` (`UEditorEngine::MakeScripts` forwards to it; `OnlyMarked` compiles only the
+  classes marked uncompiled, as the shipped packages carry no dependency records). XMP's compiler lacked parts of
+  Legend's dialect, each found by `ucc-bin Editor.ScriptPatch <Package> -verify` (recompile from the package's own
+  text, compare byte code and property flags with the shipped): `protected`; `state @ C`, `extends @ C` and the
+  state-code label `@ C:`, each named by the value of the name constant C; `int<min,max[,step]>` and
+  `float<min,max,step>` (CPF_HasMinMax, the property's MinValue/MaxValue/Interval); an override that adds `final`;
+  `Class.Constant`; `reliable toall if` (FUNC_ToAll 0x00100000, the bit `AActor::ProcessRemoteFunction` already
+  read; FUNC_Delegate is 0 in the retail build, which has no delegates); `depreciated` (CPF_Deprecated); 255 stays
+  an int constant cast to byte (`GetConstByte`'s `< 255`, as Unreal's); a localized `array<string>`'s inner property
+  is not localized. XMP never set `bEmitDebugInfo` (its only assignment is commented out), so the compiler wrote
+  debugger records (EX_DebugInfo) by whatever the stack held; it is 0 now. Two XMP faults on error paths fixed:
+  `RequireIdentifier` passed an FName to `%s`; `#exec` without an editor engine now stops with a message. Result:
+  every script package (Core, Engine, Fire, Editor, IpDrv, UWeb, UI, ParticleSystems, Legend, Environment,
+  U2Dialog, U2, U2Decorations, U2Weapons, U2AI, U2AIOld, U2Pawns, U2CTF, U2XMP, U2_Atlantis, U2_M01, U2_M07, U2Test,
+  U2Vehicles) recompiles to the shipped byte code, 0 structs differing (U2 8096, Engine 9615, Core 1113, ...). The
+  property flag bit 0x80000000 of four static arrays (U2.DamageFilter.Filter, U2.U2AnimSpriteEffect.SpriteAnim,
+  Legend.TracerStreak.SegmentTypes, U2Decorations.BreakableItem.BreakParticleEffectsRefs) is in no text and nothing
+  in the sources sets it; the commandlet carries it over. A patch recompiles the whole package: the first cook
+  recompiled only the changed classes, and the classes left as loaded kept byte code naming the changed classes' old
+  fields, which the save wrote as missing objects (m01a: 14 "Accessed null class context" in
+  `AssetsHelperGeneric.HandleLandedOnTexture`, then a crash in `UUIConsole::execSetOwner` at tick ~270). With the
+  whole package recompiled, the cooked U2.u (both sets, `[U2.CodeMonkey] PlayerSpeed=1.5`) runs m01a to tick 530 with
+  no script warning and the shipped package's final random state (32610). Wine's `UCC.exe make` was the other route:
+  it runs headless (a private Xvfb, `WINEDLLOVERRIDES="mscoree,mshtml="`), but a make rebuilds a package from text
+  and loses what no `#exec` makes (U2.u: 107 textures, 18 by `#exec`). Cooker: `tools/cook/cook.py`, the sets in
+  `patches/` (README there), the web artifact's overlay by `-DU2_COOKED`.
+- Missing-code pass against the stock DLLs, 2026-12-06. The stock-ABI build (`build.py --retail`, a clean output
+  folder: its reuse of objects does not notice a change of switches) of the eleven game DLLs, Ghidra's FuncFacts on
+  both sides and `facts.py`; texts only the stock has, less guard names, assertion texts, paths and bare names;
+  functions whose stock body is much larger and uses fields or calls ours does not (named functions only: a short
+  name, an ordinal, a constructor or an assignment pairs functions that are not the same); `vtables.py --compare` for
+  slots where the stock and ours hold different functions; `exports.py` for functions ours lacks. Most differences
+  were the two compilers (inlining, unrolling, string pooling that hides a text inside a longer one, exceptions) or
+  XMP's rewording; each was checked against the stock body. Fixed: `ATcpLink::Destroy` and `AUdpLink::Destroy` (stock
+  0x10704dd0, 0x1070d880) closed no socket: the retail headers declared XMP's `PostScriptDestroyed`, which has no
+  slot in the retail actor and which nothing calls, so a link actor's sockets stayed open after it went (found by
+  the exports and by slot 11 of both tables); `AActor::execGetBoneCoords` gives the unit coords and a warning for a
+  bone the mesh has not (stock 0x104204f0; XMP gave bone 0's); `UCanvas::execProject`/`execDeProject` give the vector
+  back with a warning on a canvas without a viewport (ours dereferenced it); the stock's log lines in
+  `ATerrainInfo::SetupSectors` and `ULevel::Exec` DEMOREC. Equivalent on inspection: SpawnPlayActor's travel import,
+  ValidateRefs, physFlying, FindCoverSpot, the login's versions (600, 2001), FURL's sticky options, terrain line
+  checks (`RetailTerrainTriangle`), ShiftParticles (the stock's loop unrolled), RefreshScriptProcesses,
+  ADecoration::processLanded, FindDialogFiles, the net timeouts and bunch checks. Differs, unreachable:
+  `FStaticRenderTarget` answers `GetTextureInterface` with itself where the stock answers `GetRenderTargetInterface`
+  (slots 4 and 6); nothing in the game's content or scripts creates a URenderTarget. Not ported: IpDrv's
+  `UMasterServerCommandlet` and `UUpdateServerCommandlet` (Legend's server tools; no source). m01a to tick 530 ends on
+  the same random state (32610) with no script warning.
+- FStaticRenderTarget matched to the stock, 2026-12-06. Its stock table answers GetTextureInterface (slot 4) with
+  NULL and GetRenderTargetInterface (slot 6) with the object itself (`xor eax,eax` at 0x10302220, `mov eax,ecx` at
+  0x103010e0); ours inherited FTexture's answers, the other way round. FRenderTarget adds nothing to FBaseTexture, so
+  the object serves as one, as in the stock; a renderer now takes a URenderTarget for a render target. Nothing in the
+  game creates one. `vtables.py --compare` Engine: 311 classes with the stock's tables, none differing; m01a to tick
+  530 unchanged (32610).
+- Particle systems' light, the web's frame cost, the options, 2026-12-06.
+  - MM_sulferon_Assault's dust column went thick and nearly invisible by turns (natively too, under software GL:
+    not gl4es). The column's two lights (a sunlight and SunLight3) faded in and out of its light list although both
+    were considered every frame: a static light's visibility is a line check from the actor's bounding-sphere centre
+    (GetRelevantLights), and ours put that centre in the middle of the particles, which the wind carries to some 26000
+    units up, where the check to the sun went in and out of the world. Stock 0x1004a610 returns
+    `FSphere( GetRenderBoundingBox(Owner).GetExtent().Size() )`: the size converted to an INT picks FSphere's
+    zeroing constructor, a point at the generator's origin; ours does the same now. 31 shots in a row of the column
+    thick, against 12 of 31 before. Found by shots every 4 ticks and a scratch log of the column's lights, leaves and
+    box (removed); refreshing its render data every tick, the shadows off, and the wind's and the forces' stock code
+    were ruled out first.
+  - A browser profile of the live site (debug engine) showed the hitches are gl4es building fixed-function programs
+    at draw time (about 500, some 15 ms each of synchronous WebGL waits; the next entry), and a normal frame spent
+    a third of its time reading the clock for the statistics timers (on the web `appCycles` is `clock_gettime`, a
+    call into JavaScript): on the web `clock`/`unclock` read it only while a STAT display is on (`GStatClocks`, set
+    by STAT, cleared by STAT DEFAULT/RESET). The spot light's cutoff and exponent (a 40-step search with `appPow`
+    for every lit mesh each frame) are computed once for each `LightCone` value; the web skips the per-frame
+    `glGetError` of `Unlock`, a synchronous call to the browser's GPU process.
+  - `UISCALE <n>` sets and saves `[ufront.UIScale] UIScale` (the HUD options' UI Scale, the ui-scale set); Auto is 2
+    from 1620 rows and 3 only from 4320. Max Ragdoll Deaths defaults to 20 (`Engine/Config`). `batchexport` of a
+    package's classes skips the ones without script text (it stopped at Engine.u's first native class), so the
+    cooker can patch Engine classes.
+- Fixed-function programs built in the background on the web, 2026-12-06.
+  - gl4es builds a GLSL program for each fixed-function state it meets, at the draw that first needs it, and asks
+    after each step how it went; on WebGL each question waits for the browser's GPU process to build the program.
+    The state includes each light slot's use and kind (directional, spot): a lit mesh here takes up to 8 lights
+    (`UnRenderVisibility.cpp`; UT2004 4 under dramatic lighting), so the light combinations of Golem meshes and
+    static meshes keep making programs all through a level. M08A1's first minute (test run, `FpsLogSeconds=2`):
+    150 programs, 120 without the slots' kinds, 77 without the slots at all; frames up to 185 ms while the driver's
+    shader cache is empty (a player's first visit; `__GL_SHADER_DISK_CACHE=0` for NVIDIA's), up to 63 ms once it holds
+    them.
+    The map-start precache is the same as UT2004's (the level's geometry with the default material, every loaded
+    material as a tile): it warms no lit state in either engine.
+  - Our gl4es fork's `LIBGL_ASYNCPROGRAMS` (branch `feat/async-programs`) builds them in the background and skips the
+    draws that need one until it is built; `GL4ESDrv.cpp` sets it on the web. A fence placed after the link tells
+    when it is done (WebGL 2, `-WEBGL=2`). WebGL 1, which the page still creates by default, has no fences: the
+    branch's second commit places an empty `EXT_disjoint_timer_query` query there instead, for WebGL 1 pages only.
+    `KHR_parallel_shader_compile` is not used: Chrome on Linux over Vulkan does not have it, and over ANGLE's OpenGL
+    back end the questions asked after its answer still waited up to 115 ms. The builds get a quarter of the time,
+    at most 4 ms at once (a burst of new programs spreads over the next frames); a draw into a render target waits
+    for its program.
+  - The same minute, the worst frame and the 1 % low of each 2 s after the load: with the driver's shader cache empty,
+    97 to 185 ms and 8 to 10 fps before, 24 to 76 ms and 17 to 54 fps after; with it warm, 26 to 63 ms and 20 to
+    40 fps before, 16 to 53 ms and 22 to 63 fps after; the steady state unchanged (about 10 ms). After the load no
+    frame spent more than 8 ms on programs (a scratch count, removed), and the shots at ticks 900 and 1500 are the
+    synchronous build's. Left: the load's precache frame builds its render-target programs waiting (65 ms of them,
+    behind the loading screen), and the first seconds keep frames of 40 ms and more (warm, not program builds).
+  - UT2004 and UC2 can take it the same way, a `setenv( "LIBGL_ASYNCPROGRAMS", "1", 1 )` under `__EMSCRIPTEN__` in
+    their gl4es environment (engine-ut2004 `GL4ESRenderDevice.cpp` `SetRes`, a WebGL 1 context, so with the timer
+    query commit; engine-uc2 `UC2GL4ESDrv.cpp` `BindingInit`, WebGL 2 with a WebGL 1 fallback). First check that
+    their render targets are framebuffer objects (a draw to the screen may be skipped, so no texture may be copied
+    from it). It does not reach programs an engine builds itself (UC2's `UC2GLFFProgram`, this engine's lightmap
+    programs), gl4es's variants of them, nor ARB-program states: those are built as before. UT2004 also asks
+    `glGetError` every frame (`UGL4ESRenderDevice::Unlock`), the synchronous wait this engine skips on the web.
+- Async shader compilation as a setting, off by default, 2026-12-07. With it on, the owner found the weapon blinking too
+  often to keep it so: its lighting changes all the time (muzzle flashes, projectiles, the level's lights), and each
+  new set of lights is a new program it waits for, skipped. `GL4ESDrv.cpp` now reads
+  `[GL4ESDrv.GL4ESRenderDevice] AsyncShaders` (False when absent) and sets `LIBGL_ASYNCPROGRAMS` from it at its start;
+  the launcher's Advanced "Async shader compilation" (ufront target data `asyncShaders`) seeds the key.
+- Spot lights keep their cone on the web and Android, 2026-12-07 (gl4es `ufront` 5b16452, no change here). gl4es
+  refreshed a program's cached spot cutoff cosine only when the cutoff had NOT changed, so it stayed 0 and every spot
+  lit the whole half-space in front of it, faded only by its exponent: `OpenGLRenderInterface.cpp`'s retail-D3D cone
+  (43.4 degrees for the default LightCone 128, 12.3 for 9) was lost. The engine hands a spot to an actor whose centre
+  lies within acos((1 - LightCone/256)^2) of its axis (`UnRenderVisibility.cpp` CalcSortKey; 75.5 degrees for 128), so
+  the meshes between that and the cone (characters, the first-person weapon) took light native OpenGL gives them none
+  of. Seen on m01b under Light76/Light77: `TELEPORT 5288.0 -1838.0 -304.3 16836 0`, the weapon darker with the fix and
+  the level unchanged. The engine takes the fix at its next configure (`GL4ES_GIT_TAG "ufront"`).
+- EAX on every target and on by default, 2026-12-07. OpenAL Soft (the ufront fork, `ALSOFT_EAX` on Linux, Android
+  and the web) offers EAX 3.0, but `ALAudioRetail.cpp` compiled its EAX code on Windows only and the retail
+  `Default.ini` had `UseEAX=False`. It now defines `__EAX__` everywhere, as engine-ut2004 did (its 2.61): the property
+  sets' GUIDs are the file's own `static const` objects, since the web links openal-soft, which defines objects of
+  the same names, into the program (wasm-ld: duplicate symbol); `eax.h` spells its `long` fields `int`, since
+  openal-soft reads 32 bits on every ABI, and `static_assert`s hold the sizes. A test program against openal-soft's
+  null device took the listener and an occlusion back unchanged on x86_64 and i386; with the old header, x86_64
+  (the layout of Android arm64) got "Unsupported property set id" for every call. The three default inis have
+  `UseEAX=True`. On the web a combat run in m01b logs `ALAudio: using EAX` with no openal-soft error, and the mixer's
+  worst chunk took 1.66 ms with EAX and 1.67 without.
+- Spot lights in cut-scenes on the web and Android, 2026-12-08 (gl4es `ufront` 238ed62, no change here). M03B1's
+  intro: from 1:22 the landing ship (AtlantisDropshipBIG0, lit by hardware lights) turned white on the web, where the
+  retail game and the native build keep it dim blue. The ship flies into the pad's spotlights (Spotlight7/8,
+  LE_Spotlight, LightCone 24, brightness 255); leaving those two out of `SetLight` gave a normal ship, and the native
+  build (OpenGLDrv on Mesa's llvmpipe, `-TESTSHOTS`) drew it right with the same lights, so the difference was
+  gl4es's. During a letterboxed cut-scene `FLevelSceneNode` sets `Viewport->ScaleY = CinematicsRatio` and rebuilds the
+  view matrix (`UnRender.cpp`), so camera space is stretched and a spot direction reaches GL longer than 1 (gl4es
+  measured 1.56-1.57). GL's lighting normalizes the spot direction; gl4es's fixed-function shader did not, so the
+  falloff was pow(1.57 cos, 26) for these narrow spots. gl4es now normalizes it (its commit gives the camera's zoom
+  as the stretch's cause; it is the letterbox's ratio). The web's M03B1 frames at the landing match native's.
+- Save slot names for the launcher, 2026-12-08. ufront's launcher lists a game's saves from its ini before the engine
+  runs (Unreal 1 and OldSkool name their slots in config arrays); this game keeps a save's summary inside the file,
+  the level's `Description` (a LevelDesc: map name, date, health...), which the Load page reads with
+  `DynamicLoadObject("Save<n>.Description")`. `UnGame.cpp` now copies the Load page's row into
+  `[ufront.SaveGames] SlotNames[0..9]` (Engine/Config/README.md) after each successful `SaveGame <n>`, the quick
+  save's old row moving to slot 1 with its file, and at the start blanks the row of a slot whose file is gone. The game
+  has no way to delete a save; a slot changes only by being saved over. On the web (a normal start): `SaveGame 3` in
+  m01a named slot 3 "Hell - Descent, <date>", two quick saves left the newer in slot 0 and the older in slot 1,
+  `SaveGame 3` in TutA renamed slot 3 "Terran Colonial Authority HQ, <date>", and the reopened launcher listed slots
+  0, 1 and 3 by those rows. A `-TESTRUN` start writes no ini (the test harness detaches it).
+- The canvas's CSS box without a call to the page, 2026-12-06. SDL2's Emscripten backend asks the canvas's box at
+  every mouse move, button and wheel event (to scale the pointer to the window), and on the engine's worker
+  `emscripten_get_element_css_size` is a synchronous call to the page's main thread: the owner's profile had it at
+  0.25 ms an event and 39 ms once, behind a garbage collection there. `SDL2Viewport.cpp` defines the function itself
+  (the link takes it in place of Emscripten's JavaScript one) and answers "#canvas" from the engine's memory, where
+  the main thread keeps the box (`ufrontWatchCanvasCssSize`, before SDL's window: a ResizeObserver and a window resize
+  listener ahead of SDL's); any other target, and the canvas before its box is written, are asked of the main thread
+  as before. The goals spec's menu moves (NEW GAME, NORMAL, then the title cut-scene) still land: some 300 pointer
+  events answered from memory and none asked. UT2004 and UC2 use the same SDL2 port and can take the same code.
+- The precache's back buffer cleared, 2026-12-06. On the web the owner saw, at a map's start, a frame or a few of the
+  world and the weapon in the default material, which UT2004 and UC2 never show. The precache's first pass draws the
+  level from the player's view with the default material (`PRECACHE_VertexBuffers`) and its second draws every
+  material as a 1x1 tile, so the back buffer keeps that picture (UT2004's second pass draws the scene in its own
+  materials); a frame clears depth only before it draws, and the web's back buffer keeps its pixels from one frame to
+  the next, so a loading bar presented on what is there, or a part of a frame not drawn over, shows it. The second
+  pass now clears it to black. Not caught on film (m01a at about 30 shots a second, before and after), so the cause is
+  the code's, not a picture's. A combat test run since (m01a, the driver's shader cache empty, every enemy class
+  summoned first, a minute of fire, weapon changes and waves): after its first 4 s no 2 s had a frame above 27 ms.

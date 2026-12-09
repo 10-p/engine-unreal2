@@ -504,10 +504,21 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 					// linear falloff between them. GL has one cone and a cosine power: the cutoff is the outer half-angle
 					// and the power gives the cone the same total light (D3DSpotExponent).
 					CurrentState->Lights[LightIndex].Direction			= Light->Direction;
-					FLOAT	Phi		= appAcos( Square(1.0f - Light->Actor->LightCone / 256.0f) ) * 1.15f,
-							Theta	= Phi * 0.05f;
-					CurrentState->Lights[LightIndex].SpotCutoff			= Phi * 0.5f * 180.0f / PI;
-					CurrentState->Lights[LightIndex].SpotExponent		= D3DSpotExponent( appCos(Phi * 0.5f), appCos(Theta * 0.5f) );
+					// (Both depend on the light's LightCone alone: each of its 256 values is computed once, not for every
+					// lit mesh every frame, which on the web cost a tenth of a frame.)
+					static FLOAT	SpotCutoffs[256], SpotExponents[256];
+					static UBOOL	SpotKnown[256];
+					BYTE			Cone = Light->Actor->LightCone;
+					if( !SpotKnown[Cone] )
+					{
+						FLOAT	Phi		= appAcos( Square(1.0f - Cone / 256.0f) ) * 1.15f,
+								Theta	= Phi * 0.05f;
+						SpotCutoffs[Cone]	= Phi * 0.5f * 180.0f / PI;
+						SpotExponents[Cone]	= D3DSpotExponent( appCos(Phi * 0.5f), appCos(Theta * 0.5f) );
+						SpotKnown[Cone]		= 1;
+					}
+					CurrentState->Lights[LightIndex].SpotCutoff			= SpotCutoffs[Cone];
+					CurrentState->Lights[LightIndex].SpotExponent		= SpotExponents[Cone];
 #else
 					CurrentState->Lights[LightIndex].Direction			= -Light->Direction;
 			

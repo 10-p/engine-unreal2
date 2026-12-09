@@ -1,0 +1,5 @@
+# The patch sets tools/cook/cook.py applies, in this order (patches/README.md).
+corpses
+player-speed
+ui-scale
+blob-shadows

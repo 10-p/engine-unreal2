@@ -1,0 +1,15 @@
+--- a/U2/CodeMonkey.uc
++++ b/U2/CodeMonkey.uc
+@@ -76,6 +76,12 @@
+ 
+ function SetDodging(float F)				{ GetPlayerOwner().PlayerInput.DoubleClickTime=F; GetPlayerOwner().PlayerInput.SaveConfig(); }
+ function float GetDodging()					{ return GetPlayerOwner().PlayerInput.DoubleClickTime; }
++// (ufront ui-scale patch) the UI Scale option: the engine's UISCALE command sets [ufront.UIScale] UIScale, 0 by the screen's height.
++function SetUIScale0()						{ GetPlayerOwner().ConsoleCommand("UISCALE 0"); }
++function SetUIScale1()						{ GetPlayerOwner().ConsoleCommand("UISCALE 1"); }
++function SetUIScale2()						{ GetPlayerOwner().ConsoleCommand("UISCALE 2"); }
++function SetUIScale3()						{ GetPlayerOwner().ConsoleCommand("UISCALE 3"); }
++function int GetUIScaleIndex()				{ return Clamp( int(GetPlayerOwner().ConsoleCommand("UISCALE")), 0, 3 ); }
+ function SetPlayerSpeed(float F)			{ PlayerSpeed=F; default.PlayerSpeed=F; SaveConfig(); ApplyPlayerSpeed(); }
+ function float GetPlayerSpeed()				{ return PlayerSpeedFactor(); }
+ static function float PlayerSpeedFactor()	{ if( default.PlayerSpeed >= 1.0 ) return default.PlayerSpeed; return 1.0; }

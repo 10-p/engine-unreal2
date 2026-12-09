@@ -24,11 +24,84 @@
 
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
 #include <math.h>
+#include <emscripten/html5.h>
+// The canvas's CSS box as the page lays it out. SDL2's Emscripten backend asks it at every mouse move, button and
+// wheel event (to scale the pointer to the window), and on this worker emscripten_get_element_css_size is a
+// synchronous call to the page's main thread: the event waits for as long as that thread is busy (a garbage
+// collection there held one 39 ms). The main thread keeps the box in the engine's memory instead
+// (ufrontWatchCanvasCssSize: a ResizeObserver, and a window resize listener registered ahead of SDL's), and this
+// definition, which the link takes in place of Emscripten's, answers "#canvas" from it. Any other target, or the
+// canvas before the main thread has written its box, is asked of the main thread as Emscripten's own does. The page
+// sizes the canvas by CSS, so its box does not follow the backing store SDL sets.
+static double GCanvasCssBox[2];
+static int GCanvasCssVersion;	// 0 until written; odd while the main thread writes
+
+extern "C" EMSCRIPTEN_RESULT emscripten_get_element_css_size( const char* Target, double* Width, double* Height )
+{
+	if( (uintptr_t)Target > (uintptr_t)EMSCRIPTEN_EVENT_TARGET_SCREEN && strcmp( Target, "#canvas" ) == 0 )
+	{
+		for( ;; )
+		{
+			const int Version = __atomic_load_n( &GCanvasCssVersion, __ATOMIC_ACQUIRE );
+			if( Version == 0 )
+				break;
+			if( Version & 1 )
+				continue;
+			double W, H;
+			__atomic_load( &GCanvasCssBox[0], &W, __ATOMIC_RELAXED );
+			__atomic_load( &GCanvasCssBox[1], &H, __ATOMIC_RELAXED );
+			if( __atomic_load_n( &GCanvasCssVersion, __ATOMIC_ACQUIRE ) == Version )
+			{
+				*Width = W;
+				*Height = H;
+				return EMSCRIPTEN_RESULT_SUCCESS;
+			}
+		}
+	}
+	return (EMSCRIPTEN_RESULT)MAIN_THREAD_EM_ASM_INT({
+		var target = $0 > 3 ? document.querySelector(UTF8ToString($0)) : ([null, document, window, screen])[$0];
+		if (!target)
+			return -4;	// EMSCRIPTEN_RESULT_UNKNOWN_TARGET
+		var rect = target.getBoundingClientRect ? target.getBoundingClientRect() : ({ width: 0, height: 0 });
+		HEAPF64[$1 >> 3] = rect.width;
+		HEAPF64[$2 >> 3] = rect.height;
+		return 0;
+	}, Target, Width, Height);
+}
+
+// Has the main thread keep the canvas's box where emscripten_get_element_css_size reads it, from now on. Before SDL
+// creates its window, so that this resize listener comes ahead of SDL's.
+static void ufrontWatchCanvasCssSize()
+{
+	static UBOOL Watching = 0;
+	if( Watching )
+		return;
+	Watching = 1;
+	MAIN_THREAD_EM_ASM({
+		var canvas = document.querySelector('#canvas');
+		if (!canvas)
+			return;
+		var box = $0 >> 3;
+		var version = $1 >> 2;
+		var write = () => {
+			var rect = canvas.getBoundingClientRect();
+			Atomics.add(HEAP32, version, 1);
+			HEAPF64[box] = rect.width;
+			HEAPF64[box + 1] = rect.height;
+			Atomics.add(HEAP32, version, 1);
+		};
+		write();
+		if (typeof ResizeObserver == 'function')
+			new ResizeObserver(write).observe(canvas);
+		window.addEventListener('resize', write, true);
+	}, GCanvasCssBox, &GCanvasCssVersion);
+}
+
 // The canvas backing store follows the canvas's device-pixel size. SDL2's Emscripten backend reports the CSS size
 // (its pixel_ratio is 1 without SDL_WINDOW_ALLOW_HIGHDPI); passing the device size on to SetRes -> ResizeViewport ->
 // SDL_SetWindowSize makes SDL size the backing store to it, report it from SDL_GetWindowSize and rescale menu mouse
-// coordinates. Both calls are proxied to the main thread. Returns false when the box reads 0x0 (display:none), so
-// the caller keeps SDL's own numbers.
+// coordinates. The device pixel ratio is asked of the main thread. Returns false when the box reads 0x0
+// (display:none), so the caller keeps SDL's own numbers.
 static UBOOL ufrontCanvasDevicePixelSize( INT& OutW, INT& OutH )
 {
     double CssW = 0.0, CssH = 0.0;
@@ -1414,6 +1487,9 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
         // Landscape only: SDLActivity sets the activity's orientation from this hint and the window's shape.
         SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
 #endif
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+        ufrontWatchCanvasCssSize();
+#endif
         Window = SDL_CreateWindow(
             appToAnsi( LocalizeGeneral(TEXT("Product"),appPackage()) ),
             PosX,
@@ -1789,6 +1865,79 @@ void USDL2Viewport::TypeKey( INT Char )
     unguard;
 }
 
+// The most characters one paste types: more than any text field of the game holds, and a bound on the work a
+// clipboard of any size can cause.
+#define PASTE_MAX_CHARACTERS 1024
+
+//
+// Pasted text (UTF-8; NULL: none), typed as the keys type it: each Latin-1 character but the control characters, at
+// most PASTE_MAX_CHARACTERS, through TypeKey, so it goes where typed characters go (the console's line, the menus'
+// text fields: the UI console's key listeners) and nowhere when nothing takes typing. The text is never logged.
+//
+void USDL2Viewport::TypePaste( const char* Utf8 )
+{
+    guard(USDL2Viewport::TypePaste);
+    INT Typed = 0;
+    for( const BYTE* p = (const BYTE*)(Utf8 ? Utf8 : ""); *p && Typed < PASTE_MAX_CHARACTERS; )
+    {
+        INT Char = *p++;
+        if( Char >= 0xc0 && Char < 0xe0 && (*p & 0xc0) == 0x80 )
+            Char = ((Char & 0x1f) << 6) | (*p++ & 0x3f);
+        else if( Char >= 0x80 )
+        {
+            // Outside Latin-1 (or malformed): skip the sequence.
+            while( (*p & 0xc0) == 0x80 )
+                p++;
+            continue;
+        }
+        if( Char < 0x20 || Char == 0x7f )
+            continue;
+        TypeKey( Char );
+        Typed++;
+    }
+    unguard;
+}
+
+#if !defined(__EMSCRIPTEN__)
+// The keys that paste: Ctrl+V (Ctrl+Shift+V too) and Shift+Insert, with neither Alt nor the system key.
+static UBOOL IsPasteKey( const SDL_Keysym& K )
+{
+    UBOOL Ctrl = (K.mod & KMOD_CTRL) != 0, Shift = (K.mod & KMOD_SHIFT) != 0;
+    if( K.mod & (KMOD_ALT|KMOD_GUI) )
+        return 0;
+    return (K.sym == SDLK_v && Ctrl) || (K.sym == SDLK_INSERT && Shift && !Ctrl);
+}
+#endif
+
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+#include <pthread.h>
+
+// SDL2Paste.js: the page's paste events go to Callback on Thread with the pasted text (UTF-8, NUL-terminated), cut to
+// what MaxChars typed characters can need.
+extern "C" void u2_web_listen_paste( bool (*Callback)( int EventType, void* Text, void* UserData ), pthread_t Thread,
+    int MaxChars );
+
+// The UTF-8 text of each paste the page handed over since the last UpdateInput. Only the engine's thread touches it:
+// the pastes arrive on it through Emscripten's proxying queue, as its key events do.
+static TArray<FString> GWebPastes;
+
+static bool WebPasteArrived( int EventType, void* Text, void* UserData )
+{
+    new(GWebPastes) FString( (const ANSICHAR*)Text );
+    return 0;
+}
+
+//
+// The page's paste events, typed by UpdateInput (USDL2Client::Init, on the engine's thread).
+//
+void USDL2Viewport::ListenWebPastes()
+{
+    guard(USDL2Viewport::ListenWebPastes);
+    u2_web_listen_paste( WebPasteArrived, pthread_self(), PASTE_MAX_CHARACTERS );
+    unguard;
+}
+#endif
+
 //
 // Update input: SDL's events (stock UWindowsViewport::UpdateInput 0x11104430 reads DirectInput's mouse; the keys
 // come through the window procedure, 0x11105c60).
@@ -1899,6 +2048,16 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             // The control characters WM_CHAR follows these keys with (SDL's text input has only printable ones).
             if( Key == IK_Backspace || Key == IK_Tab || Key == IK_Escape )
                 TypeKey( Key );
+#if !defined(__EMSCRIPTEN__)
+            // The paste keys type the system clipboard after their press, which goes on as every press does. (On the
+            // web the page's paste event brings the text: below.)
+            if( IsPasteKey( Ev.key.keysym ) )
+            {
+                char* Clip = SDL_GetClipboardText();
+                TypePaste( Clip );
+                SDL_free( Clip );
+            }
+#endif
             break;
         }
 
@@ -2078,6 +2237,13 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
             Actor->aLookUp += AndroidGyroAxis( PitchUnits, UnitsPerAxis );
         }
     }
+#endif
+
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+    // The page's pastes (Ctrl+V, Shift+Insert, the browser's menu), after the key events that came before them.
+    for( INT i=0; i<GWebPastes.Num(); i++ )
+        TypePaste( *GWebPastes(i) );
+    GWebPastes.Empty();
 #endif
 
     unguard;

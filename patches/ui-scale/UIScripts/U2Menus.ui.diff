@@ -1,0 +1,24 @@
+--- a/UIScripts/U2Menus.ui
++++ b/UIScripts/U2Menus.ui
+@@ -1480,6 +1480,7 @@
+ Component=OptionDescription:03/52/CrosshairGlows
+ Component=OptionDescription:04/78/ShowSubtitles
+ Component=OptionDescription:05/104/BroadcastObjectives
++Component=OptionDescription:06/130/UIScale
+ 
+ [OptionWidgets_HUD]
+ Class=FixedSizeContainer
+@@ -1502,6 +1503,13 @@
+ Component=U2CheckBox:104
+ 	Object=CodeMonkey
+ 	Variable=BroadcastObjectives
++Component=U2Selector:130
++	Group=OptionWidgets_HUD
++	ListItem=UIScaleAuto,CodeMonkey,SetUIScale0
++	ListItem=UIScale1,CodeMonkey,SetUIScale1
++	ListItem=UIScale2,CodeMonkey,SetUIScale2
++	ListItem=UIScale3,CodeMonkey,SetUIScale3
++	CurrentAccess=CodeMonkey,GetUIScaleIndex
+ Location=%0%,%1%
+ Register=OptionWidgets_HUD
+ 

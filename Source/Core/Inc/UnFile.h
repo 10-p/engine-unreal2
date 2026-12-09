@@ -205,8 +205,15 @@ See http://cedar.intel.com/software/idap/media/pdf/rdtscpm1.pdf for details.
 */
 
 #define CLOCK_OVERHEAD 11
+#if __EMSCRIPTEN__
+// (The web: reading the time is a call into JavaScript, and these statistics timers run thousands of times a
+// frame, a third of its time; they read it only while a STAT display is on, GStatClocks: UEngine::Exec "STAT".)
+#define clock(Timer)	{ if( GStatClocks ) Timer -= appCycles(); }
+#define unclock(Timer)	{ if( GStatClocks ) Timer += appCycles()-CLOCK_OVERHEAD; }
+#else
 #define clock(Timer)	{ Timer -= appCycles(); }
 #define unclock(Timer)	{ Timer += appCycles()-CLOCK_OVERHEAD; }
+#endif
 #define dclock(Timer)   { debugf( TEXT("clock   %-16s"), TEXT(#Timer) ); clock(Timer); }
 #define dunclock(Timer) { debugf( TEXT("unclock %-16s"), TEXT(#Timer) ); unclock(Timer); }
 #else

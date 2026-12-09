@@ -1,0 +1,27 @@
+--- a/U2/U2GameInfo.uc
++++ b/U2/U2GameInfo.uc
+@@ -451,14 +451,21 @@
+ 
+ static function ScaleMovementSpeeds( Pawn P )
+ {
++	local float PlayerFactor;
++
++	// (ufront player-speed patch) the player's running, swimming and climbing times the Player Speed option.
++	PlayerFactor = 1.0;
++	if( P.IsRealPlayer() )
++		PlayerFactor = class'CodeMonkey'.static.PlayerSpeedFactor();
++
+ 	if( P.IsRealPlayer() )
+-		P.GroundSpeed	= default.PlayerSpeedRatio * P.default.GroundSpeed;
++		P.GroundSpeed	= default.PlayerSpeedRatio * PlayerFactor * P.default.GroundSpeed;
+ 	else
+ 		P.GroundSpeed	= default.SpeedRatio * P.default.GroundSpeed;
+ 		
+ 	P.AirSpeed		= default.SpeedRatio * P.default.AirSpeed;
+-	P.WaterSpeed	= default.SpeedRatio * P.default.WaterSpeed;
+-	P.LadderSpeed	= default.SpeedRatio * P.default.LadderSpeed;
++	P.WaterSpeed	= default.SpeedRatio * PlayerFactor * P.default.WaterSpeed;
++	P.LadderSpeed	= default.SpeedRatio * PlayerFactor * P.default.LadderSpeed;
+ 
+ 	LicenseePawn(P).UpdateWalkingPct();
+ }

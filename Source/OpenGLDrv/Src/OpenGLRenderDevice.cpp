@@ -1604,7 +1604,12 @@ void UOpenGLRenderDevice::Unlock(FRenderInterface* RI)
 	RenderInterface.Unlocked();
 	LockedViewport = NULL;
 
+#if __EMSCRIPTEN__
+	// (Not every frame on the web: glGetError is a synchronous call to the browser's GPU process, which waits out
+	// whatever that process is doing, once a 185 ms frame; the browser's console reports WebGL errors itself.)
+#else
 	GLError(TEXT("UOpenGLRenderDevice::Unlock"));
+#endif
 	
 	unguard;
 }

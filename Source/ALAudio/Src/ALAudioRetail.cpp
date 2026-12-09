@@ -10,8 +10,11 @@
 	- OpenAL is the system's (or the bundled openal-soft), loaded by soname
 	  (AL_DLL), on its default device; the stock opened OpenAL32.dll on
 	  "DirectSound3D"/"DirectSound"/"MMSYSTEM".
-	- EAX (Creative's Windows extension) only where __EAX__ is defined: never
-	  natively.
+	- EAX 3.0 on every target, through openal-soft's EAX (the ufront fork is
+	  built with ALSOFT_EAX): its "EAX3.0" extension, EAXSet and EAXGet; with
+	  UseEAX, each zone's reverb (SetI3DL2Listener) and sources' occlusion.
+	  eax.h's integer properties are 32 bits on every target, as openal-soft
+	  takes them.
 	- Paths of .ogg files ("..\Music\", "..\Voice\") go through appUnixPath.
 	- In a language other than int a voice file is read from
 	  ..\Voice\<language>\ when it is there (VoicePath).
@@ -42,9 +45,7 @@
 #undef AL_EXT
 #undef AL_PROC
 
-#if __WIN32__
 #define __EAX__ 1
-#endif
 
 #if defined(__EMSCRIPTEN__)
 // openal-soft's own lookup of its entry points, every al* and alc* one (ALAudioWeb.cpp).
@@ -52,11 +53,18 @@ void* ALAudioWebProcAddress( const char* Name );
 #endif
 
 #if __EAX__
-#define INITGUID 1
+// The EAX property sets' GUIDs are this file's own constants: the web links openal-soft into the program, and
+// openal-soft defines objects of the same names.
 #undef DEFINE_GUID
+#define DEFINE_GUID(name, l, w1, w2, b1, b2, b3, b4, b5, b6, b7, b8) \
+	static const GUID name = { l, w1, w2, { b1, b2, b3, b4, b5, b6, b7, b8 } }
 #define OPENAL
 //!!WARNING: relies on modified eax.h
 #include <eax.h>
+// These structures cross into openal-soft's EAXSet, which reads 32-bit fields on every ABI.
+static_assert( sizeof(GUID) == 16, "EAX GUID must be 16 bytes" );
+static_assert( sizeof(((_EAXLISTENERPROPERTIES*)0)->lRoom) == 4, "EAX long fields must be 32-bit" );
+static_assert( sizeof(((_EAXLISTENERPROPERTIES*)0)->ulFlags) == 4, "EAX unsigned long fields must be 32-bit" );
 static EAXGet alEAXGet;
 static EAXSet alEAXSet;
 #else
@@ -732,7 +740,7 @@ UBOOL UALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVecto
 #if __EAX__
 	if( alEAXSet )
 	{
-		long Occlusion = Flags & SF_No3D ? 0 : (long) (868.589f * log( Max( Source.UsedRadius / Radius, 0.00001f) ) );
+		INT Occlusion = Flags & SF_No3D ? 0 : (INT) (868.589f * log( Max( Source.UsedRadius / Radius, 0.00001f) ) );	// INT: 32-bit on every ABI, as EAXSet reads it
 		alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_OCCLUSION, sid, &Occlusion, sizeof(Occlusion));
 	}
 #endif
@@ -1325,7 +1333,7 @@ void UALAudioSubsystem::Update( FSceneNode* SceneNode )
 #if __EAX__
 			if( alEAXSet )
 			{
-				long Occlusion = (long) (868.589f * log( Max( Radius / Source.Radius, 0.00001f) ) );
+				INT Occlusion = (INT) (868.589f * log( Max( Radius / Source.Radius, 0.00001f) ) );	// INT: 32-bit on every ABI, as EAXSet reads it
 				alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_OCCLUSION, Source.Source, &Occlusion, sizeof(Occlusion));
 			}
 #endif

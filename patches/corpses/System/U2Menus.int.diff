@@ -1,0 +1,27 @@
+--- a/System/U2Menus.int
++++ b/System/U2Menus.int
+@@ -69,6 +69,7 @@
+ OptionDescriptionGame Difficulty=Game Difficulty:
+ OptionDescriptionRagdollDetail=Ragdoll Hits Detail:
+ OptionDescriptionRagdollDeaths=Max Ragdoll Deaths:
++OptionDescriptionRagdollCleanup=Ragdoll Cleanup Seconds:
+ OptionDescriptionActorDetail=Actor Detail:
+ OptionDescriptionFluidSurfaceDetail=FluidSurface Detail:
+ OptionDescriptionToggle Crouch=Toggle Crouch:
+@@ -227,11 +228,11 @@
+ MouseOver_GAME_04=Adjust to remove extraneous high detail actors from the world -- lower detail will improve performance on slower computers.
+ MouseOver_GAME_05=Adjust the style of character hit animations -- lower detail will improve performance on slower computers.
+ MouseOver_GAME_06=Adjust the maximum number of simultaneous ragdoll deaths -- lower values will improve performance.
+-MouseOver_GAME_07=Adjust the density of grass, plants, and leaves -- lower values may improve performance on slower configurations.
+-MouseOver_GAME_08=Adjust the density of particle effects -- lower values may improve performance on slower configurations.
+-MouseOver_GAME_09=Adjust the amount that your view bobs while moving -- larger numbers will produce a more pronounced effect.
+-MouseOver_GAME_10=Adjust the sensitivity (timing) of double-key presses trigger "dodge" -- setting to 0.00 disables dodging.
+-MouseOver_GAME_11=
++MouseOver_GAME_07=Adjust how many seconds a body stays before it is cleaned up -- the shipped game began after 2 to 5 seconds.
++MouseOver_GAME_08=Adjust the density of grass, plants, and leaves -- lower values may improve performance on slower configurations.
++MouseOver_GAME_09=Adjust the density of particle effects -- lower values may improve performance on slower configurations.
++MouseOver_GAME_10=Adjust the amount that your view bobs while moving -- larger numbers will produce a more pronounced effect.
++MouseOver_GAME_11=Adjust the sensitivity (timing) of double-key presses trigger "dodge" -- setting to 0.00 disables dodging.
+ MouseOver_GAME_12=
+ MouseOver_VIDEO_01=Adjust the video resolution -- lower resolutions will improve performance on older video cards.
+ MouseOver_VIDEO_02=Adjust the video bit depth -- lower bit depth will improve performance on older video cards.

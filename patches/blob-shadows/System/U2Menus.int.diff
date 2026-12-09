@@ -1,0 +1,19 @@
+--- a/System/U2Menus.int
++++ b/System/U2Menus.int
+@@ -56,6 +56,7 @@
+ OptionDescriptionDecals=Decals:
+ OptionDescriptionBlob Shadows=Blob Shadows:
+ OptionDescriptionBlur Shadows=Blur Shadows:
++OptionDescriptionBlobUnderShadows=Blob Under Shadows:
+ OptionDescriptionDetailTextures=Detail Textures:
+ OptionDescriptionMax Static Shadows=Max Static Shadows:
+ OptionDescriptionMax Dynamic Shadows=Max Dynamic Shadows:
+@@ -261,7 +262,7 @@
+ MouseOver_SHADOWS_07=Check this box to have shadows properly aligned relative to the closest effective light.
+ MouseOver_SHADOWS_08=Check this box to use blob shadows for characters -- enabling this option may improve performance on slower machines.
+ MouseOver_SHADOWS_09=Check this box to blur shadows for characters -- disabling this option may improve performance on slower machines.
+-MouseOver_SHADOWS_10=
++MouseOver_SHADOWS_10=Check this box to draw a blob shadow under each character as well as its projected shadow.
+ MouseOver_SHADOWS_11=
+ MouseOver_SHADOWS_12=
+ MouseOver_AUDIO_01=Adjust the volume of sounds.

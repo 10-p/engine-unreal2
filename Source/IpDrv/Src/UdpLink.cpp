@@ -26,15 +26,29 @@ AUdpLink::AUdpLink()
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Destroy (stock 0x1070d880): the socket closes when the object goes. (The retail actor has no
+// PostScriptDestroyed slot, so XMP's override, which closed it there, was never called.)
+//
+void AUdpLink::Destroy()
+{
+	guard(AUdpLink::Destroy);
+#else
 //
 // PostScriptDestroyed.
 //
 void AUdpLink::PostScriptDestroyed()
 {
 	guard(AUdpLink::PostScriptDestroyed);
+#endif
 	if( GetSocket() != INVALID_SOCKET )
 		closesocket(GetSocket());
+#if U2_RETAIL
+	Super::Destroy();
+#else
 	Super::PostScriptDestroyed();
+#endif
 	unguard;
 }
 

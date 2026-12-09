@@ -121,6 +121,10 @@ public:
 		INT StringSize;
 	};
 	UClass* MetaClass;
+#if U2_RETAIL
+	// Legend's ranged numbers, int<min,max[,interval]> and float<min,max,interval>: read only with CPF_HasMinMax.
+	FLOAT RangeMin, RangeMax, RangeInterval;
+#endif
 
 	// Constructors.
 	FPropertyBase( EPropertyType InType )
@@ -507,12 +511,21 @@ public:
 			B = Byte;
 			return 1;
 		}
+#if U2_RETAIL
+		// (Legend's compiler, as Unreal's, leaves 255 an int: an int constant cast to byte.)
+		else if( TokenType==TOKEN_Const && Type==CPT_Int && Int>=0 && Int<255 )
+#else
 		else if( TokenType==TOKEN_Const && Type==CPT_Int && Int>=0 && Int<256 )
+#endif
 		{
 			B = Int;
 			return 1;
 		}
+#if U2_RETAIL
+		else if( TokenType==TOKEN_Const && Type==CPT_Float && Float>=0 && Float<255 && Float==(INT)Float)
+#else
 		else if( TokenType==TOKEN_Const && Type==CPT_Float && Float>=0 && Float<256 && Float==(INT)Float)
+#endif
 		{
 			B = Float;
 			return 1;
@@ -841,6 +854,13 @@ public:
 	UEnum*			CompileEnum( UStruct* Owner );
 	UStruct*		CompileStruct( UStruct* Owner );
 	void			CompileConst( UStruct* Owner );
+#if U2_RETAIL
+	void			GetNumberRange( FPropertyBase& VarProperty, UBOOL bFloat );
+#endif
+#if U2_RETAIL
+	void			NameFromConst( FToken& Token );
+	UBOOL			NameConstLabel( FToken& Token );
+#endif
 
 	// High-level parsing functions.
 	UBOOL			GetToken( FToken& Token, const FPropertyBase* Hint=NULL, INT NoConsts=0 );

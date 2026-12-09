@@ -637,6 +637,9 @@ CORE_API extern TArray<FEdLoadError>	GEdLoadErrors;
 CORE_API extern	UDebugger*				GDebugger;
 CORE_API extern FExecDispatch*			GExecDisp;
 CORE_API extern UBOOL					GIsBenchmarking;
+#if __EMSCRIPTEN__
+CORE_API extern UBOOL					GStatClocks;			// the statistics timers read the clock (UnFile.h clock/unclock)
+#endif
 #if U2_RETAIL
 CORE_API extern UBOOL					GIsLoadingLevel;		// (retail only; Src/UnRetail.cpp) a level's objects are being loaded: each actor moves the loading bar
 #endif

@@ -2333,10 +2333,13 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 	Stage0.ColorScale	= 2.0f;
 	Stage0.AlphaArg1	= GL_TEXTURE;
 	Stage0.AlphaOp		= GL_REPLACE;
+	// The matrix reads all three world coordinates (stock: the camera-space position, D3DTSS_TCI_CAMERASPACEPOSITION):
+	// a layer mapped on a vertical plane takes its V from Z.
 	FOpenGLModifierInfo LayerModifier;
 	LayerModifier.ModifyTextureTransforms	= 1;
 	LayerModifier.Matrix					= TerrainMaterial->TextureMatrix;
 	LayerModifier.TexCoordSource			= TCS_WorldCoords;
+	LayerModifier.TexCoordCount				= TCN_3DCoords;
 	ApplyTexModifier( Stage0, &LayerModifier );
 
 	// Stage 1: the alpha map; its colour modulates the layer, doubled (UT2003 ignores it); its alpha is the layer's,
@@ -3054,9 +3057,11 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 					}
 					case PB_AlphaBlend:
 					{
+						// The attenuation times the projected texture's alpha (D3DDrv: D3DTOP_MODULATE): where the
+						// texture is clear the stage's colour (the vertex colour, with no base material) stays unseen.
 						MaterialState->Stages[StagesUsed].ColorOp	= GL_REPLACE;
 						MaterialState->Stages[StagesUsed].ColorArg1 = GL_PREVIOUS;
-						MaterialState->Stages[StagesUsed].AlphaOp	= GL_REPLACE;
+						MaterialState->Stages[StagesUsed].AlphaOp	= GL_MODULATE;
 						MaterialState->Stages[StagesUsed].AlphaArg1 = GL_PRIMARY_COLOR;
 						MaterialState->Stages[StagesUsed].AlphaArg2 = GL_PREVIOUS;
 						break;

@@ -14,8 +14,8 @@
 # libraries the app runs. The game folder is pushed once to
 # /sdcard/Unreal2 (the shared-storage place the launcher plays in place) without directx9c/ (the DirectX installer)
 # and without System/Unreal2.ini and System/User.ini, so the engine makes them from the APK's Android Default.ini and
-# DefUser.ini; the app gets All files access with appops, as a player's Allow would. The launcher is started with the
-# map and switches as its ARGS extra; its countdown starts the game.
+# DefUser.ini; the app gets All files access with appops (before Android 11 the storage permissions), as a player's
+# Allow would. The launcher is started with the map and switches as its ARGS extra; its countdown starts the game.
 # PASS = "Bringing Level <map>" in the log (logcat tag Unreal2), no fatal signal, Java exception, abort or critical
 # error, and the game process still alive after <seconds>. The log and a screenshot go to <work>/run/android-emu/.
 set -uo pipefail
@@ -73,14 +73,24 @@ if ! adb shell test -f "/sdcard/$FOLDER/System/Core.u"; then
   done
   adb shell rm -f "/sdcard/$FOLDER/System/Unreal2.ini" "/sdcard/$FOLDER/System/User.ini"
 fi
-adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
+# All files access (Android 11 on), or before it the storage permissions the launcher asks for.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
+  adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow
+else
+  adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE
+  adb shell pm grant "$PKG" android.permission.WRITE_EXTERNAL_STORAGE
+fi
 
 adb shell am force-stop "$PKG"
 adb logcat -c 2>/dev/null
+# (read while the game runs: a device's log buffer can drop the app's early lines before the end, as Android 9's
+# logd does with a busy app)
+adb logcat > "$LOG" 2>/dev/null &
+logpid=$!
 # adb hands the command to the device's shell: the arguments are quoted again for it.
 adb shell am start -n "$PKG/$PKG.MainActivity" --es "$PKG.ARGS" "'$ARGS'" >/dev/null
 sleep "$SECS"
-adb logcat -d > "$LOG" 2>/dev/null
+kill "$logpid" 2>/dev/null; wait "$logpid" 2>/dev/null
 adb exec-out screencap -p > "${LOG%.log}.png"
 alive=$(adb shell pidof "$PKG:game" 2>/dev/null | tr -d '\r')
 adb shell am force-stop "$PKG"

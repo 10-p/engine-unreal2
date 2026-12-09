@@ -1929,6 +1929,25 @@ UBOOL AActor::IsJoinedTo( const AActor* Other) const
 	unguard;
 }
 
+#if U2_RETAIL
+//
+// Stock 0x1031a060 (not virtual in the retail engine, so AActor's rather than APawn's): the actor itself when it is a
+// pawn a player controls (its controller a player controller with a player), else NULL. IsBlockedBy tells players
+// from the other actors with it (bBlockPlayers or bBlockActors).
+//
+APawn* AActor::GetPlayerPawn() const
+{
+	guardSlow(AActor::GetPlayerPawn);
+	if( !IsA(APawn::StaticClass()) )
+		return NULL;
+	AController* C = ((APawn*)this)->Controller;
+	if( C && C->IsA(APlayerController::StaticClass()) && ((APlayerController*)C)->Player )
+		return (APawn*)this;
+	return NULL;
+	unguardSlow;
+}
+#endif
+
 //
 // Determine if BlockingActor should block actors of the given class.
 // This routine needs to be reflexive or else it will create funky

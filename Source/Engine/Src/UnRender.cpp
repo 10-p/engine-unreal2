@@ -1207,7 +1207,8 @@ FLOAT ufrontUIScale( INT SizeX, INT SizeY )
 	if( SizeX <= 0 || SizeY <= 0 )
 		return 1.f;
 
-	FLOAT Scale = GUIScaleIni > 0.f ? Min( GUIScaleIni, 8.f ) : (FLOAT)appFloor( SizeY / 1080.f + 0.5f );
+	// 0: by the viewport's height, 2 from 1620 rows (3840x2160) and 3 only from 4320 (7680x4320).
+	FLOAT Scale = GUIScaleIni > 0.f ? Min( GUIScaleIni, 8.f ) : ( SizeY >= 4320 ? 3.f : SizeY >= 1620 ? 2.f : 1.f );
 	Scale = Max( 1.f, Min( Scale, Min( SizeX / 640.f, SizeY / 480.f ) ) );
 	if( GUIScaleIni <= 0.f )
 		Scale = Max( 1.f, (FLOAT)appFloor( Scale ) );
@@ -1219,6 +1220,25 @@ FLOAT ufrontUIScale( INT SizeX, INT SizeY )
 		debugf( NAME_Log, TEXT("[UIScale] viewport=%ix%i scale=%g canvas=%ix%i"), SizeX, SizeY, Scale, appRound( SizeX / Scale ), appRound( SizeY / Scale ) );
 	}
 	return Scale;
+	unguard;
+}
+
+// The setting: what [ufront.UIScale] UIScale holds (0: by the viewport's height).
+FLOAT ufrontUIScaleSetting()
+{
+	ufrontUIScale( 0, 0 );	// (reads the ini the first time)
+	return GUIScaleIni;
+}
+
+// Sets the setting and saves it in the ini; the canvas takes it at its next update (the HUD options' UI Scale:
+// UGameEngine::Exec UISCALE).
+void ufrontSetUIScale( FLOAT Scale )
+{
+	guard(ufrontSetUIScale);
+	ufrontUIScale( 0, 0 );
+	GUIScaleIni = Max( 0.f, Min( Scale, 8.f ) );
+	GConfig->SetFloat( TEXT("ufront.UIScale"), TEXT("UIScale"), GUIScaleIni );
+	GConfig->Flush( 0 );
 	unguard;
 }
 #endif

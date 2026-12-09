@@ -78,6 +78,8 @@ if(EMSCRIPTEN)
     "SHELL:--js-library ${_web_glue}/wasmfs-shim.js"
     "SHELL:--js-library ${_web_glue}/webgl-shim.js"
     "SHELL:--js-library ${_web_glue}/net-shim.js"
+    # The page's paste events, typed into the game's text fields (SDL2Drv).
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js"
     # The web inis (Engine/Config/web, tools/dev/sync-web-ini.py), from which the engine makes Unreal2.ini and
     # User.ini on a first start; the frontend's manifest leaves the game folder's own out.
     "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini@/System/Default.ini"
@@ -87,6 +89,7 @@ if(EMSCRIPTEN)
   set_property(TARGET SDLLaunch APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini ${CMAKE_SOURCE_DIR}/Engine/Config/web/DefUser.ini
     ${_web_glue}/wasmfs-shim.js ${_web_glue}/webgl-shim.js ${_web_glue}/net-shim.js
+    ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js
     ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs)
 
   # Emscripten's client-side vertex arrays (FULL_ES2) copy a draw through 2 MB temporary buffers; a level's large
@@ -111,10 +114,20 @@ if(EMSCRIPTEN)
   ufront_artifact_dep(META_DEPS karma MetoolkitKarmaDecomp "${KARMA_DECOMP_GIT_REPOSITORY}" "${KARMA_DECOMP_GIT_TAG}")
   ufront_artifact_dep(META_DEPS openal-soft OpenALSoft "${OPENALSOFT_GIT_REPOSITORY}" "${OPENALSOFT_GIT_TAG}")
   ufront_artifact_dep(META_DEPS core-math CoreMath "${CORE_MATH_GIT_REPOSITORY}" "${CORE_MATH_GIT_TAG}")
+  # U2_COOKED: the cooker's output (tools/cook/cook.py, patches/README.md); its files go into the artifact as the
+  # asset overlay. Empty: no overlay, the game runs its own files.
+  set(U2_COOKED "" CACHE PATH "tools/cook/cook.py's output folder, laid over the asset tree by the artifact")
+  set(META_SCRIPTS)
+  if(U2_COOKED)
+    if(NOT EXISTS "${U2_COOKED}/cooked.json")
+      message(FATAL_ERROR "U2_COOKED=${U2_COOKED} has no cooked.json: run tools/cook/cook.py first")
+    endif()
+    set(META_SCRIPTS "--scripts=${U2_COOKED}")
+  endif()
   find_program(NODE_EXECUTABLE node REQUIRED)
   add_custom_command(TARGET SDLLaunch POST_BUILD
     COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs
-      --out=$<TARGET_FILE_DIR:SDLLaunch> --abi=${UE_ABI_VERSION} --emcc=${META_EMCC} ${META_DEPS}
+      --out=$<TARGET_FILE_DIR:SDLLaunch> --abi=${UE_ABI_VERSION} --emcc=${META_EMCC} ${META_DEPS} ${META_SCRIPTS}
     COMMENT "Writing the artifact's meta.json"
     VERBATIM)
   return()

@@ -688,6 +688,7 @@ UBOOL ULevel::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 
 		if( URL.Map.Right(4).Locs()!=TEXT(".dem") )
 			URL.Map += TEXT(".dem");
+		debugf( TEXT("Attempting to record demo %s"), *URL.Map );
 		UClass* DemoDriverClass = StaticLoadClass( UDemoRecDriver::StaticClass(), NULL, TEXT("ini:Engine.Engine.DemoRecordingDevice"), NULL, LOAD_NoFail, NULL );
 		DemoRecDriver           = ConstructObject<UDemoRecDriver>( DemoDriverClass );
 		FString Error;

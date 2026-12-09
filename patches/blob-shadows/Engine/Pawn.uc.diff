@@ -1,0 +1,20 @@
+--- a/Engine/Pawn.uc
++++ b/Engine/Pawn.uc
+@@ -1805,6 +1805,17 @@
+ 			if(bForceDirectionalShadows)	ShadowProjector(ShadowA).bStaticLights = false;
+ 			InitShadow(ShadowProjector(ShadowA));
+ 		}
++		// (ufront blob-shadows patch) with ShadowProjector's bBlobUnderShadows, a blob shadow straight down under the
++		// actor as well as its projected one: ShadowB, which only the dynamic shadows below (commented out) used.
++		if(ShadowA? && class'ShadowProjector'.default.bBlobUnderShadows && !GetClient().BlobShadows)
++		{
++			ShadowB = Spawn(class'ShadowProjector',Self,,Location,Rotation);
++			ShadowProjector(ShadowB).bStaticLights = false;
++			InitShadow(ShadowProjector(ShadowB));
++			ShadowProjector(ShadowB).LightDirection = vect(0,0,1);
++			ShadowProjector(ShadowB).bForceBlobShadow = true;
++			ShadowProjector(ShadowB).bBlobShadow = true;
++		}
+ /*		if(bDynamicShadows)
+ 		{
+ 			ShadowB = Spawn(class'ShadowProjector',Self,,Location,Rotation);

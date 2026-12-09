@@ -5,9 +5,12 @@
 // served. Node's standard library only.
 //
 //   node tools/web/emit-artifact-meta.mjs --out=<dir> --abi=<UE_ABI_VERSION> --emcc=<version> [--dep-<label>=<spec>]...
+//                                         [--scripts=<cooked dir>]
+// --scripts: the cooker's output (tools/cook/cook.py, its cooked.json): each file is copied to <out>/scripts/ and
+// listed in `scripts`, the asset overlay the frontend lays over the asset tree (System/U2.u, UIScripts/U2Menus.ui, ...).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,5 +65,17 @@ const meta = {
   checksums,
 };
 
+if (args.scripts) {
+  const cooked = JSON.parse(readFileSync(join(args.scripts, 'cooked.json'), 'utf8'));
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  meta.scripts = cooked.files.map((f) => {
+    const path = 'scripts/' + f.assetPath.replace(/\//g, '-');
+    copyFileSync(join(args.scripts, f.path), join(dir, path));
+    const sha256 = 'sha256-' + createHash('sha256').update(readFileSync(join(dir, path))).digest('hex');
+    if (sha256 !== f.sha256) throw new Error(`${f.path}: not the file cooked.json lists`);
+    return { path, assetPath: f.assetPath, size: f.size, sha256 };
+  });
+}
+
 writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
-console.log(`[meta] wrote ${join(dir, 'meta.json')} (abi ${meta.abiVersion})`);
+console.log(`[meta] wrote ${join(dir, 'meta.json')} (abi ${meta.abiVersion}, ${(meta.scripts || []).length} overlay file(s))`);

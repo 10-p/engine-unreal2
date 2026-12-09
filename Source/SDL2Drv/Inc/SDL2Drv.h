@@ -153,6 +153,11 @@ class USDL2Viewport : public UViewport
     UBOOL RemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta );
     void CauseMaybeRemappedMouseEvent( EInputKey Key, EInputAction Action, FLOAT Delta );
     void TypeKey( INT Char );
+    // Pasted text, typed as the keys type it (Ctrl+V and Shift+Insert; on the web the page's paste event).
+    void TypePaste( const char* Utf8 );
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+    static void ListenWebPastes();
+#endif
 #else
     TCHAR* GetLocalizedKeyName( EInputKey Key );
 #endif

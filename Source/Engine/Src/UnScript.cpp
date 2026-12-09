@@ -605,9 +605,9 @@ void AActor::execGetBoneCoords( FFrame& Stack, RESULT_DECL )
 		}
 		else
 		{
-			*(FCoords*)Result = ((USkeletalMeshInstance*)MeshInstance)->GetBoneCoords(0);
-			//debugf(TEXT("Warning: Invalid bone index (%i) for GetBoneRotation."),BoneIdx);
-			//*(FCoords*)Result = GMath.UnitCoords;
+			// Stock 0x104204f0: no such bone gives the unit coords, with a warning (XMP gives bone 0's).
+			debugf( TEXT("Warning: Invalid bone index (%i) for GetBoneRotation."), BoneIdx );
+			*(FCoords*)Result = GMath.UnitCoords;
 		}
 	}	
 	unguardexecSlow;
@@ -2398,12 +2398,11 @@ static inline void InternalProcessRemoteFunction
 	unguardSlow;
 }
 
-// Stock 0x10429ce0. A function with the flag 0x00100000 (its retail name is not known; FUNC_Delegate in later
-// engines) goes from the server to every client that has the actor's channel.
+// Stock 0x10429ce0. A FUNC_ToAll function (Legend's 'reliable toall if'; the bit is FUNC_Delegate in later engines)
+// goes from the server to every client that has the actor's channel.
 UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* Stack )
 {
 	guard(AActor::ProcessRemoteFunction);
-	const DWORD FUNC_RetailUnknown100000 = 0x00100000;
 
 	// Quick reject.
 	if( (Function->FunctionFlags & FUNC_Static) || bDeleteMe )
@@ -2425,7 +2424,7 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 	UNetConnection* ClientConnection = NULL;
 	if
 	(	(Role==ROLE_Authority)
-	&&	!(Function->FunctionFlags & FUNC_RetailUnknown100000)
+	&&	!(Function->FunctionFlags & FUNC_ToAll)
 	&&	(Top==NULL || (ClientConnection=Cast<UNetConnection>(Top->Player))==NULL) )
 		return Absorb;
 
@@ -2441,7 +2440,7 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 	UBOOL           IsServer   = Level->NetMode==NM_DedicatedServer || Level->NetMode==NM_ListenServer;
 	UNetConnection* Connection = IsServer ? ClientConnection : GetLevel()->NetDriver->ServerConnection;
 	TArray<UNetConnection*> Connections;
-	if( !(Function->FunctionFlags & FUNC_RetailUnknown100000) )
+	if( !(Function->FunctionFlags & FUNC_ToAll) )
 		Connections.AddItem( Connection );
 	else
 		Connections = GetLevel()->NetDriver->ClientConnections;
@@ -2453,7 +2452,7 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 		// If saturated and function is unimportant, skip it.
 		if( !(Function->FunctionFlags & FUNC_NetReliable) && !C->IsNetReady(0) )
 			continue;
-		if( (Function->FunctionFlags & FUNC_RetailUnknown100000) && !C->ActorChannels.FindRef(this) )
+		if( (Function->FunctionFlags & FUNC_ToAll) && !C->ActorChannels.FindRef(this) )
 			continue;
 
 		// Send function data to remote.
@@ -2461,7 +2460,7 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 	}
 
 	// On a listen server the function sent to all runs here as well.
-	if( (Function->FunctionFlags & FUNC_RetailUnknown100000) && Level->NetMode==NM_ListenServer )
+	if( (Function->FunctionFlags & FUNC_ToAll) && Level->NetMode==NM_ListenServer )
 		return 0;
 	return 1;
 	unguardf(( TEXT("(%s)"), Function->GetFullName() ));

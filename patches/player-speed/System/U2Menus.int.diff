@@ -1,0 +1,19 @@
+--- a/System/U2Menus.int
++++ b/System/U2Menus.int
+@@ -52,6 +52,7 @@
+ OptionDescriptionViewBob=View Bob:
+ OptionDescriptionGameSpeed=Game Speed:
+ OptionDescriptionDodging=Dodging:
++OptionDescriptionPlayerSpeed=Player Speed:
+ OptionDescriptionDecals=Decals:
+ OptionDescriptionBlob Shadows=Blob Shadows:
+ OptionDescriptionBlur Shadows=Blur Shadows:
+@@ -233,7 +234,7 @@
+ MouseOver_GAME_09=Adjust the density of particle effects -- lower values may improve performance on slower configurations.
+ MouseOver_GAME_10=Adjust the amount that your view bobs while moving -- larger numbers will produce a more pronounced effect.
+ MouseOver_GAME_11=Adjust the sensitivity (timing) of double-key presses trigger "dodge" -- setting to 0.00 disables dodging.
+-MouseOver_GAME_12=
++MouseOver_GAME_12=Adjust how fast you run, swim and climb -- 1.00 is the game's own speed.
+ MouseOver_VIDEO_01=Adjust the video resolution -- lower resolutions will improve performance on older video cards.
+ MouseOver_VIDEO_02=Adjust the video bit depth -- lower bit depth will improve performance on older video cards.
+ MouseOver_VIDEO_03=Adjust the monitor refresh rate -- setting will not take effect until the game is restarted.

@@ -44,6 +44,11 @@ struct EDITOR_API FBuilderPoly
 
 EDITOR_API extern class UEditorEngine* GEditor;
 
+// The script make (UnScrCom.cpp): UEditorEngine::MakeScripts with its transactor and results buffer, and the tools
+// build's UScriptPatchCommandlet, which has no editor engine (both may be NULL) and compiles only the classes it
+// marked (OnlyMarked).
+EDITOR_API UBOOL MakeScriptsWith( class UTransactor* Trans, class UTextBuffer* Results, UClass* BaseClass, FFeedbackContext* Warn, UBOOL MakeAll, UBOOL Booting, UBOOL MakeSubclasses, UBOOL OnlyMarked );
+
 // Texture alignment.
 enum ETAxis
 {

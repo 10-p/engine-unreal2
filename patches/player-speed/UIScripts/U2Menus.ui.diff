@@ -1,0 +1,23 @@
+--- a/UIScripts/U2Menus.ui
++++ b/UIScripts/U2Menus.ui
+@@ -1165,6 +1165,7 @@
+ Component=OptionDescription:09/208/Particle density
+ Component=OptionDescription:10/234/ViewBob
+ Component=OptionDescription:11/260/Dodging
++Component=OptionDescription:12/286/PlayerSpeed
+ 
+ [OptionWidgets_GAME]
+ Class=FixedSizeContainer
+@@ -1233,6 +1234,12 @@
+ 	Format=Float2Format
+ 	Object=CodeMonkey
+ 	Variable=Dodging
++Component=U2Slider:286
++	Range=1,3
++	Step=0.1
++	Format=Float2Format
++	Object=CodeMonkey
++	Variable=PlayerSpeed
+ Location=%0%,%1%
+ Register=OptionWidgets_GAME
+ 

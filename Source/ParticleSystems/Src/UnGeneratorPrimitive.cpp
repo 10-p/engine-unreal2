@@ -66,11 +66,14 @@ FBox UGeneratorPrimitive::GetRenderBoundingBox( const AActor* Owner )
 	unguard;
 }
 
+// Stock 0x1004a610: FSphere( GetRenderBoundingBox(Owner).GetExtent().Size() ), the size converted to an INT, which
+// picks FSphere's zeroing constructor: the sphere is a point at the generator's origin. The lights' sort keys and
+// visibility traces start there (GetRelevantLights); from the middle of the particles, which a wind-blown plume
+// carries high above the map, the trace to the sun went in and out of the world and the plume's light faded in
+// and out with it (MM_sulferon_Assault's dust).
 FSphere UGeneratorPrimitive::GetRenderBoundingSphere( const AActor* Owner )
 {
-	FVector Center,Extents;
-	GetRenderBoundingBox( Owner ).GetCenterAndExtents( Center, Extents );
-	return FSphere( Center, Extents.Size() );
+	return FSphere( 0 );
 }
 
 FBox UGeneratorPrimitive::GetCollisionBoundingBox( const AActor* Owner ) const

@@ -1,0 +1,14 @@
+--- a/Engine/ShadowProjector.uc
++++ b/Engine/ShadowProjector.uc
+@@ -2,9 +2,10 @@
+ //	ShadowProjector
+ //
+ 
+-class ShadowProjector extends Projector;
++class ShadowProjector extends Projector config;
+ 
+ var() Actor		ShadowActor;
++var globalconfig bool bBlobUnderShadows;	// (ufront blob-shadows patch) a blob shadow under each character as well as its projected one
+ var() vector	LightDirection;
+ var() float		LightDistance;
+ var() float		InterpolateRate;

@@ -1,0 +1,27 @@
+--- a/U2/CodeMonkey.uc
++++ b/U2/CodeMonkey.uc
+@@ -34,6 +34,7 @@
+ 
+ var bool bNoResetMenus;
+ var config float RagdollCleanup;	// (ufront corpses patch) the Ragdoll Cleanup option: seconds before a body is cleaned up, 5 to 300
++var config float PlayerSpeed;		// (ufront player-speed patch) the Player Speed option: the player's movement speed times this, 1 to 3
+ 
+ var bool bLastHUDState;
+ var bool bLockHUDState;
+@@ -75,6 +76,16 @@
+ 
+ function SetDodging(float F)				{ GetPlayerOwner().PlayerInput.DoubleClickTime=F; GetPlayerOwner().PlayerInput.SaveConfig(); }
+ function float GetDodging()					{ return GetPlayerOwner().PlayerInput.DoubleClickTime; }
++function SetPlayerSpeed(float F)			{ PlayerSpeed=F; default.PlayerSpeed=F; SaveConfig(); ApplyPlayerSpeed(); }
++function float GetPlayerSpeed()				{ return PlayerSpeedFactor(); }
++static function float PlayerSpeedFactor()	{ if( default.PlayerSpeed >= 1.0 ) return default.PlayerSpeed; return 1.0; }
++function ApplyPlayerSpeed()
++{
++	local PlayerController PC;
++	PC = GetPlayerOwner();
++	if( PC != None && PC.Pawn != None && U2GameInfo(PC.Level.Game) != None )
++		U2GameInfo(PC.Level.Game).ScaleMovementSpeeds( PC.Pawn );
++}
+ 
+ function SetDuckToggle(bool B)				{ local U2PlayerNetTestController C; C=U2PlayerNetTestController(GetPlayerOwner()); C.bUseDuckToggles=B; C.SaveConfig(); }
+ function bool GetDuckToggle()				{ local U2PlayerNetTestController C; C=U2PlayerNetTestController(GetPlayerOwner()); return C.bUseDuckToggles; }
