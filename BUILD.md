@@ -380,6 +380,10 @@ tools/web/page-serve.sh         # serves it: http://localhost:24781/
   version of `vendor/glue/ue_abi.h`, the loader style, the checksums and the fetched libraries
   (`cmake/ArtifactDeps.cmake`). `vendor/glue/` is the frontend's, written byte for byte by its
   `packages/glue/bin/vendor-engine.mjs` (never edited here).
+- **The patch sets** (`patches/README.md`): configured with `-DU2_COOKED=<cooked folder>` (the output of
+  `tools/cook/cook.py`, which runs the `native` preset's `ucc-bin`), the artifact carries the cooked files in
+  `scripts/` and lists them in `meta.json` `scripts`, which the frontend lays over the asset tree. Without it the
+  game runs its own files.
 - **The web inis.** `Engine/Config/web/` (`tools/dev/sync-web-ini.py`, `--check`): the native set with the GL4ES
   render devices and the game started in the canvas, not fullscreen.
 - **The link** (`Source/SDLLaunch/CMakeLists.txt`): WasmFS, `-pthread -sPROXY_TO_PTHREAD` with the canvas transferred

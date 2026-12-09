@@ -118,11 +118,16 @@ if(EMSCRIPTEN)
   # asset overlay. Empty: no overlay, the game runs its own files.
   set(U2_COOKED "" CACHE PATH "tools/cook/cook.py's output folder, laid over the asset tree by the artifact")
   set(META_SCRIPTS)
+  # The folder's name and its cooked.json are link inputs: another folder or a new cook relinks, so meta.json and
+  # scripts/ carry the cook the build is configured with.
+  file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/u2-cooked.txt CONTENT "${U2_COOKED}\n")
+  set_property(TARGET SDLLaunch APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/u2-cooked.txt)
   if(U2_COOKED)
     if(NOT EXISTS "${U2_COOKED}/cooked.json")
       message(FATAL_ERROR "U2_COOKED=${U2_COOKED} has no cooked.json: run tools/cook/cook.py first")
     endif()
     set(META_SCRIPTS "--scripts=${U2_COOKED}")
+    set_property(TARGET SDLLaunch APPEND PROPERTY LINK_DEPENDS ${U2_COOKED}/cooked.json)
   endif()
   find_program(NODE_EXECUTABLE node REQUIRED)
   add_custom_command(TARGET SDLLaunch POST_BUILD

@@ -178,7 +178,11 @@ def main():
         data = open(os.path.join(out, rel), 'rb').read()
         listing.append({'assetPath': rel, 'path': rel, 'size': len(data),
                         'sha256': 'sha256-' + hashlib.sha256(data).hexdigest()})
-    json.dump({'sets': sets, 'files': listing}, open(os.path.join(out, 'cooked.json'), 'w'), indent=2)
+    # cooked.json is the web build's link input: rewritten only when the cook made other files.
+    listed = json.dumps({'sets': sets, 'files': listing}, indent=2)
+    path = os.path.join(out, 'cooked.json')
+    if not os.path.isfile(path) or open(path).read() != listed:
+        open(path, 'w').write(listed)
     print(f'cooked {len(listing)} file(s) into {out} (sets: {", ".join(sets)})')
 
 
