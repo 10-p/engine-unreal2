@@ -1852,6 +1852,18 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   frontend's determinism spec runs both with it, with no pool switch: TutA ends on 6876, the stock's, and m01a, M08A2
   and the combat run keep their numbers. XMP: no.
 
+- WEB: the page is WebGL 2 only. The viewport asks for WebGL 2 and nothing else, GL4ESDrv always runs gl4es's OpenGL
+  ES 3 back end (`LIBGL_ES=3`), and the link has no WebGL 1 path (`-sMIN_WEBGL_VERSION=2`); `[SDL2Drv.SDL2Client]
+  WebGLVersion` and `-WEBGL=` are gone (a saved `Unreal2.ini` may still hold `WebGLVersion=1`, read by nothing).
+  Without WebGL 2 the viewport logs `Could not create WebGL 2 context on the worker` and no render device starts.
+  Measured before the change, gl4es's ES 2 back end (`-WEBGL=1`) against its ES 3 one (`-WEBGL=2`), the same build, a
+  fixed view at 2560x1440 uncapped on the VM's Quadro P620: ES 3 was 1.9% slower over 10 paired rounds (mean; median
+  2.6%, standard error about 1.3%, the GPU shared with other work), and 0.1% slower by the quieter set's median over
+  all intervals; on SwiftShader 3.0 fps both; WebGL calls a frame the same (0 to +1.3%). Images: the same world
+  except about 0.05% of the pixels, thin distant masked detail (icicles, cables), by up to about 100 levels: ES 3
+  samples the engine's own smallest mip level (`GL_TEXTURE_MAX_LEVEL`, as desktop GL and D3D do), where gl4es's ES 2
+  back end derives smaller levels below it. Kept: the page is WebGL 2 everywhere. XMP: the same.
+
 ## Validation: how each target was checked
 
 - S0 (GCC hygiene), 2026-11-25. Census: `g++ -fsyntax-only -m32` of every retail source set as build.py lists it
