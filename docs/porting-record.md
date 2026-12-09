@@ -855,6 +855,12 @@ section of their area as they go; the newest entry of a section goes last.
     and the recovered Karma share. Its angle setters store the sine and the cosine of the half-angle, and its
     stiffness and damping sit at 0x184–0x190. So the bodies a ragdoll's joint limits hold move differently from
     the stock's. No source of that revision is in the SDK or the source drop. XMP: the same.
+- Karma pinned at e1b0a87, the convex hull on game meshes (exact visibility, qhull's float tolerances), 2026-12-09.
+  A build folder kept the pin it was first configured with (`KARMA_DECOMP_GIT_TAG` was a plain cache default):
+  `build-wasm-perf` linked 74410b7 after the pin moved, as its `meta.json` toolchain said. `u2_pinned_ref` (Karma and
+  CORE-MATH) records the pin a folder holds and moves it to a new one; a ref given with `-D` stays. The page's
+  fixed-tick runs at e1b0a87 with the patch sets end on the native numbers, every checkpoint met: m01a 27828, TutA
+  6876, M08A2 9310, the m01a combat 22582.
 
 ## Launcher and platform layer (SDL2)
 
@@ -2542,3 +2548,13 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   pass now clears it to black. Not caught on film (m01a at about 30 shots a second, before and after), so the cause is
   the code's, not a picture's. A combat test run since (m01a, the driver's shader cache empty, every enemy class
   summoned first, a minute of fire, weapon changes and waves): after its first 4 s no 2 s had a frame above 27 ms.
+- The patch sets in the web build, 2026-12-09. `meta.json` is written only at a link, so a web build kept the cook it
+  was first linked with: `Source/SDLLaunch/CMakeLists.txt` now makes the cooked folder's `cooked.json` and the
+  folder's name (a configured `u2-cooked.txt`) link inputs, and `cook.py` rewrites `cooked.json` only when the cook
+  made other files. The workspace build (`bin/build-all-engines.sh`) builds `native`, runs the cooker into
+  `build-cooked` and configures `wasm` and `wasm-perf` with `-DU2_COOKED`; the frontend's publish does the same from
+  its target data (`publish.engine.cook`). Two cooks from the retail files give the same bytes (sha256: Engine.u
+  fd23b867, U2.u 94fd3cc9, U2Menus.int e5eea6f7, U2Menus.ui e1a9e84c), the files the page serves from its overlay.
+  In the page (attract mode, 1024x768) Options > Game shows Max Ragdoll Deaths 20, Ragdoll Cleanup Seconds 60 and
+  Player Speed 1.00, Options > Shadows (the MISC tab) Blob Under Shadows, Options > HUD UI Scale Auto;
+  `get U2.CodeMonkey RagdollCleanup` answers 0.000000 (unset: 60 s), an unknown property `Unrecognized property`.
