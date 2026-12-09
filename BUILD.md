@@ -91,6 +91,9 @@ and a package is found by its `GLoaded<Package>` symbol.
 | `GL4ES_GIT_REPOSITORY`, `GL4ES_GIT_TAG` | `10-p/gl4es`, `ufront` | gl4es. |
 | `CORE_MATH_GIT_REPOSITORY`, `CORE_MATH_GIT_TAG` | `gitlab.inria.fr/core-math/core-math`, a pinned commit | CORE-MATH, the program's correctly rounded double-precision functions. |
 
+A pinned commit reaches every build folder: a folder takes a new pin at its next configure, while a ref given with
+`-D<var>=<ref>` stays (`u2_pinned_ref`; `<var>_PIN` holds the folder's pin).
+
 ### Fetched libraries
 
 SDL2 (`libsdl-org/SDL`, `release-2.32.x`; static on Linux, `libSDL2.so` on Android), OpenAL Soft (shared, loaded by

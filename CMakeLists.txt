@@ -237,6 +237,28 @@ function(u2_local_dep_nocmake name folder probe)
     set(FETCHCONTENT_SOURCE_DIR_${upper} "${dir}" CACHE PATH "Local checkout of ${name} (U2_DEPS_DIR)")
   endif()
 endfunction()
+# A library's pinned revision in the cache variable <var>: a build folder takes a new pin at its next configure, and a
+# ref given with -D<var>=<ref> stays. <var>_PIN records the pin the folder holds; a configured folder without that
+# record takes the pin.
+function(u2_pinned_ref var pin doc)
+  if(DEFINED CACHE{${var}_PIN})
+    set(follow FALSE)
+    if("$CACHE{${var}}" STREQUAL "$CACHE{${var}_PIN}")
+      set(follow TRUE)
+    endif()
+  elseif(EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt" OR NOT DEFINED CACHE{${var}})
+    set(follow TRUE)
+  else()
+    set(follow FALSE)
+  endif()
+  if(follow)
+    set(${var} "${pin}" CACHE STRING "${doc}" FORCE)
+  endif()
+  set(${var}_PIN "${pin}" CACHE INTERNAL "")
+  if(NOT "$CACHE{${var}}" STREQUAL "${pin}")
+    message(STATUS "${var}: ${${var}} (pinned: ${pin})")
+  endif()
+endfunction()
 u2_local_dep(SDL2 SDL2)
 u2_local_dep(OpenALSoft openal-soft-web)
 u2_local_dep(GL4ES gl4es)
@@ -257,8 +279,8 @@ u2_local_dep_nocmake(astcenc astc-encoder Source/astcenc.h)
 # revision is reported.
 set(KARMA_DECOMP_GIT_REPOSITORY "https://github.com/10-p/metoolkit-karma-decomp.git"
     CACHE STRING "metoolkit-karma-decomp git remote (the recovered Karma + its SDK)")
-set(KARMA_DECOMP_GIT_TAG "e1b0a870ccea9e32b6a63b316254c9eee10443b7"
-    CACHE STRING "metoolkit-karma-decomp git ref (a commit: pinned; a branch name follows it)")
+u2_pinned_ref(KARMA_DECOMP_GIT_TAG "e1b0a870ccea9e32b6a63b316254c9eee10443b7"
+    "metoolkit-karma-decomp git ref (a commit: pinned; a branch name follows it)")
 if(KARMA_DECOMP_GIT_TAG MATCHES "^[0-9a-f]+$")
   set(_karma_shallow FALSE)	# (a shallow clone needs a branch or tag name)
 else()
@@ -512,8 +534,7 @@ set_property(DIRECTORY "${gl4es_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 # (src/binary64/<function>/<function>.c), compiled here; the repository has no build of its own for them.
 set(CORE_MATH_GIT_REPOSITORY "https://gitlab.inria.fr/core-math/core-math.git"
     CACHE STRING "CORE-MATH git remote")
-set(CORE_MATH_GIT_TAG "3270006242ceef2885767918533ac5446807f2cf"
-    CACHE STRING "CORE-MATH git ref (a commit: pinned)")
+u2_pinned_ref(CORE_MATH_GIT_TAG "3270006242ceef2885767918533ac5446807f2cf" "CORE-MATH git ref (a commit: pinned)")
 FetchContent_Declare(
   CoreMath
   GIT_REPOSITORY ${CORE_MATH_GIT_REPOSITORY}
