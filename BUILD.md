@@ -310,7 +310,8 @@ cd Android
   or an SD card's `Unreal2` with All files access). "Copy settings and saves" writes `System/Unreal2.ini`,
   `System/User.ini` and `Save/` back to the chosen folder. Its renderer selection, "The game's choice" or GL4ES, adds
   `-ini:System:[Engine.Engine]:RenderDevice=GL4ESDrv.GL4ESRenderDevice` for the second. `GameActivity` runs in the
-  process `:game`, landscape, and passes `CPUSPEED=3000` (ARM has no time-stamp counter). The engine starts once per
+  process `:game`, landscape, and passes `-CPUSPEED=3000` (ARM has no time-stamp counter; the leading `-` keeps it
+  from being taken for the travel URL, so a start without a map opens the default one). The engine starts once per
   process: when the game ends (its Quit, the console's `quit`), `GameActivity.onDestroy` ends `:game` too, so the next
   start runs in a fresh process.
 - The log goes to logcat (tag `Unreal2`; stdout and stderr as `Unreal2-stdio`, the bridge as `Unreal2Bridge`) and to
