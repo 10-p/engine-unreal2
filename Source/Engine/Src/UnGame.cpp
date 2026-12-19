@@ -51,9 +51,22 @@ void UGameEngine::PaintProgress()
 	unguard;
 }
 
+// While a level loads, the loading bar's frames are this far apart at least: each present can wait for the display's
+// next refresh, and a level has thousands of actors.
+static const DOUBLE LoadingBarFrameSeconds = 1.0 / 30.0;
+static DOUBLE LoadingBarFrameEnd = 0.0;
+
+// One more of the level's actors is loaded: the console's share of them.
+static void MoveLoadingBar( UConsole* Console, INT& LoadedCount, INT TotalCount )
+{
+	LoadedCount++;
+	Console->LevelLoadingPct = TotalCount>0 ? Clamp( (FLOAT)LoadedCount / (FLOAT)TotalCount, 0.f, 1.f ) : 0.f;
+}
+
 //
 // Draws the console alone, with the share of the level's actors that are loaded: the loading bar. Called for every
-// actor a level loads (retail only; stock 0x1038d1d0).
+// actor a level loads (retail only; stock 0x1038d1d0); an actor within LoadingBarFrameSeconds of the last frame
+// moves the bar without one.
 //
 void UGameEngine::UpdateProgress()
 {
@@ -68,6 +81,13 @@ void UGameEngine::UpdateProgress()
 		{
 			Viewport->Actor = LevelLoadingController;
 			LevelLoadingController->Player = Viewport;
+		}
+
+		if( GIsLoadingLevel && appSeconds() - LoadingBarFrameEnd < LoadingBarFrameSeconds )
+		{
+			if( Viewport->Console )
+				MoveLoadingBar( Viewport->Console, LevelLoadingActorCount, LevelLoadingTotalActorCount );
+			return;
 		}
 
 		if( FramePresentPending )
@@ -86,10 +106,7 @@ void UGameEngine::UpdateProgress()
 
 			if( Viewport->Console )
 			{
-				LevelLoadingActorCount++;
-				Viewport->Console->LevelLoadingPct = LevelLoadingTotalActorCount>0
-					? Clamp( (FLOAT)LevelLoadingActorCount / (FLOAT)LevelLoadingTotalActorCount, 0.f, 1.f )
-					: 0.f;
+				MoveLoadingBar( Viewport->Console, LevelLoadingActorCount, LevelLoadingTotalActorCount );
 				Viewport->Console->PreRender( &SceneNode );
 				Viewport->Console->PostRender( &SceneNode );
 			}
@@ -104,6 +121,7 @@ void UGameEngine::UpdateProgress()
 			Viewport->Present();
 			FramePresentPending = 0;
 		}
+		LoadingBarFrameEnd = appSeconds();
 	}
 
 	unguard;
