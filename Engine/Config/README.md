@@ -74,17 +74,18 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   `Use16bit` (the menu's 32-bit), `UseStencil`, `Use16bitTextures`, `ReduceMouseLag`, `ForceCompression`,
   `UsePixelShaders`, `UseHardwareGamma` False; `LevelOfAnisotropy` 16 (clamped to the GPU's maximum),
   `DetailTexMipBias` 0, `MaxTextureUnits` 8, `AppleVA` 1, `VARSize` 32, `MultisampleHint` 2, `DesiredRefreshRate` 0
-  (the display's rate; only a WGL build reads it). `HighDetailActors=True` (the retail game's is False; no menu
-  sets it): levels start in high-detail mode, which changes pawns' damage effects and the sky zone some maps' zones
-  pick. `UseCompressedLightmaps=False` is the retail game's; nothing in this engine reads it (the retail engine keeps
-  no compressed light map copy). Left out: `Description` and
-  `DescFlags`, which nothing reads, and `MultisampleBuffers`/`MultisampleSamples`, read only from a section without
-  `NumAASamples`. GL4ESDrv is a subclass: its defaults start from OpenGLDrv's once that class has read this section
-  (`Source/Core/Src/UnClass.cpp`: a class registers its parent first and copies its defaults), then it sets
-  `NumAASamples` 0 and `UseBGRAVertexArrays` False (the driver exchanges red and blue of vertex colours at upload, as
-  on a context without BGRA vertex arrays), and a `[GL4ESDrv.GL4ESRenderDevice]` section overrides key by key: the web
-  and Android sets' `[OpenGLDrv.OpenGLRenderDevice]` reaches GL4ESDrv but for those two. On the web gl4es always
-  builds new fixed-function programs in the background, with stand-in programs meanwhile
+  (the display's rate; only a WGL build reads it). `UseVSync` (the options' VSync box) is the swap interval natively,
+  through SDL, at every mode set; the page paces the web's frames. `HighDetailActors=True` (the retail game's is
+  False; no menu sets it): levels start in high-detail mode, which changes pawns' damage effects and the sky zone some
+  maps' zones pick. `UseCompressedLightmaps=False` is the retail game's; nothing in this engine reads it (the retail
+  engine keeps no compressed light map copy). Left out: `Description` and `DescFlags`, which nothing reads, and
+  `MultisampleBuffers`/`MultisampleSamples`, read only from a section without `NumAASamples`. GL4ESDrv is a subclass:
+  its defaults start from OpenGLDrv's once that class has read this section (`Source/Core/Src/UnClass.cpp`: a class
+  registers its parent first and copies its defaults), then it sets `NumAASamples` 0, `UseVSync` True (no frames the
+  screen never shows, on a phone) and `UseBGRAVertexArrays` False (the driver exchanges red and blue of vertex colours
+  at upload, as on a context without BGRA vertex arrays), and a `[GL4ESDrv.GL4ESRenderDevice]` section overrides key
+  by key: the web and Android sets' `[OpenGLDrv.OpenGLRenderDevice]` reaches GL4ESDrv but for those three. On the web
+  gl4es always builds new fixed-function programs in the background, with stand-in programs meanwhile
   (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`); no ini key reads it. An `Unreal2.ini` made before keeps its section as it was;
   the keys it lacks run on the compiled defaults, which are the values above but for `NumAASamples` (4).
 - `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives

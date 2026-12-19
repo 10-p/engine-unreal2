@@ -479,6 +479,30 @@ section of their area as they go; the newest entry of a section goes last.
   below; the m01a, TutA and M08A2 fixed-tick runs at 1024x768 end on their numbers (27828, 9509, 9310), and the fight
   ends where the old code ends it. XMP: no (its pawns answer through the virtual).
 
+- A level loaded in the game (a new game, a level change, a saved game) took as long as its actors times the display's
+  refresh period when frames waited for the vertical blank: the retail `UGameEngine::UpdateProgress` (stock
+  0x1038d1d0), which `AActor::Serialize` calls for every actor a level loads, drew the loading screen and presented it
+  every time, so M03A2's 4851 actors cost 4851 presents, each a wait for the next refresh with vsync on, and each a
+  whole frame's drawing without it. Every actor still moves the bar's count, but a frame is drawn only once 1/30 s has
+  passed since the last one ended (`Engine/Src/UnGame.cpp`); the frames outside the actors' loading (the level's
+  "Initializing", the precache's "Stand by") are drawn as before. Measured on the screen of the work folder's machine
+  (Quadro P620, KWin, Xwayland, 60 Hz, an 800x600 window): the level opened with `openmap` from m01a in a fixed-tick
+  run, from the `LoadMap` line to the first frame in play (a second or two of it the precache after the load), medians
+  of three runs, before and after, vsync off then on (Linux native): TutA (510 actors) 2.3 and 1.3 s, 10.2 and 1.5 s;
+  M03A2 (4851) 7.9 and 3.8 s, 85.1 and 3.7 s; M11 (4390) 8.5 and 3.0 s, 77.0 and 2.6 s; Atlantis (3525) 8.5 and 3.6 s,
+  63.9 and 4.1 s; a game saved in M03A2 7.8 and 2.3 s, 86.2 and 2.5 s. Under wine (the `windows` preset's
+  `unreal2.exe`, the same screen, two runs each): TutA 2.2 and 1.9 s, 10.0 and 2.1 s; M03A2 7.5 and 4.1 s, 85.2 and
+  3.9 s; M11 8.7 and 3.8 s, 77.4 and 4.0 s; Atlantis 7.6 and 3.7 s, 63.0 and 3.6 s; the save 6.8 and 2.8 s, 86.6 and
+  2.8 s. In play after the load the frames still wait for the display with vsync on (60 ticks a second where the level
+  draws faster). The loading screen still shows while a level loads, and its progress line grows (pictures of the
+  screen during M03A2's load with the process held to 15 % of a CPU, which stretches the load to 13 s); the fixed-tick
+  runs end on the same random numbers as before (M03A2: -954364584 at tick 100, with vsync on and off), as the loading
+  screen's frames draw none. The web: a frame presented during a load is not shown (the engine's thread returns to the
+  browser only between frames; the page shows the last frame before the load), so there the frames were only work:
+  M03A2 from the page's file cache (headless Chromium on the same GPU, `LoadMap` to "up for play", two runs) 2.6 and
+  3.0 s before, 1.4 and 1.5 s after; fetched the first time 3.6 and 3.7 s, 2.3 and 2.4 s. XMP: no (its loads draw no
+  frame per actor; XMP-Garden and XMP-BSE-Morolod load as fast with vsync on).
+
 ## Golem (GlmLib) and FEAST
 
 - S0: `GlmCore.h`: `GLM_LAYOUT` (the stock Golem layouts, 32-bit MSVC) is empty without `U2_STOCK_ABI`. The rest of
@@ -1232,6 +1256,18 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   then replaced the alpha with the attenuation alone, dropping the texture's alpha, where XMP's D3DDrv multiplies
   them (`D3DTOP_MODULATE`). OpenGLDrv's `SetProjectorMaterial` now multiplies too (`GL_MODULATE`); every target, XMP's
   code as well. Checked natively at that spot: the white patch is the lichen over the terrain now.
+
+- `UseVSync` (the video options' VSync box) set the swap interval only through `wglSwapIntervalEXT`, when the GL
+  extension string named `WGL_EXT_swap_control`, which no context on Linux (GLX, EGL) or through gl4es names: there the
+  driver's default decided (NVIDIA's and Mesa's wait for the vertical blank) and the box did nothing; on Windows it
+  worked where the driver names the WGL extension in that string, as wine does. The SDL builds now set the interval
+  through `SDL_GL_SetSwapInterval` at every mode set and log it with the device's information (`OpenGL: VSync on,
+  swap interval 1`), the WGL build as before, the web not at all (the page paces its frames)
+  (`OpenGLDrv/Src/OpenGLRenderDevice.cpp`); GL4ESDrv's compiled default is `UseVSync` True, so Android keeps frames on
+  the display's refresh. Checked natively on the screen above: with the driver's own wait off and `UseVSync=True` the
+  game ran 185 ticks a second before and 60 now; with the driver's wait on and `UseVSync=False`, 60 before and 117
+  now. Under wine the Windows build already followed the box (60 ticks a second with `UseVSync=True` and the driver's
+  wait off). XMP: the same code.
 
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
