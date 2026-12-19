@@ -230,11 +230,12 @@ Windows backends, and the C++ runtime and winpthread linked statically. Golem ta
 (`GlmPlatform.cpp`) as on Linux: the stock GlmLib.dll's Win32 calls (plug-in DLLs, message boxes, the module list)
 are the stock-ABI build's alone. The programs import system DLLs only:
 `OpenAL32.dll`, OpenAL Soft's official prebuilt DLL (fetched by `cmake/OpenALMingw.cmake`), is loaded when the audio
-device starts. Both are console programs; `unreal2.exe` reads `Unreal2.ini` and writes `Unreal2.log` as
-`unreal2-bin` does, and sets the x87 to 53-bit precision as the stock game ran (MinGW-w64's start-up code leaves 64).
-`ucc.exe` exports its names (`-Wl,--export-all-symbols`: `verifyclasses` looks a class's C++ up by name) and has no
-`nativedump`. To run a build, copy the three files into the game's `System/` (or extract a release archive, "Release
-archives").
+device starts. `unreal2.exe` is a Windows-subsystem program (no console window); it reads `Unreal2.ini` and writes
+`Unreal2.log` as `unreal2-bin` does, and sets the x87 to 53-bit precision as the stock game ran (MinGW-w64's start-up
+code leaves 64).
+`ucc.exe` is a console program; it exports its names (`-Wl,--export-all-symbols`: `verifyclasses` looks a class's
+C++ up by name) and has no `nativedump`. To run a build, copy the three files into the game's `System/` (or extract a
+release archive, "Release archives").
 
 ## The stock-ABI build
 
