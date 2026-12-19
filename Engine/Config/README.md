@@ -66,16 +66,27 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   Detail High), `MaxRagdollDeaths=20` (the top of the corpses patch set's Max Ragdoll Deaths, `patches/`). `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
   256 at 1024 and 512. The rest of the two pages (gore, fluid surfaces, actor detail, particle and deco-layer density,
   texture and skin detail, blur shadows) is at its highest in the retail file already.
-- `[D3DDrv.D3DRenderDevice]` is left out, and `[OpenGLDrv.OpenGLRenderDevice]` names one key, `NumAASamples=0`:
-  antialiasing is off by default, as in every port's default inis (the web and Android sets carry the section too;
-  GL4ESDrv reads its own section only). The render devices run on their compiled defaults, which an ini section
-  `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
-  (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
-  `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
-  (GL4ESDrv 0); `UseBGRAVertexArrays` True (GL4ESDrv False: the driver exchanges red and blue of vertex colours at
-  upload, as on a context without BGRA vertex arrays); `UsePixelShaders`, `ForceCompression`, `UseVSync`,
-  `ReduceMouseLag`, `UseHardwareGamma` False. On the web gl4es always builds new fixed-function programs in the
-  background, with stand-in programs meanwhile (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`); no ini key reads it.
+- `[D3DDrv.D3DRenderDevice]` is left out, and `[OpenGLDrv.OpenGLRenderDevice]` names every option the device reads,
+  its own (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`) and `URenderDevice`'s
+  (`Source/Engine/Src/UnCamera.cpp`), at the compiled defaults but for `NumAASamples=0` (compiled 4): antialiasing is
+  off by default, as in every port's default inis. The rest: `DetailTextures` (the video menu's highest),
+  `UseTrilinear`, `UseBicubicLightmaps`, `UseVBO`, `UseRenderTargets`, `UseBGRAVertexArrays` True; `UseVSync`,
+  `Use16bit` (the menu's 32-bit), `UseStencil`, `Use16bitTextures`, `ReduceMouseLag`, `ForceCompression`,
+  `UsePixelShaders`, `UseHardwareGamma` False; `LevelOfAnisotropy` 16 (clamped to the GPU's maximum),
+  `DetailTexMipBias` 0, `MaxTextureUnits` 8, `AppleVA` 1, `VARSize` 32, `MultisampleHint` 2, `DesiredRefreshRate` 0
+  (the display's rate; only a WGL build reads it). `HighDetailActors=False` and `UseCompressedLightmaps=False` are
+  the retail game's: no menu sets them, and with `HighDetailActors` True levels start in high-detail mode, which
+  changes pawns' damage effects and the sky zone some maps' zones pick; nothing in this engine reads
+  `UseCompressedLightmaps` (the retail engine keeps no compressed light map copy). Left out: `Description` and
+  `DescFlags`, which nothing reads, and `MultisampleBuffers`/`MultisampleSamples`, read only from a section without
+  `NumAASamples`. GL4ESDrv is a subclass: its defaults start from OpenGLDrv's once that class has read this section
+  (`Source/Core/Src/UnClass.cpp`: a class registers its parent first and copies its defaults), then it sets
+  `NumAASamples` 0 and `UseBGRAVertexArrays` False (the driver exchanges red and blue of vertex colours at upload, as
+  on a context without BGRA vertex arrays), and a `[GL4ESDrv.GL4ESRenderDevice]` section overrides key by key: the web
+  and Android sets' `[OpenGLDrv.OpenGLRenderDevice]` reaches GL4ESDrv but for those two. On the web gl4es always
+  builds new fixed-function programs in the background, with stand-in programs meanwhile
+  (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`); no ini key reads it. An `Unreal2.ini` made before keeps its section as it was;
+  the keys it lacks run on the compiled defaults, which are the values above but for `NumAASamples` (4).
 - `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives
   every target the zones' reverb and the sounds' occlusion (BUILD.md "Audio and music"). An `Unreal2.ini` made
   before keeps its own value; the game's Options > Audio "EAX 3.0" box changes it.
