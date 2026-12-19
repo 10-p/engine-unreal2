@@ -18,7 +18,8 @@ runs in a run tree of links under `<cooked folder>/.run`. `<cooked folder>/cooke
 - **Web:** configure the web build with `-DU2_COOKED=<cooked folder>`; the artifact then carries the files and lists
   them in its `meta.json` `scripts`, and the frontend lays them over the asset tree (ufront `docs/05` §4).
   `cooked.json` is a link input, rewritten only when a cook makes other files: a cook that changes them relinks.
-- **Native:** copy the cooked files over the game folder's own (`System/U2.u`, `UIScripts/U2Menus.ui`, ...).
+- **Native:** copy the cooked files over the game folder's own (`System/U2.u`, `UIScripts/U2Menus.ui`, ...); a
+  release carries them as `unreal2-<version>-patched-files.zip` (BUILD.md "Release archives").
 
 ## The sets
 

@@ -423,6 +423,7 @@ python3 vendor/release/package.py check                     # this checkout's ga
 python3 vendor/release/package.py game                      # unreal2 or xmp
 python3 vendor/release/package.py version                   # 1.2.0 at a release tag, else git describe
 python3 vendor/release/package.py archive linux-x86_64 --version 1.2.0 --out <dir> --kind release
+python3 vendor/release/package.py archive patched-files --version 1.2.0 --out <dir> --kind release
 python3 vendor/release/package.py notes --version 1.2.0 --kind release   # the release text's install part
 ```
 
@@ -433,6 +434,12 @@ from `build-native64`. Each holds `System/` with the client (`unreal2-bin` or `u
 `archive android` copies the APK Gradle's `assembleRelease` wrote as `<game>-<version>-android-test.apk`, or
 `-android-release.apk` with `--kind release`.
 
+`archive patched-files` (Unreal II only) writes `unreal2-<version>-patched-files.zip`: the game files the patch sets
+change (`System/Engine.u`, `System/U2.u`, `System/U2Menus.int`, `UIScripts/U2Menus.ui`) from the cook in
+`build-cooked` (`tools/cook/cook.py --game <retail game> --ucc build-native --out build-cooked`, patches/README.md)
+and `release/patched-files-README.txt` as `README-patched-files.txt`, as `release/patched-files.txt` lists them. The
+notes and each archive's README.txt describe it; with `--absent patched-files` they say the build has none.
+
 ## CI
 
 `.github/workflows/build.yml`, the same file for both games, runs on every push and pull request. It checks the
@@ -441,7 +448,8 @@ generated inis (each `tools/dev/sync-*ini.py --check`, and `--game xmp --check` 
 APK; asserts each Linux program's width and its RUNPATH `.`, the web descriptor's ABI version and game, and that the
 APK packages all three ABIs and is signed with the key the job made; and uploads each Linux release archive and the
 APK (`<game>-<version>-android-test.apk`, `assembleRelease` signed with that throwaway key: it cannot update an
-installed release) for 7 days. The web build has no cooked patch sets (`U2_COOKED` is unset) and uploads nothing.
+installed release) for 7 days. It makes no extra archive (the cook needs the retail game): the archives and the notes
+take `--absent` for each. The web build has no cooked patch sets (`U2_COOKED` is unset) and uploads nothing.
 The version is `package.py version`'s. A push to `native` or `xmp` also replaces that branch's rolling
 `latest-<branch>` release with the archives, the APK and the packer's notes. CI does not run the game, and it makes
 no versioned release.
