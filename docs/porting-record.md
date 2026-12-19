@@ -1893,6 +1893,13 @@ glue injected on `Module.UE` (the frontend's `docs/02`, `docs/05`, `docs/10`). R
   samples the engine's own smallest mip level (`GL_TEXTURE_MAX_LEVEL`, as desktop GL and D3D do), where gl4es's ES 2
   back end derives smaller levels below it. Kept: the page is WebGL 2 everywhere. XMP: the same.
 
+- WEB: ALAudio's function table (`ALAudio/Inc/ALFuncs.h`, Epic's, from OpenAL 1.0) declared `alcCloseDevice` `void`;
+  OpenAL Soft's, OpenAL 1.1's, returns `ALCboolean`. The call through the pointer trapped ("function signature
+  mismatch" in `UALAudioSubsystem::Destroy`) when a player quit and the engine's shutdown reached the audio subsystem
+  before the page left (the players' telemetry), and in `ShutdownAfterError` on every engine error, where the trap took
+  the place of the error itself. Now `ALboolean`; the callers ignore the value. The other entries' types match OpenAL
+  Soft's in wasm's terms (const and pointer types aside). XMP: the same.
+
 ## Validation: how each target was checked
 
 - S0 (GCC hygiene), 2026-11-25. Census: `g++ -fsyntax-only -m32` of every retail source set as build.py lists it
