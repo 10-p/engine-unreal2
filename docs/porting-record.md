@@ -116,6 +116,29 @@ section of their area as they go; the newest entry of a section goes last.
   skeletal LOD, `GStats`) is not built natively. XMP: no (its Editor is its own).
 - S3: `Editor/Inc/UnPrefab.h`: `UPrefab` registers in Editor (the stock's `Editor.Prefab`), not Engine (the static link
   takes the package from `DECLARE_CLASS`). XMP: yes.
+- Windows: the presets `windows` (i686) and `windows64` (x86_64), the MinGW-w64 cross build as engine-ut2004's: no
+  `LINUX`, `UnUnix.cpp`'s `_WIN32` arms as the platform layer, SDL2 static, `-static` (no MinGW DLL beside the
+  programs), OpenAL Soft's official 1.25.2 DLL as `OpenAL32.dll` (`cmake/OpenALMingw.cmake`), `unreal2.exe` and
+  `ucc.exe` console programs. What the source needed: CORE-MATH computes with `_BitInt(128)` or `__int128`, which
+  MinGW-w64's GCC 13 has not at 32 bits, so clang compiles its functions for i686-w64-mingw32 (no 128-bit library
+  calls: clang expands them at 32 bits), and MinGW-w64's C runtime has no `roundeven` (`__builtin_roundeven` calls it
+  without SSE4.1): `Libm.c` defines it on Windows, and `sincosf` (MinGW-w64's shares an object with its `sincos`,
+  which XMP's code pulls in). Engine's view of Golem's `RObject` (`Engine/Inc/Retail/GlmLib.h`)
+  defined `RefPtrOwnerGetName` and `RefPtrOwnerPtrModified` inline, `GlmObject.cpp` out of line: ELF takes the
+  strong definition, GNU ld for PE calls it a multiple definition, so natively the header declares them (Golem is in
+  the same program). `GlmStandaloneClasses.cpp` (GlmLibSA.dll's exported copy functions, `#if _WIN32`) names functions
+  nothing defines natively: out of the native list (`native_exclude`). The TrueType font factory's GDI import (the
+  stock Engine.dll's, UNICODE, a DC through a DWORD) is the stock-ABI build's alone (`#if U2_STOCK_ABI`); natively it
+  is the stub everywhere. Golem's Win32 calls were `#if _WIN32`, so the MinGW build took them: its plug-in search
+  loaded the retail game's `plugins\UnrImp.gpi` and with it the stock `GlmLib.dll` into the program, and the C
+  runtime's `_findfirst` declared as Visual C++ 7 has it (a 32-bit handle and times) faulted at 64 bits. They are the
+  stock-ABI build's now (`#if U2_STOCK_ABI`); natively Windows takes Golem's platform layer as Linux does
+  (`GlmPlatform.cpp`, the C runtime's `_fullpath` for drive letters; its own `_errno`); the C runtime's names
+  (`_msize`, `_finite`) stay `_WIN32`'s. `ucc verifyclasses` looks class symbols up with `appGetDllExport` on Windows
+  (ucc.exe exports every name) and dlsym elsewhere; `nativedump` (dladdr) is not built there. The retail inis'
+  `UseDefaultDriver=True` loaded the retail `DefOpenAL32.dll` (OpenAL 1.0: no HRTF, no EAX 3.0): natively both of
+  ALAudio's names are `OpenAL32.dll`. MinGW-w64's start-up code sets the x87 to 64-bit precision (`_fpreset`): the
+  launcher sets 53 bits with `_controlfp`. XMP: the same (`u2xmp.exe`).
 
 ## IpDrv (the retail set)
 

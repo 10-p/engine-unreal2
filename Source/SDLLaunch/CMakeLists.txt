@@ -1,7 +1,7 @@
 #=============================================================================
-# SDLLaunch - the game, unreal2-bin: the engine loop over SDL2Drv, OpenGLDrv and ALAudio. On Android the same game as
-# libUnreal2.so, which SDLActivity loads and whose SDL_main it calls (Src/SDLLaunchAndroid.cpp).
-# Sources: tools/msvcabi/build.py --list SDLLaunch.
+# SDLLaunch - the game, unreal2-bin (unreal2.exe on Windows): the engine loop over SDL2Drv, OpenGLDrv and ALAudio. On
+# Android the same game as libUnreal2.so, which SDLActivity loads and whose SDL_main it calls
+# (Src/SDLLaunchAndroid.cpp). Sources: tools/msvcabi/build.py --list SDLLaunch.
 #=============================================================================
 
 u2_sources(SDLLaunch SDLLAUNCH_SRC SDLLAUNCH_INC)
@@ -9,6 +9,9 @@ if(ANDROID)
   add_library(SDLLaunch SHARED ${SDLLAUNCH_SRC})
   # libUnreal2.so: GameActivity.getLibraries()'s last entry.
   set_target_properties(SDLLaunch PROPERTIES OUTPUT_NAME Unreal2 PREFIX "lib" SUFFIX ".so")
+elseif(MINGW)
+  add_executable(SDLLaunch ${SDLLAUNCH_SRC})
+  set_target_properties(SDLLaunch PROPERTIES OUTPUT_NAME unreal2)
 else()
   add_executable(SDLLaunch ${SDLLAUNCH_SRC})
   set_target_properties(SDLLaunch PROPERTIES OUTPUT_NAME unreal2-bin)
@@ -135,6 +138,25 @@ if(EMSCRIPTEN)
       --out=$<TARGET_FILE_DIR:SDLLaunch> --abi=${UE_ABI_VERSION} --emcc=${META_EMCC} ${META_DEPS} ${META_SCRIPTS}
     COMMENT "Writing the artifact's meta.json"
     VERBATIM)
+  return()
+endif()
+
+if(MINGW)
+  # Windows: every package whole (the registration: root CMakeLists), SDL2 and the system libraries it and the engine
+  # need (opengl32: the context; ws2_32: IpDrv's WinSock); the C++ runtime and winpthread are static (root options).
+  # A console program, as the other ports' Windows games. Nothing is exported: appGetDllHandle answers "linked in"
+  # for every package on Windows.
+  target_link_libraries(SDLLaunch PRIVATE
+    -Wl,--whole-archive ${U2_CLIENT_PACKAGES} -Wl,--no-whole-archive
+    ${U2_LINK_LIBRARIES} SDL2::SDL2-static
+    opengl32 ws2_32 winmm ole32 oleaut32 imm32 version setupapi gdi32 user32 shell32 advapi32 m)
+  # OpenAL Soft's implementation DLL beside the program, as OpenAL32.dll, the name ALAudio's AL_DLL asks for; loaded
+  # when the audio device starts, so it is in no import table.
+  include(${CMAKE_SOURCE_DIR}/cmake/OpenALMingw.cmake)
+  add_custom_command(TARGET SDLLaunch POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPENAL_MINGW_RUNTIME_DLL}"
+            "$<TARGET_FILE_DIR:SDLLaunch>/${OPENAL_MINGW_RUNTIME_DLL_NAME}"
+    COMMENT "Copying ${OPENAL_MINGW_RUNTIME_DLL_NAME} (OpenAL Soft) beside unreal2.exe; ALAudio loads it")
   return()
 endif()
 
