@@ -73,8 +73,10 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
   `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
   (GL4ESDrv 0); `UseBGRAVertexArrays` True (GL4ESDrv False: the driver exchanges red and blue of vertex colours at
-  upload, as on a context without BGRA vertex arrays); `UsePixelShaders`, `ForceCompression`, `UseVSync`,
-  `ReduceMouseLag`, `UseHardwareGamma` False. On the web gl4es always builds new fixed-function programs in the
+  upload, as on a context without BGRA vertex arrays); `UseVSync` False (GL4ESDrv True: no frames the screen never
+  shows, on a phone); `UsePixelShaders`, `ForceCompression`, `ReduceMouseLag`, `UseHardwareGamma` False. `UseVSync`
+  (the options' VSync box) is the swap interval natively, through SDL, at every mode set; the page paces the web's
+  frames. On the web gl4es always builds new fixed-function programs in the
   background, with stand-in programs meanwhile (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`); no ini key reads it.
 - `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives
   every target the zones' reverb and the sounds' occlusion (BUILD.md "Audio and music"). An `Unreal2.ini` made

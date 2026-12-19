@@ -1257,6 +1257,18 @@ XMP's code kept in the `#else`, unless it says otherwise. All in `Source/OpenGLD
   them (`D3DTOP_MODULATE`). OpenGLDrv's `SetProjectorMaterial` now multiplies too (`GL_MODULATE`); every target, XMP's
   code as well. Checked natively at that spot: the white patch is the lichen over the terrain now.
 
+- `UseVSync` (the video options' VSync box) set the swap interval only through `wglSwapIntervalEXT`, when the GL
+  extension string named `WGL_EXT_swap_control`, which no context on Linux (GLX, EGL) or through gl4es names: there the
+  driver's default decided (NVIDIA's and Mesa's wait for the vertical blank) and the box did nothing; on Windows it
+  worked where the driver names the WGL extension in that string, as wine does. The SDL builds now set the interval
+  through `SDL_GL_SetSwapInterval` at every mode set and log it with the device's information (`OpenGL: VSync on,
+  swap interval 1`), the WGL build as before, the web not at all (the page paces its frames)
+  (`OpenGLDrv/Src/OpenGLRenderDevice.cpp`); GL4ESDrv's compiled default is `UseVSync` True, so Android keeps frames on
+  the display's refresh. Checked natively on the screen above: with the driver's own wait off and `UseVSync=True` the
+  game ran 185 ticks a second before and 60 now; with the driver's wait on and `UseVSync=False`, 60 before and 117
+  now. Under wine the Windows build already followed the box (60 ticks a second with `UseVSync=True` and the driver's
+  wait off). XMP: the same code.
+
 ## Audio (OpenAL) and music (the DirectMusic replacement)
 
 Reference: the stock retail `ALAudio.dll`, decompiled whole into `analysis/ghidra/ALAudio.dll.c` (its own Ghidra
