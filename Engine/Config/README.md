@@ -66,7 +66,9 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   Detail High), `MaxRagdollDeaths=20` (the top of the corpses patch set's Max Ragdoll Deaths, `patches/`). `MasterShadowDetail` stays 255 (Custom): the menu's High preset is 3 shadows of
   256 at 1024 and 512. The rest of the two pages (gore, fluid surfaces, actor detail, particle and deco-layer density,
   texture and skin detail, blur shadows) is at its highest in the retail file already.
-- `[D3DDrv.D3DRenderDevice]` is left out. The render devices run on their compiled defaults, which an ini section
+- `[D3DDrv.D3DRenderDevice]` is left out, and `[OpenGLDrv.OpenGLRenderDevice]` names one key, `NumAASamples=0`:
+  antialiasing is off by default, as in every port's default inis (the web and Android sets carry the section too;
+  GL4ESDrv reads its own section only). The render devices run on their compiled defaults, which an ini section
   `[OpenGLDrv.OpenGLRenderDevice]` or `[GL4ESDrv.GL4ESRenderDevice]` overrides key by key
   (`Source/OpenGLDrv/Src/OpenGLRenderDevice.cpp`, `StaticConstructor`): `UseVBO`, `UseTrilinear`,
   `UseRenderTargets`, `UseBicubicLightmaps` True; `MaxTextureUnits` 8; `LevelOfAnisotropy` 16; `NumAASamples` 4
