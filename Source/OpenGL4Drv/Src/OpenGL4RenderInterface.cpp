@@ -517,7 +517,7 @@ UBOOL FGL4RenderInterface::SetProgram( FGL4MaterialState* State, UBOOL Points )
 		FGL4StageKey&					StageKey= Key.Stages[s];
 		FMatrix&						Matrix	= Values.TexMatrix[s];
 
-		if( State->PixelShader == GL4PS_None )
+		if( State->PixelShader == GL4PS_None || State->PixelShader == GL4PS_Layers )
 		{
 			StageKey.ColorOp	= Stage.ColorOp;
 			StageKey.AlphaOp	= Stage.AlphaOp;
@@ -542,6 +542,7 @@ UBOOL FGL4RenderInterface::SetProgram( FGL4MaterialState* State, UBOOL Points )
 		StageKey.Target		= Stage.Texture && Stage.Texture->IsCubemap ? GL4T_Cube : GL4T_2D;
 		StageKey.Bicubic	= Stage.IsLightmap && RenDev->UseBicubicLightmaps && Stage.Texture && StageKey.Target == GL4T_2D;
 		StageKey.Projected	= Stage.TexGenProjected ? (Stage.TexCoordCount == TCN_4DCoords ? 4 : 3) : 0;
+		StageKey.NewLayer	= State->PixelShader == GL4PS_Layers && Stage.NewLayer;
 		Values.LodBias[s]	= Stage.TextureMipLODBias;
 
 		switch( Stage.TexGenMode )
@@ -955,8 +956,8 @@ void FGL4RenderInterface::CommitMatrices()
 {
 	guard(FGL4RenderInterface::CommitMatrices);
 
-	Transforms.LocalToCamera = CurrentState->LocalToWorld * CurrentState->WorldToCamera;
 	const FGL4TransformUniforms Old = Transforms;
+	Transforms.LocalToCamera = CurrentState->LocalToWorld * CurrentState->WorldToCamera;
 	Transforms.LocalToScreen = Transforms.LocalToCamera * CurrentState->CameraToScreen;
 
 	// The inverse transpose is the matrix of cofactors over the determinant; the shader normalizes the length.
@@ -999,8 +1000,8 @@ void FGL4RenderInterface::CommitLights( const FPlane& MaterialDiffuse, const FPl
 {
 	guard(FGL4RenderInterface::CommitLights);
 
-	Lights.NumLights	= 0;
 	const FGL4LightUniforms Old = Lights;
+	Lights.NumLights	= 0;
 	Lights.Ambient		= Ambient;
 	for( INT i=0; i<GL4_MAX_LIGHTS; i++ )
 	{
@@ -1042,7 +1043,6 @@ void FGL4RenderInterface::CommitStreams( INT FirstVertex )
 {
 	guard(FGL4RenderInterface::CommitStreams);
 
-	DWORD	Attributes	= 0;
 	ArraysDirty = 0;
 
 	// The attributes may point there already.
@@ -1064,6 +1064,7 @@ void FGL4RenderInterface::CommitStreams( INT FirstVertex )
 		CommittedArrays.Declarations[i]	= CurrentState->Declarations[i];
 	}
 
+	DWORD	Attributes	= 0;
 	UBOOL	HasDiffuse	= 0;
 	NumTexCoords		= 0;
 

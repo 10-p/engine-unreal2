@@ -618,6 +618,7 @@ void FGL4RenderInterface::DrawGolemMesh( ULegendMeshInstance* Instance, FLOAT De
 				// Vertex colors are B, G, R, A; the second one carries the alpha.
 				GL4.VertexAttrib4f( GL4ATTR_Color, Emissive.Z, Emissive.Y, Emissive.X, 1.f );
 				GL4.VertexAttrib4f( GL4ATTR_Color2, 1.f, 1.f, 1.f, Diffuse.W );
+				CommittedArrays.NumStreams = INDEX_NONE;
 			}
 			else if( LightsDirty )
 				CommitLights();

@@ -169,6 +169,7 @@ FGL4MaterialStateStage::FGL4MaterialStateStage()
 	TexCoordIndex				= TCS_NoChange;
 	TexCoordCount				= TCN_2DCoords;
 	IsLightmap					= 0;
+	NewLayer					= 0;
 	TextureAddressU				= GL_CLAMP_TO_EDGE;
 	TextureAddressV				= GL_CLAMP_TO_EDGE;
 	TextureAddressW				= GL_CLAMP_TO_EDGE;
@@ -2201,6 +2202,92 @@ void FGL4RenderInterface::SetLightingOnlyMaterial()
 	SetTerrainMaterial.
 ----------------------------------------------------------------------------*/
 
+//
+// FGL4RenderInterface::SetTerrainLayers - blends the bitmap layers of an alpha-mapped terrain pass in one program. Each
+// has the stages that SetTerrainMaterial gives a layer alone.
+//
+void FGL4RenderInterface::SetTerrainLayers( TArray<FTerrainMaterialLayer>& Layers, UBOOL FirstPass )
+{
+	guard(FGL4RenderInterface::SetTerrainLayers);
+
+	FGL4MaterialState*	Pass	= CurrentState->MaterialPasses[0];
+#if U2_RETAIL
+	const UBOOL			Lit		= 1;
+#else
+	const UBOOL			Lit		= CurrentState->UseStaticLighting || CurrentState->UseDynamicLighting;
+#endif
+
+	// The program's color is premultiplied; over a first layer it is opaque.
+	Pass->PixelShader		= GL4PS_Layers;
+	Pass->SrcBlend			= GL_ONE;
+	Pass->DestBlend			= FirstPass ? GL_ZERO : GL_ONE_MINUS_SRC_ALPHA;
+	Pass->AlphaBlending		= FirstPass ? 0 : 1;
+	Pass->AlphaTest			= FirstPass ? 0 : 1;
+	Pass->AlphaRef			= 0;
+	Pass->OverrideFogColor	= 0;
+	Pass->ZWrite			= 1;
+	Pass->ZTest				= 1;
+	Pass->TwoSided			= 0;
+
+	FGL4MaterialStateStage* Stage = &Pass->Stages[0];
+	for( INT i=0; i<Layers.Num(); i++ )
+	{
+		const UBOOL Opaque = FirstPass && i == 0;
+
+		FGL4ModifierInfo TexModifier;
+		TexModifier.ModifyTextureTransforms	= 1;
+		TexModifier.Matrix					= Layers(i).TextureMatrix;
+		TexModifier.TexCoordSource			= TCS_WorldCoords;
+		TexModifier.TexCoordCount			= TCN_3DCoords;
+		UBitmapMaterial* BitmapMaterial = GL4CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>( this, Layers(i).Texture, &TexModifier );
+		check( BitmapMaterial );
+
+		SetShaderBitmap( *Stage, BitmapMaterial );
+		Stage->NewLayer		= 1;
+		Stage->ColorArg1	= GL_TEXTURE;
+		Stage->ColorArg2	= GL_PRIMARY_COLOR;
+		Stage->ColorOp		= Lit ? GL_MODULATE : GL_REPLACE;
+		Stage->ColorScale	= Lit ? 2.0f : 1.0f;
+		Stage->AlphaArg1	= Opaque ? GL_ONE : GL_TEXTURE;
+		Stage->AlphaOp		= GL_REPLACE;
+		ApplyTexModifier( *Stage, &TexModifier );
+		Stage++;
+#if !U2_RETAIL
+		if( Opaque )
+			continue;
+#endif
+
+		SetShaderBitmap( *Stage, Layers(i).AlphaWeight );
+		Stage->ColorArg1	= GL_PREVIOUS;
+#if U2_RETAIL
+		// The alpha map's color counts too, that of a first layer as well.
+		UTexture* LayerTexture = Cast<UTexture>( Layers(i).Texture );
+		Stage->ColorArg2	= GL_TEXTURE;
+		Stage->ColorOp		= GL_MODULATE;
+		Stage->ColorScale	= 2.0f;
+		Stage->AlphaArg1	= Opaque ? GL_PREVIOUS : GL_TEXTURE;
+		Stage->AlphaArg2	= GL_PREVIOUS;
+		Stage->AlphaOp		= !Opaque && LayerTexture && LayerTexture->bAlphaTexture ? GL_MODULATE : GL_REPLACE;
+#else
+		Stage->ColorOp		= GL_REPLACE;
+		Stage->AlphaArg1	= GL_TEXTURE;
+		Stage->AlphaOp		= BitmapMaterial->IsTransparent() ? GL_MODULATE : GL_REPLACE;
+#endif
+		FGL4ModifierInfo AlphaModifier;
+		AlphaModifier.ModifyTextureTransforms	= 1;
+#if U2_RETAIL
+		AlphaModifier.TexCoordSource			= TCS_Stream1;
+#else
+		AlphaModifier.TexCoordSource			= TCS_Stream0;
+#endif
+		ApplyTexModifier( *Stage, &AlphaModifier );
+		Stage++;
+	}
+	Pass->StagesUsed = Stage - &Pass->Stages[0];
+
+	unguard;
+}
+
 #if U2_RETAIL
 //
 // The retail terrain material is one layer (UTerrainMaterial: FirstLayer, Texture, AlphaMap, TextureMatrix): one pass
@@ -2209,6 +2296,14 @@ void FGL4RenderInterface::SetLightingOnlyMaterial()
 UBOOL FGL4RenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMaterial, FGL4ModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial )
 {
 	guard(FGL4RenderInterface::SetTerrainMaterial);
+
+	UTerrainLayersMaterial* LayersMaterial = Cast<UTerrainLayersMaterial>( TerrainMaterial );
+	if( LayersMaterial && LayersMaterial->Layers.Num() > 1 )
+	{
+		SetTerrainLayers( LayersMaterial->Layers, LayersMaterial->FirstLayer );
+		CurrentState->NumMaterialPasses = 1;
+		return 1;
+	}
 
 	FGL4MaterialState* Pass = CurrentState->MaterialPasses[0];
 
@@ -2282,7 +2377,9 @@ UBOOL FGL4RenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMaterial
 {
 	guard(FGL4RenderInterface::SetTerrainMaterial);
 
-	if( TerrainMaterial->RenderMethod == RM_AlphaMap )
+	if( TerrainMaterial->RenderMethod == RM_AlphaMap && TerrainMaterial->Layers.Num() > 1 )
+		SetTerrainLayers( TerrainMaterial->Layers, TerrainMaterial->FirstPass );
+	else if( TerrainMaterial->RenderMethod == RM_AlphaMap )
 	{
 		if( TerrainMaterial->UseFallback )
 		{

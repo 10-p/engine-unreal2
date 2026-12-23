@@ -140,6 +140,8 @@ private:
 								SwizzleBuffer;
 
 	UBOOL InitContext();
+	// The texture units a pass may take: the option's, which every supported context has.
+	INT UseTextureUnits() const { return Clamp( MaxTextureUnits < 1 ? 8 : MaxTextureUnits, 2, GL4_MAX_STAGES ); }
 	void UnSetRes();
 	UBOOL FindExt(const char* Name);
 	void GLError(const TCHAR* Tag);
