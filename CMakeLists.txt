@@ -680,6 +680,8 @@ u2_package(Editor LIST EditorExport DEPS Engine DEFINES U2_EDITOR_EXPORT=1)
 # point through SDL_GL_GetProcAddress), OpenAL audio (loaded at run time).
 u2_package(SDL2Drv DEPS Engine SDL2::SDL2-static)
 u2_package(OpenGLDrv DEPS Engine SDL2::SDL2-static)
+# OpenGL 4.1 core, OpenGL ES 3.0 and WebGL 2 without gl4es (-OPENGL4RENDERER), on every platform.
+u2_package(OpenGL4Drv DEPS Engine SDL2::SDL2-static)
 u2_package(ALAudio DEPS Engine vorbis ogg)
 if(EMSCRIPTEN)
   # The web links openal-soft into the program; ALAudio binds its entry points from it.
@@ -724,7 +726,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # IMPLEMENT_FUNCTION's static lists, Golem's own) survive, and -Wl,-export-dynamic, so appGetDllHandle finds a
 # linked-in package by its GLoaded<Package> symbol: the registration of the XMP Linux build.
 set(U2_GAME_PACKAGES U2Dialog U2AI U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core GlmLib)
-set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
+set(U2_CLIENT_PACKAGES OpenGLDrv OpenGL4Drv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
 if(ANDROID OR EMSCRIPTEN)
   list(PREPEND U2_CLIENT_PACKAGES GL4ESDrv)
 endif()
