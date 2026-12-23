@@ -89,9 +89,10 @@ from the game's `System/` (`Source/Core/Src/UnMisc.cpp`). So:
   (`Source/GL4ESDrv/Src/GL4ESDrv.cpp`); no ini key reads it. An `Unreal2.ini` made before keeps its section as it was;
   the keys it lacks run on the compiled defaults, which are the values above but for `NumAASamples` (4).
 - `[OpenGL4Drv.OpenGL4RenderDevice]` names every option that device reads (`Source/OpenGL4Drv/Src/OpenGL4RenderDevice.cpp`,
-  `StaticConstructor`), with OpenGLDrv's values; `UseOpenGLES=True` asks for an OpenGL ES 3.0 context on the desktop, and
-  `UseGeneralShader=True` draws every pass with the general program and builds no other. Without the section the device
-  runs on its compiled defaults, which differ in `NumAASamples` (4).
+  `StaticConstructor`), with OpenGLDrv's values but for the Android set's `UseVSync=True`; `UseOpenGLES=True` asks for
+  an OpenGL ES 3.0 context on the desktop, `UseGeneralShader=True` draws every pass with the general program and builds
+  no other, and `ReduceMouseLag=True` lets every frame wait for the GPU before it is shown. Without the section the
+  device runs on its compiled defaults, which differ in `NumAASamples` (4).
 - `[ALAudio.ALAudioSubsystem] UseEAX=True` (the retail file has False, for Audigy cards): OpenAL Soft's EAX 3.0 gives
   every target the zones' reverb and the sounds' occlusion (BUILD.md "Audio and music"). An `Unreal2.ini` made
   before keeps its own value; the game's Options > Audio "EAX 3.0" box changes it.

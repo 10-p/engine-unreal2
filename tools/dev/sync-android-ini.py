@@ -21,6 +21,8 @@ DELTAS = [
     ('Default.ini', 'Engine.Engine', 'RenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
     ('Default.ini', 'Engine.Engine', 'GameRenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
     ('Default.ini', 'Engine.Engine', 'WindowedRenderDevice', 'OpenGLDrv.OpenGLRenderDevice', 'GL4ESDrv.GL4ESRenderDevice'),
+    # The frame paced by the display, as GL4ESDrv's compiled default.
+    ('Default.ini', 'OpenGL4Drv.OpenGL4RenderDevice', 'UseVSync', 'False', 'True'),
 ]
 
 def build(name):
