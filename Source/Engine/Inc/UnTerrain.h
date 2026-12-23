@@ -296,7 +296,7 @@ struct FTerrainSectorRenderPass
 };
 
 //
-// The triangles of a sector that show a set of layers, for a device that blends several layers in one pass.
+// The triangles of a sector that are drawn with a set of layers: one, or several that the device blends in one pass.
 //
 struct FTerrainMergedPass
 {
@@ -603,6 +603,7 @@ class ENGINE_API ATerrainInfo : public AInfo
 	// internal
 #if !U2_STOCK_ABI
 	void GenerateMergedPasses( INT MaxLayers );
+	void RenderMergedPasses( FRenderInterface* RI, INT RendMap, const INT* SectorOrder, INT NumSectors );
 #endif
 	void CalcVertices( FLOAT Time, INT StartX, INT StartY, INT EndX, INT EndY );
 	void UpdateVertexBuffers( INT StartX, INT StartY, INT EndX, INT EndY, UBOOL UpdateLighting );
