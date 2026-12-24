@@ -680,6 +680,13 @@ u2_package(Editor LIST EditorExport DEPS Engine DEFINES U2_EDITOR_EXPORT=1)
 # point through SDL_GL_GetProcAddress), OpenAL audio (loaded at run time).
 u2_package(SDL2Drv DEPS Engine SDL2::SDL2-static)
 u2_package(OpenGLDrv DEPS Engine SDL2::SDL2-static)
+# OpenGL 4.1 core, OpenGL ES 3.0 and WebGL 2 without gl4es (-OPENGL4RENDERER), on every platform.
+u2_package(OpenGL4Drv DEPS Engine SDL2::SDL2-static)
+# The ASTC and ETC2 encoders of a GPU without S3TC: gl4es's build makes the library, nothing else of gl4es is used.
+if(TARGET texencoders)
+  target_link_libraries(OpenGL4Drv PRIVATE texencoders)
+  target_compile_definitions(OpenGL4Drv PRIVATE GL4_TEXENCODERS)
+endif()
 u2_package(ALAudio DEPS Engine vorbis ogg)
 if(EMSCRIPTEN)
   # The web links openal-soft into the program; ALAudio binds its entry points from it.
@@ -724,11 +731,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # IMPLEMENT_FUNCTION's static lists, Golem's own) survive, and -Wl,-export-dynamic, so appGetDllHandle finds a
 # linked-in package by its GLoaded<Package> symbol: the registration of the XMP Linux build.
 set(U2_GAME_PACKAGES U2Dialog U2AI U2 UI ParticleSystems Legend UWeb IpDrv Fire Engine Core GlmLib)
-set(U2_CLIENT_PACKAGES OpenGLDrv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
+set(U2_CLIENT_PACKAGES OpenGLDrv OpenGL4Drv ALAudio SDL2Drv ${U2_GAME_PACKAGES})
 if(ANDROID OR EMSCRIPTEN)
   list(PREPEND U2_CLIENT_PACKAGES GL4ESDrv)
 endif()
 set(U2_LINK_LIBRARIES Feast metoolkit_decomp::all ${U2_MUSIC_TARGET} roq zlib vorbis ogg u2_libm)
+
+option(UE_BUILD_GLTEST "Build GLTest, which draws synthetic scenes through the GL render devices" OFF)
+if(UE_BUILD_GLTEST AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT MINGW)
+  add_subdirectory(Source/GLTest)
+endif()
 
 # Android and the web: the game only (libUnreal2.so; SDLLaunch.{js,wasm,data}), no ucc-bin.
 if(NOT ANDROID AND NOT EMSCRIPTEN)

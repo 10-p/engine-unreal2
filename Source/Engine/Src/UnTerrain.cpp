@@ -195,6 +195,9 @@ void UTerrainSector::UpdateVertexBuffer()
 
 	while( RenderPasses.Num() > Layer )
 		RenderPasses.Remove( RenderPasses.Num()-1 );
+#if !U2_STOCK_ABI
+	HasMergedPasses = 0;
+#endif
 
 	// The triangles of each pass, from the top layer down: a quad is left out where a layer above covers it.
 	for( INT Pass=RenderPasses.Num()-1;Pass>=0;Pass-- )
@@ -428,6 +431,160 @@ void UTerrainSector::UpdateVertexBuffer()
 
 	unguard;
 }
+
+#if !U2_STOCK_ABI
+//
+// The triangles of a terrain whose merged passes are made.
+//
+struct FTerrainMergeTriangle
+{
+	UTerrainSector*	Sector;
+	_WORD			Indices[3];
+	DWORD			Shown;		// the layers it shows, a bit each
+};
+static TArray<FTerrainMergeTriangle> GTerrainMergeTriangles;
+
+struct FTerrainLayerSet
+{
+	DWORD	Layers;
+	INT		Triangles;
+};
+
+//
+// UTerrainSector::CollectMergeTriangles - adds the sector's triangles, with the layers whose passes draw them.
+//
+void UTerrainSector::CollectMergeTriangles()
+{
+	guard(UTerrainSector::CollectMergeTriangles);
+
+	// UpdateVertexBuffer goes over the quads in this order for every pass: the next triangle of each pass is here or later.
+	INT Next[ARRAY_COUNT(Info->Layers)];
+	appMemzero( Next, sizeof(Next) );
+	check( RenderPasses.Num() <= ARRAY_COUNT(Next) );
+
+	for( INT y=0; y<QuadsY; y++ )
+	{
+		for( INT x=0; x<QuadsX; x++ )
+		{
+			const UBOOL	Turned	= Info->GetEdgeTurnBitmap( OffsetX+x, OffsetY+y ) ? 1 : 0;
+			const _WORD	V1		= GetLocalVertex( x, y ),
+						V2		= V1+1,
+						V3		= GetLocalVertex( x, y+1 ),
+						V4		= V3+1;
+			const _WORD	Triangles[2][2][3] = { { { V1, V3, V4 }, { V1, V4, V2 } }, { { V1, V3, V2 }, { V3, V4, V2 } } };
+
+			for( INT Tri=0; Tri<2; Tri++ )
+			{
+				DWORD Shown = 0;
+				for( INT Pass=0; Pass<RenderPasses.Num(); Pass++ )
+				{
+					TArray<_WORD>& Indices = RenderPasses(Pass).Indices.Indices;
+					if( RenderPasses(Pass).Visible && Next[Pass] < Indices.Num() && appMemcmp( &Indices(Next[Pass]), Triangles[Turned][Tri], sizeof(Triangles[0][0]) ) == 0 )
+					{
+						Shown |= (DWORD)1 << Pass;
+						Next[Pass] += 3;
+					}
+				}
+				if( Shown )
+				{
+					FTerrainMergeTriangle& Triangle = GTerrainMergeTriangles( GTerrainMergeTriangles.Add() );
+					Triangle.Sector	= this;
+					Triangle.Shown	= Shown;
+					appMemcpy( Triangle.Indices, Triangles[Turned][Tri], sizeof(Triangle.Indices) );
+				}
+			}
+		}
+	}
+
+	for( INT Pass=0; Pass<RenderPasses.Num(); Pass++ )
+		check( !RenderPasses(Pass).Visible || Next[Pass] == RenderPasses(Pass).Indices.Indices.Num() );
+
+	unguard;
+}
+
+//
+// ATerrainInfo::GenerateMergedPasses - makes the sectors' merged passes. A set of layers that many triangles show is
+// blended in one pass; every set is a draw call, so the triangles of the others have a pass for each layer, which the
+// sets have in common.
+//
+void ATerrainInfo::GenerateMergedPasses( INT MaxLayers )
+{
+	guard(ATerrainInfo::GenerateMergedPasses);
+
+	for( INT s=0; s<Sectors.Num(); s++ )
+	{
+		Sectors(s)->MergedPasses.Empty();
+		Sectors(s)->HasMergedPasses = 1;
+		Sectors(s)->CollectMergeTriangles();
+	}
+
+	// The sets, those of the most triangles first.
+	TArray<FTerrainLayerSet> Sets;
+	for( INT i=0; i<GTerrainMergeTriangles.Num(); i++ )
+	{
+		INT s = 0;
+		while( s<Sets.Num() && Sets(s).Layers != GTerrainMergeTriangles(i).Shown )
+			s++;
+		if( s == Sets.Num() )
+		{
+			Sets.Add();
+			Sets(s).Layers		= GTerrainMergeTriangles(i).Shown;
+			Sets(s).Triangles	= 0;
+		}
+		Sets(s).Triangles++;
+		for( ; s>0 && Sets(s-1).Triangles < Sets(s).Triangles; s-- )
+			Exchange( Sets(s-1), Sets(s) );
+	}
+
+	for( INT i=0; i<GTerrainMergeTriangles.Num(); i++ )
+	{
+		const FTerrainMergeTriangle& Triangle = GTerrainMergeTriangles(i);
+		INT s = 0;
+		while( Sets(s).Layers != Triangle.Shown )
+			s++;
+
+		INT NumShown = 0;
+		for( INT l=0; l<ARRAY_COUNT(Layers); l++ )
+			if( Triangle.Shown & ((DWORD)1 << l) )
+				NumShown++;
+		const UBOOL Merge = NumShown <= MaxLayers && Sets(s).Triangles >= GTerrainMergeTriangles.Num() / 20;
+
+		TArray<FTerrainMergedPass>& Passes = Triangle.Sector->MergedPasses;
+		for( INT l=0; l<ARRAY_COUNT(Layers); l++ )
+		{
+			const DWORD PassLayers = Merge ? Triangle.Shown : Triangle.Shown & ((DWORD)1 << l);
+			if( !PassLayers )
+				continue;
+
+			// The order of the bits keeps a triangle's layers in theirs.
+			INT p = 0;
+			while( p<Passes.Num() && Passes(p).Layers != PassLayers )
+				p++;
+			if( p == Passes.Num() )
+			{
+				FTerrainMergedPass* Pass = new(Passes) FTerrainMergedPass;
+				Pass->Layers			= PassLayers;
+				Pass->MinIndex			= MAXINT;
+				Pass->MaxIndex			= 0;
+				Pass->Indices.Revision	= 1;	// a render device takes 0 as uploaded
+				for( ; p>0 && Passes(p-1).Layers > PassLayers; p-- )
+					Exchange( Passes(p-1), Passes(p) );
+			}
+			for( INT v=0; v<3; v++ )
+			{
+				Passes(p).Indices.Indices.AddItem( Triangle.Indices[v] );
+				Passes(p).MinIndex = Min<INT>( Passes(p).MinIndex, Triangle.Indices[v] );
+				Passes(p).MaxIndex = Max<INT>( Passes(p).MaxIndex, Triangle.Indices[v] );
+			}
+			if( Merge )
+				break;
+		}
+	}
+	GTerrainMergeTriangles.Empty();
+
+	unguard;
+}
+#endif
 
 void UTerrainSector::StaticLight( UBOOL Force )
 {
@@ -2412,6 +2569,12 @@ void UTerrainRenderMaterial::SetTerrain( ATerrainInfo* TerrainInfo, INT Layer, F
 
 IMPLEMENT_CLASS(UTerrainRenderMaterial);
 
+#if !U2_STOCK_ABI
+IMPLEMENT_CLASS(UTerrainLayersMaterial);
+
+ENGINE_API INT GMaxSimultaneousTerrainLayers = 1;
+#endif
+
 //
 //	FDynamicTerrainProjector
 //
@@ -2553,12 +2716,115 @@ public:
 	}
 };
 
+#if !U2_STOCK_ABI
+//
+// A merged pass of a visible sector.
+//
+struct FTerrainMergedDraw
+{
+	UTerrainSector*		Sector;
+	FTerrainMergedPass*	Pass;
+	UBOOL				FirstLayer;		// has the first layer that shows in the sector, which overwrites
+	INT					Order;			// the sector's
+};
+
+static INT Compare( FTerrainMergedDraw& A, FTerrainMergedDraw& B )
+{
+	// GenerateMergedPasses sorts the passes of a sector by their layers too.
+	if( A.Pass->Layers != B.Pass->Layers )
+		return A.Pass->Layers > B.Pass->Layers ? 1 : -1;
+	if( A.FirstLayer != B.FirstLayer )
+		return A.FirstLayer ? -1 : 1;
+	return A.Order - B.Order;
+}
+
+//
+// ATerrainInfo::RenderMergedPasses - draws the sectors' merged passes, those of the same layers together: the device
+// changes its program and blending for a set of layers once, not in every sector.
+//
+void ATerrainInfo::RenderMergedPasses( FRenderInterface* RI, INT RendMap, const INT* SectorOrder, INT NumSectors )
+{
+	guard(ATerrainInfo::RenderMergedPasses);
+
+	FMemMark Mark(GMem);
+
+	for( INT s=0; s<NumSectors; s++ )
+		if( !Sectors(SectorOrder[s])->HasMergedPasses )
+			GenerateMergedPasses( GMaxSimultaneousTerrainLayers );
+
+	INT MaxDraws = 0;
+	for( INT s=0; s<NumSectors; s++ )
+		MaxDraws += Sectors(SectorOrder[s])->MergedPasses.Num();
+
+	FTerrainMergedDraw* Draws = New<FTerrainMergedDraw>( GMem, MaxDraws );
+	INT NumDraws = 0;
+	for( INT s=NumSectors-1; s>=0; s-- )
+	{
+		UTerrainSector* Sector = Sectors(SectorOrder[s]);
+		DWORD First = 1;
+		for( INT Pass=0; Pass<Sector->RenderPasses.Num() && !Sector->RenderPasses(Pass).Visible; Pass++ )
+			First <<= 1;
+		for( INT Pass=0; Pass<Sector->MergedPasses.Num(); Pass++ )
+		{
+			FTerrainMergedDraw& Draw = Draws[NumDraws];
+			Draw.Sector		= Sector;
+			Draw.Pass		= &Sector->MergedPasses(Pass);
+			Draw.FirstLayer	= (Draw.Pass->Layers & First) != 0;
+			Draw.Order		= NumDraws++;
+		}
+	}
+	Sort( Draws, NumDraws );
+
+	RI->EnableLighting( 0, RendMap != REN_PlainTex, 0, NULL, RendMap == REN_LightingOnly, FSphere(FVector(0,0,0),0) );
+	for( INT i=0; i<NumDraws; i++ )
+	{
+		FTerrainMergedDraw&	Draw	= Draws[i];
+		FTerrainMergedPass&	Pass	= *Draw.Pass;
+
+		// The sector's vertices and their static lighting.
+		FVertexStream* Streams[2] = { &Draw.Sector->VertexStream, &Draw.Sector->LightColorStream };
+		RI->SetVertexStreams( VS_FixedFunction, Streams, 2 );
+
+		if( i == 0 || Draws[i-1].Pass->Layers != Pass.Layers || Draws[i-1].FirstLayer != Draw.FirstLayer )
+		{
+			DECLARE_STATIC_UOBJECT( UTerrainLayersMaterial, Material, {} );
+			Material->Layers.Empty();
+			for( INT Layer=0; Layer<ARRAY_COUNT(Layers); Layer++ )
+			{
+				if( !(Pass.Layers & ((DWORD)1 << Layer)) )
+					continue;
+				FTerrainMaterialLayer& MaterialLayer = Material->Layers( Material->Layers.Add() );
+				MaterialLayer.Texture		= Layers[Layer].Texture;
+				MaterialLayer.AlphaWeight	= Layers[Layer].AlphaMap;
+				MaterialLayer.TextureMatrix	= Layers[Layer].TerrainMatrix;
+			}
+			Material->Texture		= Material->Layers(0).Texture;
+			Material->AlphaMap		= Material->Layers(0).AlphaWeight;
+			Material->TextureMatrix	= Material->Layers(0).TextureMatrix;
+			Material->FirstLayer	= Draw.FirstLayer;
+
+			FString		ErrorString;
+			UMaterial*	ErrorMaterial = NULL;
+			RI->SetMaterial( Material, &ErrorString, &ErrorMaterial );
+		}
+
+		RI->SetIndexBuffer( &Pass.Indices, 0 );
+		RI->DrawPrimitive( PT_TriangleList, 0, Pass.Indices.Indices.Num()/3, Pass.MinIndex, Pass.MaxIndex );
+		RETAIL_STAT(GRetailStats,0xa8) += Pass.Indices.Indices.Num()/3;
+	}
+
+	Mark.Pop();
+
+	unguard;
+}
+#endif
+
 //
 // ATerrainInfo::Render - render terrain
 //
 void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisibilityInterface* VI, FDynamicLight** DynamicLights,INT NumDynamicLights,FProjectorRenderInfo** DynamicProjectors,INT NumDynamicProjectors)
 {
-	// (Stock 0x10460970. The visible sectors are drawn from the farthest to the nearest, each with its own
+	// (Stock 0x10460970. The visible sectors are drawn from the nearest to the farthest, each with its own
 	// vertex buffer and colours, one pass for every layer that shows in it; then the projectors on it.)
 	guard(ATerrainInfo::Render);
 
@@ -2584,12 +2850,29 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 	for( INT s=Sectors.Num()-1;s>=0;s-- )
 		SectorOrder[s] &= 0xFFFF;
 
-	for( INT s=Sectors.Num()-1;s>=0;s-- )
+	// In the game the merged passes of all sectors are drawn first; the editor and the wireframes draw the layers.
+	INT			NumSectors	= Sectors.Num();
+#if U2_STOCK_ABI
+	const UBOOL	Merged		= 0;
+#else
+	const INT	RendMap		= SceneNode->Viewport->Actor->RendMap;
+	const UBOOL	Merged		= !GIsEditor && RendMap != REN_Wire;
+	if( Merged )
+	{
+		NumSectors = 0;
+		for( INT s=0;s<Sectors.Num();s++ )
+			if( VI->Visible( FBox( Sectors(SectorOrder[s])->Bounds, 8 ) ) )
+				SectorOrder[NumSectors++] = SectorOrder[s];
+		RenderMergedPasses( RI, RendMap, SectorOrder, NumSectors );
+	}
+#endif
+
+	for( INT s=NumSectors-1;s>=0;s-- )
 	{
 		UTerrainSector*	Sector = Sectors(SectorOrder[s]);
 		FBox			SectorBox( Sector->Bounds, 8 );
 
-		if( !VI->Visible(SectorBox) )
+		if( !Merged && !VI->Visible(SectorBox) )
 			continue;
 
 		RETAIL_STAT(Stats,0xa4)++;
@@ -2646,10 +2929,11 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 
 		// The sector's vertices and their static lighting.
 		FVertexStream*	Streams[2] = { &Sector->VertexStream, &Sector->LightColorStream };
-		RI->SetVertexStreams(VS_FixedFunction,Streams,2);
+		if( !Merged )
+			RI->SetVertexStreams(VS_FixedFunction,Streams,2);
 
 		INT	NumLayersDrawn = 0;
-		for( INT Pass=0;Pass<Sector->RenderPasses.Num();Pass++ )
+		for( INT Pass=0;!Merged && Pass<Sector->RenderPasses.Num();Pass++ )
 		{
 			FTerrainSectorRenderPass&	RenderPass = Sector->RenderPasses(Pass);
 

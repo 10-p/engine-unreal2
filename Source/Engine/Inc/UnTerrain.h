@@ -294,6 +294,17 @@ struct FTerrainSectorRenderPass
 		return Ar;
 	}
 };
+
+//
+// The triangles of a sector that are drawn with a set of layers: one, or several that the device blends in one pass.
+//
+struct FTerrainMergedPass
+{
+	DWORD			Layers;				// a bit each
+	FRawIndexBuffer	Indices;
+	INT				MinIndex;
+	INT				MaxIndex;
+};
 #else
 enum ETerrainRenderMethod
 {
@@ -396,6 +407,12 @@ class ENGINE_API UTerrainSector : public UObject
 	INT CompleteNumIndices;
 	DWORD CompleteMinIndex;
 	DWORD CompleteMaxIndex;
+
+#if !U2_STOCK_ABI
+	// ATerrainInfo::GenerateMergedPasses makes them of RenderPasses.
+	TArray<FTerrainMergedPass> MergedPasses;
+	UBOOL HasMergedPasses;
+#endif
 #else
 	TArray<FTerrainSectorRenderPass> RenderPasses;
 	TArray<FTerrainSectorLightInfo> LightInfos;
@@ -442,6 +459,9 @@ class ENGINE_API UTerrainSector : public UObject
 #if U2_RETAIL
 	INT GetLocalVertex( INT x, INT y );
 	void UpdateVertexBuffer();
+#if !U2_STOCK_ABI
+	void CollectMergeTriangles();
+#endif
 #else
 	INT GetLocalVertex( INT x, INT y ) { return x + y*(QuadsX+1); }
 	inline UBOOL IsTriangleAll( INT Layer, INT X, INT Y, INT Tri, UBOOL Turned, BYTE AlphaValue );
@@ -581,6 +601,10 @@ class ENGINE_API ATerrainInfo : public AInfo
 	void UpdateFromSelectedVertices();
 
 	// internal
+#if !U2_STOCK_ABI
+	void GenerateMergedPasses( INT MaxLayers );
+	void RenderMergedPasses( FRenderInterface* RI, INT RendMap, const INT* SectorOrder, INT NumSectors );
+#endif
 	void CalcVertices( FLOAT Time, INT StartX, INT StartY, INT EndX, INT EndY );
 	void UpdateVertexBuffers( INT StartX, INT StartY, INT EndX, INT EndY, UBOOL UpdateLighting );
 	void UpdateLayers();
@@ -789,6 +813,32 @@ class ENGINE_API UTerrainRenderMaterial : public UShader
 
 	void SetTerrain( ATerrainInfo* TerrainInfo, INT Layer, FMatrix TextureMatrix, INT RetailUnknown1, INT RetailUnknown2 );
 };
+
+#if !U2_STOCK_ABI
+/*------------------------------------------------------------------------------
+    UTerrainLayersMaterial (not the stock game's).
+
+    Several layers of a terrain, for a device that blends them in one pass. The
+    variables of UTerrainMaterial hold the first of them.
+------------------------------------------------------------------------------*/
+
+struct FTerrainMaterialLayer
+{
+	UBitmapMaterial*	Texture;
+	UBitmapMaterial*	AlphaWeight;
+	FMatrix				TextureMatrix;
+};
+
+class ENGINE_API UTerrainLayersMaterial : public UTerrainMaterial
+{
+	DECLARE_CLASS(UTerrainLayersMaterial,UTerrainMaterial,CLASS_Transient,Engine)
+
+	TArray<FTerrainMaterialLayer> Layers;
+};
+
+// How many layers the render device blends in one pass.
+ENGINE_API extern INT GMaxSimultaneousTerrainLayers;
+#endif
 #endif
 
 #if !U2_STOCK_ABI
