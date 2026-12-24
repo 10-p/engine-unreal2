@@ -325,7 +325,12 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		SceneStarted();
 
 		// Sanity checks
-		check(Viewer);	// Set in "eventSceneStarted"
+		if( !Viewer )	// Set in "eventSceneStarted"
+		{
+			debugf( TEXT("Matinee ERROR : Scene '%s' : Couldn't find viewer for scene"), *Tag );
+			SceneEnded();
+			return 1;
+		}
 
 		// When the path first starts, force the viewer rotation to match that of the first interpolation point
 		if( Actions.Num() )
@@ -709,6 +714,11 @@ void ASceneManager::ChangeOrientation( FOrientation InOrientation )
 	guard(ASceneManager::ChangeOrientation);
 
 	CamOrientation = InOrientation;
+
+	// Without a viewer Tick ends the scene.
+	if( !Viewer )
+		return;
+
 	CamOrientation.StartingRotation = Viewer->Rotation;
 
 	unguard;

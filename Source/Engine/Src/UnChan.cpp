@@ -1810,7 +1810,8 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 	{
 		// Receiving a file sent from the other side.
 		checkSlow(Bunch.GetNumBytes());
-		Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		if( Download )
+			Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
 	}
 	else
 	{
