@@ -83,6 +83,36 @@ private:
 	}
 };
 
+// A loaded package lets a foreach on a None object leave its loop: the loader moves the call's skip offset
+// (UStruct::SerializeExpr, EX_Iterator). The same for code from the compiler, so that the two compare.
+static void MoveIteratorSkips( UStruct* Struct )
+{
+	guard(MoveIteratorSkips);
+	TArray<BYTE>& Script = Struct->Script;
+	FArchiveScriptDump Scan;
+	for( INT iCode=0; iCode<Script.Num(); )
+	{
+		const INT Start = iCode;
+		Struct->SerializeExpr( iCode, Scan );
+		if( Script(Start)!=EX_Iterator || (Script(Start+1)!=EX_Context && Script(Start+1)!=EX_ClassContext) )
+			continue;
+		const INT CallEnd = iCode - sizeof(_WORD);
+		INT SkipCode = Start + 2;
+		Struct->SerializeExpr( SkipCode, Scan ); // Object expression.
+		_WORD Skip, EndCode;
+		appMemcpy( &Skip, &Script(SkipCode), sizeof(Skip) );
+		appMemcpy( &EndCode, &Script(CallEnd), sizeof(EndCode) );
+		const INT SkipFrom  = SkipCode + sizeof(_WORD) + sizeof(BYTE);
+		const INT LeaveLoop = EndCode + 1 - SkipFrom;
+		if( SkipFrom+Skip==CallEnd && LeaveLoop>Skip && LeaveLoop<=MAXWORD )
+		{
+			Skip = LeaveLoop;
+			appMemcpy( &Script(SkipCode), &Skip, sizeof(Skip) );
+		}
+	}
+	unguard;
+}
+
 // Every struct of a package (classes, states, functions, structs), by path name: its byte code as dumped, with the
 // function flags and parameter sizes of a function; and every property. Others: those of every other package instead.
 static void DumpScripts( UObject* Package, TMap<FString,FString>& Out, UBOOL Others=0 )
@@ -92,6 +122,8 @@ static void DumpScripts( UObject* Package, TMap<FString,FString>& Out, UBOOL Oth
 	{
 		if( It->IsIn( Package )==Others )
 			continue;
+		const TArray<BYTE> Kept = It->Script;
+		MoveIteratorSkips( *It );
 		FArchiveScriptDump Ar;
 		INT iCode = 0;
 		while( iCode < It->Script.Num() )
@@ -104,6 +136,7 @@ static void DumpScripts( UObject* Package, TMap<FString,FString>& Out, UBOOL Oth
 		Line += TEXT(" ");
 		for( INT i=0; i<Ar.Bytes.Num(); i++ )
 			Line += FString::Printf( TEXT("%02x"), Ar.Bytes(i) );
+		It->Script = Kept;
 		Out.Set( It->GetPathName(), *Line );
 	}
 	// Every property: its flags, its object flags (public, final), where it is and what it holds.
