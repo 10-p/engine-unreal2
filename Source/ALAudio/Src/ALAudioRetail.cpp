@@ -742,6 +742,11 @@ UBOOL UALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVecto
 	{
 		INT Occlusion = Flags & SF_No3D ? 0 : (INT) (868.589f * log( Max( Source.UsedRadius / Radius, 0.00001f) ) );	// INT: 32-bit on every ABI, as EAXSet reads it
 		alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_OCCLUSION, sid, &Occlusion, sizeof(Occlusion));
+		// Music has no room, nor has any other stereo stream: DirectSound's 3D buffers, where the game's own OpenAL
+		// library applies EAX, are mono.
+		const UBOOL Dry = (Source.Flags & SF_Music) || ((Flags & SF_Streaming) && Streams( Sound->Handle-1 ).Format==AL_FORMAT_STEREO16);
+		INT Room = Dry ? -10000 : 0;	// hundredths of a decibel
+		alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_ROOM, sid, &Room, sizeof(Room));
 	}
 #endif
 	alSourcef( sid, AL_REFERENCE_DISTANCE, Source.UsedRadius * DISTANCE_FACTOR );
@@ -1803,7 +1808,14 @@ void UALAudioSubsystem::SetMusicStream( FAudioStreamSource* Source )
 		return;
 	}
 
-	// Heard as it is: no position, no distance, unity gain.
+	// Heard as it is: no position, no distance, no room, unity gain.
+#if __EAX__
+	if( alEAXSet )
+	{
+		INT Room = -10000;	// hundredths of a decibel
+		alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_ROOM, MusicStreamSource, &Room, sizeof(Room));
+	}
+#endif
 	alSourcei( MusicStreamSource, AL_SOURCE_RELATIVE, AL_TRUE );
 	ALfloat Zero[3] = { 0.f, 0.f, 0.f };
 	alSourcefv( MusicStreamSource, AL_POSITION, Zero );
