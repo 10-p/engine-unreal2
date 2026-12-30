@@ -908,6 +908,8 @@ section of their area as they go; the newest entry of a section goes last.
   CORE-MATH) records the pin a folder holds and moves it to a new one; a ref given with `-D` stays. The page's
   fixed-tick runs at e1b0a87 with the patch sets end on the native numbers, every checkpoint met: m01a 27828, TutA
   6876, M08A2 9310, the m01a combat 22582.
+- Karma pinned at b699f18, a convex hull's contacts as the shipped library gives them (its fatness and padding, the room
+  for 1000 contacts a call), 2026-12-30. The web's four fixed-tick runs end on the numbers they had, every checkpoint met.
 
 ## Launcher and platform layer (SDL2)
 
